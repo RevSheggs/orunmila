@@ -168,4 +168,65 @@ it('S4d: uninstall takes out the StopFailure and Interrupt entries install wrote
   }
 });
 
+function status(m, version) {
+  return spawnSync(process.execPath, [BIN, 'status'], { cwd: m.proj, encoding: 'utf8', env: { ...process.env, HOME: m.home, USERPROFILE: m.home, ORUNMILA_HOME: m.data, ORUNMILA_CLAUDE_VERSION: version } });
+}
+
+it('S4c: status names the Claude Code version and the two events wired; exit 0', () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336' }).status, 0);
+    const r = status(m, '2.1.336');
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('  Claude Code: 2.1.336 (ORUNMILA_CLAUDE_VERSION); StopFailure and Interrupt wired\n'), r.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('S4c: an install made with the version unknown, read by status for 2.1.336, names both events as this version\'s and not hooked, with install to add them; exit 0', () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: 'unknown' }).status, 0);
+    const r = status(m, '2.1.336');
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('  This version has StopFailure and Interrupt, which Orunmila does not hook here: orunmila install adds them.\n'), r.stdout);
+    const u = status(m, 'unknown');
+    assert.strictEqual(u.status, 0, u.stdout + u.stderr);
+    assert.ok(u.stdout.includes('  Claude Code: unknown (ORUNMILA_CLAUDE_VERSION=unknown); StopFailure and Interrupt not wired, not checked against a version'), u.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('S4c: Orunmila hooking an event the found version lacks (Interrupt for 2.1.100, PostToolUseFailure for 2.0.55) is named and exits 1', () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336' }).status, 0);
+    const r = status(m, '2.1.100');
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('Orunmila hooks Interrupt, which Claude Code 2.1.100 does not have'), r.stdout);
+    const old = status(m, '2.0.55');
+    assert.strictEqual(old.status, 1, old.stdout + old.stderr);
+    assert.ok(old.stdout.includes('Orunmila hooks PostToolUseFailure and StopFailure and Interrupt, which Claude Code 2.0.55 does not have'), old.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it("S4c: a user's own Interrupt hook, read by status for 2.1.100, is not Orunmila's: nothing named, exit 0", () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: 'unknown' }).status, 0);
+    const s = read(m);
+    s.hooks.Interrupt = [{ matcher: '*', hooks: [{ type: 'command', command: 'echo mine' }] }];
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    const r = status(m, '2.1.100');
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('  Claude Code: 2.1.100 (ORUNMILA_CLAUDE_VERSION); StopFailure and Interrupt not wired\n'), r.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
 runAll('install-events');

@@ -3120,6 +3120,19 @@ const MUTANTS = [
   { id: 'HK4b-6 a --claude-version that is not a version is taken', file: 'bin/orunmila.js', test: 'test/install-events.js',
     from: '    if (cv.error) {', to: '    if (false) {',
     fails: ['S4b: --claude-version wins over ORUNMILA_CLAUDE_VERSION'] },
+  // S4c (1.2.0, D-STAT): status names the version and Orunmila's hooks against it.
+  { id: 'HK4c-1 status says nothing of the Claude Code version', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: "if (ls.adapter.id === 'claude-code' && ls.exists && ls.stainMap.length) sayClaudeEvents(", to: 'if (false) sayClaudeEvents(',
+    fails: ['S4c: status names the Claude Code version', 'S4c: an install made with the version unknown', 'S4c: Orunmila hooking an event'] },
+  { id: 'HK4c-2 an event the version lacks is not named', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '  const lacking = ours.filter((ev) => ce.lacksEvent(cv.version, ev));', to: '  const lacking = [];',
+    fails: ['S4c: Orunmila hooking an event'] },
+  { id: 'HK4c-3 an event the version has and Orunmila does not hook is not named', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '  const unwired = ce.gatedFor(cv.version).wire.filter((ev) => !ours.includes(ev));', to: '  const unwired = [];',
+    fails: ['S4c: an install made with the version unknown'] },
+  { id: "HK4c-4 a user's own hook counts as Orunmila's", file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    .filter(([, es]) => Array.isArray(es) && es.some((e) => ((e && e.hooks) || []).some(ourHook)))', to: '    .filter(([, es]) => Array.isArray(es) && es.length > 0)',
+    fails: ["S4c: a user's own Interrupt hook"] },
 ];
 
 function copyRepo(root) {

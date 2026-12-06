@@ -1059,6 +1059,8 @@ function cmdStatus() {
       console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\'s cache can be cleared.');
       process.exitCode = 1;
     }
+    // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file.
+    if (ls.adapter.id === 'claude-code' && ls.exists && ls.stainMap.length) sayClaudeEvents(readJson(ls.configPath, {}));
     if (ls === shown[shown.length - 1]) console.log('  detail: orunmila lenses\n');
   }
 
@@ -1115,6 +1117,33 @@ function cmdStatus() {
   console.log(`\nFilesystem Sentinel ignore list (root: ${root}):`);
   for (const entry of ignore) console.log(`  - ${entry}`);
   console.log('Override in .orunmila/ignore (one path per line; "!entry" un-ignores a default).');
+}
+
+/**
+ * S4c (D-STAT): one line on the Claude Code version (as install finds it) and Orunmila's hooks: the gated events wired,
+ * those this version has and Orunmila does not hook (install adds them), and Orunmila's hooks on an event this version
+ * lacks, which exit 1: Claude Code checks the hook map against its own events, and such a file may be refused whole.
+ */
+function sayClaudeEvents(settings) {
+  const ce = require('../src/capture/claude-events');
+  const cv = ce.findClaudeVersion({});
+  const ours = Object.entries((settings && settings.hooks) || {})
+    .filter(([, es]) => Array.isArray(es) && es.some((e) => ((e && e.hooks) || []).some(ourHook)))
+    .map(([ev]) => ev);
+  const wired = ce.GATED.filter((ev) => ours.includes(ev));
+  const wiredWords = wired.length ? `${wired.join(' and ')} wired` : 'StopFailure and Interrupt not wired';
+  if (!cv.version) {
+    console.log(`  Claude Code: ${cv.words}; ${wiredWords}, not checked against a version (orunmila install --claude-version X.Y.Z)`);
+    return;
+  }
+  const lacking = ours.filter((ev) => ce.lacksEvent(cv.version, ev));
+  const unwired = ce.gatedFor(cv.version).wire.filter((ev) => !ours.includes(ev));
+  console.log(`  Claude Code: ${cv.words}; ${wiredWords}`);
+  if (unwired.length) console.log(`  This version has ${unwired.join(' and ')}, which Orunmila does not hook here: orunmila install adds ${unwired.length === 1 ? 'it' : 'them'}.`);
+  if (lacking.length) {
+    console.log(`  \x1b[31mOrunmila hooks ${lacking.join(' and ')}, which Claude Code ${cv.version} does not have\x1b[0m: it may refuse this settings file. orunmila install takes ${lacking.length === 1 ? 'it' : 'them'} out.`);
+    process.exitCode = 1;
+  }
 }
 
 /**

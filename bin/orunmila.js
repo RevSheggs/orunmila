@@ -1772,7 +1772,7 @@ function cmdLaws() {
     const res = evaluateTurn({
       claimText: String(claim.text),
       promptText: prompt && prompt.text ? String(prompt.text) : '',
-      turnEvents,
+      turnEvents: turnEvents.slice(0, turnEvents.indexOf(claim)),
       laws: active,
       strictProof,
       claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1',

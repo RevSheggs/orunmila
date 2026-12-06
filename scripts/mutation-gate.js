@@ -5189,6 +5189,17 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "RN-F10 regression restored",
+  "file": "bin/orunmila.js",
+  "test": "test/turn-boundaries.js",
+  "from": "turnEvents: turnEvents.slice(0, turnEvents.indexOf(claim)),",
+  "to": "turnEvents,",
+  "fails": [
+    "RN-F10:"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

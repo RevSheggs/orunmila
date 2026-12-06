@@ -1042,8 +1042,9 @@ pattern-IDs only — never raw substrings from the claim text.
 
 **Exit codes.** The reports (`orunmila report`, `json`, `trail --json`, `report --verdicts --json`) and `orunmila laws
 --check` exit 0 whatever they find: a phantom or an untracked write is in the output, never in the exit code, so a
-script reads the JSON. `orunmila verify` exits 1 when a record is broken, and names the line; `orunmila leak-check`
-exits 1 when it finds a value from the project's `.env`. An unknown command exits 1.
+script reads the JSON. A broken record is different: `orunmila verify` exits 1 and names the line, and `orunmila
+trail` (page or `--json`) exits 1 too, after writing everything and naming the break. `orunmila leak-check` exits 1
+when it finds a value from the project's `.env`. An unknown command exits 1.
 
 ### The homeward feedback loop
 

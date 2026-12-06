@@ -229,6 +229,15 @@ it('RN-F03 integrity: later readable events stay outside the verified trail in J
     const tick = log.append({ schema_version: 1, session_id: 'm1', source: 'process', agent: null, turn: null, sub_agent: null,
       observed_at: now.wall, mono_ns: now.mono, target: null, says: 'tick', detail: {}, cause_hint: null });
     assert.ok(tick.ok);
+    const cli = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'orunmila.js'), ...args], {
+      cwd: t.root,
+      env: { ...process.env, ORUNMILA_HOME: t.home },
+      encoding: 'utf8',
+    });
+    // O, 2026-12-06: a broken record makes the trail exit 1, as `verify` does; an intact one still exits 0.
+    const intact = cli('trail', '--marks', '--json', '--session', 'm1');
+    assert.strictEqual(intact.status, 0, `an intact record exits 0: ${intact.stderr}`);
+    assert.strictEqual(JSON.parse(intact.stdout).raw_integrity, undefined);
     const raw = path.join(dir, 'raw.jsonl');
     const lines = fs.readFileSync(raw, 'utf8').trimEnd().split('\n');
     const broken = lines.findIndex((line) => JSON.parse(line).says === 'read');
@@ -241,13 +250,8 @@ it('RN-F03 integrity: later readable events stay outside the verified trail in J
     assert.strictEqual(verified.raw.line, broken + 1);
     assert.strictEqual(verified.raw.reason, 'not canonical');
 
-    const cli = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'orunmila.js'), ...args], {
-      cwd: t.root,
-      env: { ...process.env, ORUNMILA_HOME: t.home },
-      encoding: 'utf8',
-    });
     const output = cli('trail', '--marks', '--json', '--facts-only', '--session', 'm1');
-    assert.strictEqual(output.status, 0, output.stderr);
+    assert.strictEqual(output.status, 1, `a broken record exits 1 (trail --marks --json): ${output.stderr}`);
     const trail = JSON.parse(output.stdout);
     assert.strictEqual(trail.facts_only, true);
     assert.strictEqual(trail.totals.touches, 0);
@@ -264,14 +268,15 @@ it('RN-F03 integrity: later readable events stay outside the verified trail in J
     fs.mkdirSync(path.join(t.root, '.orunmila'), { recursive: true });
     fs.writeFileSync(path.join(t.root, '.orunmila', 'redact'), 'src/a.js\n');
     const json = cli('trail', '--json', '--session', 'm1');
-    assert.strictEqual(json.status, 0, json.stderr);
+    assert.strictEqual(json.status, 1, `a broken record exits 1 (trail --json): ${json.stderr}`);
     const events = JSON.parse(json.stdout).raw_integrity.unverified_events;
     assert.ok(events.some((event) => event.path === '[redacted]'));
     assert.ok(!events.some((event) => event.path === 'src/a.js'));
 
     const page = path.join(t.root, 'trail.html');
     const plain = cli('trail', '--session', 'm1', '--out', page);
-    assert.strictEqual(plain.status, 0, plain.stderr);
+    assert.strictEqual(plain.status, 1, `a broken record exits 1 (trail page): ${plain.stderr}`);
+    assert.ok(fs.existsSync(page), 'the page is still written');
     assert.ok(plain.stdout.includes(trail.raw_integrity.message), plain.stdout);
     assert.ok(plain.stdout.includes('Later readable events (unverified)'));
     const html = fs.readFileSync(page, 'utf8');

@@ -115,7 +115,7 @@ Then:
 - Run `orunmila status` to see what is live.
 
 **For scripts.** `orunmila json`, `trail --json` and `report --verdicts --json` print JSON. The reports exit 0
-whatever they find, so read the JSON, not the exit code; `orunmila verify` exits 1 on a broken record and `leak-check`
+whatever they find, so read the JSON, not the exit code; `verify` and `trail` exit 1 on a broken record, `leak-check`
 on a found value: [exit codes](docs/GUIDE.md#machine-readable-output--feedback-loop).
 
 Claude Code is fully supported. Cursor is supported. Other agents are experimental:

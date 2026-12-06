@@ -5169,6 +5169,15 @@ MUTANTS.push({
   fails: ['RN-F03 integrity:'],
 });
 
+MUTANTS.push({
+  id: 'a broken record lets the trail exit 0',
+  file: 'bin/orunmila.js',
+  test: 'test/trail-marks.js',
+  from: '  if (!integrity) return;\n  process.exitCode = 1;\n',
+  to: '  if (!integrity) return;\n',
+  fails: ['RN-F03 integrity:'],
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

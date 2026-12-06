@@ -1242,8 +1242,14 @@ function keptTrail(sessionId, say) {
   return trail;
 }
 
+/**
+ * A broken record is named, and makes the trail exit 1, as `orunmila verify` does (O, 2026-12-06): a script that reads
+ * only the exit code must not take a trail cut short at a broken line for a whole one. Everything is still written.
+ * What the trail finds (phantoms, untracked writes) never changes the exit code; only the record's own integrity does.
+ */
 function sayRawIntegrity(integrity, say) {
   if (!integrity) return;
+  process.exitCode = 1;
   say(`Raw log incomplete. ${integrity.message} The trail covers only the verified raw-log prefix. Later readable events (unverified): ${integrity.unverified_events.length}.`);
 }
 
@@ -2728,6 +2734,8 @@ The Stain Map — read what happened
                                                   machine-readable trail; --facts-only drops the inferred lineage layer
   orunmila trail --json --marks [--facts-only] [--session ID]
                                                   the same, from the intake's session log: both witnesses on every row
+                                                  (each trail exits 1 when the record is broken, as verify does;
+                                                  what it finds never changes the exit code)
   orunmila report [--session ID] [--turn ID] [--archive STAMP]   terminal stain report (live, or a pinned snapshot)
   orunmila html [--session ID] [--out path] [--archive STAMP]    the old mismatch-only page (report --verdicts --html replaces it; removed no sooner than 2.0.0)
   orunmila json [--session ID] [--turn ID] [--include claim_text]   per-turn stain output (schema_version 1.0)

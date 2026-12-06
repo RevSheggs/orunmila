@@ -9,6 +9,13 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+### Upgrading
+
+- **`orunmila trail` exits 1 when the session's record is broken**, as `orunmila verify` does. Before, it exited 0
+  and, since the fix below, warned. Everything is still written (the JSON, the page, the warning); what the trail finds
+  (a phantom, an untracked write) still never changes its exit code. A script that treated any non-zero exit from
+  `trail` as "Orunmila failed to run" should now read it as "the record is broken" and run `orunmila verify`.
+
 ### Fixed
 
 - Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list later readable events separately as unverified.

@@ -55,7 +55,7 @@ change in what one means is named in this file first, in its release's upgrading
   trail page says it too, in the turn's Timeline column, its trail and its claim check ("Ended by an interrupt (source:
   user, reason: stop)", "Ended on an API error (rate_limit): ..."); on an interrupt the claim check says its claim is
   the last text the transcript held. A shared page and `trail --json` redact an error's code and details as they
-  redact other text.
+  redact other text. `orunmila demo` shows one: its second turn ended on an API error.
 - `orunmila install --claude-version X.Y.Z | unknown`: the Claude Code version, where `claude` is not on your PATH.
 - `orunmila status` names the Claude Code version, where it came from, and whether StopFailure and Interrupt are
   wired; it names PostToolUseFailure too for a Claude Code before 2.0.56, which does not have it, and says to update

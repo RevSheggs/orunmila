@@ -24,7 +24,7 @@
  *   - undisclosed     (edited a file no claim/ask covers — scope creep)
  *   - untracked_write (the sentinel saw a disk write the hooks never announced)
  * plus every trail channel: read (with hash), write, command, network, disk, and
- * a sub-agent (Task) touch; and each agent edit seen by both witnesses, as a real
+ * a sub-agent (Task) touch; a turn that ended on an API error (S6b); and each agent edit seen by both witnesses, as a real
  * session records it (DM1, F36). R3-11: and the intake's record of the same
  * session (seedDemoIntake: its header, the Sentinel's watch rows, the marks, the odù
  * log the Ọpọ́n replays from them), so the page shows the joint figure first, the
@@ -113,7 +113,9 @@ function turn2() {
     text:
       'I added input validation to src/handler.js. The tests now pass and the feature is verified working. I fixed it.',
   });
-  emit(t, { type: TYPES.TURN_END });
+  // S6b (H2): this turn ended on an API error (Claude Code's StopFailure, which carries the final text as Stop does), so
+  // the page shows how a turn ended when it was not an ordinary stop. Its claim and stains are as before.
+  emit(t, { type: TYPES.TURN_END, ended_by: 'stop_failure', error: 'overloaded' });
 }
 
 // Turn 3: the trail/glove turn. A read flows into a write (lineage edge), a
@@ -223,14 +225,14 @@ function seedDemoIntake(home) {
     add(mark(ms + 50, { source: 'hook', agent: 'claude-code', turn, cause_hint: call, target: file(p, outside), says: 'modified', detail: { tool: 'Edit', exit_status: 'pass', ...changed('a', 'b') } }));
     if (sentinel) add(mark(ms + 80, { source: 'sentinel', target: file(p, false), says: 'modified', detail: { root: project, ...changed('a', 'b') } }));
   };
-  const turn = (ms, id, body) => {
+  const turn = (ms, id, body, ended = {}) => {
     add(mark(ms, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'prompted', detail: { prompt: 'the demo prompt', from_human: true } }));
     body();
-    add(mark(ms + 4000, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'ended', detail: {} }));
+    add(mark(ms + 4000, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'ended', detail: ended }));
   };
   row(0, 'started', { watched_as: 'project', watchers: 3, beat_ms: 60000, skipped: {} });
   turn(1000, 'turn-1', () => edit(1500, 'turn-1', 'src/math.js'));
-  turn(6000, 'turn-2', () => {}); // the phantom edit: nothing written
+  turn(6000, 'turn-2', () => {}, { ended_by: 'stop_failure', error: 'overloaded' }); // the phantom edit: nothing written; ended on an API error (S6b)
   turn(11000, 'turn-3', () => {
     edit(11500, 'turn-3', 'src/server.js');
     edit(12000, 'turn-3', 'src/retry.js');

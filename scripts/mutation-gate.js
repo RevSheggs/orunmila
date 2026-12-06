@@ -3322,6 +3322,16 @@ const MUTANTS = [
   { id: 'HK6b-18 the shared copy gives every turn an error key', file: 'src/render/redact.js', test: 'test/redact.js',
     from: '      ...(t.error != null && { error: R.text(t.error) }),', to: '      error: t.error != null ? R.text(t.error) : t.error,',
     fails: ["S6b (H2): an API error's code and details"] },
+  // S6c (1.2.0, H2): the demo shows a turn that ended on an API error, in both logs.
+  { id: "HK6c-1 the demo's event log ends every turn with an ordinary stop", file: 'src/demo/seed.js', test: 'test/demo.js',
+    from: "  emit(t, { type: TYPES.TURN_END, ended_by: 'stop_failure', error: 'overloaded' });", to: '  emit(t, { type: TYPES.TURN_END });',
+    fails: ['S6b (H2): the demo shows a turn that ended on an API error'] },
+  { id: "HK6c-2 the demo's intake record drops a turn's ending", file: 'src/demo/seed.js', test: 'test/demo.js',
+    from: "says: 'ended', detail: ended }));", to: "says: 'ended', detail: {} }));",
+    fails: ['S6b (H2): the demo shows a turn that ended on an API error'] },
+  { id: "HK6c-3 the demo's intake record ends turn 2 with an ordinary stop", file: 'src/demo/seed.js', test: 'test/demo.js',
+    from: "turn(6000, 'turn-2', () => {}, { ended_by: 'stop_failure', error: 'overloaded' });", to: "turn(6000, 'turn-2', () => {});",
+    fails: ['S6b (H2): the demo shows a turn that ended on an API error'] },
 ];
 
 function copyRepo(root) {

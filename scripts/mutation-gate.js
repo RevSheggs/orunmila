@@ -3101,6 +3101,25 @@ const MUTANTS = [
   { id: "HK4a-6 the suite reads this machine's claude", file: 'test/helpers.js', test: 'test/claude-events.js',
     from: "if (process.env.ORUNMILA_CLAUDE_VERSION === undefined) process.env.ORUNMILA_CLAUDE_VERSION = 'unknown';", to: '',
     fails: ['S4a: the suite pins ORUNMILA_CLAUDE_VERSION'] },
+  // S4b (1.2.0, D-INST, D-SYNC): install writes StopFailure and Interrupt by version, fresh and on an upgrade.
+  { id: "HK4b-1 a fresh install ignores the version's events", file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: 'const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, gated });', to: 'const res = installClaudeCode(root, p, { tolerateExisting: wantsGate });',
+    fails: ['S4b: a fresh install for Claude Code 2.1.336', 'S4b: a fresh install for 2.1.100'] },
+  { id: 'HK4b-2 an upgrade adds nothing', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    const sync = syncGatedEvents(settings, gated);', to: '    const sync = { added: [], removed: [] };',
+    fails: ['S4b: install run again for 2.1.336'] },
+  { id: 'HK4b-3 an older version keeps the events it lacks', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '  for (const ev of gated.lacks) {', to: '  for (const ev of []) {',
+    fails: ['S4b: install run again for an older Claude Code'] },
+  { id: "HK4b-4 the user's own hook on a lacking event is taken out too", file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '        const left = e.hooks.filter((h) => !ourHook(h));', to: '        const left = [];',
+    fails: ['S4b: install run again for an older Claude Code'] },
+  { id: 'HK4b-5 an event already hooked is added again', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    if (list.some((e) => ((e && e.hooks) || []).some(runsStop))) continue;\n', to: '',
+    fails: ['S4b: install run again for 2.1.336'] },
+  { id: 'HK4b-6 a --claude-version that is not a version is taken', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    if (cv.error) {', to: '    if (false) {',
+    fails: ['S4b: --claude-version wins over ORUNMILA_CLAUDE_VERSION'] },
 ];
 
 function copyRepo(root) {

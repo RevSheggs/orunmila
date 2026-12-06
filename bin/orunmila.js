@@ -245,7 +245,7 @@ function lensState({ agentId = 'claude-code', global = false } = {}) {
 const orunmilaHome = () => process.env.ORUNMILA_HOME || path.join(os.homedir(), '.orunmila');
 const hookFor = (rel) => require('../src/runtime/install').hookCommand(orunmilaHome(), rel);
 
-function installClaudeCode(root, p, { tolerateExisting = false } = {}) {
+function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: [] } } = {}) {
   const settings = readJson(p, {});
   const existing = findExistingClaudeHooks(settings);
   if (existing.length) {
@@ -274,8 +274,68 @@ function installClaudeCode(root, p, { tolerateExisting = false } = {}) {
   mergeClaudeHook(settings, 'PostToolUse', '*', s('post-tool-use.js'));
   mergeClaudeHook(settings, 'PostToolUseFailure', '*', s('post-tool-use.js'));
   mergeClaudeHook(settings, 'Stop', '*', s('stop.js'));
+  // S4b (D-INST): StopFailure and Interrupt, each to stop.js (D-WIRE), only for a Claude Code known to have it.
+  for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', s('stop.js'));
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
   return { installed: true };
+}
+
+/**
+ * S4b (D-SYNC): an install run again makes Orunmila's own StopFailure and Interrupt entries match a known Claude Code
+ * version: each event it has and Orunmila does not hook yet gets stop.js through the starter; each it lacks loses every
+ * Orunmila entry (ourHook), the user's own kept. An unknown version changes nothing. Returns { added, removed }.
+ */
+function syncGatedEvents(settings, gated) {
+  const added = [];
+  const removed = [];
+  if (!gated.known) return { added, removed };
+  settings.hooks = settings.hooks || {};
+  const runsStop = (h) => {
+    if (!h || h.type !== 'command') return false;
+    const { words, at } = scriptOf(h.command);
+    if (at < 0) return false;
+    const script = path.basename(words[at]) === 'orunmila-start.js' ? String(words[at + 1] || '') : words[at];
+    return path.basename(script) === 'stop.js' && ourCommand(h.command);
+  };
+  for (const ev of gated.wire) {
+    const list = Array.isArray(settings.hooks[ev]) ? settings.hooks[ev] : [];
+    if (list.some((e) => ((e && e.hooks) || []).some(runsStop))) continue;
+    mergeClaudeHook(settings, ev, '*', hookFor('src/capture/claude-code/stop.js'));
+    added.push(ev);
+  }
+  for (const ev of gated.lacks) {
+    if (!Array.isArray(settings.hooks[ev])) continue;
+    let out = 0;
+    const kept = settings.hooks[ev]
+      .map((e) => {
+        if (!e || !Array.isArray(e.hooks)) return e;
+        const left = e.hooks.filter((h) => !ourHook(h));
+        out += e.hooks.length - left.length;
+        return { ...e, hooks: left };
+      })
+      .filter((e) => !e || !Array.isArray(e.hooks) || e.hooks.length);
+    if (!out) continue;
+    if (kept.length) settings.hooks[ev] = kept;
+    else delete settings.hooks[ev];
+    removed.push(ev);
+  }
+  return { added, removed };
+}
+
+/** S4b (D-INST): what install says about the Claude Code version and the two events it decides. */
+function sayGatedEvents(cv, gated) {
+  const { FLOORS } = require('../src/capture/claude-events');
+  const named = (evs) => evs.map((e) => `${e} (from ${FLOORS[e]})`).join(' and ');
+  if (!gated.known) {
+    console.log(`Claude Code's version: ${cv.words}.`);
+    console.log('StopFailure and Interrupt, which close a turn that ends on an API error or an interrupt, are not written:');
+    console.log('a Claude Code without them may refuse the settings file. To add them, give your Claude Code\'s version');
+    console.log('(claude --version prints it): orunmila install --claude-version X.Y.Z\n');
+    return;
+  }
+  if (gated.wire.length) console.log(`Claude Code ${cv.words} has ${named(gated.wire)}: ${gated.wire.length === 1 ? 'it is' : 'both are'} recorded.`);
+  if (gated.lacks.length) console.log(`Claude Code ${cv.words} has no ${named(gated.lacks)}, so ${gated.lacks.length === 1 ? 'it is' : 'they are'} not written; install again after updating Claude Code to add ${gated.lacks.length === 1 ? 'it' : 'them'}.`);
+  console.log('');
 }
 
 // Antigravity: { "orunmila": { "EventName": [{ "matcher": "...", "hooks": [{ "type": "command", "command": "..." }] }] } }
@@ -468,6 +528,23 @@ function cmdInstall() {
   }
 
   const global = args.includes('--global');
+  // S4b (D-VER): the Claude Code version decides StopFailure and Interrupt: --claude-version, else
+  // ORUNMILA_CLAUDE_VERSION, else `claude --version` from PATH. A --claude-version that is not a version is refused here,
+  // before anything is written.
+  let cv = null;
+  let gated = { known: false, wire: [], lacks: [] };
+  const vi = args.indexOf('--claude-version');
+  if (vi !== -1 || (adapter.id === 'claude-code' && !args.includes('--intake') && !args.includes('--gate-only'))) {
+    const ce = require('../src/capture/claude-events');
+    cv = ce.findClaudeVersion({ given: vi === -1 ? undefined : args[vi + 1] || '' });
+    if (cv.error) {
+      console.error(`Refusing: ${cv.error}. Nothing was written.`);
+      process.exitCode = 2;
+      return;
+    }
+    gated = ce.gatedFor(cv.version);
+    if (adapter.id !== 'claude-code') console.log(`--claude-version is for claude-code; ${adapter.label}'s hooks do not depend on it.`);
+  }
   const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
   fs.mkdirSync(path.dirname(p), { recursive: true });
 
@@ -541,7 +618,13 @@ function cmdInstall() {
     }
   }
   if (capturing && upgrade) {
-    console.log(`Orunmila is already installed in ${p}: its hooks run that starter, which now runs ${rt.version}. No hook was added.`);
+    // S4b (D-SYNC): StopFailure and Interrupt made to match a known Claude Code version; nothing else is added.
+    const settings = readJson(p, {});
+    const sync = syncGatedEvents(settings, gated);
+    if (sync.added.length || sync.removed.length) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    sayGatedEvents(cv, gated);
+    const did = [sync.added.length ? `Added: ${sync.added.join(', ')}.` : 'No hook was added.', sync.removed.length ? `Taken out (this Claude Code has no such event): Orunmila's ${sync.removed.join(', ')}.` : ''].filter(Boolean).join(' ');
+    console.log(`Orunmila is already installed in ${p}: its hooks run that starter, which now runs ${rt.version}. ${did}`);
     return;
   }
 
@@ -638,7 +721,8 @@ function cmdInstall() {
   }
 
   if (adapter.id === 'claude-code') {
-    const res = installClaudeCode(root, p, { tolerateExisting: wantsGate });
+    const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, gated });
+    if (res && res.installed) sayGatedEvents(cv, gated);
     if (res && res.installed === false) {
       captureInstalled = false;
       if (!wantsGate) {
@@ -2709,6 +2793,9 @@ THREE LENSES, installed separately (orunmila lenses — which do I have?):
 
 Install
   orunmila install [--agent ID] [--global]        the Stain Map alone (default agent: claude-code)
+  orunmila install --claude-version X.Y.Z | unknown
+                                                  the Claude Code version, when claude is not on PATH (the VS Code
+                                                  extension's): StopFailure and Interrupt are written only for one that has them
   orunmila install --with-gate [--agent ID]       both lenses, for claude-code or cursor (--with-laws is the original spelling)
   orunmila install --gate-only                    add the Closeout Gate to an existing Stain Map install
   orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first)

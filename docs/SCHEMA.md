@@ -232,6 +232,14 @@ The event log has no `schema_version` and is not yet fully specified here.
   links, a Windows 8.3 short name and a drive letter's case resolved). Absent
   when the payload names none. A session's project folder, for the watch proof,
   is the first `cwd` its events record.
+- **`prompt_source`** (optional, on a Claude Code `user_prompt`): who Claude
+  Code's prompt payload says sent the prompt, as it names it: `user`, `sdk`,
+  `system`, `loop_wakeup`, `schedule_wakeup`, `poll_event`, or a value added
+  later, kept as given. Only `user` and `sdk` count as a message from the user
+  for the Closeout Gate's block budget; a value Orunmila does not know is
+  judged by the prompt's opening tag, as a prompt with no `source` is. Absent
+  when the payload names none, and on a prompt the Stop hook fills in for a
+  turn that had none.
 - **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the
   standalone Sentinel's own watch rows, written by `orunmila watch` and
   `watch-fs` unless `ORUNMILA_WATCH_ROWS=0`. `says` is `started`, `tick` (a

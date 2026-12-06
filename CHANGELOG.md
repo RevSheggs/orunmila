@@ -15,6 +15,17 @@ change in what one means is named in this file first, in its release's upgrading
   and, since the fix below, warned. Everything is still written (the JSON, the page, the warning); what the trail finds
   (a phantom, an untracked write) still never changes its exit code. A script that treated any non-zero exit from
   `trail` as "Orunmila failed to run" should now read it as "the record is broken" and run `orunmila verify`.
+- **A `/loop` wakeup, a scheduled task, a peer or channel message and a poll event no longer refill the Closeout
+  Gate's block budget** (H6). Claude Code's prompt payload now says who sent each prompt (`source`); where it does,
+  only a message from the user or from a `-p` or Agent SDK program counts as one. Before, any prompt without a
+  `<task-notification>` or `<agent-message>` opening counted, so a wakeup gave the agent a fresh budget. Where the
+  payload names no source, or one Orunmila does not know, the opening-tag rule decides, as before. The intake's
+  prompt marks follow the same rule (`from_human`).
+
+### Added
+
+- `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
+  (docs/SCHEMA.md).
 
 ### Fixed
 

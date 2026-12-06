@@ -133,6 +133,9 @@ function handlePrompt(payload, adapter) {
   };
   const cwd = realCwd(payload, adapter);
   if (cwd) event.cwd = cwd; // W-D3: absent when the host gives none, so its events are as before
+  // H6 (1.2.0): who the host says sent the prompt; absent when it names no one, so older payloads' events are as before.
+  const source = adapter.fields.promptSource(payload);
+  if (source) event.prompt_source = source;
   append(event);
 }
 

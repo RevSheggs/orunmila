@@ -3040,6 +3040,19 @@ const MUTANTS = [
   { id: 'WS-8 orunmila watch-fs writes no rows', file: 'bin/orunmila.js', test: 'test/watch-standalone.js',
     from: '  const sentinel = startSentinel({ root, verbose: true, rows: choice.rows });', to: '  const sentinel = startSentinel({ root, verbose: true, rows: null });',
     fails: ['the Quickstart route end to end'] },
+  // H6 (1.2.0): the UserPromptSubmit payload's `source` says who sent the prompt.
+  { id: 'H6-1 the source is ignored and the opening tags decide', file: 'src/capture/agents.js', test: 'test/laws.js',
+    from: '        if (source !== undefined) return source;\n', to: '',
+    fails: ['gate hook: a prompt whose source is a wakeup'] },
+  { id: 'H6-2 the intake ignores the source', file: 'src/capture/agents.js', test: 'test/prompts.js',
+    from: '        if (source !== undefined) return source;\n', to: '',
+    fails: ["H6: the intake marks a prompt from_human by the payload's source"] },
+  { id: 'H6-3 capture does not record the source', file: 'src/capture/core.js', test: 'test/laws.js',
+    from: '  if (source) event.prompt_source = source;', to: '',
+    fails: ['gate hook: a prompt whose source is a wakeup'] },
+  { id: 'H6-4 an sdk prompt is not counted as a message', file: 'src/capture/agents.js', test: 'test/laws.js',
+    from: '  sdk: true,', to: '  sdk: false,',
+    fails: ['gate hook: a prompt whose source is a wakeup'] },
 ];
 
 function copyRepo(root) {

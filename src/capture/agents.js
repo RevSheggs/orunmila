@@ -88,6 +88,8 @@ const defaultFields = {
   // Whether a prompt is a message from the user, as opposed to one the host
   // wrote itself. Only a user's message refills the gate's block budget (NF54).
   promptFromHuman: () => true,
+  // Who the host says sent the prompt, as the host names it; null when its payload names no one (H6, 1.2.0).
+  promptSource: () => null,
   // The turn's final text as the Stop payload itself carries it: Claude Code's
   // `last_assistant_message`, or `claim` / `response` where a host passes the
   // text. '' when the host says the turn ended with no text; null when the
@@ -157,6 +159,22 @@ function readRange(input, extent) {
   return { range, kind: partial ? 'range' : 'full' };
 }
 
+// H6 (1.2.0): Claude Code's UserPromptSubmit `source` values, each with whether it is a person's message. A plain
+// object with no prototype, so a value such as "constructor" is simply not in it.
+const CLAUDE_PROMPT_SOURCES = Object.assign(Object.create(null), {
+  user: true,
+  sdk: true,
+  system: false,
+  loop_wakeup: false,
+  schedule_wakeup: false,
+  poll_event: false,
+});
+
+/** The payload's `source` when it is a non-empty string; otherwise null. */
+function promptSourceOf(p) {
+  return p && typeof p.source === 'string' && p.source ? p.source : null;
+}
+
 function withDefaults(adapter) {
   return Object.assign({}, adapter, {
     fields: Object.assign({}, defaultFields, adapter.fields || {}),
@@ -190,7 +208,18 @@ const REGISTRY = {
       // with `<task-notification>` and `<agent-message from=…>`. Its payload has
       // no origin field (2.1.314); in one session the opening tag matched the
       // transcript's origin.kind on 7 prompts of 7 (NF54).
-      promptFromHuman: (p) => !/^\s*<(?:task-notification|agent-message)[\s>]/.test(String(p.prompt || '')),
+      // H6 (1.2.0): the payload now names who sent the prompt in `source` (SDK 0.3.337's UserPromptSubmitHookInput:
+      // user, sdk, system, loop_wakeup, schedule_wakeup, poll_event; "may omit it while the field rolls out"). When it
+      // is one of those, it decides: user and sdk (`-p` and Agent SDK programs, counted as today) are a person's message;
+      // a wakeup, a scheduled task, the system (peer and channel messages, task notifications, auto-continuation) and a
+      // poll event are not, though their text opens with no tag. Absent, or a value not in that list: the opening tags,
+      // as before; capture records the value either way (`prompt_source`), so a new one is seen, not guessed.
+      promptFromHuman: (p) => {
+        const source = CLAUDE_PROMPT_SOURCES[promptSourceOf(p)];
+        if (source !== undefined) return source;
+        return !/^\s*<(?:task-notification|agent-message)[\s>]/.test(String(p.prompt || ''));
+      },
+      promptSource: (p) => promptSourceOf(p),
       // PostToolUseFailure has no tool_response: a Bash failure's code is the
       // first line of `error` ("Exit code N"; transcripts show "Error: Exit code
       // N"), its output the rest. Any other first line states no code (a

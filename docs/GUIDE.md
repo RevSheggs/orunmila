@@ -525,7 +525,13 @@ Code sends `stop_hook_active` in a Stop payload, but the gate does not rely on
 it: the protection is its own. Every block counts against a budget for each
 message the user sends (default 2). The agent's answers after a block do not
 refill it, and neither do the task notifications and sub-agent hand-backs that
-Claude Code writes into the conversation; the user's next message does. Before
+Claude Code writes into the conversation; the user's next message does. Where
+Claude Code's prompt payload says who sent the prompt (its `source`), that
+decides: a message from the user, or from a `-p` or Agent SDK program, refills
+the budget; a `/loop` wakeup, a scheduled task, a peer or channel message, a
+poll event and the rest Claude Code calls `system` do not. A `source` Orunmila
+does not know falls back to the opening-tag rule, and every prompt's `source`
+is kept in the log (`prompt_source`). Before
 the session's first counted message (for example, its first prompt was a
 notification, or Orunmila was installed mid-session), all blocks share one
 budget. Once spent, findings degrade to advice **and the exhaustion is

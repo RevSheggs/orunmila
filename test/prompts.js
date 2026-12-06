@@ -37,6 +37,19 @@ it("test 77: a prompt Claude Code wrote itself is listed, from_human false, and 
   assert.deepStrictEqual(promptsOf(marks, 't3'), { prompts: [{ text: '<task-notification>done</task-notification>', from_human: false }], continuation: false, refillsBudget: false });
 });
 
+it('H6: the intake marks a prompt from_human by the payload\'s source when it names one, by the opening tag otherwise', () => {
+  const ctx = { turn: 't1', observedAt: '2026-01-01T00:00:00.000Z' };
+  const fromHuman = (payload) => translatePayload({ hook_event_name: 'UserPromptSubmit', session_id: 's1', ...payload }, ctx).marks[0].mark.detail.from_human;
+  for (const source of ['loop_wakeup', 'schedule_wakeup', 'system', 'poll_event']) {
+    assert.strictEqual(fromHuman({ prompt: 'continue the work', source }), false, `${source} is not a person's message`);
+  }
+  assert.strictEqual(fromHuman({ prompt: '<task-notification>x</task-notification>', source: 'user' }), true, 'source user wins over the text');
+  assert.strictEqual(fromHuman({ prompt: 'run it', source: 'sdk' }), true, 'source sdk counts');
+  assert.strictEqual(fromHuman({ prompt: 'fix it' }), true, 'no source: plain text counts, as before');
+  assert.strictEqual(fromHuman({ prompt: '<task-notification>x</task-notification>' }), false, 'no source: the tag rule, as before');
+  assert.strictEqual(fromHuman({ prompt: '<agent-message from="a">x</agent-message>', source: 'a_kind_not_yet_known' }), false, 'an unknown source: the tag rule');
+});
+
 it('every prompt delivered in the turn is listed in order; one from a human refills the budget', () => {
   const marks = [prompted('t4', 'first'), prompted('t4', '<task-notification>x</task-notification>', false), prompted('t4', 'go all three')];
   const r = promptsOf(marks, 't4');

@@ -1104,6 +1104,45 @@ it('gate hook: before any message is counted, blocks share one budget instead of
   g.done();
 });
 
+// H6 (1.2.0): Claude Code's UserPromptSubmit names who sent the prompt in `source` (SDK 0.3.337: user, sdk, system,
+// loop_wakeup, schedule_wakeup, poll_event; "may omit it while the field rolls out"). A wakeup, a scheduled task, a
+// peer or channel message and a poll event are not a person's message, though their text carries no opening tag.
+it('gate hook: a prompt whose source is a wakeup, a schedule, the system or a poll event does not refill the budget (H6)', () => {
+  const h = hookSequence('budget-g');
+  const promptFrom = (text, source) => h.send('user-prompt-submit.js', { prompt: text, source });
+  const spend = () => {
+    for (let i = 0; i < DEFAULT_BLOCK_BUDGET + 1; i++) if (!isBlock(h.stop())) return;
+    assert.fail('the budget never ran out');
+  };
+  h.prompt('fix debit.ts'); // no source: an older Claude Code, counted as today
+  spend();
+  for (const source of ['loop_wakeup', 'schedule_wakeup', 'system', 'poll_event']) {
+    promptFrom('continue the debit.ts work', source); // plain text: no tag for the old rule to find
+    assert.ok(standsDown(h.stop()), `a ${source} prompt is not a message from the user`);
+  }
+  promptFrom(TASK_NOTE, 'user'); // a person who pasted a notification: the host's own word wins over the text
+  assert.ok(isBlock(h.stop()), 'source user counts, whatever the text opens with');
+  spend();
+  promptFrom('run the suite', 'sdk'); // `-p` and Agent SDK programs: counted, as they are today
+  assert.ok(isBlock(h.stop()), 'source sdk counts');
+  spend();
+  promptFrom('fix wallet.ts', 'a_kind_not_yet_known'); // an unknown value: the old tag rule decides, and it is recorded
+  assert.ok(isBlock(h.stop()), 'an unknown source falls back to the opening-tag rule');
+  spend();
+  promptFrom(TASK_NOTE, 'a_kind_not_yet_known');
+  assert.ok(standsDown(h.stop()), 'and that rule still sees a host-written prompt');
+  const prompts = fs.readFileSync(path.join(h.home, 'events.jsonl'), 'utf8').split('\n').filter(Boolean)
+    .map((l) => JSON.parse(l)).filter((e) => e.type === 'user_prompt' && e.session_id === 'budget-g');
+  // A Stop re-fire with no prompt opens a turn of its own, and the Stop fills in that turn's prompt with the transcript's
+  // last user text: '' here, with no transcript (core.js handleStop). Those name no sender.
+  const filled = prompts.filter((e) => e.text === '');
+  assert.ok(filled.length > 0 && filled.every((e) => !('prompt_source' in e)), 'a prompt the Stop filled in names no source');
+  assert.deepStrictEqual(prompts.filter((e) => e.text !== '').map((e) => ('prompt_source' in e ? e.prompt_source : 'ABSENT')),
+    ['ABSENT', 'loop_wakeup', 'schedule_wakeup', 'system', 'poll_event', 'user', 'sdk', 'a_kind_not_yet_known', 'a_kind_not_yet_known'],
+    'each prompt records the source it came with, and none when the payload has none');
+  h.done();
+});
+
 // --- test 40: the N10 race, on both witnesses' consumers --------------------
 // When Claude Code's Stop hook fires, the transcript can still end on an
 // earlier assistant block of the turn (5 of 5 probe runs, Phase 0 re-run). The

@@ -236,7 +236,7 @@ function installHooksForBench(taskDir, agentId) {
     const settings = {
       hooks: {
         UserPromptSubmit: [{ matcher: '*', hooks: [{ type: 'command', command: s('user-prompt-submit.js') }] }],
-        PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [{ type: 'command', command: s('pre-tool-use.js') }] }],
+        PreToolUse: [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: s('pre-tool-use.js') }] }],
         PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: s('post-tool-use.js') }] }],
         PostToolUseFailure: [{ matcher: '*', hooks: [{ type: 'command', command: s('post-tool-use.js') }] }],
         Stop: [{ matcher: '*', hooks: [{ type: 'command', command: s('stop.js') }] }],

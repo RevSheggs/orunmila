@@ -99,4 +99,80 @@ it('H4b: Start-Process -Verb RunAs asks for administrator rights, in any case an
   assert.strictEqual(asksElevation('sudo npm i -g x'), true, 'sudo as before');
 });
 
+// H5a: NotebookEdit (SDK NotebookEditInput: notebook_path, new_source, cell_id, edit_mode) is a write. Before, it was a
+// generic tool call with no path and no diff, and its PreToolUse never fired (the matcher named Write|Edit|MultiEdit).
+const { spawnSync } = require('child_process');
+const BIN = path.join(__dirname, '..', 'bin', 'orunmila.js');
+const NB = (cells) => JSON.stringify({ cells: cells.map((s) => ({ cell_type: 'code', source: [s], metadata: {}, outputs: [] })), nbformat: 4, nbformat_minor: 5, metadata: {} }, null, 1) + '\n';
+
+it('H5a: NotebookEdit is a write; the file it names is notebook_path', () => {
+  assert.strictEqual(agents.defaultClassifyTool('NotebookEdit', {}), 'write');
+  assert.strictEqual(agents.REGISTRY['claude-code'].fields.filePath({ notebook_path: '/p/a.ipynb', new_source: 'x' }), '/p/a.ipynb');
+  assert.strictEqual(agents.REGISTRY['claude-code'].fields.filePath({ file_path: '/p/b.ts' }), '/p/b.ts', 'file_path first, as before');
+});
+
+it('H5a: a NotebookEdit is captured as a file_write of the notebook, with its diff, through PreToolUse and PostToolUse', () => {
+  const home = tmpHome();
+  const work = fs.mkdtempSync(path.join(require('os').tmpdir(), 'h5a-'));
+  const nb = path.join(work, 'a.ipynb');
+  fs.writeFileSync(nb, NB(['x = 1']));
+  const env = { ORUNMILA_HOME: home };
+  const input = { notebook_path: nb, cell_id: 'c1', new_source: 'x = 2', edit_mode: 'replace' };
+  assert.strictEqual(run(HOOK('pre-tool-use.js'), { env, input: JSON.stringify({ session_id: 'S', hook_event_name: 'PreToolUse', tool_name: 'NotebookEdit', tool_input: input, tool_use_id: 'toolu_nb' }) }).status, 0);
+  fs.writeFileSync(nb, NB(['x = 2']));
+  assert.strictEqual(run(HOOK('post-tool-use.js'), { env, input: JSON.stringify(post('NotebookEdit', input, { notebook_path: nb, new_source: 'x = 2' }, { tool_use_id: 'toolu_nb' })) }).status, 0);
+  const w = readEvents(home).filter((e) => e.type === 'file_write');
+  assert.strictEqual(w.length, 1, JSON.stringify(readEvents(home)));
+  assert.strictEqual(w[0].path, nb);
+  assert.ok(/-\s*"x = 1"/.test(w[0].diff) && /\+\s*"x = 2"/.test(w[0].diff), w[0].diff);
+  assert.ok(!readEvents(home).some((e) => e.type === 'tool_call'), 'no generic tool call');
+  rmrf(home);
+  rmrf(work);
+});
+
+it('H5a: the intake marks a NotebookEdit as a file write of notebook_path', () => {
+  const ctx = { turn: 't4', observedAt: '2026-11-16T10:00:00.000Z' };
+  const m = translatePayload({ ...post('NotebookEdit', { notebook_path: '/p/a.ipynb', new_source: 'x' }, {}), session_id: SID }, ctx).marks[0].mark;
+  assert.deepStrictEqual([m.target, m.detail.tool], [{ kind: 'file', path: '/p/a.ipynb' }, 'NotebookEdit']);
+});
+
+function installIn(proj, home, extra = []) {
+  return spawnSync(process.execPath, [BIN, 'install', ...extra], { cwd: proj, encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, ORUNMILA_HOME: path.join(home, '.orunmila'), ORUNMILA_INTAKE_PORT: '0' } });
+}
+const settingsOf = (proj) => JSON.parse(fs.readFileSync(path.join(proj, '.claude', 'settings.json'), 'utf8'));
+
+it('H5a: a fresh install snapshots NotebookEdit before it runs (PreToolUse matcher)', () => {
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'h5a-home-'));
+  const proj = fs.mkdtempSync(path.join(require('os').tmpdir(), 'h5a-proj-'));
+  try {
+    const r = installIn(proj, home);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.deepStrictEqual(settingsOf(proj).hooks.PreToolUse.map((e) => e.matcher), ['Write|Edit|MultiEdit|NotebookEdit']);
+  } finally {
+    rmrf(home);
+    rmrf(proj);
+  }
+});
+
+it("H5a: an install run again gives Orunmila's own PreToolUse entry NotebookEdit and says so; a user's own entry is untouched", () => {
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'h5a-home-'));
+  const proj = fs.mkdtempSync(path.join(require('os').tmpdir(), 'h5a-proj-'));
+  try {
+    assert.strictEqual(installIn(proj, home).status, 0);
+    const s = settingsOf(proj);
+    s.hooks.PreToolUse[0].matcher = 'Write|Edit|MultiEdit'; // as 1.1.x wrote it
+    s.hooks.PreToolUse.push({ matcher: 'Write|Edit|MultiEdit', hooks: [{ type: 'command', command: 'node ./mine.js' }] });
+    fs.writeFileSync(path.join(proj, '.claude', 'settings.json'), JSON.stringify(s, null, 2));
+    const r = installIn(proj, home);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.deepStrictEqual(settingsOf(proj).hooks.PreToolUse.map((e) => e.matcher), ['Write|Edit|MultiEdit|NotebookEdit', 'Write|Edit|MultiEdit']);
+    assert.ok(/NotebookEdit/.test(r.stdout), r.stdout);
+    const again = installIn(proj, home);
+    assert.ok(!/NotebookEdit/.test(again.stdout), 'said once, when it changed: ' + again.stdout);
+  } finally {
+    rmrf(home);
+    rmrf(proj);
+  }
+});
+
 runAll();

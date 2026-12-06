@@ -48,7 +48,8 @@ const path = require('path');
 // purpose: over-recognizing a tool name from another agent is harmless (that
 // agent never emits it), while a missing name silently drops a touch.
 
-const WRITE_TOOLS = /^(write|edit|multiedit|create_file|edit_file|apply_patch|str_replace_editor|str_replace_based_edit_tool|write_file|insert_edit_into_file|replace_in_file|fsWrite|fsAppend)$/i;
+// H5a (1.2.0): NotebookEdit (Claude Code; its file is notebook_path) was a generic tool call: no path, no diff.
+const WRITE_TOOLS = /^(write|edit|multiedit|notebookedit|create_file|edit_file|apply_patch|str_replace_editor|str_replace_based_edit_tool|write_file|insert_edit_into_file|replace_in_file|fsWrite|fsAppend)$/i;
 const READ_TOOLS = /^(read|read_file|view_file|cat_file|open_file|fsRead|readFile|list_dir)$/i;
 const PATTERN_READ_TOOLS = /^(glob|grep|search|codebase_search|file_search|grep_search|ripgrep|find|find_by_name)$/i;
 // H4a (1.2.0): PowerShell is Claude Code's shell tool on Windows (the hooks reference: "a hook that matches only `Bash`
@@ -106,7 +107,7 @@ const defaultFields = {
     return given.find((v) => v.trim()) || '';
   },
   transcriptPath: (p) => p.transcript_path || p.transcriptPath || p.transcript || null,
-  filePath: (input) => input.file_path || input.path || input.filePath || input.target_file || null,
+  filePath: (input) => input.file_path || input.path || input.filePath || input.target_file || input.notebook_path || null,
   command: (input) => input.command || input.cmd || input.script || '',
   pattern: (input) => input.pattern || input.query || input.regex || input.glob || null,
   url: (input) => input.url || input.uri || input.query || null,
@@ -212,7 +213,8 @@ const REGISTRY = {
       stop: 'Stop',
     },
     // preTool matcher: which tools should be snapshotted before they run.
-    preToolMatcher: 'Write|Edit|MultiEdit',
+    // H5a: NotebookEdit too, so its before-snapshot is taken (install writes this matcher; an upgrade moves 1.1.x's).
+    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit',
     // Its Stop payload carries the turn's final text, so the transcript is never
     // read for the claim: when Stop fires, the transcript can still end on an
     // earlier block of the turn (N10). Other agents' payloads are not measured.

@@ -26,6 +26,9 @@ change in what one means is named in this file first, in its release's upgrading
   version it finds has them (`claude --version`, or `--claude-version X.Y.Z`), and takes Orunmila's own entries out of
   either when the version found lacks it; your own hooks are never touched. With no version known it changes neither,
   and says how to give one. To get the two new events on an existing install: update, then run `orunmila install`.
+- **`orunmila install` run again changes the matcher of Orunmila's own PreToolUse hook** from `Write|Edit|MultiEdit` to
+  `Write|Edit|MultiEdit|NotebookEdit`, and says so, so a NotebookEdit's notebook is snapshotted before it changes. Only an
+  entry running Orunmila's `pre-tool-use.js` with exactly the old matcher is changed; one you edited is left as it is.
 - **`orunmila install --intake` now looks up the Claude Code version too**, as a plain install does, and does the same
   with the two events for the intake: it sends each the version has to the intake (by the command sender), and takes
   Orunmila's own entries out of either the version lacks, the Stain Map's included. A `--claude-version` that is not a
@@ -43,6 +46,8 @@ change in what one means is named in this file first, in its release's upgrading
   own forms: `Select-String` (and `sls`) and Windows' `findstr` are pattern matches, as `grep` is, so a claim resting
   on one alone is not taken as read; and `Start-Process ... -Verb RunAs` is recorded as asking for administrator
   rights, as `sudo` is (the intake's `elevated`).
+- **A NotebookEdit is recorded as a file write of the notebook** (H5), with its diff, on both routes; before, it was a
+  generic tool call with no path and no diff. Its file is the tool's `notebook_path`.
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
   (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
 - **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook

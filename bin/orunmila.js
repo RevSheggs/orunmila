@@ -270,7 +270,7 @@ function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: 
   // inside double quotes for the shell that runs the hook command on every platform.
   const s = (name) => hookFor(`src/capture/claude-code/${name}`);
   mergeClaudeHook(settings, 'UserPromptSubmit', '*', s('user-prompt-submit.js'));
-  mergeClaudeHook(settings, 'PreToolUse', 'Write|Edit|MultiEdit', s('pre-tool-use.js'));
+  mergeClaudeHook(settings, 'PreToolUse', getAdapter('claude-code').preToolMatcher, s('pre-tool-use.js')); // H5a: + NotebookEdit
   mergeClaudeHook(settings, 'PostToolUse', '*', s('post-tool-use.js'));
   mergeClaudeHook(settings, 'PostToolUseFailure', '*', s('post-tool-use.js'));
   mergeClaudeHook(settings, 'Stop', '*', s('stop.js'));
@@ -320,6 +320,25 @@ function syncGatedEvents(settings, gated) {
     removed.push(ev);
   }
   return { added, removed };
+}
+
+/**
+ * H5a (1.2.0): an install run again gives Orunmila's own PreToolUse entry the matcher this version writes, when it
+ * holds exactly the one 1.1.x wrote (`Write|Edit|MultiEdit`), so a NotebookEdit's before-snapshot is taken. An entry
+ * whose matcher the user changed, and every entry that is not Orunmila's pre-tool-use.js, are left as they are.
+ * Returns whether anything changed.
+ */
+const OLD_PRE_TOOL_MATCHER = 'Write|Edit|MultiEdit';
+function syncPreToolMatcher(settings) {
+  const now = getAdapter('claude-code').preToolMatcher;
+  let changed = false;
+  for (const e of (settings && settings.hooks && Array.isArray(settings.hooks.PreToolUse) ? settings.hooks.PreToolUse : [])) {
+    if (!e || e.matcher !== OLD_PRE_TOOL_MATCHER || !Array.isArray(e.hooks)) continue;
+    if (!e.hooks.some((h) => ourHook(h) && hookScript(h) === 'pre-tool-use.js')) continue;
+    e.matcher = now;
+    changed = true;
+  }
+  return changed;
 }
 
 /** S4b (D-INST): what install says about the Claude Code version and the two events it decides; `cmd`, the install to run again. */
@@ -621,8 +640,10 @@ function cmdInstall() {
     // S4b (D-SYNC): StopFailure and Interrupt made to match a known Claude Code version; nothing else is added.
     const settings = readJson(p, {});
     const sync = syncGatedEvents(settings, gated);
-    if (sync.added.length || sync.removed.length) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    const matcherMoved = syncPreToolMatcher(settings); // H5a
+    if (sync.added.length || sync.removed.length || matcherMoved) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
     sayGatedEvents(cv, gated);
+    if (matcherMoved) console.log("Orunmila's PreToolUse hook now also snapshots a NotebookEdit's notebook before it runs, so its change is recorded as a file write.");
     const did = [sync.added.length ? `Added: ${sync.added.join(', ')}.` : 'No hook was added.', sync.removed.length ? `Taken out (this Claude Code has no such event): Orunmila's ${sync.removed.join(', ')}.` : ''].filter(Boolean).join(' ');
     console.log(`Orunmila is already installed in ${p}: its hooks run that starter, which now runs ${rt.version}. ${did}`);
     return;

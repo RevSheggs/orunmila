@@ -4,7 +4,7 @@
       { "matcher": "*", "hooks": [{ "type": "command", "command": "node /absolute/path/to/orunmila/src/capture/claude-code/user-prompt-submit.js" }] }
     ],
     "PreToolUse": [
-      { "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "node /absolute/path/to/orunmila/src/capture/claude-code/pre-tool-use.js" }] }
+      { "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "node /absolute/path/to/orunmila/src/capture/claude-code/pre-tool-use.js" }] }
     ],
     "PostToolUse": [
       { "matcher": "*", "hooks": [{ "type": "command", "command": "node /absolute/path/to/orunmila/src/capture/claude-code/post-tool-use.js" }] }

@@ -5757,6 +5757,88 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-5a-1 NotebookEdit is not a write",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "^(write|edit|multiedit|notebookedit|create_file|",
+  "to": "^(write|edit|multiedit|create_file|",
+  "fails": [
+    "H5a: NotebookEdit is a write",
+    "H5a: a NotebookEdit is captured",
+    "H5a: the intake marks a NotebookEdit"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-2 notebook_path is not read",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": " || input.target_file || input.notebook_path || null,",
+  "to": " || input.target_file || null,",
+  "fails": [
+    "H5a: NotebookEdit is a write",
+    "H5a: a NotebookEdit is captured",
+    "H5a: the intake marks a NotebookEdit"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-3 install keeps 1.1.x's PreToolUse matcher",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit',",
+  "to": "    preToolMatcher: 'Write|Edit|MultiEdit',",
+  "fails": [
+    "H5a: a fresh install snapshots NotebookEdit",
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-4 an upgrade leaves the old matcher",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    e.matcher = now;\n    changed = true;",
+  "to": "    void now;",
+  "fails": [
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-5 an upgrade moves a user's own matcher too",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    if (!e.hooks.some((h) => ourHook(h) && hookScript(h) === 'pre-tool-use.js')) continue;",
+  "to": "",
+  "fails": [
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-6 an upgrade does not say it moved the matcher",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    if (matcherMoved) console.log(",
+  "to": "    if (false) console.log(",
+  "fails": [
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-7 an upgrade does not write the moved matcher",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "if (sync.added.length || sync.removed.length || matcherMoved) fs.writeFileSync",
+  "to": "if (sync.added.length || sync.removed.length) fs.writeFileSync",
+  "fails": [
+    "H5a: an install run again"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

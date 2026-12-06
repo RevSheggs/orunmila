@@ -636,7 +636,14 @@ state):
   (`; echo $?` and `|| true` do; `&&` does not), and no `||` directly before it;
 - not piped, unless `set -o pipefail` is an earlier step on the same line (the
   word in a comment or a `PIPESTATUS` echo does not count);
-- with no failed test run after it in the turn.
+- with no failed test run or successful hook-recorded write after it in the
+  turn.
+
+If a write follows a pass, the run remains in the record and strict closeout
+asks for a fresh run. The Stain Map labels the current claim unverifiable and
+shows the earlier run and write. This is a conservative freshness check. The
+runner's inputs are unknown, so even a README edit can make a pass stale.
+Sentinel writes correlated by time are not used to age the pass.
 
 A finding then lists the runs that proved nothing. On the recorded sessions of
 the one machine it was measured on (one user's work), the switch took the
@@ -966,6 +973,11 @@ by any program, can be credited as the Sentinel's record of that edit, and the
 joint figure can be slightly high for followed folders (found in fix round 3d,
 F9; to be fixed in the next update).
 
+A claim naming a PR only as review context still needs its own work receipt.
+An explicit PR landing assertion uses the captured PR state. If one assertion
+says a named file was fixed in a PR and shipped, both parts need receipts.
+A local edit cannot establish a merge, and a merge cannot establish the named edit.
+
 Claim and subtask extraction is **regex and keyword heuristics, not NLP**. It is
 tuned to catch obvious phantom / dropped / undisclosed patterns, not to parse
 every sentence. Sharpening it without adding paid API calls is the most valuable
@@ -1042,8 +1054,9 @@ pattern-IDs only — never raw substrings from the claim text.
 
 **Exit codes.** The reports (`orunmila report`, `json`, `trail --json`, `report --verdicts --json`) and `orunmila laws
 --check` exit 0 whatever they find: a phantom or an untracked write is in the output, never in the exit code, so a
-script reads the JSON. `orunmila verify` exits 1 when a record is broken, and names the line; `orunmila leak-check`
-exits 1 when it finds a value from the project's `.env`. An unknown command exits 1.
+script reads the JSON. A broken record is different: `orunmila verify` exits 1 and names the line, and `orunmila
+trail` (page or `--json`) exits 1 too, after writing everything and naming the break. `orunmila leak-check` exits 1
+when it finds a value from the project's `.env`. An unknown command exits 1.
 
 ### The homeward feedback loop
 
@@ -1160,7 +1173,14 @@ judges AI here.
   800-turn / 1.5 MB session renders in tens of milliseconds. The log never
   rotates automatically — that would silently discard your trail — but `orunmila
   status` shows its size and `orunmila prune [--keep N]` caps it to the N
-  most-recent whole sessions on demand. Full command output is kept in local
+  most-recent whole sessions on demand. Standalone Sentinel observations do not
+  carry a session ID. Prune keeps disk writes and watch rows at or after the
+  earliest timestamp in the retained sessions, plus each folder's last watch
+  row before that time. The lower bound is inclusive and there is no upper
+  bound. A later write stays available to any applicable time window, without
+  being assigned to a retained session by prune. Undated Sentinel rows stay,
+  and if the kept sessions have no timestamp all Sentinel rows stay. Full
+  command output is kept in local
   sidecars (`~/.orunmila/output/`), uncapped by design so the trail is complete;
   nothing leaves the machine.
 

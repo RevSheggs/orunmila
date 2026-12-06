@@ -9,9 +9,28 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+### Upgrading
+
+- **`orunmila trail` exits 1 when the session's record is broken**, as `orunmila verify` does. Before, it exited 0
+  and, since the fix below, warned. Everything is still written (the JSON, the page, the warning); what the trail finds
+  (a phantom, an untracked write) still never changes its exit code. A script that treated any non-zero exit from
+  `trail` as "Orunmila failed to run" should now read it as "the record is broken" and run `orunmila verify`.
+
 ### Fixed
 
-- Reattach Sentinel directory watches after a watched subtree is replaced, and retire handles for vanished directories.
+- Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list later readable events separately as unverified.
+- Apply the claims-block switch to `laws --check`, matching the live gate.
+- Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn.
+- Keep distinct full file paths in compound claims even when their basenames match.
+- Preserve standalone Sentinel disk writes needed by sessions retained by `prune`.
+- Reattach Sentinel directory watches after a watched subtree is replaced, while preserving queued child deletions.
+- Separate a torn flat-log tail from the next appended record without rewriting the existing fragment.
+- A compound file-change and PR-delivery claim requires evidence for both
+  parts. An OPEN or CLOSED PR contradicts delivery even after a local edit.
+- Match qualified pull-request claims to the captured host and repository, while retaining number-only legacy receipts for bare claims.
+- With strict proof enabled, a passing test run remains in the record, but a
+  later hook-recorded write in the same turn makes it stale for closeout.
+  The gate names the write and the Stain Map shows both pieces of evidence.
 
 ## [1.1.1] — 2026-12-04
 

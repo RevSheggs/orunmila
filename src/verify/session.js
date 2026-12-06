@@ -344,6 +344,30 @@ function failWords(l, name) {
   return `Record broken at ${where(log, f.part, f.line)}: ${chainWords(f.reason, f.line, log, f.part)}.`;
 }
 
+/** Complete, schema-readable marks strictly beyond a failed raw-chain position. For display only. */
+function* unverifiedRawMarks(dir, firstPart, firstLine) {
+  for (let part = firstPart; ; part++) {
+    const file = partFile(dir, 'raw', part);
+    if (!fs.existsSync(file)) break;
+    const bytes = readBytes(file);
+    let from = 0;
+    for (let line = 1; ; line++) {
+      const end = bytes.indexOf(0x0a, from);
+      if (end < 0) break;
+      if (part > firstPart || line >= firstLine) {
+        let rec;
+        try {
+          rec = JSON.parse(bytes.toString('utf8', from, end));
+        } catch {
+          rec = null;
+        }
+        if (rec && checkMark(rec).length === 0) yield { rec, part, line };
+      }
+      from = end + 1;
+    }
+  }
+}
+
 function verifySession(dir) {
   const raw = checkLog(dir, 'raw');
   const quarantine = checkLog(dir, 'quarantine');
@@ -515,4 +539,4 @@ function latestObservedAt(dir) {
   return at;
 }
 
-module.exports = { verifySession, checkLog, fileWords, latestObservedAt };
+module.exports = { verifySession, checkLog, failWords, unverifiedRawMarks, fileWords, latestObservedAt };

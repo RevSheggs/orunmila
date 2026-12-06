@@ -124,8 +124,8 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       stat = fs.statSync(abs);
     } catch {
       // Path vanished (delete/rename). Still report it so the store can record
-      // a deletion; don't try to watch it.
-      detachTree(abs);
+      // a deletion. Its own watcher may still have queued child deletions.
+      // Let those reach the store; attach() retires the old tree on replacement.
       onPath(abs);
       return;
     }

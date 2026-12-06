@@ -376,4 +376,36 @@ it('RN-F01: a replaced watched directory captures later edits with both Sentinel
 });
 
 
+it('RN-F01: a parent deletion notification leaves the child watcher time to report its file', () => {
+  const { EventEmitter } = require('events');
+  const { createWalker } = require('../src/capture/fs-sentinel/walker');
+  const root = tmpDir();
+  const dir = path.join(root, 'src');
+  const file = path.join(dir, 'value.txt');
+  const calls = new Map();
+  const seen = [];
+  const originalWatch = fs.watch;
+  fs.mkdirSync(dir);
+  fs.writeFileSync(file, 'first');
+  fs.watch = (dir, _options, callback) => {
+    const watcher = new EventEmitter();
+    let closed = false;
+    watcher.close = () => { closed = true; watcher.emit('close'); };
+    calls.set(dir, (name) => { if (!closed) callback('rename', name); });
+    return watcher;
+  };
+  const walker = createWalker({ root, isIgnored: () => false, onPath: (p) => seen.push(p), onError: (err) => { throw err; } });
+  try {
+    assert.deepStrictEqual(walker.start(), [file]);
+    fs.rmSync(dir, { recursive: true });
+    calls.get(root)('src');
+    calls.get(dir)('value.txt');
+    assert.deepStrictEqual(seen, [dir, file], 'a queued child deletion must still reach the hash store');
+  } finally {
+    walker.close();
+    fs.watch = originalWatch;
+    rmrf(root);
+  }
+});
+
 runAll('intake-sentinel');

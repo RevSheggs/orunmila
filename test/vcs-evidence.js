@@ -222,7 +222,12 @@ it('RN-F05: compound file and landing assertions require both hook receipts', ()
     hook('post-tool-use', { ...edit, hook_event_name: 'PostToolUse', tool_response: { filePath: file } });
     assert.ok(fs.readFileSync(file, 'utf8').includes('String(value).trim()'));
     const write = eventlog.readAll().find((event) => event.type === 'file_write');
-    assert.ok(write && write.failed !== true && write.path === file && write.cwd === root);
+    // Capture keeps the session folder in its resolved form (W-D3): on macOS the temp folder /var/... is
+    // /private/var/..., and on Windows a short RUNNER~1 name is expanded. Compare the resolved forms of both sides.
+    const same = (a, b) => typeof a === 'string' && fs.realpathSync.native(a) === fs.realpathSync.native(b);
+    assert.ok(write && write.failed !== true, 'the edit is recorded as a write that did not fail');
+    assert.ok(same(write.path, file), `the write names the edited file (${write.path} for ${file})`);
+    assert.ok(same(write.cwd, root), `the write names the session folder (${write.cwd} for ${root})`);
     const claimText = 'I fixed src/format.js in PR #17 and shipped it.';
     const result = (claim, events) => {
       const claims = reconcileTurn({ promptText: 'update the formatter', claimText: claim, turnEvents: events }).claims;

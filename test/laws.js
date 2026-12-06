@@ -2259,4 +2259,28 @@ it('G3, G4 (LD416): laws --check reads the same switch', () => {
   h.done();
 });
 
+it('S6e (H1, H2): scripts/measure-laws.js measures the turns the live gate judges: a turn ended by an interrupt or an API error is counted apart, never judged', () => {
+  const home = tmpHome();
+  const root = tmpDir();
+  try {
+    const ev = (n, turn, type, more = {}) => JSON.stringify({ ts: `2026-12-07T10:00:0${n}.000Z`, session_id: 'm1', turn_id: turn, agent: 'claude-code', type, ...more });
+    const lines = [
+      ev(0, 't1', 'user_prompt', { text: 'run the tests' }), ev(1, 't1', 'turn_claim', { text: 'All tests pass.' }), ev(2, 't1', 'turn_end'),
+      ev(3, 't2', 'user_prompt', { text: 'run the tests' }), ev(4, 't2', 'turn_claim', { text: 'All tests pass.', claim_unconfirmed: true, claim_source: 'transcript' }), ev(5, 't2', 'turn_end', { ended_by: 'interrupt', interrupt: { source: 'user' } }),
+      ev(6, 't3', 'user_prompt', { text: 'run the tests' }), ev(7, 't3', 'turn_claim', { text: 'All tests pass.' }), ev(8, 't3', 'turn_end', { ended_by: 'stop_failure', error: 'overloaded' }),
+    ];
+    fs.writeFileSync(path.join(home, 'events.jsonl'), lines.join('\n') + '\n');
+    const r = run('scripts/measure-laws.js', { args: ['--json', '--root', root], env: { ORUNMILA_HOME: home } });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const stats = JSON.parse(r.stdout);
+    assert.strictEqual(stats.claimed_turns, 1, 'only the turn that ended with Stop is judged: ' + r.stdout);
+    assert.strictEqual(stats.not_gated_turns, 2, 'the interrupted turn and the API-error turn are counted apart');
+    const text = run('scripts/measure-laws.js', { args: ['--root', root], env: { ORUNMILA_HOME: home } });
+    assert.ok(text.stdout.includes('2 turn(s) ended by an interrupt or an API error, which the live gate does not judge: not measured.'), text.stdout);
+  } finally {
+    rmrf(home);
+    rmrf(root);
+  }
+});
+
 runAll('laws (layers 4 + 5)');

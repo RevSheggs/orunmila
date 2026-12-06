@@ -3366,6 +3366,13 @@ const MUTANTS = [
   { id: "HK6d-11 the interrupt's reasons lack permission_denied", file: 'src/capture/agents.js', test: 'test/strip.js',
     from: "  reason: Object.freeze(['stop', 'permission_denied', 'rewind', 'other']),", to: "  reason: Object.freeze(['stop', 'rewind', 'other']),",
     fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  // S6e (1.2.0, H1, H2): scripts/measure-laws.js measures only the turns the live gate judges.
+  { id: 'HK6e-1 measure-laws judges a turn the gate never judges', file: 'scripts/measure-laws.js', test: 'test/laws.js',
+    from: "    if (turnEvents.some((e) => e.type === TYPES.TURN_END && typeof e.ended_by === 'string' && e.ended_by)) {", to: '    if (false) {',
+    fails: ['S6e (H1, H2): scripts/measure-laws.js'] },
+  { id: 'HK6e-2 measure-laws does not say what it left out', file: 'scripts/measure-laws.js', test: 'test/laws.js',
+    from: 'console.log(`${stats.not_gated_turns} turn(s) ended by an interrupt or an API error, which the live gate does not judge: not measured.\\n`);', to: "console.log('');",
+    fails: ['S6e (H1, H2): scripts/measure-laws.js'] },
 ];
 
 function copyRepo(root) {

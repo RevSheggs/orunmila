@@ -206,6 +206,10 @@ it('LD85: every mark the A8 adapter writes, of every kind it translates, names o
     { ...c, type: 'user_prompt', text: 'go' },
     { ...c, type: 'turn_claim', text: '', claim_unconfirmed: true },
     { ...c, type: 'turn_end' },
+    // S5a (H1, H2): how a turn ended when it was not an ordinary stop, and where an interrupted turn's claim was read.
+    { ...c, type: 'turn_claim', text: 'part', claim_unconfirmed: true, claim_source: 'transcript' },
+    { ...c, type: 'turn_end', ended_by: 'interrupt', interrupt: { source: 'user', reason: 'stop', via: 'terminal' } },
+    { ...c, type: 'turn_end', ended_by: 'stop_failure', error: 'rate_limit', error_details: 'x', redactions: ['aws_access_key'] },
     { ...c, type: 'git_state', branch: 'main', head_sha: 'b'.repeat(40) },
     { ts: '2026-11-16T09:00:01.000Z', session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: 'file_write', path: '/w/a.js', rel_path: 'a.js', change_kind: 'modify', hash_before: 'c'.repeat(64), hash_after: 'd'.repeat(64), binary: false, diff: '-a\n+b\n', failed: false },
   ];
@@ -240,6 +244,8 @@ it('F21: every mark the Claude Code adapter writes, of every kind it translates,
     [post('mcp__db__q', { sql: 'x' }, {})],
     [{ ...post('Edit', { file_path: 'a.js' }, {}), hook_event_name: 'PostToolUseFailure', error: 'refused' }],
     [{ ...b, hook_event_name: 'Stop', last_assistant_message: 'done' }],
+    [{ ...b, hook_event_name: 'StopFailure', error: 'rate_limit', error_details: 'x', last_assistant_message: 'half' }],
+    [{ ...b, hook_event_name: 'Interrupt', source: 'user', reason: 'stop', via: 'client' }, { turnText: 'part' }],
     [{ ...b, hook_event_name: 'SessionEnd', reason: 'exit' }],
   ];
   const sealed = (m) => ({ ...m, seq: 1, mono_ns: '1', prev_hash: 'sha256:' + '0'.repeat(64), hash: 'sha256:' + '0'.repeat(64) });
@@ -252,7 +258,7 @@ it('F21: every mark the Claude Code adapter writes, of every kind it translates,
       assert.deepStrictEqual(check(sealed(mark)), [], `${mark.source} ${mark.says} ${JSON.stringify(mark.detail)}`);
     }
   }
-  assert.strictEqual(n, cases.length + 1, 'Stop writes two marks');
+  assert.strictEqual(n, cases.length + 3, 'Stop, StopFailure and Interrupt write two marks each');
 });
 
 it("the brief's own example mark (v4 lines 215-232), with its shortened hashes written out in full, is a valid mark", () => {

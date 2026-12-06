@@ -124,6 +124,11 @@
       "then": { "properties": { "target": { "properties": { "kind": { "const": "claim" } } }, "detail": { "required": ["text"] } } }
     },
     {
+      "$comment": "agent's choice (H1, H2, 2026-12-06): how a turn ended is named only on that turn's ended mark",
+      "if": { "properties": { "detail": { "required": ["ended_by"] } } },
+      "then": { "properties": { "says": { "const": "ended" }, "target": { "properties": { "kind": { "const": "turn" } } } } }
+    },
+    {
       "$comment": "brief v3 line 242: each check is a checked mark on the turn, with detail.result",
       "if": { "properties": { "source": { "const": "law_gate" } } },
       "then": { "properties": { "says": { "const": "checked" } } }
@@ -643,11 +648,44 @@
         "tool_input": { "description": "What a called tool was given.", "$comment": "brief v3 line 263" },
         "tool_result_excerpt": { "description": "Only on a mark whose capture kept the tool's result; the intake's own adapter never writes it.", "$comment": "brief v3 line 263", "type": "string" },
         "tool_result_size": { "description": "Only on a mark whose capture kept the tool's result; the intake's own adapter never writes it.", "$comment": "brief v3 line 263", "type": "integer", "minimum": 0 },
-        "text": { "description": "The claim. Orunmila writes the turn's final message as the agent's Stop payload carries it (Claude Code's `last_assistant_message`), whole and redacted, or `''` with `claim_unconfirmed` when the payload carried none; a turn's claimed mark comes before its ended mark.", "$comment": "brief v3 line 265", "type": "string" },
+        "text": { "description": "The claim. Orunmila writes the turn's final message as the agent's Stop payload carries it (Claude Code's `last_assistant_message`; a StopFailure's too), whole and redacted, or `''` with `claim_unconfirmed` when the payload carried none; for a turn someone interrupted, whose hook carries none, the turn's own last text from the agent's transcript, with `claim_source`. A turn's claimed mark comes before its ended mark.", "$comment": "brief v3 line 265", "type": "string" },
         "claim_unconfirmed": {
           "description": "On a claimed mark: true when the agent's host gave no final text for the turn, so the claim's text could not be confirmed as the turn's own and is empty (N10). Absent otherwise.",
           "$comment": "agent's choice, LD85: today's turn_claim field (docs/SCHEMA.md), which the A8 adapter already carries",
           "const": true
+        },
+        "claim_source": {
+          "description": "On a claimed mark: `transcript` when the claim's text was read from the agent's own transcript because its hook carried none (Claude Code's Interrupt): the turn's last assistant text after its last prompt from a person, `''` when it had none. Always with claim_unconfirmed, since a transcript can lag its turn. Absent when the text is the hook's own.",
+          "$comment": "agent's choice (H1, the 1.2.0 hook round, 2026-12-06; decision D-H1b): today's turn_claim field (docs/SCHEMA.md)",
+          "enum": ["transcript"]
+        },
+        "ended_by": {
+          "description": "On a turn's ended mark: how the turn ended when it was not an ordinary stop: `stop_failure` when an API error ended it (Claude Code's StopFailure: a rate limit, an overload, an authentication or billing error), `interrupt` when someone or something stopped it (Claude Code's Interrupt). Absent for an ordinary stop.",
+          "$comment": "agent's choice (H1, H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md)",
+          "enum": ["stop_failure", "interrupt"]
+        },
+        "error": {
+          "description": "With ended_by `stop_failure`: the error the agent's hook names (Claude Code's `error`, such as `rate_limit` or `overloaded`), as given.",
+          "$comment": "agent's choice (H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md)",
+          "type": "string",
+          "minLength": 1
+        },
+        "error_details": {
+          "description": "With ended_by `stop_failure`: the hook's details of that error (Claude Code's `error_details`), as given and redacted like any mark.",
+          "$comment": "agent's choice (H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md)",
+          "type": "string",
+          "minLength": 1
+        },
+        "interrupt": {
+          "description": "With ended_by `interrupt`: what Claude Code's Interrupt hook says, each as given and only when given: `source`, who stopped the turn; `reason`, why; `via`, how (the Agent SDK 0.3.337's types name user, session or system; stop, permission_denied, rewind or other; terminal or client). Kept as text, not a fixed list, so a value a later version adds is still recorded.",
+          "$comment": "agent's choice (H1, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md); values from the Agent SDK 0.3.337 types",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": { "description": "Who stopped the turn, as the hook names it.", "$comment": "agent's choice (H1, 2026-12-06)", "type": "string", "minLength": 1 },
+            "reason": { "description": "Why it was stopped, as the hook names it.", "$comment": "agent's choice (H1, 2026-12-06)", "type": "string", "minLength": 1 },
+            "via": { "description": "How it was stopped, as the hook names it.", "$comment": "agent's choice (H1, 2026-12-06)", "type": "string", "minLength": 1 }
+          }
         },
         "prompt": { "description": "The user prompt's text.", "$comment": "brief v3 line 257", "type": "string" },
         "result": {
@@ -873,6 +911,11 @@
           "$comment": "brief v3 line 261: pattern for a search",
           "if": { "required": ["read_kind"], "properties": { "read_kind": { "const": "pattern" } } },
           "then": { "required": ["pattern"] }
+        },
+        {
+          "$comment": "agent's choice (H1, decision D-H1b, 2026-12-06): a claim read from the transcript is always unconfirmed",
+          "if": { "required": ["claim_source"] },
+          "then": { "required": ["claim_unconfirmed"] }
         }
       ]
     }

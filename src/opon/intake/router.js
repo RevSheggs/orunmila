@@ -14,6 +14,8 @@
  *                  peerBusy?, vcsMarks? })
  *       vcsMarks (VC1, LD372; test 60): a git or gh command's exited mark
  *       carries detail.vcs, as today's capture derives it; off by default
+ *       transcriptMaxBytes (S5a): the most of a transcript read for an
+ *       interrupted turn's text; the closeout count's cap (128 MiB) unless given
  *       sentinelMaxPending (T32, LD374; test 32): the Sentinel's limit on paths
  *       waiting at once, past which a flood is dropped and named in a gap
  *       judge (BB6, with baseline): the rules file's text in each new
@@ -108,8 +110,12 @@
  * Turns (test 63; D-Q2): a turn opens at the first payload after the previous
  * turn's Stop, or at the session's first: a prompt, or, for a continuation, a
  * tool call or a Stop. A prompt while a turn is open joins it (a prompt sent
- * mid-turn). Stop closes the turn; SessionEnd has none. Ids are t1, t2, ... per
- * session, recovered from the log when it is reopened.
+ * mid-turn). Stop closes the turn, and so do StopFailure and Interrupt, which
+ * Claude Code sends in its place when an API error ends the turn or someone
+ * stops it (S5a; an Interrupt's claim is read from the transcript, by the
+ * closeout count's rule and cap, transcriptMaxBytes, at the payload's arrival;
+ * over the cap, a gap names the text lost); SessionEnd has none. Ids are t1,
+ * t2, ... per session, recovered from the log when it is reopened.
  *
  * File facts: a file on the redaction list (`.env`, `.env.*`) is fingerprinted
  * with the install key and never diffed (line 249, test 54); a binary file has
@@ -145,7 +151,8 @@ const { prepareOffThread } = require('./start-worker');
 const { canonicalize } = require('../../verify/canonical');
 const { installManager, readLock, lockChange } = require('../../capture/package-lock');
 const { tripwirePaths, tripwireFingerprints, tripwireChanges } = require('../../capture/outside-tripwire');
-const { readTranscriptCalls, completeness } = require('../../capture/completeness');
+const { readTranscriptCalls, readTranscriptText, completeness, MAX_BYTES: TRANSCRIPT_MAX_BYTES } = require('../../capture/completeness');
+const { turnAssistantTextOf } = require('../../capture/transcript');
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
 
 /**
@@ -677,8 +684,19 @@ function createRouter(o) {
     return apply(p, from, null);
   }
 
+  /**
+   * S5a (H1, D-S5-READ): an Interrupt carries no final text, so the turn's own text is read from its transcript, by the
+   * closeout count's rule and cap (CF5, src/capture/completeness.js): a regular file only, up to transcriptMaxBytes.
+   * { turnText: the text, '' or null, tooLarge }.
+   */
+  function turnTextNow(p) {
+    const r = readTranscriptText(CC.fields.transcriptPath(p), o.transcriptMaxBytes);
+    return { turnText: r.transcript === 'read' ? turnAssistantTextOf(r.text) : null, tooLarge: r.transcript === 'too_large' };
+  }
+
   /** The file a write's or read's payload names, and its state now (a queued payload's facts are its arrival's). */
   function factsNow(root, p) {
+    if (p.hook_event_name === 'Interrupt') return turnTextNow(p); // S5a: the transcript as it was when the payload arrived
     const toolName = CC.fields.toolName(p);
     const input = CC.fields.toolInput(p) || {};
     const kind = toolName ? CC.classifyTool(toolName, input) : null;
@@ -846,7 +864,8 @@ function createRouter(o) {
     }
 
     const now = item ? item.at : clock(); // SN1: a queued payload keeps the time it arrived
-    const t = translatePayload(p, { turn, observedAt: now.wall, monoNs: from.monoNs !== undefined ? from.monoNs : item ? item.at.mono : undefined, facts: o.commandFacts === true, packages, file, vcs: o.vcsMarks === true });
+    const read = ev === 'Interrupt' ? (item ? item.snap : turnTextNow(p)) : null; // S5a (H1)
+    const t = translatePayload(p, { turn, observedAt: now.wall, monoNs: from.monoNs !== undefined ? from.monoNs : item ? item.at.mono : undefined, facts: o.commandFacts === true, packages, file, vcs: o.vcsMarks === true, turnText: read ? read.turnText : undefined });
     const results = [];
     for (const { mark, keep } of t.marks) results.push(engine.receive(normalise(s, mark), from, keep));
     for (const r of t.rejects) results.push(engine.receive({ session_id: id, adapter_reject: r.reason, payload: p }, from));
@@ -866,8 +885,14 @@ function createRouter(o) {
       };
       results.push(engine.receive(normalise(s, gap), {}));
     }
+    if (read && read.tooLarge) {
+      // S5a (D-S5-READ): the interrupted turn's text was not read, so its claim is '': the record says why, never silence.
+      const max = o.transcriptMaxBytes === undefined ? TRANSCRIPT_MAX_BYTES : o.transcriptMaxBytes;
+      const lost = `the interrupted turn's own text: its transcript is over ${max} bytes, so it was not read, and the turn's claim is empty`;
+      results.push(engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, target: null, says: 'gap', detail: { lost }, cause_hint: null }, {}));
+    }
     if (abs && kind === 'write' && ev === 'PostToolUse') followWrite(id, s, abs); // W2: follow the agent
-    if (ev === 'Stop') s.open = false;
+    if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') s.open = false; // S5a: each ends its turn
     if (ev === 'SessionEnd') {
       rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
       s.ended = true;

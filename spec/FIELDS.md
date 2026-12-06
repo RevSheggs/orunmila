@@ -177,8 +177,16 @@ Every source's output is turned into marks of this one shape by its adapter, and
 | `detail.tool_input` | any | no | What a called tool was given. | brief v3 line 263 |
 | `detail.tool_result_excerpt` | string | no | Only on a mark whose capture kept the tool's result; the intake's own adapter never writes it. | brief v3 line 263 |
 | `detail.tool_result_size` | integer | no | Only on a mark whose capture kept the tool's result; the intake's own adapter never writes it. | brief v3 line 263 |
-| `detail.text` | string | no | The claim. Orunmila writes the turn's final message as the agent's Stop payload carries it (Claude Code's `last_assistant_message`), whole and redacted, or `''` with `claim_unconfirmed` when the payload carried none; a turn's claimed mark comes before its ended mark. | brief v3 line 265 |
+| `detail.text` | string | no | The claim. Orunmila writes the turn's final message as the agent's Stop payload carries it (Claude Code's `last_assistant_message`; a StopFailure's too), whole and redacted, or `''` with `claim_unconfirmed` when the payload carried none; for a turn someone interrupted, whose hook carries none, the turn's own last text from the agent's transcript, with `claim_source`. A turn's claimed mark comes before its ended mark. | brief v3 line 265 |
 | `detail.claim_unconfirmed` | `true` | no | On a claimed mark: true when the agent's host gave no final text for the turn, so the claim's text could not be confirmed as the turn's own and is empty (N10). Absent otherwise. | agent's choice, LD85: today's turn_claim field (docs/SCHEMA.md), which the A8 adapter already carries |
+| `detail.claim_source` | one of `"transcript"` | no | On a claimed mark: `transcript` when the claim's text was read from the agent's own transcript because its hook carried none (Claude Code's Interrupt): the turn's last assistant text after its last prompt from a person, `''` when it had none. Always with claim_unconfirmed, since a transcript can lag its turn. Absent when the text is the hook's own. | agent's choice (H1, the 1.2.0 hook round, 2026-12-06; decision D-H1b): today's turn_claim field (docs/SCHEMA.md) |
+| `detail.ended_by` | one of `"stop_failure"`, `"interrupt"` | no | On a turn's ended mark: how the turn ended when it was not an ordinary stop: `stop_failure` when an API error ended it (Claude Code's StopFailure: a rate limit, an overload, an authentication or billing error), `interrupt` when someone or something stopped it (Claude Code's Interrupt). Absent for an ordinary stop. | agent's choice (H1, H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md) |
+| `detail.error` | string | no | With ended_by `stop_failure`: the error the agent's hook names (Claude Code's `error`, such as `rate_limit` or `overloaded`), as given. | agent's choice (H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md) |
+| `detail.error_details` | string | no | With ended_by `stop_failure`: the hook's details of that error (Claude Code's `error_details`), as given and redacted like any mark. | agent's choice (H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md) |
+| `detail.interrupt` | object | no | With ended_by `interrupt`: what Claude Code's Interrupt hook says, each as given and only when given: `source`, who stopped the turn; `reason`, why; `via`, how (the Agent SDK 0.3.337's types name user, session or system; stop, permission_denied, rewind or other; terminal or client). Kept as text, not a fixed list, so a value a later version adds is still recorded. | agent's choice (H1, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md); values from the Agent SDK 0.3.337 types |
+| `detail.interrupt.source` | string | no | Who stopped the turn, as the hook names it. | agent's choice (H1, 2026-12-06) |
+| `detail.interrupt.reason` | string | no | Why it was stopped, as the hook names it. | agent's choice (H1, 2026-12-06) |
+| `detail.interrupt.via` | string | no | How it was stopped, as the hook names it. | agent's choice (H1, 2026-12-06) |
 | `detail.prompt` | string | no | The user prompt's text. | brief v3 line 257 |
 | `detail.result` | one of `"passed"`, `"warned"`, `"blocked"`, `"skipped"` | no | `passed`, `warned`, `blocked` or `skipped`. | brief v3 line 242 |
 | `detail.findings` | list of object | no | Each law the check found broken, with the quoted text it judged; empty when it passed or skipped. In the order the gate's laws found them. | brief v3 line 242 ("with the law and the quoted text"), test 61 ("laws and quoted text"); the shape is the agent's choice, LD36 |
@@ -230,6 +238,7 @@ Every source's output is turned into marks of this one shape by its adapter, and
 - brief v3 line 255: sentinel, git and process write null
 - brief v3 line 253: agent_claim is the agent's closing claim
 - brief v3 lines 257, 265: the claim stays a claimed mark, with its text
+- agent's choice (H1, H2, 2026-12-06): how a turn ended is named only on that turn's ended mark
 - brief v3 line 242: each check is a checked mark on the turn, with detail.result
 - brief v3 lines 242, 245: checked means the law gate checked a turn
 - brief v3 line 346: tick marks have source process
@@ -260,6 +269,7 @@ Every source's output is turned into marks of this one shape by its adapter, and
 - `detail`: brief v3 line 266: no_diff only when there is no diff
 - `detail`: brief v3 line 264: line counts are null unless both states are known
 - `detail`: brief v3 line 261: pattern for a search
+- `detail`: agent's choice (H1, decision D-H1b, 2026-12-06): a claim read from the transcript is always unconfirmed
 
 ## Orunmila odù log header (`odu-header.schema.json`)
 

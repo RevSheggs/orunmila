@@ -173,6 +173,33 @@ it('test 63, mark side: Stop gives the claimed mark (the payload\'s own final te
   assert.deepStrictEqual([end.says, end.target], ['ended', { kind: 'turn', id: 't4' }]);
   const none = translatePayload({ ...base, hook_event_name: 'Stop' }, ctx).marks[0].mark;
   assert.deepStrictEqual([none.detail.text, none.detail.claim_unconfirmed], ['', true]);
+  assert.deepStrictEqual(translatePayload({ ...base, hook_event_name: 'Stop', last_assistant_message: 'ok' }, ctx).marks[1].mark.detail, {}, 'an ordinary end names nothing more (S5a)');
+});
+
+// S5a (H1, H2; the 1.2.0 hook round): the intake reads Claude Code's StopFailure and Interrupt as the capture does (S3),
+// through the one accessor both use (turnEnding, src/capture/agents.js).
+it("S5a (H2): a StopFailure gives the claimed mark from its own last text, as Stop's, and the turn's ended mark names the error", () => {
+  const r = translatePayload({ ...base, hook_event_name: 'StopFailure', error: 'rate_limit', error_details: '429 Too Many Requests', last_assistant_message: 'Half done.' }, ctx);
+  assert.deepStrictEqual(r.rejects, []);
+  const [claim, end] = r.marks.map((x) => x.mark);
+  assert.deepStrictEqual([claim.source, claim.says, claim.target, claim.detail], ['agent_claim', 'claimed', { kind: 'claim' }, { text: 'Half done.' }]);
+  assert.deepStrictEqual([end.source, end.says, end.target, end.detail], ['hook', 'ended', { kind: 'turn', id: 't4' }, { ended_by: 'stop_failure', error: 'rate_limit', error_details: '429 Too Many Requests' }]);
+  const bare = translatePayload({ ...base, hook_event_name: 'StopFailure', error: 'overloaded' }, ctx).marks.map((x) => x.mark.detail);
+  assert.deepStrictEqual(bare, [{ text: '', claim_unconfirmed: true }, { ended_by: 'stop_failure', error: 'overloaded' }], 'no text: unconfirmed, as Stop; no details: none written');
+});
+
+it("S5a (H1): an Interrupt's claim is the turn's own text the intake read from its transcript, always unconfirmed, claim_source transcript; its ended mark names who stopped it, why and how", () => {
+  const r = translatePayload({ ...base, hook_event_name: 'Interrupt', source: 'user', reason: 'stop', via: 'terminal' }, { ...ctx, turnText: 'Editing a.ts now' });
+  assert.deepStrictEqual(r.rejects, []);
+  const [claim, end] = r.marks.map((x) => x.mark);
+  assert.deepStrictEqual([claim.source, claim.says, claim.detail], ['agent_claim', 'claimed', { text: 'Editing a.ts now', claim_unconfirmed: true, claim_source: 'transcript' }]);
+  assert.deepStrictEqual([end.says, end.target, end.detail], ['ended', { kind: 'turn', id: 't4' }, { ended_by: 'interrupt', interrupt: { source: 'user', reason: 'stop', via: 'terminal' } }]);
+  for (const turnText of [null, undefined, '']) {
+    const d = translatePayload({ ...base, hook_event_name: 'Interrupt', source: 'system', reason: 'other' }, { ...ctx, turnText }).marks.map((x) => x.mark.detail);
+    assert.deepStrictEqual(d, [{ text: '', claim_unconfirmed: true, claim_source: 'transcript' }, { ended_by: 'interrupt', interrupt: { source: 'system', reason: 'other' } }], `turnText ${turnText}`);
+  }
+  const own = translatePayload({ ...base, hook_event_name: 'Interrupt', source: 'user', reason: 'stop', last_assistant_message: 'an earlier answer' }, { ...ctx, turnText: 'the turn text' }).marks[0].mark.detail;
+  assert.strictEqual(own.text, 'the turn text', 'the transcript, never a final text the payload might carry (D-H1b)');
 });
 
 it('LD55: SessionEnd is the session\'s end: ended, target the session, no turn (none is needed), with the reason Claude Code gives', () => {
@@ -208,6 +235,8 @@ it('every translated mark is accepted by the session log', () => {
       [post('WebSearch', { query: 'q' }, {}), ctx],
       [post('mcp__x', {}, {}), ctx],
       [{ ...base, hook_event_name: 'Stop', last_assistant_message: 'ok' }, ctx],
+      [{ ...base, hook_event_name: 'StopFailure', error: 'rate_limit', error_details: 'x', last_assistant_message: 'half' }, ctx],
+      [{ ...base, hook_event_name: 'Interrupt', source: 'user', reason: 'stop', via: 'client' }, { ...ctx, turnText: 'part' }],
       [{ ...base, hook_event_name: 'SessionEnd', reason: 'clear' }, ctx],
     ];
     for (const [p, c] of payloads) {

@@ -20,10 +20,9 @@
 
 const fs = require('fs');
 
-function readLines(transcriptPath) {
-  if (!transcriptPath || !fs.existsSync(transcriptPath)) return [];
-  return fs
-    .readFileSync(transcriptPath, 'utf8')
+/** A transcript's text as its parsed lines; a line that is not JSON is skipped. */
+function parseLines(text) {
+  return String(text)
     .split('\n')
     .filter(Boolean)
     .map((l) => {
@@ -34,6 +33,11 @@ function readLines(transcriptPath) {
       }
     })
     .filter(Boolean);
+}
+
+function readLines(transcriptPath) {
+  if (!transcriptPath || !fs.existsSync(transcriptPath)) return [];
+  return parseLines(fs.readFileSync(transcriptPath, 'utf8'));
 }
 
 function textOf(content) {
@@ -131,11 +135,14 @@ function isPersonPrompt(line) {
   return bs.some((b) => b.type === 'text') && !bs.some((b) => b.type === 'tool_result');
 }
 /** The main thread's lines (a sub-agent's, isSidechain, left out) and the index of its last prompt from a person (-1: none). */
-function lastTurnOf(transcriptPath) {
-  const lines = readLines(transcriptPath).filter((l) => typeof l === 'object' && l.isSidechain !== true);
+function lastTurnIn(parsed) {
+  const lines = parsed.filter((l) => typeof l === 'object' && l.isSidechain !== true);
   let start = -1;
   for (let i = lines.length - 1; i >= 0 && start === -1; i--) if (isPersonPrompt(lines[i])) start = i;
   return { lines, start };
+}
+function lastTurnOf(transcriptPath) {
+  return lastTurnIn(readLines(transcriptPath));
 }
 function turnBlocks(transcriptPath) {
   const { lines, start } = lastTurnOf(transcriptPath);
@@ -171,8 +178,7 @@ function turnBlocks(transcriptPath) {
  * Never an earlier turn's text, which lastAssistantText can return. The transcript can still lag the turn (N10), so the
  * caller marks what this returns unconfirmed.
  */
-function turnAssistantText(transcriptPath) {
-  const { lines, start } = lastTurnOf(transcriptPath);
+function turnTextIn({ lines, start }) {
   if (start === -1) return null;
   for (let i = lines.length - 1; i > start; i--) {
     const n = normalize(lines[i]);
@@ -180,5 +186,15 @@ function turnAssistantText(transcriptPath) {
   }
   return '';
 }
+function turnAssistantText(transcriptPath) {
+  return turnTextIn(lastTurnOf(transcriptPath));
+}
+/**
+ * S5a (D-S5-READ): the same, given the transcript's text: the intake reads the bytes itself, through readRegular with a
+ * cap (src/opon/intake/router.js), so this reader opens no file.
+ */
+function turnAssistantTextOf(text) {
+  return turnTextIn(lastTurnIn(parseLines(text)));
+}
 
-module.exports = { readLines, normalize, lastAssistantText, lastUserText, turnBlocks, turnAssistantText };
+module.exports = { readLines, normalize, lastAssistantText, lastUserText, turnBlocks, turnAssistantText, turnAssistantTextOf };

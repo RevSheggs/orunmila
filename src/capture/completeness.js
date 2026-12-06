@@ -8,6 +8,7 @@
  * id; the calls with no mark at all are counted and named. The transcript is the agent's testimony too: a call it
  * leaves out is not seen here, so "every call has a mark" means every call the transcript names. Plain code, no model.
  *
+ *   readTranscriptText(file, maxBytes?) -> { transcript: 'read' | 'none' | 'too_large', text: string | null }
  *   readTranscriptCalls(file, sinceIso) -> { transcript: 'read' | 'none' | 'too_large', calls: [{ id, tool }] }
  *   transcriptCalls(text, sinceIso) -> [{ id, tool }]
  *     the tool_use blocks of Claude Code's assistant lines on the main thread (not isSidechain: a sub-agent's calls
@@ -46,19 +47,29 @@ function transcriptCalls(text, sinceIso) {
   return out;
 }
 
-function readTranscriptCalls(file, sinceIso) {
-  if (typeof file !== 'string' || !file) return { transcript: 'none', calls: [] };
-  const buf = readRegular(file, MAX_BYTES);
+/**
+ * The transcript's text, read as a regular file only (readRegular) and only up to `maxBytes`: { transcript: 'read', text }
+ * or { transcript: 'none' | 'too_large', text: null }. Shared by this count and the intake's read of an interrupted
+ * turn's text (S5a, D-S5-READ), so both read a transcript by one rule and one cap.
+ */
+function readTranscriptText(file, maxBytes = MAX_BYTES) {
+  if (typeof file !== 'string' || !file) return { transcript: 'none', text: null };
+  const buf = readRegular(file, maxBytes);
   if (buf === null) {
     let big = false;
     try {
-      big = fs.statSync(file).size > MAX_BYTES;
+      big = fs.statSync(file).size > maxBytes;
     } catch {
       /* not there */
     }
-    return { transcript: big ? 'too_large' : 'none', calls: [] };
+    return { transcript: big ? 'too_large' : 'none', text: null };
   }
-  return { transcript: 'read', calls: transcriptCalls(buf.toString('utf8'), sinceIso) };
+  return { transcript: 'read', text: buf.toString('utf8') };
+}
+
+function readTranscriptCalls(file, sinceIso) {
+  const r = readTranscriptText(file);
+  return { transcript: r.transcript, calls: r.transcript === 'read' ? transcriptCalls(r.text, sinceIso) : [] };
 }
 
 function completeness(read, markedIds) {
@@ -68,4 +79,4 @@ function completeness(read, markedIds) {
   return out;
 }
 
-module.exports = { transcriptCalls, readTranscriptCalls, completeness, MAX_NAMED };
+module.exports = { transcriptCalls, readTranscriptCalls, readTranscriptText, completeness, MAX_NAMED, MAX_BYTES };

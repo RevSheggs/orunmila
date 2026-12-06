@@ -31,6 +31,9 @@
  * - Today's write and read records name no tool: `detail.tool` is null. A
  *   command is the Bash tool for Claude Code.
  * - A failed tool call other than a command ends `ended`.
+ * - A turn_end that names how the turn ended (ended_by, error, error_details,
+ *   interrupt: an API error or an interrupt, S3) carries it to the turn's
+ *   ended mark, and a turn_claim its claim_source (S5a).
  * - git, pull-request and CI records join their command's `exited` mark as
  *   `detail.vcs`, by call id, with today's field names.
  * - A plain fingerprint of a file on the redaction list (`.env`, `.env.*`) is
@@ -149,13 +152,19 @@ function translateGlove(e) {
       m.cause_hint = null;
       m.detail = { text: e.text, ...redactions };
       if (e.claim_unconfirmed) m.detail.claim_unconfirmed = true;
+      if (typeof e.claim_source === 'string' && e.claim_source) m.detail.claim_source = e.claim_source; // S5a (H1)
       break;
-    case 'turn_end':
+    case 'turn_end': {
       m.target = { kind: 'turn', id: e.turn_id };
       m.says = 'ended';
       m.cause_hint = null;
-      m.detail = {};
+      // S5a (H1, H2): how the turn ended when it was not an ordinary stop, as the capture wrote it (S3); the schema judges it.
+      const ending = {};
+      for (const k of ['ended_by', 'error', 'error_details']) if (typeof e[k] === 'string' && e[k]) ending[k] = e[k];
+      if (e.interrupt && typeof e.interrupt === 'object' && !Array.isArray(e.interrupt)) ending.interrupt = e.interrupt;
+      m.detail = { ...ending, ...redactions };
       break;
+    }
     default:
       return null;
   }

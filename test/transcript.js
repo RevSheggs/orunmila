@@ -144,6 +144,32 @@ it("H1: turnAssistantText is the last assistant text after the last person's pro
   }
 });
 
+// S5a (D-S5-READ): the intake reads the transcript's bytes itself (readRegular, with a cap), so the same reading is given
+// the text; it must agree with the path reader on every case above.
+it("S5a: turnAssistantTextOf(text) reads a transcript's text as turnAssistantText reads its file, unparseable lines skipped", () => {
+  const text = (lines) => lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n';
+  const cases = [
+    W5_LINES,
+    [usr('an earlier ask'), asst([{ type: 'text', text: 'earlier answer' }]), usr([{ type: 'text', text: 'fix the thing' }]), asst([{ type: 'tool_use', id: 'tu1', name: 'Bash', input: {} }])],
+    [usr('fix it'), asst([{ type: 'text', text: 'a sub-agent says done' }], { isSidechain: true })],
+    [{ role: 'user', content: 'a' }, 'GARBAGE', { role: 'assistant', content: 'b' }],
+    [asst([{ type: 'text', text: 'no prompt' }])],
+  ];
+  const want = ['done', '', '', 'b', null];
+  const files = [];
+  try {
+    cases.forEach((lines, i) => {
+      const w = write(lines);
+      files.push(w.dir);
+      assert.strictEqual(transcript.turnAssistantTextOf(text(lines)), want[i], `case ${i}`);
+      assert.strictEqual(transcript.turnAssistantText(w.p), want[i], `case ${i}, by its file`);
+    });
+    assert.strictEqual(transcript.turnAssistantTextOf(''), null, 'no lines: no prompt');
+  } finally {
+    files.forEach(rmrf);
+  }
+});
+
 it('W5: with ORUNMILA_TURN_BLOCKS=1 the claim names the counts; with ORUNMILA_KEEP_THINKING=1 the thinking text is kept beside the log, redacted, owner-only, and never in the log; with neither, the claim is as before', () => {
   const core = require('../src/capture/core');
   const { getAdapter } = require('../src/capture/agents');

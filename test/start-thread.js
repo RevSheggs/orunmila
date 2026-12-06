@@ -116,6 +116,34 @@ it("SN2 (LD295): the closeout's rescan runs off the thread: its started mark at 
   }
 });
 
+// S5a (H1, D-S5-READ; the 1.2.0 hook round): an Interrupt's claim is read from the transcript, and a queued payload's
+// facts are its arrival's, so a queued Interrupt keeps the text the turn had when it was stopped.
+it("S5a (SN1): a queued Interrupt's claim is the transcript as it was when the payload arrived; with a StopFailure after it, the live odù log equals replay", async () => {
+  const t = setup({ held: true });
+  const side = fs.realpathSync(tmpDir());
+  const tr = path.join(side, 'transcript.jsonl');
+  const at = (ask, text) => fs.writeFileSync(tr, [{ type: 'user', message: { role: 'user', content: ask } }, { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } }].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  try {
+    at('fix it', 'Editing a.ts now');
+    t.send({ hook_event_name: 'UserPromptSubmit', prompt: 'fix it', transcript_path: tr });
+    assert.strictEqual(t.send({ hook_event_name: 'Interrupt', source: 'user', reason: 'stop', transcript_path: tr }).queued, true);
+    at('next', 'a later turn says this'); // after the Interrupt arrived, before the session's log opened
+    t.jobs[0]();
+    for (let i = 0; i < 50 && lines(path.join(t.dir, 'raw.jsonl')).length < 4; i++) await sleep(10);
+    const marks = lines(path.join(t.dir, 'raw.jsonl')).slice(1);
+    assert.deepStrictEqual(marks.map((m) => [m.turn, m.says]), [['t1', 'prompted'], ['t1', 'claimed'], ['t1', 'ended']]);
+    assert.deepStrictEqual([marks[1].detail.text, marks[1].detail.claim_source, marks[2].detail.ended_by], ['Editing a.ts now', 'transcript', 'interrupt'], 'the text as it was when the Interrupt arrived');
+    t.send({ hook_event_name: 'UserPromptSubmit', prompt: 'next', transcript_path: tr });
+    t.send({ hook_event_name: 'StopFailure', error: 'overloaded', last_assistant_message: 'Half way.', transcript_path: tr });
+    const after = lines(path.join(t.dir, 'raw.jsonl')).slice(1);
+    assert.deepStrictEqual(after.slice(3).map((m) => [m.turn, m.says, m.detail.ended_by || null]), [['t2', 'prompted', null], ['t2', 'claimed', null], ['t2', 'ended', 'stop_failure']]);
+    assert.strictEqual(fs.readFileSync(path.join(t.dir, 'odu.jsonl'), 'utf8'), replayFolder(t.dir).odu, 'the live odù log, with both turn ends, is what replay makes');
+  } finally {
+    t.done();
+    rmrf(side);
+  }
+});
+
 it('SN1: the real worker thread: the session starts, its baseline names every file, and the live odù log equals replay', async () => {
   const t = setup({ held: false });
   try {

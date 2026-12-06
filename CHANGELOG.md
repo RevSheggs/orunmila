@@ -21,11 +21,28 @@ change in what one means is named in this file first, in its release's upgrading
   `<task-notification>` or `<agent-message>` opening counted, so a wakeup gave the agent a fresh budget. Where the
   payload names no source, or one Orunmila does not know, the opening-tag rule decides, as before. The intake's
   prompt marks follow the same rule (`from_human`).
+- **`orunmila install` run again can add two hooks, and take Orunmila's own out of an event your Claude Code lacks.**
+  Before, an install over Orunmila's own hooks added none. Now it adds StopFailure and Interrupt when the Claude Code
+  version it finds has them (`claude --version`, or `--claude-version X.Y.Z`), and takes Orunmila's own entries out of
+  either when the version found lacks it; your own hooks are never touched. With no version known it changes neither,
+  and says how to give one. To get the two new events on an existing install: update, then run `orunmila install`.
+- **`orunmila status` can exit 1 for a new reason:** an Orunmila hook on an event the Claude Code version it finds does
+  not have (Claude Code checks a settings file's events against its own list, and may refuse the file).
 
 ### Added
 
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
   (docs/SCHEMA.md).
+- **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook
+  does not run for either, so before, such a turn's work and its next prompt's folded into one turn, judged against
+  the next claim, and its own words were never judged. Through the StopFailure hook (Claude Code 2.1.78 and later) and
+  the Interrupt hook (2.1.335 and later), its `turn_end` now says how it ended (`ended_by`: `stop_failure` with `error`
+  and `error_details`, or `interrupt` with `interrupt: { source, reason, via }`). An interrupted turn's claim is its own
+  last text from the transcript (`claim_source: "transcript"`, always `claim_unconfirmed`). Neither prints a report.
+  Each hook is written only for a Claude Code version that has it (docs/SCHEMA.md, docs/GUIDE.md).
+- `orunmila install --claude-version X.Y.Z | unknown`: the Claude Code version, where `claude` is not on your PATH.
+- `orunmila status` names the Claude Code version, where it came from, and whether StopFailure and Interrupt are
+  wired; it names PostToolUseFailure too for a Claude Code before 2.0.56, which does not have it.
 
 ### Fixed
 

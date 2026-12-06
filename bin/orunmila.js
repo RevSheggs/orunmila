@@ -2823,8 +2823,8 @@ THREE LENSES, installed separately (orunmila lenses — which do I have?):
 Install
   orunmila install [--agent ID] [--global]        the Stain Map alone (default agent: claude-code)
   orunmila install --claude-version X.Y.Z | unknown
-                                                  the Claude Code version, when claude is not on PATH (the VS Code
-                                                  extension's): StopFailure and Interrupt are written only for one that has them
+                                                  the Claude Code version, where claude is not on PATH: StopFailure
+                                                  and Interrupt are written only for a version that has them
   orunmila install --with-gate [--agent ID]       both lenses, for claude-code or cursor (--with-laws is the original spelling)
   orunmila install --gate-only                    add the Closeout Gate to an existing Stain Map install
   orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first)

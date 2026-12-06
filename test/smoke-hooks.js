@@ -11,14 +11,15 @@
 
 const { assert, run, it, runAll } = require('./helpers');
 
-it('W1 (LD297): installed into a path with a space, every hook command runs as written through the shell, and the trail holds the prompt and the write', () => {
+it('W1 (LD297): installed into a path with a space, every hook command runs as written through the shell, and the trail holds the prompt and the write; StopFailure and Interrupt too, each closing its turn (S4e)', () => {
   const r = run('scripts/smoke-hooks.js');
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   const out = JSON.parse(r.stdout.trim().split('\n').pop());
   assert.strictEqual(out.ok, true, r.stdout);
   const first = out.hooks.filter((h) => !h.removed);
-  assert.deepStrictEqual(first.map((h) => h.event), ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'].filter((e) => first.some((h) => h.event === e)));
+  assert.deepStrictEqual(first.map((h) => h.event), ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop', 'UserPromptSubmit', 'StopFailure', 'UserPromptSubmit', 'Interrupt']);
   assert.ok(out.trail.prompt && out.trail.write, JSON.stringify(out.trail));
+  assert.deepStrictEqual(out.ends, ['stop', 'stop_failure', 'interrupt'], r.stdout);
 });
 
 it('PM2b (LD331): with the installed package removed, the prompt hook still runs as written, through the starter and the copy kept in Orunmila\'s home, and the trail holds that prompt', () => {

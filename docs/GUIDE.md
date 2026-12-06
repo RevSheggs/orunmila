@@ -121,7 +121,8 @@ version without that proof is refused undownloaded, and the words say how to
 install it by hand with npm if you trust it. Hooks written by
 an Orunmila from before the starter name that version's own files: after you
 install the newer package, `orunmila install` moves each of them onto the starter
-in place (its event, matcher and arguments kept) and adds none. Hooks that name a
+in place (its event, matcher and arguments kept), and adds none but the two
+events your Claude Code version decides (below). Hooks that name a
 different copy of Orunmila are refused, named and left as they are; remove those,
 then install.
 
@@ -159,6 +160,22 @@ Hooks are read at session start, so **start a new session** in your project afte
 installing. Work normally. You'll get a terminal stain report after each turn;
 run `orunmila watch` in a second terminal, in the project folder, for the
 Sentinel (below) and the reports as they come.
+
+**Two events depend on your Claude Code version.** Claude Code checks the
+events a settings file hooks against its own list, so `orunmila install` writes
+StopFailure (a turn that ends on an API error, such as a rate limit or an
+overload; Claude Code 2.1.78 and later) and Interrupt (a turn that is stopped;
+2.1.335 and later) only for a version it knows has them. It reads the version
+from `claude --version`; where `claude` is not on your PATH, give it:
+`orunmila install --claude-version 2.1.336`. With no version known it writes
+neither and says so: everything else is recorded as before, but such a turn
+then folds into the next one. Run `orunmila install` again after updating
+Claude Code to add them; for an older version it takes Orunmila's own entries
+out of an event that version lacks, and never touches your own hooks.
+`orunmila status` names the version and the two events, and exits 1 when
+Orunmila hooks an event the version found does not have. Each such turn's end
+says how it ended (`ended_by`, docs/SCHEMA.md); an interrupted turn's words are
+read from the transcript and marked unconfirmed.
 
 Pick a different agent with `--agent`:
 

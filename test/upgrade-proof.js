@@ -16,7 +16,7 @@ const SCRIPT = path.join(ROOT, 'scripts', 'upgrade-proof.js');
 const run = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', timeout: 600000, env: { ...process.env, ORUNMILA_INTAKE_PORT: '0' } });
 const steps = (out) => out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
 
-it('EU2: from an earlier copy to this build: every step passes (installed, used, upgraded, hooks moved and none added, capture continues, old log kept, status, the kept commands)', () => {
+it('EU2: from an earlier copy to this build: every step passes (installed, used, upgraded, hooks moved, none dropped and only StopFailure and Interrupt added, capture continues, old log kept, status, the kept commands)', () => {
   const r = run(['--from', 'self']);
   const s = steps(r.stdout);
   const names = s.map((x) => x.step);

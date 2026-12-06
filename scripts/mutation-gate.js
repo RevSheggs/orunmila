@@ -3133,6 +3133,13 @@ const MUTANTS = [
   { id: "HK4c-4 a user's own hook counts as Orunmila's", file: 'bin/orunmila.js', test: 'test/install-events.js',
     from: '    .filter(([, es]) => Array.isArray(es) && es.some((e) => ((e && e.hooks) || []).some(ourHook)))', to: '    .filter(([, es]) => Array.isArray(es) && es.length > 0)',
     fails: ["S4c: a user's own Interrupt hook"] },
+  // S4e (1.2.0): the as-installed proofs CI runs on every OS cover StopFailure and Interrupt.
+  { id: 'HK4e-1 the smoke install names no Claude Code version', file: 'scripts/smoke-hooks.js', test: 'test/smoke-hooks.js',
+    from: "[cli, 'install', '--claude-version', '2.1.335']", to: "[cli, 'install']",
+    fails: ['W1 (LD297)'] },
+  { id: 'HK4e-2 the upgrade proof installs again with the version unknown', file: 'scripts/upgrade-proof.js', test: 'test/upgrade-proof.js',
+    from: "run('orunmila', ['install', '--claude-version', '2.1.335'])", to: "run('orunmila', ['install'])",
+    fails: ['EU2: from an earlier copy to this build'] },
 ];
 
 function copyRepo(root) {

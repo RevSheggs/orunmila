@@ -15,8 +15,10 @@
  * settings or data: HOME, USERPROFILE and ORUNMILA_HOME point into the throwaway folder.
  *
  *   node scripts/smoke-hooks.js [--bash]
- *     prints one JSON line: { ok, shell, hooks: [{ event, status }], trail: { events, prompt, write } }
- *     exit 0 only when every hook command exited 0 and the trail holds the prompt and the write
+ *     prints one JSON line: { ok, shell, hooks: [{ event, status }], trail: { events, prompt, write }, ends }
+ *     exit 0 only when every hook command exited 0, the trail holds the prompt and the write, and the event log's turn
+ *     ends are a Stop's, a StopFailure's and an Interrupt's in that order (S4e: the install names Claude Code 2.1.335,
+ *     so it writes both events, and each is run as installed, through cmd.exe and Git Bash on Windows too)
  */
 
 const fs = require('fs');
@@ -53,7 +55,7 @@ function main() {
     if (inst.status !== 0) throw new Error(`npm install -g failed: ${inst.stderr}`);
     const pkg = win ? path.join(prefix, 'node_modules', 'orunmila') : path.join(prefix, 'lib', 'node_modules', 'orunmila');
     const cli = path.join(pkg, 'bin', 'orunmila.js');
-    const install = run(process.execPath, [cli, 'install'], { env, cwd: project });
+    const install = run(process.execPath, [cli, 'install', '--claude-version', '2.1.335'], { env, cwd: project });
     if (install.status !== 0) throw new Error(`orunmila install failed: ${install.stdout}${install.stderr}`);
     const settings = JSON.parse(fs.readFileSync(path.join(project, '.claude', 'settings.json'), 'utf8'));
     const transcript = path.join(base, 'transcript.jsonl');
@@ -65,13 +67,21 @@ function main() {
       PreToolUse: { ...common, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: file, content: 'a\n' }, tool_use_id: 'w1' },
       PostToolUse: { ...common, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: file, content: 'a\n' }, tool_response: {}, tool_use_id: 'w1' },
       Stop: { ...common, hook_event_name: 'Stop', last_assistant_message: 'I wrote a.txt.' },
+      // S4e: the shapes of SDK 0.3.337 (StopFailureHookInput, InterruptHookInput), with made-up values.
+      StopFailure: { ...common, hook_event_name: 'StopFailure', error: 'rate_limit', last_assistant_message: 'I was writing b.txt and' },
+      Interrupt: { ...common, hook_event_name: 'Interrupt', source: 'user', reason: 'stop' },
     };
-    for (const event of ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']) {
+    const steps = [
+      ['UserPromptSubmit', payloads.UserPromptSubmit], ['PreToolUse', payloads.PreToolUse], ['PostToolUse', payloads.PostToolUse], ['Stop', payloads.Stop],
+      ['UserPromptSubmit', { ...payloads.UserPromptSubmit, prompt: 'write b.txt' }], ['StopFailure', payloads.StopFailure],
+      ['UserPromptSubmit', { ...payloads.UserPromptSubmit, prompt: 'write c.txt' }], ['Interrupt', payloads.Interrupt],
+    ];
+    for (const [event, payload] of steps) {
       if (event === 'PostToolUse') fs.writeFileSync(file, 'a\n'); // the Write itself, between its two hooks
       for (const entry of settings.hooks[event] || []) {
         for (const h of entry.hooks || []) {
           if (h.type !== 'command') continue;
-          const opts = { env, cwd: project, input: JSON.stringify(payloads[event]), encoding: 'utf8', timeout: 60000 };
+          const opts = { env, cwd: project, input: JSON.stringify(payload), encoding: 'utf8', timeout: 60000 };
           const r = bash ? spawnSync('bash', ['-c', h.command], opts) : spawnSync(h.command, { ...opts, shell: true });
           out.hooks.push({ event, status: r.status, ...(r.status !== 0 ? { stderr: String(r.stderr || r.error || '').slice(0, 500) } : {}) });
         }
@@ -98,7 +108,15 @@ function main() {
     }
     const events = turns.flatMap((t) => t.trail || []);
     out.trail = { events: events.length, prompt: turns.some((t) => t.prompt === 'write a.txt'), write: events.some((e) => e.type === 'file_write'), afterRemoval: turns.some((t) => t.prompt === 'after removal') };
-    out.ok = out.hooks.length >= 5 && out.hooks.every((h) => h.status === 0) && out.trail.prompt && out.trail.write && out.trail.afterRemoval;
+    // S4e: how each turn ended, from the event log's turn ends (a Stop's carries no ended_by).
+    let log = [];
+    try {
+      log = fs.readFileSync(path.join(data, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    } catch {
+      log = [];
+    }
+    out.ends = log.filter((e) => e.type === 'turn_end').map((e) => e.ended_by || 'stop');
+    out.ok = out.hooks.length >= 5 && out.hooks.every((h) => h.status === 0) && out.trail.prompt && out.trail.write && out.trail.afterRemoval && out.ends.join() === 'stop,stop_failure,interrupt';
   } catch (e) {
     out.error = e.message;
   } finally {

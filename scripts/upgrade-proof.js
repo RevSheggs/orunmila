@@ -12,7 +12,9 @@
  *   used               its prompt hook, run as written through the platform's shell, exits 0 and is recorded
  *   upgraded           this repository, packed, installed globally over it: exit 0
  *   install-again      `orunmila install` run again in the project: exit 0
- *   hooks-moved        every Orunmila hook now runs the starter in Orunmila's home, and no hook was added or dropped
+ *   hooks-moved        every Orunmila hook now runs the starter in Orunmila's home, none was dropped, and exactly
+ *                      StopFailure and Interrupt were added (S4e: the earlier install is made with the Claude Code
+ *                      version unknown, and install-again names 2.1.335, which has both)
  *   capture-continues  the prompt hook, run as written again, exits 0 and is recorded
  *   old-log-kept       the event log still holds what was recorded before the upgrade; owner-only (not on Windows,
  *                      which has no POSIX modes)
@@ -78,7 +80,9 @@ function main() {
     const m = machine(base, 'upgrade');
     const run = (cmd, args) => sh(cmd, args, { env: m.env, cwd: m.project });
     const a = run('npm', ['install', '-g', earlier]);
-    const b = a.status === 0 ? run('orunmila', ['install']) : a;
+    // S4e: the earlier install with the Claude Code version unknown (an earlier copy ignores it), so it writes neither
+    // StopFailure nor Interrupt on any machine; install-again names a version that has both.
+    const b = a.status === 0 ? sh('orunmila', ['install'], { env: { ...m.env, ORUNMILA_CLAUDE_VERSION: 'unknown' }, cwd: m.project }) : a;
     if (!step('installed', a.status === 0 && b.status === 0, `${from}: ${b.stdout || ''}${b.stderr || ''}`)) return 1;
     if (!step('used', fire(m, 'before the upgrade'))) return 1;
     if (plant) {
@@ -87,14 +91,23 @@ function main() {
       s.hooks.Stop = [...(s.hooks.Stop || []), { matcher: '*', hooks: [{ type: 'command', command: `node "${path.join(base, 'another copy', 'orunmila', 'src', 'capture', 'claude-code', 'stop.js')}"` }] }];
       fs.writeFileSync(file, JSON.stringify(s, null, 2));
     }
-    const before = hooksOf(m).filter((h) => isOrunmila(h.command)).length;
+    const beforeHooks = hooksOf(m).filter((h) => isOrunmila(h.command));
+    const before = beforeHooks.length;
     const up = run('npm', ['install', '-g', later]);
     if (!step('upgraded', up.status === 0, up.stderr)) return 1;
-    const again = run('orunmila', ['install']);
+    const again = run('orunmila', ['install', '--claude-version', '2.1.335']);
     step('install-again', again.status === 0, again.stdout + again.stderr);
     const starter = path.join(m.data, 'bin', 'orunmila-start.js');
     const hooks = hooksOf(m).filter((h) => isOrunmila(h.command));
-    step('hooks-moved', hooks.length === before && hooks.every((h) => h.command.startsWith(`node "${starter}" `)), `${hooks.length} of ${before} Orunmila hooks; ${hooks.filter((h) => !h.command.startsWith(`node "${starter}" `)).length} not on the starter`);
+    const left = beforeHooks.map((h) => h.event);
+    const added = [];
+    for (const h of hooks) {
+      const i = left.indexOf(h.event);
+      if (i >= 0) left.splice(i, 1);
+      else added.push(h.event);
+    }
+    const off = hooks.filter((h) => !h.command.startsWith(`node "${starter}" `)).length;
+    step('hooks-moved', !left.length && added.sort().join() === 'Interrupt,StopFailure' && !off, `${hooks.length} Orunmila hooks (${before} before); added: ${added.join(', ') || 'none'}; dropped: ${left.join(', ') || 'none'}; ${off} not on the starter`);
     step('capture-continues', fire(m, 'after the upgrade'));
     const log = path.join(m.data, 'events.jsonl');
     const owner = process.platform === 'win32' || (fs.existsSync(log) && (fs.statSync(log).mode & 0o077) === 0);

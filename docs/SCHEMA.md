@@ -240,6 +240,23 @@ The event log has no `schema_version` and is not yet fully specified here.
   judged by the prompt's opening tag, as a prompt with no `source` is. Absent
   when the payload names none, and on a prompt the Stop hook fills in for a
   turn that had none.
+- **`ended_by`** (optional, on a Claude Code `turn_end`): how a turn ended that
+  Claude Code's Stop hook does not see. `stop_failure`: an API error ended it
+  (the StopFailure hook, Claude Code 2.1.78 and later), with **`error`** (as
+  Claude Code names it, such as `rate_limit` or `overloaded`) and
+  **`error_details`** (redacted with the event), each absent when not given.
+  `interrupt`: the turn was stopped (the Interrupt hook, 2.1.335 and later),
+  with **`interrupt`**: `{ source, reason, via }`, each kept as given and absent
+  when not given (`source`: `user`, `session`, `system`; `reason`: `stop`,
+  `permission_denied`, `rewind`, `other`; `via`: `terminal`, `client`). Absent
+  on an ordinary Stop's `turn_end`, which is written as before. Each hook is
+  installed only for a Claude Code version that has it.
+- **`claim_source`** (optional, on a Claude Code `turn_claim`): `"transcript"`
+  when the claim was read from the agent's transcript, not the hook payload: an
+  interrupted turn's, whose payload carries no text. `text` is then the turn's
+  own last text after its last prompt from a person (`''` when it has none,
+  never an earlier turn's), and `claim_unconfirmed` is always `true`, as the
+  transcript can lag the turn.
 - **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the
   standalone Sentinel's own watch rows, written by `orunmila watch` and
   `watch-fs` unless `ORUNMILA_WATCH_ROWS=0`. `says` is `started`, `tick` (a

@@ -5178,6 +5178,17 @@ MUTANTS.push({
   fails: ['RN-F03 integrity:'],
 });
 
+MUTANTS.push({
+  "id": "RN-F08 regression restored",
+  "file": "bin/orunmila.js",
+  "test": "test/claims-block.js",
+  "from": "claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1',",
+  "to": "claimsBlock: false,",
+  "fails": [
+    "RN-F08:"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

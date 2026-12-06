@@ -120,6 +120,30 @@ it("W5: turnBlocks counts the last turn's thinking blocks (with text, empty, red
   }
 });
 
+// H1 (1.2.0): an interrupted turn's Interrupt payload carries no final text, so its claim is read from the transcript,
+// and only from the turn itself: lastAssistantText can hand back an earlier turn's answer.
+it("H1: turnAssistantText is the last assistant text after the last person's prompt; '' when the turn has none; null with no transcript or no prompt", () => {
+  const files = [];
+  const at = (lines) => { const w = write(lines); files.push(w.dir); return w.p; };
+  try {
+    assert.strictEqual(transcript.turnAssistantText(at(W5_LINES)), 'done', "the turn's own last text");
+    const cut = at([usr('an earlier ask'), asst([{ type: 'text', text: 'earlier answer' }]), usr([{ type: 'text', text: 'fix the thing' }]),
+      asst([{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'npm test' } }])]);
+    assert.strictEqual(transcript.turnAssistantText(cut), '', 'interrupted before any text: none, never the earlier answer');
+    assert.strictEqual(transcript.lastAssistantText(cut), 'earlier answer', 'which is what the whole-file reader would give');
+    const sub = at([usr('fix it'), asst([{ type: 'text', text: 'a sub-agent says done' }], { isSidechain: true })]);
+    assert.strictEqual(transcript.turnAssistantText(sub), '', "a sub-agent's text is not the turn's");
+    const result = at([usr('fix it'), asst([{ type: 'text', text: 'reading it' }, { type: 'tool_use', id: 'r1', name: 'Read', input: {} }]),
+      usr([{ type: 'tool_result', tool_use_id: 'r1', content: 'file text' }])]);
+    assert.strictEqual(transcript.turnAssistantText(result), 'reading it', 'a tool result does not start a new turn');
+    assert.strictEqual(transcript.turnAssistantText(at([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }])), 'b', 'the plain {role, content} shape');
+    assert.strictEqual(transcript.turnAssistantText(null), null, 'no transcript');
+    assert.strictEqual(transcript.turnAssistantText(at([asst([{ type: 'text', text: 'no prompt' }])])), null, 'no prompt from a person');
+  } finally {
+    files.forEach(rmrf);
+  }
+});
+
 it('W5: with ORUNMILA_TURN_BLOCKS=1 the claim names the counts; with ORUNMILA_KEEP_THINKING=1 the thinking text is kept beside the log, redacted, owner-only, and never in the log; with neither, the claim is as before', () => {
   const core = require('../src/capture/core');
   const { getAdapter } = require('../src/capture/agents');

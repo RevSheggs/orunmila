@@ -3053,6 +3053,18 @@ const MUTANTS = [
   { id: 'H6-4 an sdk prompt is not counted as a message', file: 'src/capture/agents.js', test: 'test/laws.js',
     from: '  sdk: true,', to: '  sdk: false,',
     fails: ['gate hook: a prompt whose source is a wakeup'] },
+  // H1 (1.2.0), its transcript part: the turn's own last text, never an earlier turn's.
+  { id: "H1-T1 the turn's text is read from the whole file", file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: '  for (let i = lines.length - 1; i > start; i--) {', to: '  for (let i = lines.length - 1; i >= 0; i--) {',
+    fails: ['H1: turnAssistantText is the last assistant text'] },
+  { id: "H1-T2 a sub-agent's lines count as the turn's", file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: "  const lines = readLines(transcriptPath).filter((l) => typeof l === 'object' && l.isSidechain !== true);\n  let start = -1;",
+    to: "  const lines = readLines(transcriptPath).filter((l) => typeof l === 'object');\n  let start = -1;",
+    fails: ['H1: turnAssistantText is the last assistant text'] },
+  { id: 'H1-T3 a tool result starts the turn', file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: '  for (let i = lines.length - 1; i >= 0 && start === -1; i--) if (isPersonPrompt(lines[i])) start = i;',
+    to: "  for (let i = lines.length - 1; i >= 0 && start === -1; i--) if (roleOf(lines[i]) === 'user') start = i;",
+    fails: ['H1: turnAssistantText is the last assistant text'] },
 ];
 
 function copyRepo(root) {

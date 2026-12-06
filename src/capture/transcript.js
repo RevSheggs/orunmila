@@ -130,10 +130,15 @@ function isPersonPrompt(line) {
   const bs = blocksOf(line);
   return bs.some((b) => b.type === 'text') && !bs.some((b) => b.type === 'tool_result');
 }
-function turnBlocks(transcriptPath) {
+/** The main thread's lines (a sub-agent's, isSidechain, left out) and the index of its last prompt from a person (-1: none). */
+function lastTurnOf(transcriptPath) {
   const lines = readLines(transcriptPath).filter((l) => typeof l === 'object' && l.isSidechain !== true);
   let start = -1;
   for (let i = lines.length - 1; i >= 0 && start === -1; i--) if (isPersonPrompt(lines[i])) start = i;
+  return { lines, start };
+}
+function turnBlocks(transcriptPath) {
+  const { lines, start } = lastTurnOf(transcriptPath);
   if (start === -1) return null;
   const out = { thinking: 0, thinking_with_text: 0, thinking_texts: [], tool_uses: 0, tool_results: 0, without_result: [] };
   const uses = [];
@@ -159,4 +164,21 @@ function turnBlocks(transcriptPath) {
   return out;
 }
 
-module.exports = { readLines, normalize, lastAssistantText, lastUserText, turnBlocks };
+/**
+ * H1 (1.2.0): the last turn's own last assistant text, for a turn whose hook carries no final text (Claude Code's
+ * Interrupt). The turn is what turnBlocks reads: every main-thread line after the last prompt from a person. '' when
+ * the turn has no assistant text yet (stopped before any); null with no transcript or no prompt from a person in it.
+ * Never an earlier turn's text, which lastAssistantText can return. The transcript can still lag the turn (N10), so the
+ * caller marks what this returns unconfirmed.
+ */
+function turnAssistantText(transcriptPath) {
+  const { lines, start } = lastTurnOf(transcriptPath);
+  if (start === -1) return null;
+  for (let i = lines.length - 1; i > start; i--) {
+    const n = normalize(lines[i]);
+    if (n && n.role === 'assistant') return n.text;
+  }
+  return '';
+}
+
+module.exports = { readLines, normalize, lastAssistantText, lastUserText, turnBlocks, turnAssistantText };

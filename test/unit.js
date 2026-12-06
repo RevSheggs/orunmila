@@ -1158,6 +1158,99 @@ it('html: undisclosed and untracked entries colour their own cells in the file g
 });
 
 
+it('RN-F02: prune preserves disk writes needed by retained sessions', () => {
+  const home = tmpHome();
+  try {
+    const at = n => new Date(1700000000000 + n).toISOString();
+    eventlog.append({ type: 'user_prompt', session_id: 'old', turn_id: 't1', ts: at(0) });
+    const disk = n => eventlog.append({ type: 'file_write', source: 'fs-sentinel', session_id: null, turn_id: null, path: 'value.txt', ts: at(n) });
+    disk(1);
+    eventlog.append({ type: 'user_prompt', session_id: 'kept', turn_id: 't1', ts: at(2) });
+    disk(2);
+    disk(3);
+    eventlog.append({ type: 'turn_end', session_id: 'kept', turn_id: 't1', ts: at(4) });
+    eventlog.pruneToRecentSessions(1);
+    assert.deepStrictEqual(eventlog.readAll().filter(e => e.type === 'file_write').map(e => e.ts), [at(2), at(3)]);
+    assert.deepStrictEqual(eventlog.sessionsByRecency(), ['kept']);
+  } finally { rmrf(home); }
+});
+
+
+it('RN-F02: prune without a retained timestamp preserves sessionless observations', () => {
+  const home = tmpHome();
+  try {
+    const rows = [
+      { type: 'user_prompt', session_id: 'old', ts: '2026-01-01T00:00:00.000Z' },
+      { type: 'file_write', source: 'fs-sentinel', session_id: null, path: 'a.js' },
+      { type: 'sentinel_watch', source: 'fs-sentinel', session_id: null, ts: '2026-01-01T00:00:01.000Z' },
+      { type: 'user_prompt', session_id: 'kept' },
+    ];
+    fs.writeFileSync(eventlog.logPath(), rows.map((row) => JSON.stringify(row) + '\n').join(''));
+    eventlog.pruneToRecentSessions(1);
+    assert.deepStrictEqual(eventlog.readAll(), rows.slice(1));
+  } finally { rmrf(home); }
+});
+
+it('RN-F09: append after a torn tail preserves every new event and the original bytes', () => {
+  const home = tmpHome();
+  try {
+    eventlog.append({ type: 'user_prompt', session_id: 'old' });
+    const file = eventlog.logPath();
+    fs.appendFileSync(file, '{"cut":"unfinished');
+    const before = fs.readFileSync(file);
+    eventlog.append({ type: 'user_prompt', session_id: 'new', text: 'first new prompt' });
+    eventlog.append({ type: 'turn_claim', session_id: 'new', text: 'later claim' });
+    assert.ok(fs.readFileSync(file).subarray(0, before.length).equals(before), 'never rewrite the old fragment');
+    assert.deepStrictEqual(eventlog.readSession('new').map(e => e.type), ['user_prompt', 'turn_claim']);
+  } finally { rmrf(home); }
+});
+
+
+it('RN-F09: concurrent processes keep every new event after a torn UTF-8 tail', async () => {
+  const { fork } = require('child_process');
+  const home = tmpHome();
+  const writer = path.join(home, 'append.js');
+  const children = [];
+  try {
+    const file = eventlog.logPath();
+    const prefix = Buffer.concat([Buffer.from('{"cut":"'), Buffer.from([0xe2, 0x82])]);
+    fs.writeFileSync(file, prefix);
+    fs.writeFileSync(writer, `
+      const store = require(process.argv[2]);
+      process.once('message', () => {
+        for (let i = 0; i < 120; i++) store.append({ type: 'turn_claim', session_id: process.argv[3], ordinal: i });
+        process.disconnect();
+      });
+      process.send('ready');
+    `);
+    const status = [];
+    const ready = [];
+    for (let i = 0; i < 6; i++) {
+      const child = fork(writer, [require.resolve('../src/store/eventlog'), 'writer-' + i]);
+      children.push(child);
+      ready.push(new Promise((resolve, reject) => {
+        child.once('message', resolve);
+        child.once('error', reject);
+        child.once('exit', () => reject(new Error('writer exited before ready')));
+      }));
+      status.push(new Promise((resolve) => child.once('exit', resolve)));
+    }
+    const start = () => children.forEach((child) => child.send('append'));
+    await Promise.all(ready);
+    start();
+    assert.deepStrictEqual(await Promise.all(status), [0, 0, 0, 0, 0, 0]);
+    const records = eventlog.readAll();
+    assert.strictEqual(records.length, 720);
+    for (let i = 0; i < 6; i++) {
+      assert.deepStrictEqual(records.filter((event) => event.session_id === 'writer-' + i).map((event) => event.ordinal),
+        Array.from({ length: 120 }, (_, ordinal) => ordinal));
+    }
+    assert.ok(fs.readFileSync(file).subarray(0, prefix.length).equals(prefix));
+  } finally {
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+    rmrf(home);
+  }
+});
 it('RN-F07: an updated-file claim needs a successful change, not a successful read', () => {
   const { classify } = require('../src/reconcile/provenance');
   const claim = { text: 'I updated value.js.', verbs: ['updated'], targets: [{ kind: 'path', value: 'value.js', raw: 'value.js' }] };
@@ -1210,15 +1303,64 @@ it('RN-F07: an Edit receipt without cwd remains visible when the qualified path 
     const uncertain = grade([write]);
     assert.strictEqual(uncertain.outcome, 'unverifiable');
     assert.deepStrictEqual(uncertain.evidence, [write]);
-    const prompt = { type: 'user_prompt', cwd: root };
+    const prompt = { type: 'user_prompt', cwd: fs.realpathSync.native(root) };
     assert.strictEqual(grade([prompt, write]).outcome, 'verified');
-    const sibling = { ...write, path: path.join(root + '-sibling', 'src', 'format.js') };
+    const legacy = { type: 'file_write', failed: false };
+    const sibling = { ...legacy, path: path.join(root + '-sibling', 'src', 'format.js') };
     assert.strictEqual(grade([prompt, sibling]).provenance, 'not_sent');
     const winPrompt = { type: 'user_prompt', cwd: 'C:\\Work' };
-    const winWrite = { ...write, path: 'c:/work/SRC/Format.js' };
+    const winWrite = { ...legacy, path: 'c:/work/SRC/Format.js' };
     assert.strictEqual(grade([winPrompt, winWrite], 'I updated src\\format.js.').outcome, 'verified');
     assert.strictEqual(grade([winPrompt, winWrite], 'I updated C:\\WORK\\src\\format.js.').outcome, 'verified');
-    assert.strictEqual(grade([{ type: 'user_prompt', cwd: '/Work' }, { ...write, path: '/Work/src/Format.js' }]).provenance, 'not_sent');
+    assert.strictEqual(grade([{ type: 'user_prompt', cwd: '/Work' }, { ...legacy, path: '/Work/src/Format.js' }]).provenance, 'not_sent');
   } finally { rmrf(root); rmrf(home); }
 });
+
+it('RN-F07: a captured edit resolves a workspace alias without consulting it during replay', () => {
+  const { run } = require('./helpers');
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const base = tmpDir();
+  const home = tmpHome();
+  const root = path.join(base, 'project');
+  const alias = path.join(base, 'alternate');
+  const sibling = path.join(base, 'sibling');
+  const env = { ORUNMILA_HOME: home };
+  try {
+    for (const dir of [root, sibling]) {
+      fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'src', 'format.js'), 'before\n');
+    }
+    fs.symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const file = path.join(alias, 'src', 'format.js');
+    const canonicalFile = fs.realpathSync.native(file);
+    const hook = (name, data) => {
+      const result = run('src/capture/claude-code/' + name + '.js', {
+        env, cwd: alias, input: JSON.stringify({ session_id: 'rn07-alias', cwd: alias, ...data }),
+      });
+      assert.strictEqual(result.status, 0, result.stderr);
+    };
+    hook('user-prompt-submit', { hook_event_name: 'UserPromptSubmit', prompt: 'Update the formatter' });
+    const readTool = { tool_name: 'Read', tool_use_id: 'read-1', tool_input: { file_path: file } };
+    hook('post-tool-use', { ...readTool, hook_event_name: 'PostToolUse' });
+    const edit = { tool_name: 'Edit', tool_use_id: 'edit-1', tool_input: { file_path: file } };
+    hook('pre-tool-use', { ...edit, hook_event_name: 'PreToolUse' });
+    fs.writeFileSync(file, 'after\n');
+    hook('post-tool-use', { ...edit, hook_event_name: 'PostToolUse', tool_response: { filePath: file } });
+    const captured = eventlog.readAll();
+    const [prompt, read, write] = ['user_prompt', 'file_read', 'file_write'].map((type) =>
+      captured.find((event) => event.type === type));
+    assert.strictEqual(prompt.cwd, fs.realpathSync.native(root));
+    assert.strictEqual(write.path, file);
+    assert.ok(write.diff.includes('+after'));
+    fs.rmSync(alias);
+    fs.symlinkSync(sibling, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const grade = (events) => reconcileTurn({ promptText: 'update the formatter',
+      claimText: 'I updated src/format.js.', turnEvents: events }).claims[0];
+    assert.strictEqual(grade([prompt, read, write]).outcome, 'verified');
+    assert.strictEqual(write.resolved_path, canonicalFile);
+    assert.strictEqual(grade([prompt, read]).outcome, 'unverifiable');
+    assert.strictEqual(grade([{ ...prompt, cwd: fs.realpathSync.native(sibling) }, write]).provenance, 'not_sent');
+  } finally { rmrf(base); rmrf(home); }
+});
+
 runAll('unit');

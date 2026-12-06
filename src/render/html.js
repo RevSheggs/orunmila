@@ -413,6 +413,19 @@ function renderWatch(watch) {
   return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}`;
 }
 
+function renderRawIntegrity(integrity) {
+  if (!integrity) return '';
+  const events = integrity.unverified_events;
+  const rows = events.map((event) => {
+    const label = `Part ${event.part}, line ${event.line} · ${event.observed_at} · ${event.source} ${event.says} ${event.path ?? event.target_kind ?? ''}`.trimEnd();
+    return `<li>${esc(label)}</li>`;
+  }).join('');
+  return `<section aria-label="Raw log integrity">
+    <p><strong>Raw log incomplete.</strong> ${esc(integrity.message)} The trail covers only the verified raw-log prefix.</p>
+    ${events.length ? `<details><summary>Later readable events (unverified) · ${events.length}</summary><ul>${rows}</ul></details>` : ''}
+  </section>`;
+}
+
 function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch } = {}) {
   const files = buildFileStains(reports);
   const trailByPath = indexTrailByPath(trail);
@@ -485,6 +498,7 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
 </head>
 <body>
   <h1>orunmila &mdash; session ${esc(sessionId)}</h1>
+  ${renderRawIntegrity(trail?.raw_integrity)}
   ${renderVerdict(totals, reports.length, trail, watch)}
   ${renderGap(witnesses)}
   ${renderWatch(watch)}

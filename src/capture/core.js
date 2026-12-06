@@ -114,6 +114,19 @@ function realCwd(payload, adapter) {
   }
 }
 
+// Capture the alias while it still refers to the observed file. Replaying a
+// receipt must not depend on where a workspace link points later.
+function fileAlias(filePath, cwd) {
+  try {
+    if (!path.isAbsolute(filePath) && !cwd) return {};
+    const resolved = fs.realpathSync.native(path.isAbsolute(filePath) ? filePath : path.resolve(cwd, filePath));
+    if (resolved !== filePath) return { resolved_path: resolved };
+  } catch {
+    // Removed or inaccessible files keep the original spelling.
+  }
+  return {};
+}
+
 // --- lifecycle handlers -----------------------------------------------------
 
 /**
@@ -217,7 +230,7 @@ function handlePostTool(payload, adapter) {
     if (kinds.length) event.redactions = kinds;
     const cwd = realCwd(payload, adapter);
     if (cwd) event.cwd = cwd; // W-D3
-    append(event);
+    append(Object.assign(event, fileAlias(filePath, cwd)));
     try {
       fs.rmSync(cacheSlot(sessionId, filePath), { force: true });
     } catch {
@@ -253,7 +266,10 @@ function handlePostTool(payload, adapter) {
         event.read_range = r.range;
       }
     }
-    append(event);
+    const alias = kind === 'read' && !listing && adapter.fields.filePath(input)
+      ? fileAlias(filePath, realCwd(payload, adapter))
+      : {};
+    append(Object.assign(event, alias));
   } else if (kind === 'command') {
     let full = adapter.fields.stdout(response) + (adapter.fields.stderr(response) ? '\n' + adapter.fields.stderr(response) : '');
     // Exit code from the response if present; otherwise, if the payload itself

@@ -41,17 +41,35 @@ const hex = (fp) => (typeof fp === 'string' && /^sha256:[0-9a-f]{64}$/.test(fp) 
 const DISK = new Set(['created', 'modified', 'deleted', 'renamed']);
 const CHANGE_KIND = { created: 'create', modified: 'modify', deleted: 'delete', renamed: 'modify' };
 
-function readMarks(dir) {
-  const out = [];
-  for (const line of fs.readFileSync(path.join(dir, 'raw.jsonl'), 'utf8').split('\n')) {
-    if (!line) continue;
-    try {
-      out.push(JSON.parse(line));
-    } catch {
-      /* a cut last line: `verify` reports it */
-    }
+function rawIntegrity(dir, raw, sessionId) {
+  const { failWords, unverifiedRawMarks } = require('../verify/session');
+  const failure = raw.fail;
+  const unexpectedPart = failure.reason === 'not cut';
+  const part = unexpectedPart ? failure.part + 1 : failure.part;
+  const line = unexpectedPart ? 1 : failure.line;
+  const unverified_events = [];
+  for (const mark of unverifiedRawMarks(dir, part, unexpectedPart ? line : line + 1)) {
+    const { rec } = mark;
+    if (sessionId && rec.session_id !== sessionId) continue;
+    unverified_events.push({
+      part: mark.part,
+      line: mark.line,
+      seq: rec.seq,
+      observed_at: rec.observed_at,
+      source: rec.source,
+      says: rec.says,
+      target_kind: rec.target?.kind ?? null,
+      ...(rec.target?.path === undefined ? {} : { path: rec.target.path }),
+    });
   }
-  return out;
+  return {
+    status: 'incomplete',
+    part,
+    line,
+    reason: failure.reason,
+    message: failWords(raw, 'raw'),
+    unverified_events,
+  };
 }
 
 function keptText(dir, ref, e) {
@@ -119,8 +137,10 @@ function witnessesFor(rows) {
 }
 
 function trailFromSessionFolder(dir) {
-  const recs = readMarks(dir);
-  const header = recs[0];
+  const { checkLog } = require('../verify/session');
+  const raw = checkLog(dir, 'raw');
+  const recs = raw.records.filter(({ part, line }) => part === 1 || line !== 1).map(({ rec }) => rec);
+  const sessionId = recs[0]?.session_id;
   const events = recs.slice(1).map((m) => toEvent(m, dir)).filter(Boolean);
   const sentinel = events.filter((e) => e.source === 'fs-sentinel');
   const hook = events.filter((e) => e.source !== 'fs-sentinel');
@@ -133,7 +153,7 @@ function trailFromSessionFolder(dir) {
     return sentinel.filter((e) => e.ts >= from && (to === null || e.ts < to));
   };
   // The outside flag rides on each row so the witnesses can be named, then is removed.
-  const trail = buildTrail(header.session_id, hook, sentinelFor);
+  const trail = buildTrail(sessionId || path.basename(dir), hook, sentinelFor);
   const byTs = new Map(events.map((e) => [`${e.ts}|${e.path || e.command || ''}`, e]));
   for (const turn of trail.turns) {
     for (const r of turn.trail) {
@@ -143,6 +163,7 @@ function trailFromSessionFolder(dir) {
     }
     witnessesFor(turn.trail);
   }
+  if (!raw.ok) trail.raw_integrity = rawIntegrity(dir, raw, sessionId);
   return trail;
 }
 

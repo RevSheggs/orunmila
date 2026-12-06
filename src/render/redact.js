@@ -237,6 +237,7 @@ function buildRedactor(opts = {}) {
 function redactEvidence(ev, R) {
   const out = { ...ev };
   if (out.path != null) out.path = R.path(out.path);
+  if (out.resolved_path != null) out.resolved_path = R.path(out.resolved_path);
   if (out.rel_path != null) out.rel_path = R.path(out.rel_path);
   if (out.command != null) out.command = R.text(out.command);
   if (out.host != null) out.host = R.text(out.host);
@@ -295,6 +296,14 @@ function redactTrail(trail, R) {
   if (!trail) return trail;
   return {
     ...trail,
+    ...(trail.raw_integrity && {
+      raw_integrity: {
+        ...trail.raw_integrity,
+        unverified_events: trail.raw_integrity.unverified_events.map((event) =>
+          event.path === undefined ? event : { ...event, path: R.path(event.path) }
+        ),
+      },
+    }),
     turns: (trail.turns || []).map((t) => ({
       ...t,
       prompt: t.prompt != null ? R.text(t.prompt) : t.prompt,

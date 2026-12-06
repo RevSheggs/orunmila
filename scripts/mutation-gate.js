@@ -5657,6 +5657,50 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-4a-1 PowerShell is not a command tool",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "^(bash|powershell|shell|",
+  "to": "^(bash|shell|",
+  "fails": [
+    "H4a: PowerShell is a command tool"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4a-2 a PowerShell row does not name its tool",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "if (/^powershell$/i.test(String(toolName))) run.tool_name = toolName;",
+  "to": "void toolName;",
+  "fails": [
+    "H4a: a PowerShell call is captured"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4a-3 every command row names its tool",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "if (/^powershell$/i.test(String(toolName))) run.tool_name = toolName;",
+  "to": "run.tool_name = toolName;",
+  "fails": [
+    "H4a: a PowerShell call is captured"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4a-4 events-v0 calls every Claude Code command Bash",
+  "file": "src/opon/intake/adapters/events-v0.js",
+  "test": "test/tools-34.js",
+  "from": "tool: typeof e.tool_name === 'string' && e.tool_name ? e.tool_name : e.agent === 'claude-code' ? 'Bash' : null,",
+  "to": "tool: e.agent === 'claude-code' ? 'Bash' : null,",
+  "fails": [
+    "H4a: events-v0 names"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

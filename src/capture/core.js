@@ -287,6 +287,9 @@ function handlePostTool(payload, adapter) {
       stdout_excerpt: clean.text.slice(0, 2000),
       output_path: outputPath,
     });
+    // H4a (1.2.0): a PowerShell call says so, since a reader would otherwise take a command for Bash (events-v0 does);
+    // every other row is as it was.
+    if (/^powershell$/i.test(String(toolName))) run.tool_name = toolName;
     // append() cannot find these kinds again in already-redacted text.
     if (clean.kinds.length) run.redactions = clean.kinds;
     append(run);

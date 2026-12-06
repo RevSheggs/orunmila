@@ -51,7 +51,9 @@ const path = require('path');
 const WRITE_TOOLS = /^(write|edit|multiedit|create_file|edit_file|apply_patch|str_replace_editor|str_replace_based_edit_tool|write_file|insert_edit_into_file|replace_in_file|fsWrite|fsAppend)$/i;
 const READ_TOOLS = /^(read|read_file|view_file|cat_file|open_file|fsRead|readFile|list_dir)$/i;
 const PATTERN_READ_TOOLS = /^(glob|grep|search|codebase_search|file_search|grep_search|ripgrep|find|find_by_name)$/i;
-const COMMAND_TOOLS = /^(bash|shell|run_command|run_terminal_cmd|execute_command|terminal|exec|executePwsh|run_in_terminal)$/i;
+// H4a (1.2.0): PowerShell is Claude Code's shell tool on Windows (the hooks reference: "a hook that matches only `Bash`
+// never fires there"); before, its calls fell through to a generic tool call, with no exit code and no output.
+const COMMAND_TOOLS = /^(bash|powershell|shell|run_command|run_terminal_cmd|execute_command|terminal|exec|executePwsh|run_in_terminal)$/i;
 const NETWORK_TOOLS = /^(webfetch|websearch|web_search|web_fetch|fetch|browser|navigate|http_request|read_url|open_url)$/i;
 const NETWORK_MCP = /(fetch|navigate|web|http|browser|url)/i;
 

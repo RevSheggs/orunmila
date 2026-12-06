@@ -257,6 +257,9 @@ The event log has no `schema_version` and is not yet fully specified here.
   own last text after its last prompt from a person (`''` when it has none,
   never an earlier turn's), and `claim_unconfirmed` is always `true`, as the
   transcript can lag the turn.
+- **`tool_name`** (optional, on a `command_run`): `"PowerShell"` when Claude
+  Code's PowerShell tool ran the command (Windows). Absent on a Bash command,
+  which is written as before.
 - **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the
   standalone Sentinel's own watch rows, written by `orunmila watch` and
   `watch-fs` unless `ORUNMILA_WATCH_ROWS=0`. `says` is `started`, `tick` (a

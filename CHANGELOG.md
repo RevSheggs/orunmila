@@ -37,6 +37,9 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Added
 
+- **A command Claude Code runs with its PowerShell tool (Windows) is recorded as a command** (H4): its exit code from
+  a failure, its output, and git and CI evidence, as a Bash command's are; before, it was a generic tool call. Its
+  `command_run` names the tool (`tool_name: "PowerShell"`), and so does the intake's mark.
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
   (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
 - **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook

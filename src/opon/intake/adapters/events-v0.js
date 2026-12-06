@@ -96,7 +96,8 @@ function translateGlove(e) {
     case 'command_run': {
       m.target = { kind: 'command', text: e.command };
       m.says = 'exited';
-      m.detail = { tool: e.agent === 'claude-code' ? 'Bash' : null, exit_status: status, output_excerpt: e.stdout_excerpt || '', ...redactions };
+      // H4a (1.2.0): a row names its tool when it is not Bash (PowerShell); a Claude Code row that names none is Bash.
+      m.detail = { tool: typeof e.tool_name === 'string' && e.tool_name ? e.tool_name : e.agent === 'claude-code' ? 'Bash' : null, exit_status: status, output_excerpt: e.stdout_excerpt || '', ...redactions };
       if (Number.isInteger(e.exit_code) && !(e.failed && e.exit_code === 1)) m.detail.exit_code = e.exit_code;
       if (e.output_path) keep.push({ slot: 'output_ref', fromFile: e.output_path });
       break;

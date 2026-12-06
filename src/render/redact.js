@@ -295,6 +295,14 @@ function redactTrail(trail, R) {
   if (!trail) return trail;
   return {
     ...trail,
+    ...(trail.raw_integrity && {
+      raw_integrity: {
+        ...trail.raw_integrity,
+        unverified_events: trail.raw_integrity.unverified_events.map((event) =>
+          event.path === undefined ? event : { ...event, path: R.path(event.path) }
+        ),
+      },
+    }),
     turns: (trail.turns || []).map((t) => ({
       ...t,
       prompt: t.prompt != null ? R.text(t.prompt) : t.prompt,

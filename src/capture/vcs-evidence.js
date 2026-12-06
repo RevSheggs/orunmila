@@ -18,9 +18,8 @@
  * Each returned object is a partial event body (type + type-specific fields);
  * core.js wraps it with the shared base (session/turn/agent/source).
  *
- * We only ever EMIT on recognizable success output. A failed `gh pr view` (no
- * such PR) produces no PR_STATE — absence of evidence stays absence, never a
- * fabricated "merged".
+ * We only emit on recognizable output. A failed `gh pr view` produces no
+ * PR_STATE. `gh pr checks` also reports real check states with exits 1 and 8.
  */
 
 const { TYPES } = require('../store/eventlog');
@@ -78,7 +77,7 @@ function parsePr(command, output) {
     const number = Number(row.number);
     if (!state || !Number.isFinite(number)) continue;
     const mergedSha = (row.mergeCommit && row.mergeCommit.oid) || row.mergedSha || null;
-    events.push({ type: TYPES.PR_STATE, pr_number: number, pr_state: state, merged_sha: mergedSha });
+    events.push({ type: TYPES.PR_STATE, pr_number: number, pr_state: state, merged_sha: mergedSha, ...(typeof row.url === 'string' ? { pr_url: row.url } : {}) });
   }
   if (events.length) return events;
 
@@ -91,7 +90,7 @@ function parsePr(command, output) {
   const state = normPrState(kv.state);
   const number = Number(kv.number);
   if (state && Number.isFinite(number)) {
-    events.push({ type: TYPES.PR_STATE, pr_number: number, pr_state: state, merged_sha: null });
+    events.push({ type: TYPES.PR_STATE, pr_number: number, pr_state: state, merged_sha: null, ...(kv.url ? { pr_url: kv.url } : {}) });
   }
   return events;
 }
@@ -117,6 +116,35 @@ function workflowSnapshot(row) {
   };
 }
 
+// Exclude compound shell commands: their exit status may come from another tool.
+const isPrChecks = (command) => /^\s*gh\s+pr\s+checks(?=\s|$)[^;&|`\n<>]*$/.test(command);
+
+function checkRun(link) {
+  try {
+    const url = new URL(link);
+    const match = /^\/([^/]+\/[^/]+)\/actions\/runs\/([1-9]\d*)(?:\/job\/[1-9]\d*)?\/?$/.exec(url.pathname);
+    if (url.protocol === 'https:' && !url.username && !url.password && match) {
+      return [url.host, match[1].toLowerCase(), match[2]];
+    }
+  } catch { /* missing or unrecognized check link */ }
+  return null;
+}
+
+function checkSnapshot(command, rows) {
+  if (!rows.length) return [];
+  const snapshot = { type: TYPES.CI_STATE, ref: null, checks: rows.map(({ name, conclusion }) => ({ name, conclusion })) };
+  if (isPrChecks(command)) {
+    const identities = rows.map(({ name, link }) => {
+      const run = checkRun(link);
+      return run && JSON.stringify([name, ...run]);
+    });
+    if (identities.every(Boolean) && new Set(identities).size === rows.length) {
+      snapshot.ci_scope = 'pr-checks:' + JSON.stringify(identities.sort());
+    }
+  }
+  return [snapshot];
+}
+
 function parseChecks(command, output) {
   const json = tryJson(output);
   if (Array.isArray(json)) {
@@ -127,9 +155,9 @@ function parseChecks(command, output) {
       if (snapshot) return [snapshot];
     }
     const checks = json
-      .map((c) => c && { name: c.name || c.workflowName || null, conclusion: normConclusion(c.conclusion || c.bucket || c.state) })
+      .map((c) => c && { name: c.name || c.workflowName || null, conclusion: normConclusion(c.bucket || c.conclusion || c.state), link: c.link })
       .filter((c) => c && c.name);
-    if (checks.length) return [{ type: TYPES.CI_STATE, ref: null, checks }];
+    if (checks.length) return checkSnapshot(command, checks);
   }
   // Human `gh pr checks`: tab-separated `name<TAB>pass|fail|pending<TAB>elapsed<TAB>url`.
   const checks = [];
@@ -137,9 +165,9 @@ function parseChecks(command, output) {
     if (!line.includes('\t')) continue;
     const cols = line.split('\t');
     const conclusion = normConclusion(cols[1]);
-    if (cols[0] && conclusion) checks.push({ name: cols[0].trim(), conclusion });
+    if (cols[0]?.trim() && conclusion) checks.push({ name: cols[0].trim(), conclusion, link: cols[3]?.trim() });
   }
-  return checks.length ? [{ type: TYPES.CI_STATE, ref: null, checks }] : [];
+  return checkSnapshot(command, checks);
 }
 
 // --- git rev-parse / log / status / branch -> GIT_STATE ---------------------
@@ -164,9 +192,15 @@ function parseGit(command, output) {
  * Dispatch on the command shape. Wrapped so a parser bug can never break the
  * capture path.
  */
-function deriveVcsEvents(command, output) {
+function deriveVcsEvents(command, output, { failed = false, exitCode = null } = {}) {
   const cmd = String(command || '');
   try {
+    if (failed) {
+      if (!isPrChecks(cmd) || (exitCode !== 1 && exitCode !== 8)) return [];
+      const [snapshot] = parseChecks(cmd, output);
+      const conclusion = exitCode === 1 ? 'fail' : 'pending';
+      return snapshot?.checks.some((check) => check.conclusion === conclusion) ? [snapshot] : [];
+    }
     if (/\bgh\s+pr\s+(view|list)\b/.test(cmd)) return parsePr(cmd, output);
     if (/\bgh\s+pr\s+checks\b/.test(cmd) || /\bgh\s+run\s+(list|view)\b/.test(cmd)) return parseChecks(cmd, output);
     if (/\bgit\s+(rev-parse|log|status|branch)\b/.test(cmd)) return parseGit(cmd, output);
@@ -176,4 +210,4 @@ function deriveVcsEvents(command, output) {
   return [];
 }
 
-module.exports = { deriveVcsEvents, normPrState, normConclusion };
+module.exports = { deriveVcsEvents, isPrChecks, normPrState, normConclusion };

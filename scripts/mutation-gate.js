@@ -76,6 +76,9 @@ const PEM_RE = "new RegExp(String.raw`${PEM_HEADER}(?:${NOT_BEGIN}*?${PEM_FOOTER
 const KEEP = '(prefix, value) => BARE_NUMBER.test(value) && COUNT_WORD.test(prefix),';
 
 const MUTANTS = [
+  { id: 'strict proof freshness: later writes have no effect', file: 'src/laws/proof.js', test: 'test/laws.js',
+    from: "    if (e.type === 'file_write' && pass && e.path && e.failed !== true) {",
+    to: '    if (false) {', fails: ['strict proof freshness: the labelled edit', 'strict proof freshness: writes before the run'] },
   { id: 'M1 cache folder mode (core.js ensureCacheSlot)', file: 'src/capture/core.js',
     from: `${MK}\n  return path.join(dir, encodeURIComponent(filePath) + '.before');`,
     to: `${MK_OPEN}\n  return path.join(dir, encodeURIComponent(filePath) + '.before');`, fails: [T.folders] },
@@ -124,7 +127,7 @@ const MUTANTS = [
   { id: 'M24 last-turn report written without mode 0600', file: 'src/capture/core.js',
     from: "fs.writeFileSync(lastTurnReportPath(), out + '\\n', { mode: 0o600 });", to: "fs.writeFileSync(lastTurnReportPath(), out + '\\n');", fails: [T.newFiles] },
   { id: 'M25 events.jsonl appended without mode 0600', file: 'src/store/eventlog.js',
-    from: "fs.appendFileSync(logPath(), JSON.stringify(record) + '\\n', { mode: FILE_MODE });", to: "fs.appendFileSync(logPath(), JSON.stringify(record) + '\\n');", fails: [T.newLog] },
+    from: "const fd = fs.openSync(logPath(), 'a+', FILE_MODE);", to: "const fd = fs.openSync(logPath(), 'a+');", fails: [T.newLog] },
   { id: 'M26 existing laws.json not tightened', file: 'src/store/eventlog.js',
     from: OWNED_FILES, to: OWNED_FILES.replace(", 'laws.json'", ''), fails: [T.tightenFiles] },
   { id: 'M27 existing last-turn report not tightened', file: 'src/store/eventlog.js',
@@ -1909,7 +1912,7 @@ const MUTANTS = [
     from: "if ([...unsealed.values()].some((u) => u.key.startsWith('file:') &&", to: "if (false && [...unsealed.values()].some((u) => u.key.startsWith('file:') &&",
     fails: ['C3d1: a change this session'] },
   { id: 'C3d1-3 a bare name matches no path', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: "(t === p || t.endsWith('/' + p))", to: '(t === p)',
+    from: "target === p || target.endsWith('/' + p)", to: 'target === p',
     fails: ['C3d1: a change this session'] },
   { id: 'C3d1-4 an absolute path under the root is not made relative', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
     from: "if (ci === true ? p.toLowerCase().startsWith(r.toLowerCase() + '/') : p.startsWith(r + '/')) p = p.slice(r.length + 1);", to: '', // W3b: claimPath
@@ -2462,7 +2465,7 @@ const MUTANTS = [
     fails: ['Q25 (LD233)'] },
   // W3b, W3e (LD342): Windows paths in claims, the lost session's root, the Windows peer lookups.
   { id: 'W3b-1 a claim path written with \\ is not read as /', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: "const fwd = (s) => String(s).replace(/\\\\/g, '/');", to: 'const fwd = (s) => String(s);',
+    from: "const forward = String(value).replace(/\\\\/g, '/');", to: 'const forward = String(value);',
     fails: ['W3b: a claim path'] },
   { id: 'W3b-2 a path still absolute is lower-cased on a folding root', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
     from: " && !/^[A-Za-z]:\\//.test(p)) p = p.toLowerCase();", to: ') p = p.toLowerCase();',
@@ -3023,7 +3026,7 @@ const MUTANTS = [
     from: "    beat = setInterval(() => row('tick'), rows.beatMs);", to: '    beat = setInterval(() => {}, rows.beatMs);',
     fails: ['W-D1/W-D2: startSentinel with rows'] },
   { id: 'WS-6 prune drops the watch rows of the kept sessions', file: 'src/store/eventlog.js', test: 'test/watch-standalone.js',
-    from: 'kept.has(e.session_id) || (e.type === TYPES.SENTINEL_WATCH && from !== null && (e.ts >= from || openers.has(e)))', to: 'kept.has(e.session_id)',
+    from: '(e.type === TYPES.SENTINEL_WATCH && (from === null || !e.ts || e.ts >= from || openers.has(e)))', to: 'false',
     fails: ['W-D9: prune keeps the watch rows'] },
   { id: 'WS-7 a failed write decides the proof', file: 'src/opon/watch/from-events.js', test: 'test/watch-standalone.js',
     from: "e.source === 'hook' && !e.failed && typeof e.path", to: "e.source === 'hook' && typeof e.path",
@@ -3032,7 +3035,7 @@ const MUTANTS = [
     from: '  if (watchRoute && project) {', to: '  if (false && project) {',
     fails: ['W-D11: on the watch route a command the agent ran'] },
   { id: 'WS-10 prune drops the row that opens the kept window', file: 'src/store/eventlog.js', test: 'test/watch-standalone.js',
-    from: '(e.ts >= from || openers.has(e))', to: '(e.ts >= from)',
+    from: 'e.ts >= from || openers.has(e)', to: 'e.ts >= from',
     fails: ['W-D9 (corrected): after a prune the kept session stays proven', 'W-D9: prune keeps the watch rows'] },
   { id: 'WS-8 orunmila watch-fs writes no rows', file: 'bin/orunmila.js', test: 'test/watch-standalone.js',
     from: '  const sentinel = startSentinel({ root, verbose: true, rows: choice.rows });', to: '  const sentinel = startSentinel({ root, verbose: true, rows: null });',
@@ -4229,30 +4232,70 @@ MUTANTS.push(
   },
 );
 
+MUTANTS.push({
+  "id": "RN-F06 regression restored",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "latest = ci.reduce((a, b) => freshness(a, b) < 0 ? b : a);",
+  "to": "latest = ci[ci.length - 1];",
+  "fails": [
+    "RN-F06:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F06 recency ignores workflow identity",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "ci.some((event) => event.ci_scope !== scope)",
+  "to": "false",
+  "fails": [
+    "RN-F06: only proven workflow snapshots supersede earlier states"
+  ]
+});
+
+MUTANTS.push({
+  id: 'RN-F06 ignore log order for repeated PR checks',
+  file: 'src/reconcile/provenance.js',
+  test: 'test/vcs-evidence.js',
+  from: 'latest = ci[ci.length - 1];',
+  to: 'latest = ci[0];',
+  fails: ['RN-F06: polling the same PR checks'],
+});
+
+MUTANTS.push({
+  id: 'RN-F06 drop pending and failed PR checks output',
+  file: 'src/capture/vcs-evidence.js',
+  test: 'test/vcs-evidence.js',
+  from: "if (!isPrChecks(cmd) || (exitCode !== 1 && exitCode !== 8)) return [];",
+  to: "return [];",
+  fails: ['RN-F06: polling the same PR checks'],
+});
+
 // VC1 (Phase 7, test 60, LD372): the live path's detail.vcs, behind ORUNMILA_VCS_MARKS=1.
 MUTANTS.push(
   {
     id: 'VC1-1 detail.vcs written with the switch off',
     file: 'src/opon/intake/adapters/claude-code.js',
     test: 'test/adapter-claude-code.js',
-    from: 'if (ctx.vcs === true && !failed) {',
-    to: 'if (!failed) {',
+    from: 'if (ctx.vcs === true) {',
+    to: 'if (true) {',
     fails: ['VC1 (LD372): no detail.vcs with the switch off'],
   },
   {
     id: 'VC1-2 a failed command carries detail.vcs',
     file: 'src/opon/intake/adapters/claude-code.js',
     test: 'test/adapter-claude-code.js',
-    from: 'if (ctx.vcs === true && !failed) {',
-    to: 'if (ctx.vcs === true) {',
+    from: 'deriveVcsEvents(f.command(input), out, { failed, exitCode: code })',
+    to: 'deriveVcsEvents(f.command(input), out)',
     fails: ['VC1 (LD372): no detail.vcs with the switch off'],
   },
   {
     id: 'VC1-3 detail.vcs read from the excerpt, not the whole output',
     file: 'src/opon/intake/adapters/claude-code.js',
     test: 'test/adapter-claude-code.js',
-    from: 'const vcs = deriveVcsEvents(f.command(input), out);',
-    to: 'const vcs = deriveVcsEvents(f.command(input), out.slice(0, EXCERPT));',
+    from: 'const vcs = deriveVcsEvents(f.command(input), out, { failed, exitCode: code });',
+    to: 'const vcs = deriveVcsEvents(f.command(input), out.slice(0, EXCERPT), { failed, exitCode: code });',
     fails: ['test 60: git status -sb, then gh pr list'],
   },
   {
@@ -5150,24 +5193,174 @@ MUTANTS.push(
 
 // Regression from the December correctness audit.
 MUTANTS.push({
-  "id": "RN-F06 regression restored",
-  "file": "src/reconcile/provenance.js",
-  "test": "test/vcs-evidence.js",
-  "from": "latest = ci.reduce((a, b) => freshness(a, b) < 0 ? b : a);",
-  "to": "latest = ci[ci.length - 1];",
+  "id": "RN-F03 regression restored",
+  "file": "src/trail/from-marks.js",
+  "test": "test/trail-marks.js",
+  "from": "const recs = raw.records.filter(({ part, line }) => part === 1 || line !== 1)",
+  "to": "const recs = raw.records.filter(({ part }) => part === 1)",
   "fails": [
-    "RN-F06:"
+    "RN-F03:"
   ]
 });
 
 MUTANTS.push({
-  "id": "RN-F06 recency ignores workflow identity",
+  id: 'RN-F03 incomplete raw log is reported as complete',
+  file: 'src/trail/from-marks.js',
+  test: 'test/trail-marks.js',
+  from: '  if (!raw.ok) trail.raw_integrity = rawIntegrity(dir, raw, sessionId);',
+  to: '',
+  fails: ['RN-F03 integrity:'],
+});
+
+MUTANTS.push({
+  id: 'a broken record lets the trail exit 0',
+  file: 'bin/orunmila.js',
+  test: 'test/trail-marks.js',
+  from: '  if (!integrity) return;\n  process.exitCode = 1;\n',
+  to: '  if (!integrity) return;\n',
+  fails: ['RN-F03 integrity:'],
+});
+
+MUTANTS.push({
+  "id": "RN-F08 regression restored",
+  "file": "bin/orunmila.js",
+  "test": "test/claims-block.js",
+  "from": "claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1',",
+  "to": "claimsBlock: false,",
+  "fails": [
+    "RN-F08:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F10 regression restored",
+  "file": "bin/orunmila.js",
+  "test": "test/turn-boundaries.js",
+  "from": "turnEvents: turnEvents.slice(0, turnEvents.indexOf(claim)),",
+  "to": "turnEvents,",
+  "fails": [
+    "RN-F10:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F04 regression restored",
+  "file": "src/reconcile/task-extractor.js",
+  "test": "test/claims.js",
+  "from": "(target.kind === 'path' ? t.raw === target.raw : t.value === target.value)",
+  "to": "t.value === target.value",
+  "fails": [
+    "RN-F04:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F04 same path reported twice",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/conflicts.js",
+  "from": "if (checkedPaths.has(key)) continue;",
+  "to": "void key;",
+  "fails": [
+    "RN-F04: replay reports each distinct named file once"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F04 dot segments are compared literally",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/conflicts.js",
+  "from": "let p = lexicalClaimPath(w);",
+  "to": "let p = String(w).replace(/\\\\/g, '/').replace(/^\\.\\//, '');",
+  "fails": [
+    "RN-F04: replay normalizes path segments"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F02 regression restored",
+  "file": "src/store/eventlog.js",
+  "test": "test/unit.js",
+  "from": " || keptDisk(e)",
+  "to": "",
+  "fails": [
+    "RN-F02:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F09 regression restored",
+  "file": "src/store/eventlog.js",
+  "test": "test/unit.js",
+  "from": "const separator = size && tail[0] !== 0x0a ? '\\n' : '';",
+  "to": "const separator = '';",
+  "fails": [
+    "RN-F09:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 regression restored",
   "file": "src/reconcile/provenance.js",
   "test": "test/vcs-evidence.js",
-  "from": "event.ci_scope !== scope || !Number.isSafeInteger(event.ci_attempt)",
-  "to": "!Number.isSafeInteger(event.ci_attempt)",
+  "from": "prEvents = prEvents.filter((e) => refs.has(prReference(e.pr_url)));",
+  "to": "void refs;",
   "fails": [
-    "RN-F06: only proven workflow snapshots supersede earlier states"
+    "RN-F05:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 canonical URL requires a bare number",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (!refs.size && !nums.size) return null;",
+  "to": "if (!nums.size) return null;",
+  "fails": [
+    "RN-F05: a canonical URL works without a shorthand"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 treat file context as a landing assertion",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (!prLandingClaim(claim.text)) return null;",
+  "to": "void claim;",
+  "fails": [
+    "RN-F05: a PR cited as context"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 ignore PR state for a compound file claim",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;",
+  "to": "if (prEarly && !fileAndPr) return prEarly;",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 let a merged PR replace the compound file receipt",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;",
+  "to": "if (prEarly) return prEarly;",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 only fixed compound claims have landing obligations",
+  "file": "src/reconcile/pr-claim.js",
+  "test": "test/vcs-evidence.js",
+  "from": "^\\s*(?:I|we)\\s+[^\\n]*?\\bin",
+  "to": "^\\s*(?:I|we)\\s+fixed\\b[^\\n]*?\\bin",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
   ]
 });
 

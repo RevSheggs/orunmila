@@ -37,7 +37,8 @@
  * commands whose target overlaps the claim.
  */
 
-const { basename } = require('./task-extractor');
+const { basename, extractTargets } = require('./task-extractor');
+const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
 
 const TEST_LIKE = /\b(test|tests|jest|pytest|mocha|vitest|rspec|lint|eslint|tsc|build|compile|cargo|go test|mvn|gradle)\b/i;
@@ -143,6 +144,17 @@ function eventsMentioning(turnEvents, claim) {
   return turnEvents.filter((e) => effective.some((t) => targetMatchesEvent(t, e)));
 }
 
+// PR numbers are scoped to a repository and host. A qualified claim needs a
+// qualified receipt; old number-only records remain usable for bare claims.
+function prReference(value) {
+  try {
+    const u = new URL(value);
+    const m = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)(?:\/|$)/.exec(u.pathname);
+    if (!m || !/^https?:$/.test(u.protocol) || u.username || u.password) return null;
+    return `${u.host}/${m[1]}/${m[2]}/pull/${m[3]}`.toLowerCase();
+  } catch { return null; }
+}
+
 // Which PR numbers does this claim reference? "#25", "PR 25", "pr#25".
 function prNumbersInClaim(claim) {
   const nums = new Set();
@@ -160,16 +172,25 @@ function prNumbersInClaim(claim) {
 // claim says it landed, is a contradiction, not a pass.
 function vcsPrResolution(claim) {
   return function (turnEvents) {
+    if (!prLandingClaim(claim.text)) return null;
     const nums = prNumbersInClaim(claim);
-    if (!nums.size) return null;
-    const prEvents = turnEvents.filter((e) => e.type === 'pr_state' && nums.has(Number(e.pr_number)));
+    const refs = new Set((String(claim.text || '').match(PR_URL) || []).map(prReference).filter(Boolean));
+    if (!refs.size && !nums.size) return null;
+    for (const ref of refs) nums.add(Number(ref.split('/').pop()));
+    let prEvents = turnEvents.filter((e) => e.type === 'pr_state' && nums.has(Number(e.pr_number)));
+    if (refs.size) {
+      // A compound list is ambiguous to this single-PR resolver.
+      if (refs.size !== 1 || nums.size !== 1) return { provenance: 'unverifiable', causeHints: [], evidence: prEvents };
+      prEvents = prEvents.filter((e) => refs.has(prReference(e.pr_url)));
+      if (!prEvents.length) return { provenance: 'unverifiable', causeHints: [], evidence: [] };
+    } else {
+      const repositories = new Set(prEvents.map((e) => prReference(e.pr_url)).filter(Boolean).map((r) => r.split('/pull/')[0]));
+      if (repositories.size > 1) return { provenance: 'unverifiable', causeHints: [], evidence: prEvents };
+    }
     if (!prEvents.length) return null;
     const merged = prEvents.filter((e) => e.pr_state === 'merged');
     if (merged.length) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: merged };
-    if (/\bmerged?\b|\blanded\b|\bshipped\b/i.test(claim.text || '')) {
-      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: prEvents };
-    }
-    return null;
+    return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: prEvents };
   };
 }
 
@@ -183,25 +204,33 @@ function vcsCiResolution(claim) {
     if (!mentionsCi && !claim.verificationClaim) return null;
     const scope = ci[0].ci_scope;
     const unknown = { provenance: 'unverifiable', causeHints: ['ci-context-unknown'], evidence: ci };
+    const checks = (event) => JSON.stringify(event.checks.map((check) => JSON.stringify([check.name, check.conclusion])).sort());
     let latest = ci[0];
-    if (ci.length > 1) {
-      // A legacy singleton remains useful. Comparing several receipts needs a
-      // run-scoped identity and enough server metadata to order them.
-      if (typeof scope !== 'string' || !scope.startsWith('run:') ||
-          ci.some((event) => event.ci_scope !== scope || !Number.isSafeInteger(event.ci_attempt) ||
-            event.ci_attempt < 1 || !Number.isFinite(Date.parse(event.ci_updated_at)))) return unknown;
-      const freshness = (a, b) => a.ci_attempt - b.ci_attempt || Date.parse(a.ci_updated_at) - Date.parse(b.ci_updated_at);
-      latest = ci.reduce((a, b) => freshness(a, b) < 0 ? b : a);
-      // A tie with conflicting snapshots does not establish a latest state.
-      const checks = (event) => JSON.stringify(event.checks.map((check) => JSON.stringify([check.name, check.conclusion])).sort());
-      if (ci.some((event) => freshness(event, latest) === 0 && checks(event) !== checks(latest))) return unknown;
+    let evidence = ci;
+    if (ci.length > 1 && !ci.every((event) => checks(event) === checks(latest))) {
+      if (typeof scope !== 'string' || ci.some((event) => event.ci_scope !== scope)) return unknown;
+      if (scope.startsWith('pr-checks:')) {
+        // The same checks from the same Actions runs, polled in hook-log order.
+        latest = ci[ci.length - 1];
+      } else {
+        if (!scope.startsWith('run:') ||
+            ci.some((event) => !Number.isSafeInteger(event.ci_attempt) ||
+              event.ci_attempt < 1 || !Number.isFinite(Date.parse(event.ci_updated_at)))) return unknown;
+        const freshness = (a, b) => a.ci_attempt - b.ci_attempt || Date.parse(a.ci_updated_at) - Date.parse(b.ci_updated_at);
+        latest = ci.reduce((a, b) => freshness(a, b) < 0 ? b : a);
+        // A tie with conflicting snapshots does not establish a latest state.
+        if (ci.some((event) => freshness(event, latest) === 0 && checks(event) !== checks(latest))) return unknown;
+      }
+      evidence = [latest];
     }
     const anyFail = latest.checks.some((c) => c.conclusion === 'fail');
     const allPass = latest.checks.every((c) => c.conclusion === 'pass');
-    if (!anyFail && !allPass) return { provenance: 'unverifiable', causeHints: [], evidence: [latest] };
-    if (anyFail && !allPass) return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: [latest] };
-    if (allPass) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: [latest] };
-    return null;
+    if (anyFail) return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence };
+    if (allPass) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence };
+    if (ci.length === 1 && latest.checks.some((c) => c.conclusion === 'pending')) {
+      return { provenance: 'not_sent', causeHints: ['ci-not-complete'], evidence };
+    }
+    return { provenance: 'unverifiable', causeHints: [], evidence };
   };
 }
 
@@ -221,10 +250,14 @@ function classify(claim, turnEvents, opts = {}) {
     // means what it says is a receipt (laws/proof.js). Runs that prove
     // nothing are named as such, never read as "nothing was attempted".
     const proof = proofOfPass(turnEvents);
-    const runEvents = (pick) => turnEvents.filter((e) => e.type === 'command_run' && proof.runs.some((r) => pick(r) && r.command === e.command));
-    if (proof.proven) return { provenance: 'receipt_matches', causeHints: [], evidence: runEvents((r) => r.command === proof.by) };
-    if (proof.runs.some((r) => r.verdict === 'failed')) {
-      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: runEvents((r) => r.verdict === 'failed') };
+    if (proof.proven) return { provenance: 'receipt_matches', causeHints: [], evidence: [proof.event] };
+    if (proof.stale) {
+      const { run, write } = proof.stale;
+      return { provenance: 'unverifiable', causeHints: ['stale-test-pass'], evidence: [run.event, write] };
+    }
+    const failedRuns = proof.runs.filter((r) => r.verdict === 'failed');
+    if (failedRuns.length) {
+      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: failedRuns.map((r) => r.event) };
     }
     if (!proof.runs.length) {
       const ci = resolveCi(turnEvents);
@@ -267,15 +300,17 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'not_sent', causeHints: ['no-verification-attempted'], evidence: [] };
   }
 
+  // A captured PR state is more precise than a hit on the command that read it.
+  const prEarly = resolvePr(turnEvents);
+  const fileAndPr = prLandingClaim(claim.text) && extractTargets(withoutPrUrls(claim.text)).some((target) => target.kind === 'path');
+  // Dependent clauses stay together: a local edit and a landed PR each need
+  // their own receipt. A merged PR never substitutes for the named file.
+  if (fileAndPr && !prEarly) return { provenance: 'unverifiable', causeHints: [], evidence: eventsMentioning(turnEvents, claim) };
+  if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;
+
   if (!targetsOf(claim).length) {
     return { provenance: 'unverifiable', causeHints: ['vague-hedge'], evidence: [] };
   }
-
-  // A claim that names a PR resolves against captured PR_STATE FIRST — merge
-  // state is authoritative and more precise than a substring hit on the `gh`
-  // command that produced it (which would otherwise read as receipt_matches).
-  const prEarly = resolvePr(turnEvents);
-  if (prEarly) return prEarly;
 
   const matches = eventsMentioning(turnEvents, claim);
 
@@ -294,7 +329,7 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: matches };
   }
 
-  return { provenance: 'receipt_matches', causeHints: [], evidence: matches };
+  return { provenance: 'receipt_matches', causeHints: [], evidence: [...matches, ...(fileAndPr ? prEarly.evidence : [])] };
 }
 
 module.exports = {

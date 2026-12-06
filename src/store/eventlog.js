@@ -111,7 +111,17 @@ function logPath() {
 /** Append one event. Fire-and-forget cheap — this must never slow the agent down. */
 function append(event) {
   const record = redactEvent(Object.assign({ ts: new Date().toISOString() }, event));
-  fs.appendFileSync(logPath(), JSON.stringify(record) + '\n', { mode: FILE_MODE });
+  const fd = fs.openSync(logPath(), 'a+', FILE_MODE);
+  try {
+    const size = fs.fstatSync(fd).size;
+    const tail = Buffer.alloc(1);
+    if (size) fs.readSync(fd, tail, 0, 1, size - 1);
+    // Preserve a crash's fragment, but put the next whole record on its own
+    // line. The separator and new record are appended together; concurrent
+    // recoveries can add a harmless empty line, never rewrite another writer.
+    const separator = size && tail[0] !== 0x0a ? '\n' : '';
+    fs.appendFileSync(fd, separator + JSON.stringify(record) + '\n');
+  } finally { fs.closeSync(fd); }
   return record;
 }
 
@@ -224,7 +234,13 @@ function pruneToRecentSessions(keep) {
   const opener = new Map(); // root -> the last watch row before `from`
   if (from !== null) for (const e of all) if (e.type === TYPES.SENTINEL_WATCH && e.ts && e.ts < from && (!opener.has(e.root) || opener.get(e.root).ts <= e.ts)) opener.set(e.root, e);
   const openers = new Set(opener.values());
-  const survivors = all.filter((e) => kept.has(e.session_id) || (e.type === TYPES.SENTINEL_WATCH && from !== null && (e.ts >= from || openers.has(e))));
+  // Both sources have sessionless rows. Retain them from the earliest kept
+  // timestamp onward, without an upper bound or assigning them to a session.
+  // An undated write or a missing lower bound is not grounds for deletion.
+  const keptDisk = (e) => e.type === TYPES.FILE_WRITE && e.source === 'fs-sentinel' &&
+    (from === null || !e.ts || e.ts >= from);
+  const survivors = all.filter((e) => kept.has(e.session_id) || keptDisk(e) ||
+    (e.type === TYPES.SENTINEL_WATCH && (from === null || !e.ts || e.ts >= from || openers.has(e))));
   const p = logPath();
   const tmp = p + '.tmp';
   fs.writeFileSync(tmp, survivors.map((e) => JSON.stringify(e)).join('\n') + (survivors.length ? '\n' : ''), { mode: FILE_MODE });

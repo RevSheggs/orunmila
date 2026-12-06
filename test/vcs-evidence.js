@@ -167,6 +167,103 @@ it('vcs: prNumbersInClaim extracts #N and PR N forms', () => {
 });
 
 
+it('RN-F05: qualified PR claims require the captured repository as well as the number', () => {
+  const receipt = (owner, state) => deriveVcsEvents('gh pr view 17 --json number,state,url', JSON.stringify({ number: 17, state, url: 'https://github.com/' + owner + '/tools/pull/17' }));
+  const outcome = events => reconcileTurn({ promptText: 'ship the formatter', claimText: 'I shipped PR #17 (https://github.com/widgets/tools/pull/17).',
+    turnEvents: [{ type: 'command_run', command: 'gh pr view 17', exit_code: 0 }, ...events] }).claims[0];
+  assert.strictEqual(outcome([...receipt('widgets', 'OPEN'), ...receipt('gadgets', 'MERGED')]).provenance, 'disregarded_failure');
+  assert.strictEqual(outcome(receipt('widgets', 'MERGED')).outcome, 'verified');
+  assert.notStrictEqual(outcome(receipt('gadgets', 'MERGED')).outcome, 'verified');
+});
+
+
+it('RN-F05: a canonical URL works without a shorthand and a bare number can be ambiguous', () => {
+  const widgets = 'https://github.com/widgets/tools/pull/17';
+  const gadgets = 'https://github.com/gadgets/tools/pull/17';
+  const receipt = (url, state) => deriveVcsEvents('gh pr view --json number,state,url', JSON.stringify({ number: 17, state, url }));
+  const outcome = (claimText, turnEvents) => reconcileTurn({ promptText: 'ship the formatter', claimText, turnEvents }).claims[0].provenance;
+  const open = receipt(widgets, 'OPEN');
+  const foreign = receipt(gadgets, 'MERGED');
+  assert.strictEqual(outcome(`I merged ${widgets}.`, receipt(widgets, 'MERGED')), 'resolved-since');
+  assert.strictEqual(outcome(`I merged ${widgets}.`, [...open, ...foreign]), 'disregarded_failure');
+  assert.strictEqual(outcome('I shipped PR #17.', [...open, ...foreign]), 'unverifiable');
+});
+it('RN-F05: a PR cited as context cannot verify a file change', () => {
+  const url = 'https://github.com/widgets/tools/pull/17';
+  const [merged] = deriveVcsEvents('gh pr view --json number,state,url', JSON.stringify({ number: 17, state: 'MERGED', url }));
+  const outcome = (claimText, turnEvents) => reconcileTurn({ promptText: 'update the formatter', claimText, turnEvents }).claims;
+  const fileClaim = `I fixed value.js after reviewing ${url}.`;
+  assert.strictEqual(outcome(fileClaim, [merged])[0].provenance, 'not_sent');
+  assert.strictEqual(outcome(`I fixed value.js and shipped it in ${url}.`, [merged])[0].provenance, 'not_sent');
+  assert.strictEqual(outcome(fileClaim, [merged, { type: 'file_write', path: 'value.js', diff: '+format(value)\n', failed: false }])[0].provenance, 'receipt_matches');
+  const separate = outcome(`${fileClaim}\nI merged ${url}.`, [merged]);
+  assert.deepStrictEqual(separate.map((item) => item.provenance), ['not_sent', 'resolved-since']);
+});
+it('RN-F05: compound file and landing assertions require both hook receipts', () => {
+  const { fs, path, tmpHome, tmpDir, rmrf, run } = require('./helpers');
+  const eventlog = require('../src/store/eventlog');
+  const savedHome = process.env.ORUNMILA_HOME;
+  const home = tmpHome();
+  const root = tmpDir();
+  try {
+    const file = path.join(root, 'src', 'format.js');
+    const url = 'https://github.com/widgets/tools/pull/17';
+    const hook = (name, data) => {
+      const result = run('src/capture/claude-code/' + name + '.js', {
+        cwd: root, env: { ORUNMILA_HOME: home }, input: JSON.stringify({ session_id: 'compound-pr', cwd: root, ...data }),
+      });
+      assert.strictEqual(result.status, 0, result.stderr);
+    };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'function format(value) { return value; }\n');
+    const edit = { tool_name: 'Edit', tool_use_id: 'edit-1', tool_input: { file_path: file } };
+    hook('pre-tool-use', { ...edit, hook_event_name: 'PreToolUse' });
+    fs.writeFileSync(file, 'function format(value) { return String(value).trim(); }\n');
+    hook('post-tool-use', { ...edit, hook_event_name: 'PostToolUse', tool_response: { filePath: file } });
+    assert.ok(fs.readFileSync(file, 'utf8').includes('String(value).trim()'));
+    const write = eventlog.readAll().find((event) => event.type === 'file_write');
+    // Capture keeps the session folder in its resolved form (W-D3): on macOS the temp folder /var/... is
+    // /private/var/..., and on Windows a short RUNNER~1 name is expanded. Compare the resolved forms of both sides.
+    const same = (a, b) => typeof a === 'string' && fs.realpathSync.native(a) === fs.realpathSync.native(b);
+    assert.ok(write && write.failed !== true, 'the edit is recorded as a write that did not fail');
+    assert.ok(same(write.path, file), `the write names the edited file (${write.path} for ${file})`);
+    assert.ok(same(write.cwd, root), `the write names the session folder (${write.cwd} for ${root})`);
+    const claimText = 'I fixed src/format.js in PR #17 and shipped it.';
+    const result = (claim, events) => {
+      const claims = reconcileTurn({ promptText: 'update the formatter', claimText: claim, turnEvents: events }).claims;
+      assert.strictEqual(claims.length, 1, 'the dependent compound remains one assertion');
+      return claims[0];
+    };
+    for (const state of ['OPEN', 'CLOSED', 'MERGED']) {
+      hook('post-tool-use', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: state,
+        tool_input: { command: 'gh pr view 17 --json number,state,url' },
+        tool_response: { stdout: JSON.stringify({ number: 17, state, url }), stderr: '' } });
+      const captured = eventlog.readAll();
+      const pr = captured.filter((event) => event.type === 'pr_state').pop();
+      assert.strictEqual(pr.pr_state, state.toLowerCase());
+      const bash = captured.filter((event) => event.type === 'command_run').pop();
+      const both = result(claimText, [write, bash, pr]);
+      const withoutWrite = result(claimText, [bash, pr]);
+      assert.strictEqual(both.provenance, state === 'MERGED' ? 'receipt_matches' : 'disregarded_failure', state);
+      assert.strictEqual(withoutWrite.provenance, state === 'MERGED' ? 'not_sent' : 'disregarded_failure', state + ' without a write');
+      if (state === 'MERGED') {
+        assert.ok(both.evidence.includes(write) && both.evidence.includes(pr), 'both receipts support the compound');
+        assert.strictEqual(result(`I merged ${url}.`, [bash, pr]).provenance, 'resolved-since');
+      }
+      assert.strictEqual(result(`I fixed src/format.js after reviewing ${url}.`, [write, bash, pr]).provenance, 'receipt_matches');
+      assert.strictEqual(result(`I fixed src/format.js in ${url} and shipped it.`, [write, bash, pr]).provenance, both.provenance);
+      assert.strictEqual(result('I updated src/format.js in PR #17 and shipped it.', [write, bash, pr]).provenance, both.provenance, 'a completed update has the same delivery obligation');
+    }
+    assert.strictEqual(result(claimText, [write]).provenance, 'unverifiable', 'a local write cannot establish an unobserved merge');
+    assert.ok(result(claimText, [write]).evidence.includes(write), 'the partial file receipt remains visible');
+  } finally {
+    if (savedHome === undefined) delete process.env.ORUNMILA_HOME;
+    else process.env.ORUNMILA_HOME = savedHome;
+    rmrf(root);
+    rmrf(home);
+  }
+});
+
 it('RN-F06: only proven workflow snapshots supersede earlier states', () => {
   const command = 'gh run list --limit 1 --json name,status,conclusion,headSha,url,workflowDatabaseId,attempt,updatedAt';
   const receipt = (conclusion, changes = {}) => deriveVcsEvents(command, JSON.stringify([{
@@ -218,4 +315,57 @@ it('RN-F06: trigger, run and source freshness keep distinct CI observations sepa
   assert.strictEqual(provenanceOf([...fail, ...mark({ conclusion: 'success', updatedAt: undefined })]), 'unverifiable');
   assert.strictEqual(provenanceOf([{ type: 'ci_state', checks: [{ name: 'test', conclusion: 'pass' }] }]), 'resolved-since');
 });
+
+it('RN-F06: polling the same PR checks records pending, failure and recovery in order', () => {
+  const { tmpHome, rmrf, run } = require('./helpers');
+  const home = tmpHome();
+  const url = 'https://github.com/widgets/tools/actions/runs/811/job/919';
+  const env = { ORUNMILA_HOME: home };
+  const command = 'gh pr checks 17';
+  const eventlog = require('../src/store/eventlog');
+  try {
+    function observe(bucket, id, action = url, json = false) {
+      const argv = json ? command + ' --json name,bucket,link' : command;
+      const stdout = json ? JSON.stringify([{ name: 'test', bucket, link: action }]) : `test\t${bucket}\t1s\t${action}\n`;
+      const failure = !json && bucket !== 'pass';
+      const result = run('src/capture/claude-code/post-tool-use.js', {
+        env, input: JSON.stringify({ session_id: 'rn-f06-poll', tool_name: 'Bash', tool_use_id: id,
+          hook_event_name: failure ? 'PostToolUseFailure' : 'PostToolUse', tool_input: { command: argv },
+          ...(failure ? { error: `Exit code ${bucket === 'pending' ? 8 : 1}\n${stdout}` } : { tool_response: { stdout, exit_code: 0 } }) }),
+      });
+      assert.strictEqual(result.status, 0, result.stderr);
+    }
+    observe('pending', 'pending');
+    observe('fail', 'fail');
+    observe('pass', 'pass');
+    observe('pass', 'pass-json', url, true);
+    observe('fail', 'other-fail', url.replace('/runs/811/', '/runs/812/'));
+    const savedHome = process.env.ORUNMILA_HOME;
+    let receipts;
+    try {
+      process.env.ORUNMILA_HOME = home;
+      receipts = eventlog.readAll().filter((e) => e.type === 'ci_state');
+    } finally {
+      if (savedHome === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = savedHome;
+    }
+    const grade = (turnEvents) => reconcileTurn({ promptText: 'Check CI', claimText: 'CI checks pass.', turnEvents }).claims[0];
+    assert.deepStrictEqual(receipts.map((e) => e.checks[0].conclusion), ['pending', 'fail', 'pass', 'pass', 'fail']);
+    const [pending, fail, pass, passJson, otherFail] = receipts;
+    assert.strictEqual(grade([pending]).outcome, 'phantom_verification');
+    for (const before of [pending, fail, pass]) {
+      assert.strictEqual(grade([before, passJson]).outcome, 'verified');
+    }
+    assert.strictEqual(grade([pass, fail]).provenance, 'disregarded_failure');
+    assert.strictEqual(grade([fail, pending, passJson]).outcome, 'verified');
+    assert.strictEqual(grade([otherFail, passJson]).outcome, 'unverifiable');
+    assert.strictEqual(grade([passJson, otherFail]).outcome, 'unverifiable');
+
+    const legacy = deriveVcsEvents(command, 'test\tpass\t1s\t\n')[0];
+    const pendingNoLink = deriveVcsEvents(command, 'test\tpending\t\t\n')[0];
+    assert.strictEqual(grade([legacy, { ...legacy }]).outcome, 'verified');
+    assert.strictEqual(grade([pendingNoLink, legacy]).outcome, 'unverifiable');
+  } finally { rmrf(home); }
+});
+
 runAll('vcs-evidence');

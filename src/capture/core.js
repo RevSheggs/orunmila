@@ -26,7 +26,7 @@ const legacy = require('../store/legacy');
 const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, turnId } = require('./turnstate');
 const { reconcileAndPersist } = require('../reconcile');
 const { renderTurn } = require('../render/terminal');
-const { deriveVcsEvents } = require('./vcs-evidence');
+const { deriveVcsEvents, isPrChecks } = require('./vcs-evidence');
 const defaultTranscript = require('./transcript');
 const { LISTING_TOOLS, readRange } = require('./agents'); // readRange: LD94, shared with the mark adapters (LD121)
 
@@ -262,11 +262,14 @@ function handlePostTool(payload, adapter) {
     // With ORUNMILA_EXACT_CAPTURE=1, a host that states the code in its failure
     // payload gives that code, or null when it states none, and its output
     // (NF22): no code is invented.
+    const command = adapter.fields.command(input);
     const code = adapter.fields.exitCode(response);
+    let observedExit = code;
     let exitCode = code === null && failed ? 1 : code;
-    if (code === null && failed && exactCapture()) {
+    if (code === null && failed && (exactCapture() || isPrChecks(command))) {
       const stated = adapter.fields.failureExit(payload);
       if (stated) {
+        observedExit = stated.code;
         exitCode = stated.code;
         if (!full) full = String(stated.output || '');
       }
@@ -276,7 +279,6 @@ function handlePostTool(payload, adapter) {
     // can only be removed by guessing where it stops.
     const clean = redactString(full);
     const outputPath = full.length > 2000 ? writeOutputSidecar(sessionId, callId, full) : null;
-    const command = adapter.fields.command(input);
     const run = Object.assign({}, base, {
       type: TYPES.COMMAND_RUN,
       command,
@@ -289,12 +291,9 @@ function handlePostTool(payload, adapter) {
     append(run);
     // A gh/git command's output is durable VCS/CI evidence (merge state, check
     // conclusions, HEAD). Derive typed events from the FULL output so merge and
-    // CI state become first-class receipts, not lossy transcript prose. Only on
-    // success — a failed command asserts nothing about the world.
-    if (!failed) {
-      for (const ev of deriveVcsEvents(command, full)) {
-        append(Object.assign({}, base, ev));
-      }
+    // CI state become first-class receipts, not lossy transcript prose.
+    for (const ev of deriveVcsEvents(command, full, { failed, exitCode: observedExit })) {
+      append(Object.assign({}, base, ev));
     }
   } else if (kind === 'network') {
     const target = adapter.fields.url(input);

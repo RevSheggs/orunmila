@@ -290,4 +290,46 @@ it('RN-F03 integrity: later readable events stay outside the verified trail in J
   }
 });
 
+// S6a (H1, H2; the 1.2.0 hook round): a turn closed by an interrupt or an API error says so in the trail, from the event
+// log and from the intake's session log alike; an ordinary stop adds nothing, so its turns read as before.
+it('S6a (H1, H2): each trail turn names how it ended when not an ordinary stop, from the event log and from the intake\'s log alike', () => {
+  const { buildTrail } = require('../src/trail/index');
+  const e = (turn, over) => ({ ts: '2026-12-06T10:00:00.000Z', session_id: 's', turn_id: turn, agent: 'claude-code', ...over });
+  const fromEvents = buildTrail('s', [
+    e('t1', { type: 'user_prompt', text: 'go' }),
+    e('t1', { type: 'turn_claim', text: '', claim_unconfirmed: true, claim_source: 'transcript' }),
+    e('t1', { type: 'turn_end', ended_by: 'interrupt', interrupt: { source: 'user', reason: 'stop' } }),
+    e('t2', { type: 'user_prompt', text: 'continue' }),
+    e('t2', { type: 'turn_claim', text: 'half' }),
+    e('t2', { type: 'turn_end', ended_by: 'stop_failure', error: 'rate_limit', error_details: '429' }),
+    e('t3', { type: 'user_prompt', text: 'again' }),
+    e('t3', { type: 'turn_claim', text: 'done' }),
+    e('t3', { type: 'turn_end' }),
+  ], () => []);
+  const ending = (turn) => ({ ended_by: turn.ended_by, error: turn.error, error_details: turn.error_details, interrupt: turn.interrupt });
+  const want = [
+    { ended_by: 'interrupt', error: undefined, error_details: undefined, interrupt: { source: 'user', reason: 'stop' } },
+    { ended_by: 'stop_failure', error: 'rate_limit', error_details: '429', interrupt: undefined },
+  ];
+  assert.deepStrictEqual(fromEvents.turns.slice(0, 2).map(ending), want);
+  assert.deepStrictEqual(Object.keys(fromEvents.turns[2]), ['turn_id', 'prompt', 'artifacts', 'edges', 'trail'], 'an ordinary stop: the turn as before');
+  const t = session();
+  try {
+    t.send({ hook_event_name: 'UserPromptSubmit', prompt: 'go' });
+    t.send({ hook_event_name: 'Interrupt', source: 'user', reason: 'stop' });
+    t.send({ hook_event_name: 'UserPromptSubmit', prompt: 'continue' });
+    t.send({ hook_event_name: 'StopFailure', error: 'rate_limit', error_details: '429', last_assistant_message: 'half' });
+    t.send({ hook_event_name: 'UserPromptSubmit', prompt: 'again' });
+    t.send({ hook_event_name: 'Stop', last_assistant_message: 'done' });
+    t.router.stop('written');
+    const fromMarks = trailFromSessionFolder(path.join(t.home, 'sessions', 'm1'));
+    assert.deepStrictEqual(fromMarks.turns.slice(0, 2).map(ending), want);
+    assert.strictEqual(fromMarks.turns.length, 3, fromMarks.turns.map((x) => x.turn_id).join(','));
+    assert.ok(!('ended_by' in fromMarks.turns[2]), 'an ordinary stop names nothing');
+    assert.ok(JSON.parse(renderTrailJson(fromMarks, { factsOnly: true })).turns[0].ended_by === 'interrupt', 'kept in --facts-only: a recording');
+  } finally {
+    t.done();
+  }
+});
+
 runAll('trail-marks');

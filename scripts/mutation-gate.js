@@ -3251,6 +3251,22 @@ const MUTANTS = [
   { id: 'HK5c-5 the spec lets any mark name who sent a prompt', file: 'spec/mark.schema.json', test: 'test/spec.js',
     from: '      "then": { "properties": { "says": { "const": "prompted" } } }', to: '      "then": { }',
     fails: ['mark: every bad fixture is rejected'] },
+  // S6a (1.2.0, H1, H2): each trail turn names how it ended when not an ordinary stop, from either log.
+  { id: 'HK6a-1 the trail never names how a turn ended', file: 'src/trail/index.js', test: 'test/trail-marks.js',
+    from: "  const end = hookEvents.find((e) => e.type === TYPES.TURN_END && typeof e.ended_by === 'string' && e.ended_by);", to: '  const end = null;',
+    fails: ['S6a (H1, H2): each trail turn'] },
+  { id: "HK6a-2 the trail drops an interrupt's who and why", file: 'src/trail/index.js', test: 'test/trail-marks.js',
+    from: "  if (end.interrupt && typeof end.interrupt === 'object' && !Array.isArray(end.interrupt)) out.interrupt = end.interrupt;\n", to: '',
+    fails: ['S6a (H1, H2): each trail turn'] },
+  { id: 'HK6a-3 the trail drops an error', file: 'src/trail/index.js', test: 'test/trail-marks.js',
+    from: "  for (const k of ['error', 'error_details']) if (typeof end[k] === 'string' && end[k]) out[k] = end[k];\n", to: '',
+    fails: ['S6a (H1, H2): each trail turn'] },
+  { id: "HK6a-4 the intake's trail reads a turn's end bare", file: 'src/trail/from-marks.js', test: 'test/trail-marks.js',
+    from: "    return { ...e, type: 'turn_end', ...ending };", to: "    return { ...e, type: 'turn_end' };",
+    fails: ['S6a (H1, H2): each trail turn'] },
+  { id: "HK6a-5 the intake's trail drops an interrupt's who and why", file: 'src/trail/from-marks.js', test: 'test/trail-marks.js',
+    from: '    if (isObject(d.interrupt)) ending.interrupt = d.interrupt;\n', to: '',
+    fails: ['S6a (H1, H2): each trail turn'] },
 ];
 
 function copyRepo(root) {

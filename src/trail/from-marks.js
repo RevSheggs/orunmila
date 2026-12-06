@@ -97,7 +97,12 @@ function toEvent(m, dir) {
   if (m.source !== 'hook') return null;
   const failed = d.exit_status === 'fail';
   if (m.says === 'prompted') return { ...e, type: 'user_prompt', text: d.prompt || '' };
-  if (m.says === 'ended' && t.kind === 'turn') return { ...e, type: 'turn_end' };
+  if (m.says === 'ended' && t.kind === 'turn') {
+    // S6a (H1, H2): how the turn ended, as the event log's turn_end carries it, so both trails name it alike.
+    const ending = Object.fromEntries(['ended_by', 'error', 'error_details'].filter((k) => typeof d[k] === 'string' && d[k]).map((k) => [k, d[k]]));
+    if (isObject(d.interrupt)) ending.interrupt = d.interrupt;
+    return { ...e, type: 'turn_end', ...ending };
+  }
   if (m.says === 'exited' && t.kind === 'command') {
     const ev = { ...e, type: 'command_run', command: t.text, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null, failed, stdout_excerpt: d.output_excerpt || '' };
     if (hex(d.output_ref)) ev.output_path = path.join(dir, 'files', hex(d.output_ref));

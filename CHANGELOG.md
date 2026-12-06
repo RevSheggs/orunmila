@@ -27,6 +27,9 @@ change in what one means is named in this file first, in its release's upgrading
 - A compound file-change and PR-delivery claim requires evidence for both
   parts. An OPEN or CLOSED PR contradicts delivery even after a local edit.
 - Match qualified pull-request claims to the captured host and repository, while retaining number-only legacy receipts for bare claims.
+- With strict proof enabled, a passing test run remains in the record, but a
+  later hook-recorded write in the same turn makes it stale for closeout.
+  The gate names the write and the Stain Map shows both pieces of evidence.
 
 ## [1.1.1] — 2026-12-04
 

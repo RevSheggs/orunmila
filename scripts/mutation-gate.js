@@ -5153,11 +5153,20 @@ MUTANTS.push({
   "id": "RN-F03 regression restored",
   "file": "src/trail/from-marks.js",
   "test": "test/trail-marks.js",
-  "from": "checkLog(dir, 'raw').records",
-  "to": "checkLog(dir, 'raw').records.filter((row) => row.part === 1)",
+  "from": "const recs = raw.records.filter(({ part, line }) => part === 1 || line !== 1)",
+  "to": "const recs = raw.records.filter(({ part }) => part === 1)",
   "fails": [
     "RN-F03:"
   ]
+});
+
+MUTANTS.push({
+  id: 'RN-F03 incomplete raw log is reported as complete',
+  file: 'src/trail/from-marks.js',
+  test: 'test/trail-marks.js',
+  from: '  if (!raw.ok) trail.raw_integrity = rawIntegrity(dir, raw, sessionId);',
+  to: '',
+  fails: ['RN-F03 integrity:'],
 });
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

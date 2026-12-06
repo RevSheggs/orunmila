@@ -1237,7 +1237,14 @@ function keptTrail(sessionId, say) {
   const dir = sessionLogDir(sessionId);
   if (!dir) return old;
   say(fromLogNote(dir));
-  return require('../src/trail/from-marks').trailFromSessionFolder(dir);
+  const trail = require('../src/trail/from-marks').trailFromSessionFolder(dir);
+  sayRawIntegrity(trail.raw_integrity, say);
+  return trail;
+}
+
+function sayRawIntegrity(integrity, say) {
+  if (!integrity) return;
+  say(`Raw log incomplete. ${integrity.message} The trail covers only the verified raw-log prefix. Later readable events (unverified): ${integrity.unverified_events.length}.`);
 }
 
 function cmdTrail() {
@@ -1323,6 +1330,7 @@ function cmdTrailMarks() {
   }
   const home2 = !args.includes('--no-redact-home');
   const { trail } = redactForRender([], trailFromSessionFolder(dir), { home: home2, root: process.cwd() });
+  sayRawIntegrity(trail.raw_integrity, (s) => process.stderr.write(s + '\n'));
   const json = renderTrailJson(trail, { factsOnly: args.includes('--facts-only') });
   const out = flag('out', null);
   if (out) {

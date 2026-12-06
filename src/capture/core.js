@@ -17,6 +17,7 @@
  */
 
 const fs = require('fs');
+const { fileAlias } = require('./file-alias');
 const path = require('path');
 const { append, readTurn, TYPES, dataDir } = require('../store/eventlog');
 const { unifiedDiff } = require('../reconcile/difftool');
@@ -112,19 +113,6 @@ function realCwd(payload, adapter) {
   } catch {
     return null;
   }
-}
-
-// Capture the alias while it still refers to the observed file. Replaying a
-// receipt must not depend on where a workspace link points later.
-function fileAlias(filePath, cwd) {
-  try {
-    if (!path.isAbsolute(filePath) && !cwd) return {};
-    const resolved = fs.realpathSync.native(path.isAbsolute(filePath) ? filePath : path.resolve(cwd, filePath));
-    if (resolved !== filePath) return { resolved_path: resolved };
-  } catch {
-    // Removed or inaccessible files keep the original spelling.
-  }
-  return {};
 }
 
 // --- lifecycle handlers -----------------------------------------------------

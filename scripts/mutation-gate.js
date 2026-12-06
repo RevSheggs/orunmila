@@ -5355,6 +5355,15 @@ MUTANTS.push({
   fails: ['RN-F07: a captured edit resolves a workspace alias'],
 });
 
+MUTANTS.push({
+  id: 'RN-F07 count a Sentinel alias as a separate path from the hook receipt',
+  file: 'src/capture/fs-sentinel/index.js',
+  test: 'test/watch-standalone.js',
+  from: '      ...fileAlias(absPath),',
+  to: '',
+  fails: ['the Quickstart route end to end'],
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

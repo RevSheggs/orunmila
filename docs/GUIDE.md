@@ -987,9 +987,9 @@ receipt whose component suffix matches a qualified relative claim is
 included as possible evidence and leaves the claim unverifiable.
 Windows-shaped paths are compared case-insensitively while POSIX paths
 retain their case. Reading the named file or finding similar words in
-another file's diff cannot supply that write. The hooks preserve the reported
-path and also record its resolved form when it differs, so a temp-directory
-alias does not prevent a match after the session.
+another file's diff cannot supply that write. Hooks and the standalone
+Sentinel preserve the reported path and also record its resolved form when
+it differs, so both witnesses agree on the file after the session.
 
 Claim and subtask extraction is **regex and keyword heuristics, not NLP**. It is
 tuned to catch obvious phantom / dropped / undisclosed patterns, not to parse

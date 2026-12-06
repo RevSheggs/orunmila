@@ -357,10 +357,17 @@ it('the Quickstart route end to end: orunmila watch-fs running while the real ho
   const env = { ...process.env, ORUNMILA_HOME: home, ORUNMILA_WATCH_BEAT_MS: '300' };
   delete env.ORUNMILA_WATCH_ROWS;
   const hook = (name, payload) => run(`src/capture/claude-code/${name}.js`, { input: JSON.stringify({ cwd: link, ...payload }), env, cwd: link });
-  const turn = (sid, file) => {
+  const turn = async (sid, file, watching = false) => {
     hook('user-prompt-submit', { session_id: sid, hook_event_name: 'UserPromptSubmit', prompt: `update ${file}` });
     hook('pre-tool-use', { session_id: sid, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(link, file), content: 'one\n' }, tool_use_id: `c-${file}` });
     fs.writeFileSync(path.join(target, file), BODY.replace('a + b', 'a * b + 1')); // a real edit: a line of logic changed
+    if (watching) {
+      // Both witnesses must land inside this turn; otherwise the duplicate
+      // receipt regression depends on whether the host's watch beats Stop.
+      const sawWrite = () => readLog(home).some((event) =>
+        event.source === 'fs-sentinel' && event.type === 'file_write' && event.rel_path === file);
+      assert.ok(await until(sawWrite), 'the disk witness records this edit before Stop');
+    }
     hook('post-tool-use', { session_id: sid, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: path.join(link, file), content: 'one\n' }, tool_response: {}, tool_use_id: `c-${file}` });
     hook('stop', { session_id: sid, hook_event_name: 'Stop', last_assistant_message: `I updated total() in ${file}.` });
   };
@@ -373,7 +380,7 @@ it('the Quickstart route end to end: orunmila watch-fs running while the real ho
   const exited = new Promise((r) => child.on('exit', r));
   try {
     assert.ok(await until(() => rowsOf(home).some((r) => r.says === 'started')), 'the watcher wrote its started row: ' + out);
-    turn('ses_ws_e2e_on', 'a.js');
+    await turn('ses_ws_e2e_on', 'a.js', true);
     assert.ok(await until(() => rowsOf(home).filter((r) => r.says === 'tick').length >= 1), 'a heartbeat after the turn');
     child.kill('SIGINT');
     await exited;
@@ -383,7 +390,7 @@ it('the Quickstart route end to end: orunmila watch-fs running while the real ho
     // reads the watch as open for twice the heartbeat plus 5 s after its last row. The next turn waits that out, so it
     // falls where no row covers it (CI run 47172866664 ran it inside the allowance on Node 18, 20 and 22: read Clean).
     if (WINDOWS) await sleep(2 * 300 + 5000 + 1500);
-    turn('ses_ws_e2e_off', 'b.js');
+    await turn('ses_ws_e2e_off', 'b.js');
     const page = (sid) => {
       const file = path.join(base, `${sid}.html`);
       const r = run('bin/orunmila.js', { args: ['trail', '--session', sid, '--out', file], env, cwd: base });

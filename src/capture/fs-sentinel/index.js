@@ -35,6 +35,7 @@ const { append, TYPES } = require('../../store/eventlog');
 const { unifiedDiff } = require('../../reconcile/difftool');
 const { redactString } = require('../../store/secrets');
 const { createWalker } = require('./walker');
+const { fileAlias } = require('../file-alias');
 const { createStore } = require('./hasher');
 const { effectiveIgnore, isIgnored } = require('./ignore');
 
@@ -81,6 +82,7 @@ function startSentinel(opts = {}) {
       source: 'fs-sentinel',
       type: TYPES.FILE_WRITE,
       path: absPath,
+      ...fileAlias(absPath),
       rel_path: relPath,
       diff,
       hash_before: change.hash_before,

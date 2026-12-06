@@ -53,6 +53,63 @@ function gatedFor(version) {
 
 const lacksEvent = (version, event) => Boolean(version && FLOORS[event] && !atLeast(version, FLOORS[event]));
 
+/**
+ * E1 (1.2.0, all 34 hooks; LD437-LD440). The hooks reference page lists 34 events. Six are wired as before
+ * (UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop, StopFailure); two are never wired (NOT_WIRED);
+ * the other 26 go to the recorder (src/capture/claude-code/record-event.js), written with `async: true`, so they never
+ * slow or steer the agent.
+ *
+ *   EVENT_FIRST         the first Claude Code with each recorded event, from the SDK packages' own event lists
+ *                       (research floors.json); null: in the oldest SDK package (0.0.4), so every version has it
+ *   ASYNC_FLOOR         the first Claude Code whose SDK declares a command hook's `async` (0.2.64's Settings type;
+ *                       earlier packages declare no settings at all, so before it the field is not known to be read)
+ *   RECORDED            the 26, in the reference page's order
+ *   NOT_WIRED           event -> why Orunmila never hooks it
+ *   recordedFor(v)      -> { known, wire, lacks }: those this version gets (at or past both floors), those it does not
+ *   matcherFor(event)   '*', or null for FileChanged, whose matcher names files Claude Code starts watching (an omitted
+ *                       one "adds nothing to the watch list")
+ */
+const EVENT_FIRST = {
+  SessionStart: null,
+  Setup: '2.1.10',
+  UserPromptExpansion: '2.1.116',
+  PreSkillShellCommand: '2.1.332',
+  PermissionRequest: '2.0.45',
+  PermissionDenied: '2.1.89',
+  PostToolBatch: '2.1.118',
+  Notification: null,
+  MessageDisplay: '2.1.152',
+  SubagentStart: '2.0.43',
+  SubagentStop: null,
+  TaskCreated: '2.1.84',
+  TaskCompleted: '2.1.33',
+  TeammateIdle: '2.1.33',
+  InstructionsLoaded: '2.1.64',
+  ConfigChange: '2.1.48',
+  CwdChanged: '2.1.83',
+  DirectoryAdded: '2.1.219',
+  FileChanged: '2.1.83',
+  PreCompact: null,
+  PostCompact: '2.1.76',
+  PreModelSwitch: '2.1.251',
+  PostModelSwitch: '2.1.251',
+  Elicitation: '2.1.63',
+  ElicitationResult: '2.1.63',
+  SessionEnd: null,
+};
+const ASYNC_FLOOR = '2.1.64';
+const RECORDED = Object.keys(EVENT_FIRST);
+const WORKTREE_WHY = "a hook there replaces Claude Code's own worktree handling (the hooks reference), so an observer would break --worktree and ExitWorktree; a move is still seen by CwdChanged, SessionStart and the Sentinel";
+const NOT_WIRED = { WorktreeCreate: WORKTREE_WHY, WorktreeRemove: WORKTREE_WHY };
+
+function recordedFor(version) {
+  if (!version) return { known: false, wire: [], lacks: [] };
+  const has = (e) => atLeast(version, ASYNC_FLOOR) && (!EVENT_FIRST[e] || atLeast(version, EVENT_FIRST[e]));
+  return { known: true, wire: RECORDED.filter(has), lacks: RECORDED.filter((e) => !has(e)) };
+}
+
+const matcherFor = (event) => (event === 'FileChanged' ? null : '*');
+
 /** A stated version: x.y.z, or `unknown`; else null. */
 function stated(value) {
   if (value === 'unknown') return { version: null };
@@ -88,4 +145,4 @@ function findClaudeVersion({ given, env = process.env, platform = process.platfo
   return v ? { version: v, from, words: `${v} (claude --version)` } : { version: null, from, reason: 'no-version', words: 'unknown (claude --version printed no version)' };
 }
 
-module.exports = { FLOORS, GATED, parseVersion, atLeast, gatedFor, lacksEvent, findClaudeVersion };
+module.exports = { FLOORS, GATED, parseVersion, atLeast, gatedFor, lacksEvent, findClaudeVersion, EVENT_FIRST, ASYNC_FLOOR, RECORDED, NOT_WIRED, recordedFor, matcherFor };

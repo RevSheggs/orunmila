@@ -175,4 +175,42 @@ it("H5a: an install run again gives Orunmila's own PreToolUse entry NotebookEdit
   }
 });
 
+// E1 (LD437, LD439, LD440): the table install wires every other event from. The 34 are the hooks reference page's
+// (code.claude.com/docs/en/hooks, read 2026-12-07); the first version of each is from the SDK packages (floors.json).
+const ce = require('../src/capture/claude-events');
+const DOCS_34 = ['SessionStart', 'Setup', 'UserPromptSubmit', 'UserPromptExpansion', 'PreSkillShellCommand', 'PreToolUse', 'PermissionRequest', 'PermissionDenied', 'PostToolUse', 'PostToolUseFailure', 'PostToolBatch', 'Notification', 'MessageDisplay', 'SubagentStart', 'SubagentStop', 'TaskCreated', 'TaskCompleted', 'Stop', 'StopFailure', 'TeammateIdle', 'InstructionsLoaded', 'ConfigChange', 'CwdChanged', 'DirectoryAdded', 'FileChanged', 'WorktreeCreate', 'WorktreeRemove', 'PreCompact', 'PostCompact', 'PreModelSwitch', 'PostModelSwitch', 'Elicitation', 'ElicitationResult', 'SessionEnd'];
+const WIRED_BEFORE = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure'];
+
+it('E1: every one of the 34 is wired before, recorded, or named as not wired; none twice', () => {
+  assert.strictEqual(DOCS_34.length, 34);
+  assert.strictEqual(ce.RECORDED.length, 26, ce.RECORDED.join(' '));
+  assert.deepStrictEqual(Object.keys(ce.NOT_WIRED).sort(), ['WorktreeCreate', 'WorktreeRemove']);
+  const all = [...WIRED_BEFORE, ...ce.RECORDED, ...Object.keys(ce.NOT_WIRED)];
+  assert.strictEqual(new Set(all).size, all.length, 'no event in two places');
+  assert.deepStrictEqual([...all].sort(), [...DOCS_34].sort());
+  for (const r of Object.values(ce.NOT_WIRED)) assert.ok(/replaces Claude Code's own worktree/.test(r), r);
+});
+
+it('E1: each recorded event has its first Claude Code version, and is written only from 2.1.64 (async) or its own floor, whichever is later', () => {
+  assert.strictEqual(ce.ASYNC_FLOOR, '2.1.64');
+  assert.deepStrictEqual(
+    { SubagentStart: ce.EVENT_FIRST.SubagentStart, PermissionRequest: ce.EVENT_FIRST.PermissionRequest, Setup: ce.EVENT_FIRST.Setup, ConfigChange: ce.EVENT_FIRST.ConfigChange, PostToolBatch: ce.EVENT_FIRST.PostToolBatch, MessageDisplay: ce.EVENT_FIRST.MessageDisplay, DirectoryAdded: ce.EVENT_FIRST.DirectoryAdded, PreSkillShellCommand: ce.EVENT_FIRST.PreSkillShellCommand, SessionStart: ce.EVENT_FIRST.SessionStart },
+    { SubagentStart: '2.0.43', PermissionRequest: '2.0.45', Setup: '2.1.10', ConfigChange: '2.1.48', PostToolBatch: '2.1.118', MessageDisplay: '2.1.152', DirectoryAdded: '2.1.219', PreSkillShellCommand: '2.1.332', SessionStart: null },
+  );
+  assert.deepStrictEqual(Object.keys(ce.EVENT_FIRST).sort(), [...ce.RECORDED].sort());
+  const all = ce.recordedFor('2.1.337');
+  assert.deepStrictEqual([all.known, all.wire.length, all.lacks], [true, 26, []]);
+  assert.deepStrictEqual(ce.recordedFor('2.1.63'), { known: true, wire: [], lacks: ce.RECORDED });
+  const mid = ce.recordedFor('2.1.100');
+  assert.ok(mid.wire.includes('SessionStart') && mid.wire.includes('CwdChanged') && mid.wire.includes('PermissionDenied'), mid.wire.join(' '));
+  assert.ok(mid.lacks.includes('PostToolBatch') && mid.lacks.includes('MessageDisplay') && mid.lacks.includes('PreSkillShellCommand'), mid.lacks.join(' '));
+  assert.strictEqual(mid.wire.length + mid.lacks.length, 26);
+  assert.deepStrictEqual(ce.recordedFor(null), { known: false, wire: [], lacks: [] });
+});
+
+it('E1: FileChanged is written with no matcher (it would name files for Claude Code to watch); every other recorded event with *', () => {
+  assert.strictEqual(ce.matcherFor('FileChanged'), null);
+  for (const e of ce.RECORDED.filter((x) => x !== 'FileChanged')) assert.strictEqual(ce.matcherFor(e), '*', e);
+});
+
 runAll();

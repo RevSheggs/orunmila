@@ -5839,6 +5839,50 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-E1-1 the recorder is written before async is known",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "const has = (e) => atLeast(version, ASYNC_FLOOR) && (",
+  "to": "const has = (e) => (",
+  "fails": [
+    "E1: each recorded event"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E1-2 an event is written for a version without it",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "(!EVENT_FIRST[e] || atLeast(version, EVENT_FIRST[e]))",
+  "to": "(true)",
+  "fails": [
+    "E1: each recorded event"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E1-3 FileChanged gets a matcher",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "(event === 'FileChanged' ? null : '*')",
+  "to": "('*')",
+  "fails": [
+    "E1: FileChanged is written with no matcher"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E1-4 an unknown version gets every recorded event",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "  if (!version) return { known: false, wire: [], lacks: [] };\n  const has",
+  "to": "  if (!version) return { known: false, wire: RECORDED, lacks: [] };\n  const has",
+  "fails": [
+    "E1: each recorded event"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

@@ -3235,6 +3235,22 @@ const MUTANTS = [
   { id: 'HK5b-19 a hook run through the starter is named by the starter', file: 'bin/orunmila.js', test: 'test/install-events.js',
     from: "  return path.basename(path.basename(words[at]) === 'orunmila-start.js' ? String(words[at + 1] || '') : words[at]);", to: '  return path.basename(words[at]);',
     fails: ['S4c: status names the Claude Code version'] },
+  // S5c (1.2.0, H6): the intake's prompt marks record who the payload says sent the prompt, as the capture does.
+  { id: "HK5c-1 the intake drops the prompt's source", file: 'src/opon/intake/adapters/claude-code.js', test: 'test/prompts.js',
+    from: '    if (source) detail.prompt_source = source;', to: '',
+    fails: ["S5c (H6): the intake's prompted mark"] },
+  { id: 'HK5c-2 the intake takes the raw source, whatever it is', file: 'src/opon/intake/adapters/claude-code.js', test: 'test/prompts.js',
+    from: '    const source = f.promptSource(payload);', to: '    const source = payload.source;',
+    fails: ["S5c (H6): the intake's prompted mark"] },
+  { id: "HK5c-3 events-v0 drops a user_prompt's source", file: 'src/opon/intake/adapters/events-v0.js', test: 'test/adapter-events-v0.js',
+    from: "      if (typeof e.prompt_source === 'string' && e.prompt_source) m.detail.prompt_source = e.prompt_source; // S5c (H6)\n", to: '',
+    fails: ["S5c (H6): a user_prompt's prompt_source"] },
+  { id: 'HK5c-4 events-v0 carries an empty or non-text source', file: 'src/opon/intake/adapters/events-v0.js', test: 'test/adapter-events-v0.js',
+    from: "if (typeof e.prompt_source === 'string' && e.prompt_source) m.detail.prompt_source", to: 'if (e.prompt_source !== undefined) m.detail.prompt_source',
+    fails: ["S5c (H6): a user_prompt's prompt_source"] },
+  { id: 'HK5c-5 the spec lets any mark name who sent a prompt', file: 'spec/mark.schema.json', test: 'test/spec.js',
+    from: '      "then": { "properties": { "says": { "const": "prompted" } } }', to: '      "then": { }',
+    fails: ['mark: every bad fixture is rejected'] },
 ];
 
 function copyRepo(root) {

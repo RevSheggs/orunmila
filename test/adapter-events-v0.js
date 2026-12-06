@@ -172,6 +172,14 @@ it('S5a (H1, H2): a turn_end carries ended_by, error, error_details, interrupt a
   ]);
 });
 
+// S5c (H6): the capture's user_prompt names who sent the prompt when the payload did (`prompt_source`); its mark carries it.
+it("S5c (H6): a user_prompt's prompt_source goes on its prompted mark as written; a row with none, or an empty one, has none", () => {
+  const t = (over) => ({ ts: '2026-11-16T09:00:00.000Z', session_id: SID, turn_id: 't3', agent: 'claude-code', type: 'user_prompt', text: 'go', ...over });
+  const r = one([t({ prompt_source: 'schedule_wakeup' }), t({}), t({ prompt_source: '' }), t({ prompt_source: 3 })]);
+  assert.deepStrictEqual(r.rejects, []);
+  assert.deepStrictEqual(r.marks.map((x) => x.mark.detail), [{ prompt: 'go', prompt_source: 'schedule_wakeup' }, { prompt: 'go' }, { prompt: 'go' }, { prompt: 'go' }]);
+});
+
 it('the Sentinel: created, modified and deleted with their fingerprints, binary as no_diff, source sentinel, turn null', () => {
   const r = one([
     sentinel({ change_kind: 'create', hash_before: null, hash_after: H('1'), binary: false, diff: '+x\n' }),
@@ -221,6 +229,7 @@ it('every translated mark is accepted by the session log (schema, keep requests,
     { ts: '2026-11-16T09:00:06.000Z', session_id: SID, turn_id: 't4', agent: 'claude-code', type: 'turn_claim', text: '', claim_unconfirmed: true, claim_source: 'transcript' },
     { ts: '2026-11-16T09:00:06.001Z', session_id: SID, turn_id: 't4', agent: 'claude-code', type: 'turn_end', ended_by: 'interrupt', interrupt: { source: 'user', reason: 'stop' } },
     { ts: '2026-11-16T09:00:07.000Z', session_id: SID, turn_id: 't5', agent: 'claude-code', type: 'turn_end', ended_by: 'stop_failure', error: 'overloaded' },
+    { ts: '2026-11-16T09:00:08.000Z', session_id: SID, turn_id: 't6', agent: 'claude-code', type: 'user_prompt', text: 'go on', prompt_source: 'loop_wakeup' },
   ];
   const base = tmpDir();
   try {

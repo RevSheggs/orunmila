@@ -33,7 +33,8 @@
  * - A failed tool call other than a command ends `ended`.
  * - A turn_end that names how the turn ended (ended_by, error, error_details,
  *   interrupt: an API error or an interrupt, S3) carries it to the turn's
- *   ended mark, and a turn_claim its claim_source (S5a).
+ *   ended mark, and a turn_claim its claim_source (S5a). A user_prompt's
+ *   prompt_source (H6) goes on its prompted mark (S5c).
  * - git, pull-request and CI records join their command's `exited` mark as
  *   `detail.vcs`, by call id, with today's field names.
  * - A plain fingerprint of a file on the redaction list (`.env`, `.env.*`) is
@@ -144,6 +145,7 @@ function translateGlove(e) {
       m.says = 'prompted';
       m.cause_hint = null;
       m.detail = { prompt: e.text, ...redactions };
+      if (typeof e.prompt_source === 'string' && e.prompt_source) m.detail.prompt_source = e.prompt_source; // S5c (H6)
       break;
     case 'turn_claim':
       m.source = 'agent_claim';

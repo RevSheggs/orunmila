@@ -46,7 +46,8 @@
  *   none, so its claim is `ctx.turnText`, the turn's text the intake read from
  *   the transcript ('' when it could not), always claim_unconfirmed, with
  *   claim_source 'transcript'.
- * - A prompt Claude Code wrote itself is noted `from_human: false` (NF54).
+ * - A prompt Claude Code wrote itself is noted `from_human: false` (NF54). Who
+ *   the payload says sent it (`source`, H6) is kept as `prompt_source` (S5c).
  * - SessionEnd: the session's `ended` mark, target the session, no turn, with
  *   Claude Code's reason when it gives one (LD55).
  */
@@ -131,7 +132,10 @@ function translatePayload(payload, ctx = {}) {
   const turnTarget = { kind: 'turn', id: ctx.turn };
 
   if (ev === 'UserPromptSubmit') {
-    return { marks: [{ mark: mark({ target: turnTarget, says: 'prompted', detail: { prompt: f.prompt(payload), from_human: f.promptFromHuman(payload) } }), keep: [] }], rejects: [] };
+    const detail = { prompt: f.prompt(payload), from_human: f.promptFromHuman(payload) };
+    const source = f.promptSource(payload); // S5c (H6): as the capture records it; absent when the payload names no one
+    if (source) detail.prompt_source = source;
+    return { marks: [{ mark: mark({ target: turnTarget, says: 'prompted', detail }), keep: [] }], rejects: [] };
   }
   if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') {
     // S5a (H1, H2): the capture's accessor (S3), so both paths name a turn's end alike; null for an ordinary Stop.

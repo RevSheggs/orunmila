@@ -204,6 +204,7 @@ Every source's output is turned into marks of this one shape by its adapter, and
 | `detail.channel` | one of `"http"`, `"command"` | no | Glove marks: how the mark reached intake. `http` for HTTP hooks, whose sender intake pins to the session's process at first contact; `command` for a command hook, which the agent can forge: it runs as the agent's own account (a separate account for Orunmila is not part of the free version). Of Glove marks, only the pinning mark carries `sender_pid`: `http` alone does not mean the mark has one. | brief v4 line 247 (decision I-3, 2026-11-16) |
 | `detail.from` | string | no | On a renamed mark, the old path, normalised like `target.path`. | brief v4 line 265 (open point P3, decided 2026-11-16) |
 | `detail.from_human` | boolean | no | On a prompted mark: false for a prompt the agent's tool wrote itself (a task notification, a sub-agent hand-back), which does not refill the gate's block budget. | brief v4 line 276 (open question 2, decided 2026-11-16) |
+| `detail.prompt_source` | string | no | On a prompted mark: who the agent's hook payload says sent the prompt, kept as given (Claude Code's `source`: `user`, `sdk`, `system`, `loop_wakeup`, `schedule_wakeup`, `poll_event`, or a value added later). Of those six, `user` and `sdk` make from_human true and the other four false; a value Orunmila does not know leaves from_human to the prompt's opening tag, as no value does. Absent when the payload names no one. | agent's choice (H6, the 1.2.0 hook round, 2026-12-06): today's user_prompt field (docs/SCHEMA.md) |
 | `detail.redactions` | list of string | no | Noting the redaction: the kinds of secret replaced with [REDACTED:<kind>], never the values. Sorted in UTF-16 code-unit order, each kind once. | brief v3 line 248; a list of kinds is the agent's choice, LD15 |
 | `detail.since` | shape `instant` | no |  | agent's choice, B1c-2 (test 84); wording approved by O 2026-11-17 |
 | `detail.until` | shape `instant` | no |  | agent's choice, B1c-2 (test 84); wording approved by O 2026-11-17 |
@@ -239,6 +240,7 @@ Every source's output is turned into marks of this one shape by its adapter, and
 - brief v3 line 253: agent_claim is the agent's closing claim
 - brief v3 lines 257, 265: the claim stays a claimed mark, with its text
 - agent's choice (H1, H2, 2026-12-06): how a turn ended is named only on that turn's ended mark
+- agent's choice (H6, 2026-12-06): who sent a prompt is named only on its prompted mark
 - brief v3 line 242: each check is a checked mark on the turn, with detail.result
 - brief v3 lines 242, 245: checked means the law gate checked a turn
 - brief v3 line 346: tick marks have source process

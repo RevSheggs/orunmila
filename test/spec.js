@@ -204,6 +204,7 @@ it('LD85: every mark the A8 adapter writes, of every kind it translates, names o
     { ...c, call_id: 'c6', type: 'network_call', tool_name: 'WebFetch', host: 'h.example', target: 'https://h.example/' },
     { ...c, call_id: 'c7', type: 'file_write', path: 'b.js', failed: true },
     { ...c, type: 'user_prompt', text: 'go' },
+    { ...c, type: 'user_prompt', text: 'go on', prompt_source: 'loop_wakeup' }, // S5c (H6)
     { ...c, type: 'turn_claim', text: '', claim_unconfirmed: true },
     { ...c, type: 'turn_end' },
     // S5a (H1, H2): how a turn ended when it was not an ordinary stop, and where an interrupted turn's claim was read.
@@ -231,6 +232,7 @@ it('F21: every mark the Claude Code adapter writes, of every kind it translates,
   const fileFacts = { existedBefore: true, existsAfter: true, size: 3, fingerprintBefore: 'sha256:' + 'a'.repeat(64), fingerprint: 'sha256:' + 'b'.repeat(64), linesAdded: 1, linesRemoved: 1 };
   const cases = [
     [{ ...b, hook_event_name: 'UserPromptSubmit', prompt: 'go' }],
+    [{ ...b, hook_event_name: 'UserPromptSubmit', prompt: 'go on', source: 'loop_wakeup' }], // S5c (H6)
     [{ ...b, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' } }],
     [post('Bash', { command: 'npm test' }, { stdout: 'ok', stderr: '', interrupted: false })],
     [post('Bash', { command: 'npm run soak', run_in_background: true }, { stdout: '', stderr: '' })],

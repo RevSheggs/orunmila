@@ -38,7 +38,7 @@ change in what one means is named in this file first, in its release's upgrading
 ### Added
 
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
-  (docs/SCHEMA.md).
+  (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
 - **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook
   does not run for either, so before, such a turn's work and its next prompt's folded into one turn, judged against
   the next claim, and its own words were never judged. Through the StopFailure hook (Claude Code 2.1.78 and later) and

@@ -70,8 +70,9 @@ const { basename } = require('../reconcile/task-extractor');
 const { proofOfPass } = require('./proof');
 const HOME_DIR = require('os').homedir().toLowerCase();
 
-// Shell invocations that are pattern matches wearing a command's clothes.
-const SHELL_PATTERN_RE = /(^|[|;&]\s*)(grep|egrep|fgrep|rg|ag|ack|ripgrep)\b/i;
+// Shell invocations that are pattern matches wearing a command's clothes. H4b (1.2.0): PowerShell's own, Select-String
+// and its alias sls, and Windows' findstr, now that a PowerShell command is recorded as a command (H4a).
+const SHELL_PATTERN_RE = /(^|[|;&]\s*)(grep|egrep|fgrep|rg|ag|ack|ripgrep|select-string|sls|findstr)\b/i;
 
 /**
  * Split a shell line into INDEPENDENT commands, and grade each one separately.

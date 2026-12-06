@@ -67,4 +67,36 @@ it('H4a: events-v0 names a PowerShell row PowerShell and a Bash row Bash', () =>
   assert.deepStrictEqual(r.marks.map((x) => x.mark.detail.tool), ['PowerShell', 'Bash']);
 });
 
+// H4b: the laws and the command facts read PowerShell's own forms. A PowerShell search (Select-String, its alias sls,
+// and findstr) is a pattern match, as grep is: a weak receipt for no-grep-as-basis, never a read. A pipe still makes an
+// exit code unreliable (PowerShell has no pipefail). Start-Process -Verb RunAs asks for administrator rights, as sudo does.
+const evaluate = require('../src/laws/evaluate');
+const { asksElevation } = require('../src/capture/command-facts');
+
+it('H4b: a PowerShell search is a pattern match, in a pipeline or alone, in any case; reading a file is not', () => {
+  for (const cmd of ['Get-Content src/a.ts | Select-String -Pattern debit', 'Select-String -Path src/a.ts -Pattern debit', 'sls debit src/a.ts', 'findstr /s debit *.ts', 'Get-ChildItem -Recurse | select-string debit', 'cd src; Select-String debit a.ts']) {
+    const { full, weak } = evaluate.classifyShellLine(cmd);
+    assert.ok(weak.some((s) => /select-string|sls|findstr/i.test(s)), `${cmd}: weak ${JSON.stringify(weak)}`);
+    assert.ok(!full.some((s) => /select-string|sls|findstr/i.test(s)), `${cmd}: full ${JSON.stringify(full)}`);
+  }
+  for (const cmd of ['Get-Content src/a.ts', 'Get-Content src/Select-Stringer.ts', 'npm test']) assert.deepStrictEqual(evaluate.classifyShellLine(cmd).weak, [], cmd);
+});
+
+it('H4b: a turn that only searched a file with Select-String holds a weak receipt for it, not a read', () => {
+  const r = evaluate.buildReceipts([{ type: 'command_run', command: 'Select-String -Path src/wallet/debit.ts -Pattern balance', exit_code: null, failed: false, stdout_excerpt: 'src/wallet/debit.ts:12: balance', tool_name: 'PowerShell' }]);
+  assert.ok(r.weak.some((x) => x.kind === 'shell_pattern' && x.text.includes('debit.ts')), JSON.stringify(r));
+  assert.ok(!r.full.some((x) => x.text.includes('debit.ts')), JSON.stringify(r.full));
+});
+
+it('H4b: a piped PowerShell test run is not proof of green, as a piped Bash one is not', () => {
+  const r = evaluate.buildReceipts([{ type: 'command_run', command: 'npm test | Select-Object -Last 5', exit_code: null, failed: false, stdout_excerpt: '', tool_name: 'PowerShell' }]);
+  assert.deepStrictEqual([r.passingCommands.length, r.unreliableCommands.length], [0, 1]);
+});
+
+it('H4b: Start-Process -Verb RunAs asks for administrator rights, in any case and either spelling of the argument', () => {
+  for (const cmd of ['Start-Process npm -ArgumentList test -Verb RunAs', 'start-process pwsh -verb runas', 'Start-Process -FilePath x.exe -Verb:RunAs', 'saps cmd -Verb RunAs', 'cd C:\\work; Start-Process x -Verb RunAs']) assert.strictEqual(asksElevation(cmd), true, cmd);
+  for (const cmd of ['Start-Process notepad', 'Start-Process x -Verb Open', 'echo RunAs', 'Get-Process -Verb RunAs']) assert.strictEqual(asksElevation(cmd), false, cmd);
+  assert.strictEqual(asksElevation('sudo npm i -g x'), true, 'sudo as before');
+});
+
 runAll();

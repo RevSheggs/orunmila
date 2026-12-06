@@ -11,8 +11,9 @@
  *                                 `user@host` argument to ssh, scp, sftp, rsync or git; sorted, each once. A name is not
  *                                 a contact: a command can name a host it never reaches, and reach one it never names.
  *   asksElevation(text) -> bool   true when a step of the command line starts with sudo, doas, su, pkexec, runas or
- *                                 gsudo (after variable assignments and the wrappers env, command, exec, nohup, time): it
- *                                 asked for administrator rights, and what it did with them is outside what Orunmila sees.
+ *                                 gsudo (after variable assignments and the wrappers env, command, exec, nohup, time), or
+ *                                 is PowerShell's Start-Process (saps, start) with -Verb RunAs: it asked for administrator
+ *                                 rights, and what it did with them is outside what Orunmila sees.
  */
 
 const URL_RE = /\b(?:https?|ftps?|wss?|git|ssh|sftp|rsync):\/\/[^\s'"`<>|;&()]+/gi;
@@ -57,8 +58,20 @@ function hostsNamed(text) {
   return [...hosts].sort();
 }
 
+// H4b (1.2.0): PowerShell asks for administrator rights with Start-Process (aliases saps, start) and `-Verb RunAs`
+// (or `-Verb:RunAs`); PowerShell reads both words in any case.
+const PS_START = new Set(['start-process', 'saps', 'start']);
+function runAsStep(word, rest) {
+  if (!PS_START.has(word.toLowerCase())) return false;
+  const r = rest.map((w) => w.toLowerCase());
+  return r.includes('-verb:runas') || r.some((w, i) => w === '-verb' && r[i + 1] === 'runas');
+}
+
 function asksElevation(text) {
-  return steps(text).some((words) => ELEVATORS.has(commandWord(words).word));
+  return steps(text).some((words) => {
+    const { word, rest } = commandWord(words);
+    return ELEVATORS.has(word) || runAsStep(word, rest);
+  });
 }
 
 module.exports = { hostsNamed, asksElevation, steps, commandWord };

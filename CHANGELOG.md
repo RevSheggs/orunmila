@@ -39,7 +39,10 @@ change in what one means is named in this file first, in its release's upgrading
 
 - **A command Claude Code runs with its PowerShell tool (Windows) is recorded as a command** (H4): its exit code from
   a failure, its output, and git and CI evidence, as a Bash command's are; before, it was a generic tool call. Its
-  `command_run` names the tool (`tool_name: "PowerShell"`), and so does the intake's mark.
+  `command_run` names the tool (`tool_name: "PowerShell"`), and so does the intake's mark. The laws read PowerShell's
+  own forms: `Select-String` (and `sls`) and Windows' `findstr` are pattern matches, as `grep` is, so a claim resting
+  on one alone is not taken as read; and `Start-Process ... -Verb RunAs` is recorded as asking for administrator
+  rights, as `sudo` is (the intake's `elevated`).
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
   (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
 - **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook

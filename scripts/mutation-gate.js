@@ -4909,8 +4909,8 @@ MUTANTS.push(
     id: 'CF1-2 sudo is never seen',
     file: 'src/capture/command-facts.js',
     test: 'test/adapter-claude-code.js',
-    from: '  return steps(text).some((words) => ELEVATORS.has(commandWord(words).word));',
-    to: '  return false;',
+    from: 'return ELEVATORS.has(word) || runAsStep(word, rest);',
+    to: 'return runAsStep(word, rest);',
     fails: ['CF1 (LD385)'],
   },
   {
@@ -5698,6 +5698,62 @@ MUTANTS.push({
   "to": "tool: e.agent === 'claude-code' ? 'Bash' : null,",
   "fails": [
     "H4a: events-v0 names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-1 a PowerShell search reads as a read",
+  "file": "src/laws/evaluate.js",
+  "test": "test/tools-34.js",
+  "from": "ripgrep|select-string|sls|findstr)\\b/i;",
+  "to": "ripgrep)\\b/i;",
+  "fails": [
+    "H4b: a PowerShell search is a pattern match",
+    "H4b: a turn that only searched"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-2 Start-Process -Verb RunAs is not elevation",
+  "file": "src/capture/command-facts.js",
+  "test": "test/tools-34.js",
+  "from": "return ELEVATORS.has(word) || runAsStep(word, rest);",
+  "to": "return ELEVATORS.has(word);",
+  "fails": [
+    "H4b: Start-Process -Verb RunAs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-3 Start-Process matched in one case only",
+  "file": "src/capture/command-facts.js",
+  "test": "test/tools-34.js",
+  "from": "if (!PS_START.has(word.toLowerCase())) return false;",
+  "to": "if (!PS_START.has(word)) return false;",
+  "fails": [
+    "H4b: Start-Process -Verb RunAs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-4 -Verb:RunAs not read",
+  "file": "src/capture/command-facts.js",
+  "test": "test/tools-34.js",
+  "from": "return r.includes('-verb:runas') || ",
+  "to": "return ",
+  "fails": [
+    "H4b: Start-Process -Verb RunAs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-5 any -Verb counts as elevation",
+  "file": "src/capture/command-facts.js",
+  "test": "test/tools-34.js",
+  "from": "w === '-verb' && r[i + 1] === 'runas'",
+  "to": "w === '-verb'",
+  "fails": [
+    "H4b: Start-Process -Verb RunAs"
   ]
 });
 

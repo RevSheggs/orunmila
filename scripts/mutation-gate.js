@@ -124,7 +124,7 @@ const MUTANTS = [
   { id: 'M24 last-turn report written without mode 0600', file: 'src/capture/core.js',
     from: "fs.writeFileSync(lastTurnReportPath(), out + '\\n', { mode: 0o600 });", to: "fs.writeFileSync(lastTurnReportPath(), out + '\\n');", fails: [T.newFiles] },
   { id: 'M25 events.jsonl appended without mode 0600', file: 'src/store/eventlog.js',
-    from: "fs.appendFileSync(logPath(), JSON.stringify(record) + '\\n', { mode: FILE_MODE });", to: "fs.appendFileSync(logPath(), JSON.stringify(record) + '\\n');", fails: [T.newLog] },
+    from: "const fd = fs.openSync(logPath(), 'a+', FILE_MODE);", to: "const fd = fs.openSync(logPath(), 'a+');", fails: [T.newLog] },
   { id: 'M26 existing laws.json not tightened', file: 'src/store/eventlog.js',
     from: OWNED_FILES, to: OWNED_FILES.replace(", 'laws.json'", ''), fails: [T.tightenFiles] },
   { id: 'M27 existing last-turn report not tightened', file: 'src/store/eventlog.js',
@@ -5241,6 +5241,17 @@ MUTANTS.push({
   "to": "",
   "fails": [
     "RN-F02:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F09 regression restored",
+  "file": "src/store/eventlog.js",
+  "test": "test/unit.js",
+  "from": "const separator = size && tail[0] !== 0x0a ? '\\n' : '';",
+  "to": "const separator = '';",
+  "fails": [
+    "RN-F09:"
   ]
 });
 

@@ -23,6 +23,7 @@ change in what one means is named in this file first, in its release's upgrading
 - Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn.
 - Keep distinct full file paths in compound claims even when their basenames match.
 - Preserve standalone Sentinel disk writes needed by sessions retained by `prune`.
+- Separate a torn flat-log tail from the next appended record without rewriting the existing fragment.
 
 ## [1.1.1] — 2026-12-04
 

@@ -385,8 +385,15 @@ it('RN-F01: a parent deletion notification leaves the child watcher time to repo
   const calls = new Map();
   const seen = [];
   const originalWatch = fs.watch;
+  const originalStat = fs.statSync;
   fs.mkdirSync(dir);
   fs.writeFileSync(file, 'first');
+  // Model immediate reuse of a directory's device and inode.
+  fs.statSync = (entry, ...options) => {
+    const stat = originalStat(entry, ...options);
+    if (entry === dir) Object.assign(stat, { dev: 1, ino: 1, birthtimeMs: 1 });
+    return stat;
+  };
   fs.watch = (dir, _options, callback) => {
     const watcher = new EventEmitter();
     let closed = false;
@@ -397,13 +404,23 @@ it('RN-F01: a parent deletion notification leaves the child watcher time to repo
   const walker = createWalker({ root, isIgnored: () => false, onPath: (p) => seen.push(p), onError: (err) => { throw err; } });
   try {
     assert.deepStrictEqual(walker.start(), [file]);
+    const oldChild = calls.get(dir);
     fs.rmSync(dir, { recursive: true });
     calls.get(root)('src');
     calls.get(dir)('value.txt');
     assert.deepStrictEqual(seen, [dir, file], 'a queued child deletion must still reach the hash store');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(file, 'recreated');
+    calls.get(root)('src');
+    assert.notStrictEqual(calls.get(dir), oldChild, 'a reported deletion invalidates even a recycled directory identity');
+    oldChild('value.txt');
+    assert.deepStrictEqual(seen, [dir, file, file], 'the old watcher retires after reattachment');
+    calls.get(dir)('value.txt');
+    assert.deepStrictEqual(seen, [dir, file, file, file], 'the new watcher reports the next file event');
   } finally {
     walker.close();
     fs.watch = originalWatch;
+    fs.statSync = originalStat;
     rmrf(root);
   }
 });

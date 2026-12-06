@@ -5152,22 +5152,29 @@ MUTANTS.push(
 );
 
 MUTANTS.push({
-  "id": "RN-F01 regression restored",
-  "file": "src/capture/fs-sentinel/walker.js",
-  "test": "test/intake-sentinel.js",
-  "from": "  // A path may name a new directory after a rename/rebuild. Retire the old\n  // inode and its descendants before reusing that pathname.\n  function detachTree(absDir) {\n    let changed = false;\n    for (const [dir, entry] of watchers) {\n      if (dir !== absDir && !dir.startsWith(absDir + path.sep)) continue;\n      watchers.delete(dir);\n      entry.watcher.close();\n      changed = true;\n    }\n    if (changed && onWatcherCount) onWatcherCount(watchers.size);\n  }\n\n  function attach(absDir) {\n    if (closed || ignored(absDir)) return;\n    let identity;\n    try {\n      identity = fs.statSync(absDir);\n    } catch (err) {\n      detachTree(absDir);\n      reportAttachError(absDir, err);\n      return;\n    }\n    const prior = watchers.get(absDir);\n    if (prior && prior.dev === identity.dev && prior.ino === identity.ino) return;\n    if (prior) detachTree(absDir);\n    let watcher;",
-  "to": "  function detachTree(_absDir) {}\n  function attach(absDir) {\n    if (closed || watchers.has(absDir) || ignored(absDir)) return;\n    const identity = fs.statSync(absDir);\n    let watcher;",
-  "fails": [
-    "RN-F01:"
-  ]
+  id: 'RN-F01 skip reattachment at an already watched path',
+  file: 'src/capture/fs-sentinel/walker.js',
+  test: 'test/intake-sentinel.js',
+  from: '    if (prior) detachTree(absDir);',
+  to: '    if (prior) return;',
+  fails: ['RN-F01: a parent deletion notification'],
 });
 
 MUTANTS.push({
   id: 'RN-F01 close the child watcher before it reports its last event',
   file: 'src/capture/fs-sentinel/walker.js',
   test: 'test/intake-sentinel.js',
-  from: '      // Let those reach the store; attach() retires the old tree on replacement.\n      onPath(abs);',
+  from: '      markMissing(abs);\n      onPath(abs);',
   to: '      detachTree(abs);\n      onPath(abs);',
+  fails: ['RN-F01: a parent deletion notification'],
+});
+
+MUTANTS.push({
+  id: 'RN-F01 mistake a recycled directory identity for an existing watch',
+  file: 'src/capture/fs-sentinel/walker.js',
+  test: 'test/intake-sentinel.js',
+  from: '    if (prior && !prior.missing && prior.dev',
+  to: '    if (prior && prior.dev',
   fails: ['RN-F01: a parent deletion notification'],
 });
 

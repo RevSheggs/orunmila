@@ -55,18 +55,25 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     if (changed && onWatcherCount) onWatcherCount(watchers.size);
   }
 
+  function markMissing(absDir) {
+    const entry = watchers.get(absDir);
+    if (entry) entry.missing = true;
+  }
+
   function attach(absDir) {
     if (closed || ignored(absDir)) return;
     let identity;
     try {
       identity = fs.statSync(absDir);
     } catch (err) {
-      detachTree(absDir);
+      markMissing(absDir);
       reportAttachError(absDir, err);
       return;
     }
     const prior = watchers.get(absDir);
-    if (prior && prior.dev === identity.dev && prior.ino === identity.ino) return;
+    // A deleted directory's inode can be reused before the next notification.
+    if (prior && !prior.missing && prior.dev === identity.dev && prior.ino === identity.ino &&
+        prior.birthtimeMs === identity.birthtimeMs) return;
     if (prior) detachTree(absDir);
     let watcher;
     try {
@@ -85,7 +92,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       return;
     }
     watcher.on('error', (err) => reportAttachError(absDir, err));
-    const entry = { watcher, dev: identity.dev, ino: identity.ino };
+    const entry = { watcher, dev: identity.dev, ino: identity.ino, birthtimeMs: identity.birthtimeMs, missing: false };
     watchers.set(absDir, entry);
     watcher.on('close', () => {
       if (watchers.get(absDir) !== entry) return;
@@ -126,6 +133,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       // Path vanished (delete/rename). Still report it so the store can record
       // a deletion. Its own watcher may still have queued child deletions.
       // Let those reach the store; attach() retires the old tree on replacement.
+      markMissing(abs);
       onPath(abs);
       return;
     }
@@ -153,6 +161,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     try {
       entries = fs.readdirSync(absDir, { withFileTypes: true });
     } catch {
+      markMissing(absDir);
       return;
     }
     for (const ent of entries) {

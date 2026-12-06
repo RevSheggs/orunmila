@@ -3082,6 +3082,25 @@ const MUTANTS = [
   { id: "HK2-1 a StopFailure's claim is read from the transcript", file: 'src/capture/agents.js', test: 'test/turn-boundaries.js',
     from: "...given(['error', 'error_details']) }, claimFromTranscript: false };", to: "...given(['error', 'error_details']) }, claimFromTranscript: true };",
     fails: ['H2: a StopFailure closes its turn'] },
+  // S4a (1.2.0, D-INST, D-VER): which events a Claude Code version has, and how install and status learn the version.
+  { id: 'HK4a-1 version parts compared as strings', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: "const a = v.split('.').map(Number);\n  const b = floor.split('.').map(Number);", to: "const a = v.split('.');\n  const b = floor.split('.');",
+    fails: ['S4a: atLeast compares each part as a number'] },
+  { id: 'HK4a-2 the environment wins over --claude-version', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: '  if (given !== undefined && given !== null) {', to: '  if (given !== undefined && given !== null && env.ORUNMILA_CLAUDE_VERSION === undefined) {',
+    fails: ["S4a: findClaudeVersion takes the user's --claude-version first"] },
+  { id: 'HK4a-3 a claude that never answers is not named as such', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: "  if (r.error && r.error.code === 'ETIMEDOUT') return", to: '  if (false) return',
+    fails: ['S4a (every OS): a claude that fails, prints no version, or never answers'] },
+  { id: 'HK4a-4 Interrupt written one version early', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: "Interrupt: '2.1.335' }", to: "Interrupt: '2.1.334' }",
+    fails: ['S4a: the first Claude Code with each event', 'S4a: gatedFor splits'] },
+  { id: 'HK4a-5 a stated version with words after it is taken', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: '  return v && v === String(value).trim() ? { version: v } : null;', to: '  return v ? { version: v } : null;',
+    fails: ["S4a: findClaudeVersion takes the user's --claude-version first"] },
+  { id: "HK4a-6 the suite reads this machine's claude", file: 'test/helpers.js', test: 'test/claude-events.js',
+    from: "if (process.env.ORUNMILA_CLAUDE_VERSION === undefined) process.env.ORUNMILA_CLAUDE_VERSION = 'unknown';", to: '',
+    fails: ['S4a: the suite pins ORUNMILA_CLAUDE_VERSION'] },
 ];
 
 function copyRepo(root) {

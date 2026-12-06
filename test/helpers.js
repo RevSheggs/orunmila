@@ -28,6 +28,10 @@ const ROOT = path.resolve(__dirname, '..');
 // network unless the test sets ORUNMILA_UPDATES itself (test/update-auto.js sets it empty and points the registry at
 // a port nothing answers on).
 if (process.env.ORUNMILA_UPDATES === undefined) process.env.ORUNMILA_UPDATES = '0';
+// S4 (hook round 1.2.0, D-VER): install and status take the Claude Code version from `claude --version` on PATH, which
+// differs between machines (none in CI); every test, and every child it starts, reads it as unknown unless the test
+// sets ORUNMILA_CLAUDE_VERSION or passes --claude-version itself.
+if (process.env.ORUNMILA_CLAUDE_VERSION === undefined) process.env.ORUNMILA_CLAUDE_VERSION = 'unknown';
 
 function freshTmp(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));

@@ -9,6 +9,10 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+### Fixed
+
+- Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list later readable events separately as unverified.
+
 ## [1.1.1] — 2026-12-04
 
 A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.

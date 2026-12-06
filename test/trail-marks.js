@@ -188,4 +188,101 @@ it('F32 (brief v4 line 747): on a home with only the session log, the kept comma
   }
 });
 
+
+it('RN-F03: trail reads every valid continuation part after a torn line', () => {
+  const { createSessionLog, openSessionLog } = require('../src/opon/ledger/session-log');
+  const { verifySession } = require('../src/verify/session');
+  const dir = tmpDir();
+  const head = JSON.parse(JSON.stringify(require('./cases/spec/session-headers.json').good.header));
+  for (const key of ['seq', 'prev_hash', 'hash']) delete head[key];
+  try {
+    let log = createSessionLog(dir, head);
+    let seq = 0;
+    const add = (says, target, detail) => {
+      seq++;
+      const r = log.append({ schema_version: 1, session_id: head.session_id, source: 'hook', agent: 'claude-code', turn: 't1', sub_agent: null,
+        observed_at: new Date(1700000000000 + seq).toISOString(), mono_ns: String(BigInt(seq) * 1000000n), says, target, detail, cause_hint: says === 'prompted' ? null : 'call-' + seq });
+      assert.ok(r.ok, JSON.stringify(r));
+    };
+    add('prompted', { kind: 'turn', id: 't1' }, { prompt: 'read files', from_human: true });
+    add('read', { kind: 'file', path: 'one.txt' }, { tool: 'Read', exit_status: 'pass', read_kind: 'full' });
+    for (const [part, name] of [[1, 'two.txt'], [2, 'three.txt']]) {
+      fs.appendFileSync(path.join(dir, part === 1 ? 'raw.jsonl' : 'raw.' + part + '.jsonl'), '{"cut":');
+      log = openSessionLog(dir);
+      add('read', { kind: 'file', path: name }, { tool: 'Read', exit_status: 'pass', read_kind: 'full' });
+    }
+    assert.ok(verifySession(dir).ok);
+    assert.deepStrictEqual(trailFromSessionFolder(dir).turns.flatMap(t => t.trail).filter(r => r.path).map(r => r.path), ['one.txt', 'two.txt', 'three.txt']);
+  } finally { rmrf(dir); }
+});
+
+
+it('RN-F03 integrity: later readable events stay outside the verified trail in JSON, HTML and terminal output', () => {
+  const { spawnSync } = require('child_process');
+  const { verifySession } = require('../src/verify/session');
+  const t = build();
+  try {
+    t.router.stop('written');
+    const dir = path.join(t.home, 'sessions', 'm1');
+    const log = require('../src/opon/ledger/session-log').openSessionLog(dir);
+    const now = t.clock();
+    const tick = log.append({ schema_version: 1, session_id: 'm1', source: 'process', agent: null, turn: null, sub_agent: null,
+      observed_at: now.wall, mono_ns: now.mono, target: null, says: 'tick', detail: {}, cause_hint: null });
+    assert.ok(tick.ok);
+    const raw = path.join(dir, 'raw.jsonl');
+    const lines = fs.readFileSync(raw, 'utf8').trimEnd().split('\n');
+    const broken = lines.findIndex((line) => JSON.parse(line).says === 'read');
+    assert.ok(broken > 1);
+    // A malformed fixture record sits between ordinary records written by the router.
+    lines[broken] = '{missing record}';
+    fs.writeFileSync(raw, lines.join('\n') + '\n');
+    const verified = verifySession(dir);
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.raw.line, broken + 1);
+    assert.strictEqual(verified.raw.reason, 'not canonical');
+
+    const cli = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'orunmila.js'), ...args], {
+      cwd: t.root,
+      env: { ...process.env, ORUNMILA_HOME: t.home },
+      encoding: 'utf8',
+    });
+    const output = cli('trail', '--marks', '--json', '--facts-only', '--session', 'm1');
+    assert.strictEqual(output.status, 0, output.stderr);
+    const trail = JSON.parse(output.stdout);
+    assert.strictEqual(trail.facts_only, true);
+    assert.strictEqual(trail.totals.touches, 0);
+    assert.ok(trail.raw_integrity, 'incomplete raw chains must carry an integrity result');
+    assert.strictEqual(trail.raw_integrity.status, 'incomplete');
+    assert.strictEqual(trail.raw_integrity.part, 1);
+    assert.strictEqual(trail.raw_integrity.line, broken + 1);
+    assert.strictEqual(trail.raw_integrity.reason, 'not canonical');
+    assert.ok(trail.raw_integrity.unverified_events.some((event) => event.path === 'src/a.js'));
+    assert.ok(trail.raw_integrity.unverified_events.some((event) => event.says === 'tick' && event.target_kind === null));
+    assert.ok(trail.raw_integrity.unverified_events.every((event) => event.line > broken + 1));
+    assert.ok(output.stderr.includes(trail.raw_integrity.message), output.stderr);
+
+    fs.mkdirSync(path.join(t.root, '.orunmila'), { recursive: true });
+    fs.writeFileSync(path.join(t.root, '.orunmila', 'redact'), 'src/a.js\n');
+    const json = cli('trail', '--json', '--session', 'm1');
+    assert.strictEqual(json.status, 0, json.stderr);
+    const events = JSON.parse(json.stdout).raw_integrity.unverified_events;
+    assert.ok(events.some((event) => event.path === '[redacted]'));
+    assert.ok(!events.some((event) => event.path === 'src/a.js'));
+
+    const page = path.join(t.root, 'trail.html');
+    const plain = cli('trail', '--session', 'm1', '--out', page);
+    assert.strictEqual(plain.status, 0, plain.stderr);
+    assert.ok(plain.stdout.includes(trail.raw_integrity.message), plain.stdout);
+    assert.ok(plain.stdout.includes('Later readable events (unverified)'));
+    const html = fs.readFileSync(page, 'utf8');
+    assert.ok(html.includes('Raw log incomplete.'));
+    assert.ok(html.includes(trail.raw_integrity.message));
+    assert.ok(html.includes('Later readable events (unverified)'));
+    assert.ok(html.includes('[redacted]'));
+    assert.ok(!html.includes('src/a.js'));
+  } finally {
+    t.done();
+  }
+});
+
 runAll('trail-marks');

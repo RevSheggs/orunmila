@@ -5148,6 +5148,27 @@ MUTANTS.push(
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
 
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F03 regression restored",
+  "file": "src/trail/from-marks.js",
+  "test": "test/trail-marks.js",
+  "from": "const recs = raw.records.filter(({ part, line }) => part === 1 || line !== 1)",
+  "to": "const recs = raw.records.filter(({ part }) => part === 1)",
+  "fails": [
+    "RN-F03:"
+  ]
+});
+
+MUTANTS.push({
+  id: 'RN-F03 incomplete raw log is reported as complete',
+  file: 'src/trail/from-marks.js',
+  test: 'test/trail-marks.js',
+  from: '  if (!raw.ok) trail.raw_integrity = rawIntegrity(dir, raw, sessionId);',
+  to: '',
+  fails: ['RN-F03 integrity:'],
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

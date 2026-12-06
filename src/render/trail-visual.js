@@ -54,6 +54,22 @@ const EXPLAIN = {
 // check flagged was never judged, so it reads "nothing flagged". Other keys read as themselves, underscores as spaces.
 const LABEL = { clean: 'nothing flagged' };
 
+/**
+ * S6b (H1, H2; 1.2.0): how a turn ended, in words, when it was not an ordinary stop, from the trail model's turn
+ * (src/trail/index.js endingOf): an interrupt with what it named, an API error with its code and details, or a value not
+ * known yet as given. '' for an ordinary stop, so those turns read as before. The page escapes the words where it shows them.
+ */
+function turnEnding(t) {
+  if (!t || typeof t.ended_by !== 'string' || !t.ended_by) return '';
+  if (t.ended_by === 'interrupt') {
+    const i = t.interrupt && typeof t.interrupt === 'object' ? t.interrupt : {};
+    const named = ['source', 'reason', 'via'].filter((k) => typeof i[k] === 'string' && i[k]).map((k) => `${k}: ${i[k]}`);
+    return `Ended by an interrupt${named.length ? ` (${named.join(', ')})` : ''}`;
+  }
+  if (t.ended_by === 'stop_failure') return `Ended on an API error${t.error ? ` (${t.error})` : ''}${t.error_details ? `: ${t.error_details}` : ''}`;
+  return `Ended by ${t.ended_by}`;
+}
+
 function buildVizData(model, stainByKey, reports) {
   const nodes = [];
   const seen = new Map();
@@ -104,9 +120,12 @@ function buildVizData(model, stainByKey, reports) {
     }
   }
 
-  const turns = (model.turns || []).map((t) => ({
-    turn_id: t.turn_id, prompt: t.prompt || '', touches: (t.trail || []).length,
-  }));
+  const turns = (model.turns || []).map((t) => {
+    const out = { turn_id: t.turn_id, prompt: t.prompt || '', touches: (t.trail || []).length };
+    const ended = turnEnding(t); // S6b
+    if (ended) out.ended = ended;
+    return out;
+  });
 
   const channelTally = {};
   const stainTally = {};
@@ -323,6 +342,7 @@ function renderTrailVisual(vizData) {
   .gv-tcol { min-width:150px; flex:0 0 auto; }
   .gv-tcol h5 { margin:0 0 8px; font-size:.78rem; color:#9aa6b2; font-weight:700; }
   .gv-tcol .prompt { color:#6f7b88; font-size:.72rem; margin-bottom:8px; min-height:2.2em; }
+  .gv-tcol .ended { color:#e6c35c; font-size:.72rem; margin:-4px 0 8px; }
   .gv-tdot { display:flex; align-items:center; gap:7px; padding:4px 7px; border-radius:7px; background:#0e1219; margin:3px 0; font-size:.76rem; cursor:pointer; transition:background .1s; }
   .gv-tdot:hover { background:#161c25; }
   .gv-tdot .pip { width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
@@ -871,7 +891,7 @@ ${graph3d.source()}
         return '<div class="gv-tdot" data-turn="'+escjs(t.turn_id)+'" data-first="'+run.first+'" title="'+escjs(r.channel+': '+r.label)+'"><span class="pip" style="background:'+c+'"></span><span class="tx">'+escjs(trunc(r.label,22))+'</span>'+(run.count > 1 ? '<span class="cnt">&times;'+run.count+'</span>' : '')+'</div>';
       }).join('');
       var more = runs.length > shown.length ? '<button class="gv-gbtn gv-tmore" data-turn="'+escjs(t.turn_id)+'">Show all '+runs.length+' lines</button>' : '';
-      return '<div class="gv-tcol"><h5>'+escjs(t.turn_id)+' &middot; '+t.touches+' touches</h5><div class="prompt">'+escjs(trunc(t.prompt,70))+'</div>'+(pips||'<span class="dir" style="font-size:.72rem">no touches</span>')+more+'</div>';
+      return '<div class="gv-tcol"><h5>'+escjs(t.turn_id)+' &middot; '+t.touches+' touches</h5><div class="prompt">'+escjs(trunc(t.prompt,70))+'</div>'+(t.ended ? '<div class="ended">'+escjs(t.ended)+'</div>' : '')+(pips||'<span class="dir" style="font-size:.72rem">no touches</span>')+more+'</div>';
     }).join('');
     el.innerHTML = renderFilterBar('timeline') + legend() + '<div class="gv-time">'+cols+'</div>';
 
@@ -1138,4 +1158,4 @@ ${graph3d.source()}
 `;
 }
 
-module.exports = { buildVizData, renderTrailVisual, STAIN_COLORS, CHANNEL_COLORS, CHANNEL_GLYPH };
+module.exports = { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS, CHANNEL_GLYPH };

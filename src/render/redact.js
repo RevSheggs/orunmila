@@ -306,6 +306,9 @@ function redactTrail(trail, R) {
     turns: (trail.turns || []).map((t) => ({
       ...t,
       prompt: t.prompt != null ? R.text(t.prompt) : t.prompt,
+      // S6b (H2): an API error's code and details are text Claude Code wrote; only a turn that has them gets them back.
+      ...(t.error != null && { error: R.text(t.error) }),
+      ...(t.error_details != null && { error_details: R.text(t.error_details) }),
       trail: (t.trail || []).map((row) => redactRow(row, R)),
       edges: (t.edges || []).map((e) => ({ ...e, from: R.path(e.from), to: R.path(e.to) })),
       artifacts: (t.artifacts || []).map((a) => redactArtifact(a, R)),

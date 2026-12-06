@@ -18,7 +18,7 @@
  * open it in a browser.
  */
 
-const { buildVizData, renderTrailVisual, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
+const { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
 
 // HTML1 (LD305): one palette for the page. The outcomes the tabs also show take the tabs' colours; the ask outcomes
 // only this file shows add theirs. Before, the header and the tabs gave one outcome two colours.
@@ -205,8 +205,10 @@ function renderTrailTurn(turn) {
     `<div class="edge"><code>${esc(baseLabel(e.from))}</code> &rarr; <code>${esc(baseLabel(e.to))}</code> <span class="dim">${esc(e.kind)} (inferred)</span></div>`
   ).join('\n');
   const touches = (turn.trail || []).length;
+  const ended = turnEnding(turn); // S6b (H1, H2)
   return `<details class="turn trail-turn">
     <summary>Turn ${esc(turn.turn_id)} &mdash; ${touches} touches across ${(turn.artifacts || []).length} artifacts</summary>
+    ${ended ? `<p class="ended">${esc(ended)}</p>` : ''}
     ${turn.prompt ? `<div class="prompt">&ldquo;${esc(turn.prompt.slice(0, 240))}${turn.prompt.length > 240 ? '…' : ''}&rdquo;</div>` : ''}
     <h4>Complete trail (every action, in order)</h4>
     ${rows}
@@ -244,7 +246,17 @@ function renderSubtask(t) {
   </div>`;
 }
 
-function renderTurn(report) {
+/**
+ * S6b (H1, H2): the claim check names how its turn ended, from the trail model; on an interrupt it says where the claim
+ * came from (Claude Code's Interrupt carries no final text: src/capture/agents.js turnEnding).
+ */
+function endingNote(ended) {
+  if (!ended) return '';
+  const from = ended.startsWith('Ended by an interrupt') ? ' Claude Code sends no final text on an interrupt, so the claim checked here is the last text the transcript held.' : '';
+  return `<p class="ended">${esc(ended)}.${from}</p>`;
+}
+
+function renderTurn(report, ended) {
   const claims = report.claims.map(renderClaim).join('\n') || '<p class="dim">No checkable claims.</p>';
   const subtasks = report.subtasks.length > 1 ? report.subtasks.map(renderSubtask).join('\n') : '';
   const undisclosed = (report.undisclosed || [])
@@ -271,6 +283,7 @@ function renderTurn(report) {
   const untrackedCount = (report.untracked || []).length;
   return `<details class="turn">
     <summary>Turn ${esc(report.turn_id)} - ${untrackedCount ? `<span style="color:${COLORS.untracked_write}">${untrackedCount} untracked</span> / ` : ''}${report.summary.verified} verified / ${report.summary.phantom + report.summary.phantom_verification} phantom / ${report.summary.silently_dropped} dropped / ${report.summary.undisclosed_changes} undisclosed</summary>
+    ${endingNote(ended)}
     ${untracked ? `<h4>Untracked writes (disk changed, no tool call disclosed it)</h4>${untracked}` : ''}
     <h4>Claims</h4>
     ${claims}
@@ -434,6 +447,8 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
   const visualBlock = trail && trail.turns && trail.turns.length
     ? renderTrailVisual(buildVizData(trail, stainByKeyFrom(files), reports))
     : '';
+  // S6b: each turn's ending in words, for the claim check (the trail section reads its own turns).
+  const endings = new Map(((trail && trail.turns) || []).map((t) => [t.turn_id, turnEnding(t)]));
   const totals = reports.reduce((acc, r) => {
     for (const k of Object.keys(r.summary)) acc[k] = (acc[k] || 0) + r.summary[k];
     return acc;
@@ -486,6 +501,7 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
   h2.trail-h { margin-top:36px; font-size:1.15rem; border-top:1px solid #333; padding-top:24px; }
   details.trail-turn { background:#161616; }
   .trail-turn .prompt { color:#9ad; font-size:0.85rem; margin:6px 0 4px; }
+  .ended { color:#e6c35c; font-size:0.85rem; margin:6px 0 4px; }
   .trail-row { display:flex; align-items:baseline; gap:8px; border-left:3px solid #555; padding:3px 10px; margin:2px 0; background:#161616; border-radius:4px; font-size:0.85rem; }
   .trail-glyph { width:1.2em; text-align:center; }
   .trail-channel { width:5.5em; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.03em; }
@@ -514,7 +530,7 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
   <h2 class="trail-h">Claim vs. record</h2>
   <p class="dim">Each turn's claims set beside what the record shows. A finding means &ldquo;recheck this&rdquo;, not &ldquo;the agent lied&rdquo;: the evidence may sit outside what Orunmila sees.</p>
   <h4>Turn by turn</h4>
-  ${reports.length ? reports.map(renderTurn).join('\n') : '<p class="dim">Not checked: no turn of this session has a report.</p>'}
+  ${reports.length ? reports.map((r) => renderTurn(r, endings.get(r.turn_id))).join('\n') : '<p class="dim">Not checked: no turn of this session has a report.</p>'}
 </body>
 </html>`;
 }

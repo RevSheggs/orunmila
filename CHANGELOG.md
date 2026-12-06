@@ -51,7 +51,11 @@ change in what one means is named in this file first, in its release's upgrading
   read, and a gap mark says the turn's claim is empty. `orunmila trail --json` names it on the turn, from either log
   (`ended_by`, with `error` and `error_details` or `interrupt`; kept in `--facts-only`); a turn that ended with an
   ordinary Stop has none of them. The Babaláwo does not read an interrupted turn's claim, as it reads no unconfirmed
-  claim, so neither that claim nor the turn's changes are judged as unmentioned there; the Stain Map judges it.
+  claim, so neither that claim nor the turn's changes are judged as unmentioned there; the Stain Map judges it. The
+  trail page says it too, in the turn's Timeline column, its trail and its claim check ("Ended by an interrupt (source:
+  user, reason: stop)", "Ended on an API error (rate_limit): ..."); on an interrupt the claim check says its claim is
+  the last text the transcript held. A shared page and `trail --json` redact an error's code and details as they
+  redact other text.
 - `orunmila install --claude-version X.Y.Z | unknown`: the Claude Code version, where `claude` is not on your PATH.
 - `orunmila status` names the Claude Code version, where it came from, and whether StopFailure and Interrupt are
   wired; it names PostToolUseFailure too for a Claude Code before 2.0.56, which does not have it, and says to update

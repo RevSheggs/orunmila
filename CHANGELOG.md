@@ -24,6 +24,9 @@ change in what one means is named in this file first, in its release's upgrading
 - Keep distinct full file paths in compound claims even when their basenames match.
 - Preserve standalone Sentinel disk writes needed by sessions retained by `prune`.
 - Separate a torn flat-log tail from the next appended record without rewriting the existing fragment.
+- A compound file-change and PR-delivery claim requires evidence for both
+  parts. An OPEN or CLOSED PR contradicts delivery even after a local edit.
+- Match qualified pull-request claims to the captured host and repository, while retaining number-only legacy receipts for bare claims.
 
 ## [1.1.1] — 2026-12-04
 

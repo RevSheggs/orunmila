@@ -26,8 +26,14 @@ change in what one means is named in this file first, in its release's upgrading
   version it finds has them (`claude --version`, or `--claude-version X.Y.Z`), and takes Orunmila's own entries out of
   either when the version found lacks it; your own hooks are never touched. With no version known it changes neither,
   and says how to give one. To get the two new events on an existing install: update, then run `orunmila install`.
+- **`orunmila install --intake` now looks up the Claude Code version too**, as a plain install does, and does the same
+  with the two events for the intake: it sends each the version has to the intake (by the command sender), and takes
+  Orunmila's own entries out of either the version lacks, the Stain Map's included. A `--claude-version` that is not a
+  version is refused before anything is written. To get the two events on an existing intake: run
+  `orunmila install --intake` again.
 - **`orunmila status` can exit 1 for a new reason:** an Orunmila hook on an event the Claude Code version it finds does
-  not have (Claude Code checks a settings file's events against its own list, and may refuse the file).
+  not have (Claude Code checks a settings file's events against its own list, and may refuse the file). It reads a
+  settings file holding only the intake's hooks too, and names the install that fixes each route.
 
 ### Added
 
@@ -39,10 +45,14 @@ change in what one means is named in this file first, in its release's upgrading
   the Interrupt hook (2.1.335 and later), its `turn_end` now says how it ended (`ended_by`: `stop_failure` with `error`
   and `error_details`, or `interrupt` with `interrupt: { source, reason, via }`). An interrupted turn's claim is its own
   last text from the transcript (`claim_source: "transcript"`, always `claim_unconfirmed`). Neither prints a report.
-  Each hook is written only for a Claude Code version that has it (docs/SCHEMA.md, docs/GUIDE.md).
+  Each hook is written only for a Claude Code version that has it (docs/SCHEMA.md, docs/GUIDE.md). The intake records
+  both the same way: its `ended` mark carries `ended_by`, `error`, `error_details` and `interrupt`, and an interrupted
+  turn's `turn_claim` carries `claim_source` (spec/mark.schema.json, spec/FIELDS.md); a transcript over 128 MiB is not
+  read, and a gap mark says the turn's claim is empty.
 - `orunmila install --claude-version X.Y.Z | unknown`: the Claude Code version, where `claude` is not on your PATH.
 - `orunmila status` names the Claude Code version, where it came from, and whether StopFailure and Interrupt are
-  wired; it names PostToolUseFailure too for a Claude Code before 2.0.56, which does not have it.
+  wired; it names PostToolUseFailure too for a Claude Code before 2.0.56, which does not have it, and says to update
+  Claude Code for that one (every install writes it).
 
 ### Fixed
 

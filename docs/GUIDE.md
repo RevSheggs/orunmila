@@ -172,6 +172,8 @@ neither and says so: everything else is recorded as before, but such a turn
 then folds into the next one. Run `orunmila install` again after updating
 Claude Code to add them; for an older version it takes Orunmila's own entries
 out of an event that version lacks, and never touches your own hooks.
+`orunmila install --intake` does the same for the intake (Session verdicts,
+below): run it again after updating Claude Code to send it the two events.
 `orunmila status` names the version and the two events, and exits 1 when
 Orunmila hooks an event the version found does not have. Each such turn's end
 says how it ended (`ended_by`, docs/SCHEMA.md); an interrupted turn's words are

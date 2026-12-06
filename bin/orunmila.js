@@ -322,15 +322,15 @@ function syncGatedEvents(settings, gated) {
   return { added, removed };
 }
 
-/** S4b (D-INST): what install says about the Claude Code version and the two events it decides. */
-function sayGatedEvents(cv, gated) {
+/** S4b (D-INST): what install says about the Claude Code version and the two events it decides; `cmd`, the install to run again. */
+function sayGatedEvents(cv, gated, cmd = 'orunmila install') {
   const { FLOORS } = require('../src/capture/claude-events');
   const named = (evs) => evs.map((e) => `${e} (from ${FLOORS[e]})`).join(' and ');
   if (!gated.known) {
     console.log(`Claude Code's version: ${cv.words}.`);
     console.log('StopFailure and Interrupt, which close a turn that ends on an API error or an interrupt, are not written:');
     console.log('a Claude Code without them may refuse the settings file. To add them, give your Claude Code\'s version');
-    console.log('(claude --version prints it): orunmila install --claude-version X.Y.Z\n');
+    console.log(`(claude --version prints it): ${cmd} --claude-version X.Y.Z\n`);
     return;
   }
   if (gated.wire.length) console.log(`Claude Code ${cv.words} has ${named(gated.wire)}: ${gated.wire.length === 1 ? 'it is' : 'both are'} recorded.`);
@@ -530,11 +530,11 @@ function cmdInstall() {
   const global = args.includes('--global');
   // S4b (D-VER): the Claude Code version decides StopFailure and Interrupt: --claude-version, else
   // ORUNMILA_CLAUDE_VERSION, else `claude --version` from PATH. A --claude-version that is not a version is refused here,
-  // before anything is written.
+  // before anything is written. S5b (D-S5-INST): --intake looks it up too, for the same two events.
   let cv = null;
   let gated = { known: false, wire: [], lacks: [] };
   const vi = args.indexOf('--claude-version');
-  if (vi !== -1 || (adapter.id === 'claude-code' && !args.includes('--intake') && !args.includes('--gate-only'))) {
+  if (vi !== -1 || (adapter.id === 'claude-code' && !args.includes('--gate-only'))) {
     const ce = require('../src/capture/claude-events');
     cv = ce.findClaudeVersion({ given: vi === -1 ? undefined : args[vi + 1] || '' });
     if (cv.error) {
@@ -654,13 +654,20 @@ function cmdInstall() {
     // Any earlier intake hook, sender or HTTP, is replaced, never doubled.
     const ours = (h) => h && ((h.type === 'command' && String(h.command || '').includes('intake-send.js')) || (h.type === 'http' && /^http:\/\/127\.0\.0\.1:[0-9]+\/hook$/.test(String(h.url || ''))));
     settings.hooks = settings.hooks || {};
-    for (const ev of INTAKE_EVENTS) {
+    // S5b (D-S5-INST, D-S5-CH): StopFailure and Interrupt go by the command sender, as LD140 sends every event not
+    // measured over HTTP, and only for a known version: each it has is rewritten as the seven are; each it lacks loses
+    // every Orunmila hook (the Stain Map's too), the user's own kept. An unknown version leaves both as they are.
+    const { GATED } = require('../src/capture/claude-events');
+    for (const ev of gated.known ? [...INTAKE_EVENTS, ...gated.wire] : INTAKE_EVENTS) {
       const kept = (settings.hooks[ev] || []).map((e) => ({ ...e, hooks: (e.hooks || []).filter((h) => !ours(h)) })).filter((e) => e.hooks.length);
       if (kept.length) settings.hooks[ev] = kept;
       else delete settings.hooks[ev];
     }
+    const out = syncGatedEvents(settings, { known: gated.known, wire: [], lacks: gated.lacks }).removed;
     for (const ev of INTAKE_COMMAND_EVENTS) mergeClaudeHook(settings, ev, '*', sender);
     for (const ev of INTAKE_HTTP_EVENTS) (settings.hooks[ev] = settings.hooks[ev] || []).push({ matcher: '*', hooks: [{ type: 'http', url, timeout: 2 }] });
+    for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', sender);
+    const sent = [...INTAKE_COMMAND_EVENTS, ...(gated.known ? gated.wire : GATED.filter((ev) => Array.isArray(settings.hooks[ev]) && settings.hooks[ev].some((e) => ((e && e.hooks) || []).some(ours))))];
     // BB5b (LD276; brief v4 line 678): an installed Closeout Gate sends its checks to the intake too, by an argument,
     // never an environment prefix (not every shell a hook runs in reads one). The gate is never installed from here.
     let gates = 0;
@@ -672,9 +679,11 @@ function cmdInstall() {
       }
     }
     fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    if (cv) sayGatedEvents(cv, gated, 'orunmila install --intake'); // none with --gate-only, which skips the lookup
     console.log(`The intake is registered in ${p}, beside any hooks already there:`);
     console.log(`  HTTP hooks to ${url} for ${INTAKE_HTTP_EVENTS.join(', ')} (every tool; each session pinned to the claude process)`);
-    console.log(`  the command sender for ${INTAKE_COMMAND_EVENTS.join(', ')}`);
+    console.log(`  the command sender for ${sent.join(', ')}`);
+    if (out.length) console.log(`  Taken out (this Claude Code has no such event): Orunmila's ${out.join(', ')}.`);
     if (gates) console.log("  the Closeout Gate's checks go to the intake too (--marks), so each session's record shows the law gate");
     else console.log('The Closeout Gate is not installed here: with no law-gate checks, every session\'s record will be Incomplete (law gate silent). Add it with: orunmila install --gate-only');
     console.log("Nothing is recorded while no intake runs: start it with");
@@ -789,6 +798,13 @@ function ourCommand(command) {
   const { words, at } = scriptOf(command);
   if (at < 0) return false;
   return path.basename(words[at]) === 'orunmila-start.js' || /(^|[\\/])src[\\/]capture[\\/]/.test(words[at]);
+}
+/** S5b: the base name of the script a command hook runs, through the starter when it names one; else null. */
+function hookScript(h) {
+  if (!h || h.type !== 'command' || typeof h.command !== 'string') return null;
+  const { words, at } = scriptOf(h.command);
+  if (at < 0) return null;
+  return path.basename(path.basename(words[at]) === 'orunmila-start.js' ? String(words[at + 1] || '') : words[at]);
 }
 function ourHook(h) {
   if (!h || typeof h !== 'object') return false;
@@ -1059,8 +1075,9 @@ function cmdStatus() {
       console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\'s cache can be cleared.');
       process.exitCode = 1;
     }
-    // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file.
-    if (ls.adapter.id === 'claude-code' && ls.exists && ls.stainMap.length) sayClaudeEvents(readJson(ls.configPath, {}));
+    // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file. S5b: for the intake's hooks
+    // too, so a file with the intake alone is read.
+    if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(readJson(ls.configPath, {}));
     if (ls === shown[shown.length - 1]) console.log('  detail: orunmila lenses\n');
   }
 
@@ -1123,25 +1140,44 @@ function cmdStatus() {
  * S4c (D-STAT): one line on the Claude Code version (as install finds it) and Orunmila's hooks: the gated events wired,
  * those this version has and Orunmila does not hook (install adds them), and Orunmila's hooks on an event this version
  * lacks, which exit 1: Claude Code checks the hook map against its own events, and such a file may be refused whole.
+ * S5b: the Stain Map (its four capture scripts) and the intake (its sender or HTTP hook) are each read alone, so an
+ * event one route takes and the other does not is named with that route's install. Only StopFailure and Interrupt are
+ * ever taken out by an install; PostToolUseFailure is written at every install, so for it the line says to update.
+ * A file with neither route (the Closeout Gate alone) says nothing here.
  */
 function sayClaudeEvents(settings) {
   const ce = require('../src/capture/claude-events');
+  const hooks = (settings && settings.hooks) || {};
+  const on = (ev, test) => Array.isArray(hooks[ev]) && hooks[ev].some((e) => ((e && e.hooks) || []).some((h) => ourHook(h) && test(h)));
+  const intake = (h) => h.type === 'http' || hookScript(h) === 'intake-send.js';
+  const stain = (h) => CLAUDE_HOOK_BASENAMES.includes(hookScript(h));
+  const routes = [
+    { on: Object.keys(hooks).some((ev) => on(ev, stain)), test: stain, has: 'Orunmila does not hook', cmd: 'orunmila install' },
+    { on: Object.keys(hooks).some((ev) => on(ev, intake)), test: intake, has: 'the intake does not receive', cmd: 'orunmila install --intake' },
+  ].filter((r) => r.on);
+  if (!routes.length) return;
   const cv = ce.findClaudeVersion({});
-  const ours = Object.entries((settings && settings.hooks) || {})
-    .filter(([, es]) => Array.isArray(es) && es.some((e) => ((e && e.hooks) || []).some(ourHook)))
-    .map(([ev]) => ev);
+  const ours = Object.keys(hooks).filter((ev) => on(ev, () => true));
   const wired = ce.GATED.filter((ev) => ours.includes(ev));
   const wiredWords = wired.length ? `${wired.join(' and ')} wired` : 'StopFailure and Interrupt not wired';
   if (!cv.version) {
-    console.log(`  Claude Code: ${cv.words}; ${wiredWords}, not checked against a version (orunmila install --claude-version X.Y.Z)`);
+    console.log(`  Claude Code: ${cv.words}; ${wiredWords}, not checked against a version (${routes[0].cmd} --claude-version X.Y.Z)`);
     return;
   }
-  const lacking = ours.filter((ev) => ce.lacksEvent(cv.version, ev));
-  const unwired = ce.gatedFor(cv.version).wire.filter((ev) => !ours.includes(ev));
   console.log(`  Claude Code: ${cv.words}; ${wiredWords}`);
-  if (unwired.length) console.log(`  This version has ${unwired.join(' and ')}, which Orunmila does not hook here: orunmila install adds ${unwired.length === 1 ? 'it' : 'them'}.`);
+  for (const r of routes) {
+    const unwired = ce.gatedFor(cv.version).wire.filter((ev) => !on(ev, r.test));
+    if (unwired.length) console.log(`  This version has ${unwired.join(' and ')}, which ${r.has} here: ${r.cmd} adds ${unwired.length === 1 ? 'it' : 'them'}.`);
+  }
+  const lacking = ours.filter((ev) => ce.lacksEvent(cv.version, ev));
   if (lacking.length) {
-    console.log(`  \x1b[31mOrunmila hooks ${lacking.join(' and ')}, which Claude Code ${cv.version} does not have\x1b[0m: it may refuse this settings file. orunmila install takes ${lacking.length === 1 ? 'it' : 'them'} out.`);
+    const gatedOut = lacking.filter((ev) => ce.GATED.includes(ev));
+    const kept = lacking.filter((ev) => !ce.GATED.includes(ev));
+    const fix = [
+      gatedOut.length ? `${routes[0].cmd} takes ${gatedOut.length === lacking.length ? (gatedOut.length === 1 ? 'it' : 'them') : gatedOut.join(' and ')} out.` : '',
+      kept.length ? `${kept.join(' and ')} ${kept.length === 1 ? 'is' : 'are'} written at every install: update Claude Code to ${kept.map((ev) => ce.FLOORS[ev]).join(' and ')} or later.` : '',
+    ].filter(Boolean).join(' ');
+    console.log(`  \x1b[31mOrunmila hooks ${lacking.join(' and ')}, which Claude Code ${cv.version} does not have\x1b[0m: it may refuse this settings file. ${fix}`);
     process.exitCode = 1;
   }
 }
@@ -2827,7 +2863,8 @@ Install
                                                   and Interrupt are written only for a version that has them
   orunmila install --with-gate [--agent ID]       both lenses, for claude-code or cursor (--with-laws is the original spelling)
   orunmila install --gate-only                    add the Closeout Gate to an existing Stain Map install
-  orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first)
+  orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first);
+                                                  StopFailure and Interrupt by the Claude Code version, as above
   orunmila install --with-judge | --without-judge  the Babaláwo on or off (from the intake's next start)
   orunmila install --with-updates | --without-updates  the daily update check on or off (a plain install turns it on; orunmila update by hand, always)
   orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one

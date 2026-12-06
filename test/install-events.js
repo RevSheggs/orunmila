@@ -23,6 +23,7 @@ function machine() {
   m.data = path.join(m.home, '.orunmila');
   m.settings = path.join(m.proj, '.claude', 'settings.json');
   m.stopCmd = `node "${path.join(m.data, 'bin', 'orunmila-start.js')}" src/capture/claude-code/stop.js`;
+  m.senderCmd = `node "${path.join(m.data, 'bin', 'orunmila-start.js')}" src/capture/claude-code/intake-send.js`;
   return m;
 }
 function install(m, { version, args = [], env = {} } = {}) {
@@ -224,6 +225,162 @@ it("S4c: a user's own Interrupt hook, read by status for 2.1.100, is not Orunmil
     const r = status(m, '2.1.100');
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     assert.ok(r.stdout.includes('  Claude Code: 2.1.100 (ORUNMILA_CLAUDE_VERSION); StopFailure and Interrupt not wired\n'), r.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+// S5b (1.2.0, D-S5-INST, D-S5-CH): `orunmila install --intake` sends StopFailure and Interrupt to the intake, by the
+// command sender (LD140's rule for an event not measured over HTTP), only for a Claude Code version known to have each.
+const INTAKE_COMMAND = ['SessionStart', 'PostToolUseFailure', 'SessionEnd'];
+const INTAKE_HTTP = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop'];
+
+it('S5b: install --intake for 2.1.336 sends StopFailure and Interrupt by the command sender, beside the seven events as before; run again, not a byte changes', () => {
+  const m = machine();
+  try {
+    const r = install(m, { version: '2.1.336', args: ['--intake'] });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const s = read(m);
+    assert.deepStrictEqual(Object.keys(s.hooks), [...INTAKE_COMMAND, ...INTAKE_HTTP, 'StopFailure', 'Interrupt']);
+    for (const ev of ['StopFailure', 'Interrupt']) assert.deepStrictEqual(s.hooks[ev], [{ matcher: '*', hooks: [{ type: 'command', command: m.senderCmd }] }], ev);
+    for (const ev of INTAKE_HTTP) assert.strictEqual(s.hooks[ev][0].hooks[0].type, 'http', ev);
+    assert.ok(r.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure, Interrupt'), r.stdout);
+    assert.ok(r.stdout.includes('2.1.336'), r.stdout);
+    const bytes = fs.readFileSync(m.settings, 'utf8');
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'] }).status, 0);
+    assert.strictEqual(fs.readFileSync(m.settings, 'utf8'), bytes, 'run again: the same file');
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it("S5b: install --intake for 2.1.100 sends StopFailure and not Interrupt, and takes Orunmila's own Interrupt hooks out (the Stain Map's too), keeping the user's own", () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336' }).status, 0);
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'] }).status, 0);
+    const s = read(m);
+    s.hooks.Interrupt.push({ matcher: '*', hooks: [{ type: 'command', command: 'echo mine' }] });
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    const r = install(m, { version: '2.1.100', args: ['--intake'] });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const c = commandsOf(read(m));
+    assert.deepStrictEqual(c.Interrupt, ['echo mine']);
+    assert.deepStrictEqual(c.StopFailure, [m.stopCmd, m.senderCmd], 'what 2.1.100 has stays, the Stain Map\'s and the intake\'s');
+    assert.ok(r.stdout.includes("Taken out (this Claude Code has no such event): Orunmila's Interrupt."), r.stdout);
+    assert.ok(r.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure\n'), r.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('S5b: install --intake with the version unknown sends neither new event, keeps the ones an earlier run wrote, and says how to add them', () => {
+  const m = machine();
+  try {
+    const r = install(m, { version: 'unknown', args: ['--intake'] });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.deepStrictEqual(Object.keys(read(m).hooks), [...INTAKE_COMMAND, ...INTAKE_HTTP]);
+    assert.ok(r.stdout.includes('orunmila install --intake --claude-version X.Y.Z'), r.stdout);
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'] }).status, 0);
+    const known = commandsOf(read(m));
+    const again = install(m, { version: 'unknown', args: ['--intake'] });
+    assert.strictEqual(again.status, 0, again.stdout + again.stderr);
+    assert.deepStrictEqual(commandsOf(read(m)), known, 'an unknown version takes nothing out');
+    assert.ok(again.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure, Interrupt\n'), again.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('S5b: install --intake with a --claude-version that is not a version is refused, exit 2, before anything is written', () => {
+  const m = machine();
+  try {
+    const bad = install(m, { version: '2.1.336', args: ['--intake', '--claude-version', 'latest'] });
+    assert.strictEqual(bad.status, 2, bad.stdout + bad.stderr);
+    assert.ok(!fs.existsSync(m.settings), 'no settings written');
+    assert.ok(!fs.existsSync(path.join(m.data, 'runtime')), "nothing in Orunmila's home");
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it("S5d: uninstall takes the intake's StopFailure and Interrupt senders out with the rest of Orunmila's, and keeps a user's own hook on them", () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'] }).status, 0);
+    const s = read(m);
+    s.hooks.Interrupt.push({ matcher: '*', hooks: [{ type: 'command', command: 'echo mine' }] });
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    const r = spawnSync(process.execPath, [BIN, 'uninstall'], { cwd: m.proj, encoding: 'utf8', env: { ...process.env, HOME: m.home, USERPROFILE: m.home, ORUNMILA_HOME: m.data } });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.deepStrictEqual(read(m).hooks, { Interrupt: [{ matcher: '*', hooks: [{ type: 'command', command: 'echo mine' }] }] });
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('S5b (status): a file with the intake alone gets the version line: an event the version has that the intake does not receive names install --intake (exit 0); one it lacks exits 1, naming install --intake', () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: 'unknown', args: ['--intake'] }).status, 0);
+    const r = status(m, '2.1.336');
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('  Claude Code: 2.1.336 (ORUNMILA_CLAUDE_VERSION); StopFailure and Interrupt not wired\n'), r.stdout);
+    assert.ok(r.stdout.includes('  This version has StopFailure and Interrupt, which the intake does not receive here: orunmila install --intake adds them.\n'), r.stdout);
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'] }).status, 0);
+    const old = status(m, '2.1.100');
+    assert.strictEqual(old.status, 1, old.stdout + old.stderr);
+    assert.ok(old.stdout.includes('Orunmila hooks Interrupt, which Claude Code 2.1.100 does not have') && old.stdout.includes('orunmila install --intake takes it out.'), old.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('S5b (status, fixes S4c): for 2.0.55, install is named for the two events it takes out, and PostToolUseFailure, which every install writes, says to update Claude Code', () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336' }).status, 0);
+    const r = status(m, '2.0.55');
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes(': it may refuse this settings file. orunmila install takes StopFailure and Interrupt out. PostToolUseFailure is written at every install: update Claude Code to 2.0.56 or later.\n'), r.stdout);
+    const one = status(m, '2.1.100');
+    assert.ok(one.stdout.includes(': it may refuse this settings file. orunmila install takes it out.\n'), one.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('S5b (status): the intake alone with the version unknown names install --intake to check it; the Closeout Gate alone gets no version line', () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: 'unknown', args: ['--intake'] }).status, 0);
+    const u = status(m, 'unknown');
+    assert.strictEqual(u.status, 0, u.stdout + u.stderr);
+    assert.ok(u.stdout.includes('StopFailure and Interrupt not wired, not checked against a version (orunmila install --intake --claude-version X.Y.Z)\n'), u.stdout);
+    const g = machine();
+    try {
+      assert.strictEqual(install(g, { version: '2.1.336', args: ['--gate-only'] }).status, 0);
+      const r = status(g, '2.1.336');
+      assert.ok(r.stdout.includes('Closeout Gate'), r.stdout);
+      assert.ok(!r.stdout.includes('  Claude Code: '), r.stdout);
+    } finally {
+      rmrf(g.base);
+    }
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('S5b (status): with the Stain Map wired and the intake not, each route is read alone: the intake is named, the Stain Map is not', () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336' }).status, 0);
+    assert.strictEqual(install(m, { version: 'unknown', args: ['--intake'] }).status, 0);
+    const r = status(m, '2.1.336');
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('  Claude Code: 2.1.336 (ORUNMILA_CLAUDE_VERSION); StopFailure and Interrupt wired\n'), r.stdout);
+    assert.ok(r.stdout.includes('which the intake does not receive here: orunmila install --intake adds them.'), r.stdout);
+    assert.ok(!r.stdout.includes('which Orunmila does not hook here'), r.stdout);
   } finally {
     rmrf(m.base);
   }

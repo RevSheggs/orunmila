@@ -90,6 +90,10 @@ const defaultFields = {
   promptFromHuman: () => true,
   // Who the host says sent the prompt, as the host names it; null when its payload names no one (H6, 1.2.0).
   promptSource: () => null,
+  // H1, H2 (1.2.0): how a turn ended when the stop phase's payload is not an ordinary stop: { fields, claimFromTranscript }
+  // (fields go on the turn_end event; claimFromTranscript: the payload carries no final text, so the claim is the turn's own
+  // text from the transcript). null for an ordinary stop, so its events stay as they were.
+  turnEnding: () => null,
   // The turn's final text as the Stop payload itself carries it: Claude Code's
   // `last_assistant_message`, or `claim` / `response` where a host passes the
   // text. '' when the host says the turn ended with no text; null when the
@@ -220,6 +224,18 @@ const REGISTRY = {
         return !/^\s*<(?:task-notification|agent-message)[\s>]/.test(String(p.prompt || ''));
       },
       promptSource: (p) => promptSourceOf(p),
+      // H1 (Claude Code 2.1.335 and later): Stop "does not run if the stoppage occurred due to a user interrupt" (hooks
+      // reference); Interrupt does, with who stopped the turn (`source`: user, session, system), why (`reason`: stop,
+      // permission_denied, rewind, other) and, where known, how (`via`: terminal, client), and no final text (SDK 0.3.337).
+      // H2 (2.1.78 and later): "API errors fire StopFailure instead", with `error` (rate_limit, overloaded, ...),
+      // `error_details` and `last_assistant_message`. Each is kept as given when it is a non-empty string.
+      turnEnding: (p) => {
+        const ev = p && p.hook_event_name;
+        const given = (keys) => Object.fromEntries(keys.filter((k) => typeof p[k] === 'string' && p[k]).map((k) => [k, p[k]]));
+        if (ev === 'Interrupt') return { fields: { ended_by: 'interrupt', interrupt: given(['source', 'reason', 'via']) }, claimFromTranscript: true };
+        if (ev === 'StopFailure') return { fields: { ended_by: 'stop_failure', ...given(['error', 'error_details']) }, claimFromTranscript: false };
+        return null;
+      },
       // PostToolUseFailure has no tool_response: a Bash failure's code is the
       // first line of `error` ("Exit code N"; transcripts show "Error: Exit code
       // N"), its output the rest. Any other first line states no code (a

@@ -397,7 +397,17 @@ function handleStop(payload, adapter) {
   // turn; with no string value in any of those fields the mark records none and
   // says it is unconfirmed (an empty final message is recorded '', unmarked).
   const claim = { session_id: sessionId, turn_id: turn, agent: adapter.id, type: TYPES.TURN_CLAIM };
-  if (adapter.stopCarriesFinalText) {
+  // H1, H2 (1.2.0): a turn that ended by an interrupt or an API error, not an ordinary stop; null otherwise.
+  const ending = adapter.fields.turnEnding(payload);
+  if (ending && ending.claimFromTranscript) {
+    // The payload carries no final text: the claim is the turn's own last text in the transcript, never an earlier
+    // turn's, and unconfirmed, since the transcript can still lag the turn (N10). None in the turn: ''.
+    const read = typeof transcript.turnAssistantText === 'function' ? transcript.turnAssistantText : defaultTranscript.turnAssistantText;
+    const text = read(transcriptPath);
+    claim.text = typeof text === 'string' ? text : '';
+    claim.claim_unconfirmed = true;
+    claim.claim_source = 'transcript';
+  } else if (adapter.stopCarriesFinalText) {
     const finalText = adapter.fields.finalText(payload);
     claim.text = finalText === null ? '' : finalText;
     if (finalText === null) claim.claim_unconfirmed = true;
@@ -418,7 +428,7 @@ function handleStop(payload, adapter) {
     });
   }
 
-  append({ session_id: sessionId, turn_id: turn, agent: adapter.id, type: TYPES.TURN_END });
+  append(Object.assign({ session_id: sessionId, turn_id: turn, agent: adapter.id, type: TYPES.TURN_END }, ending ? ending.fields : {}));
 
   const report = reconcileAndPersist(sessionId, turn);
 
@@ -516,7 +526,9 @@ function runHook(phase, adapter) {
       } catch {
         /* best effort */
       }
-      process.stdout.write(out + '\n');
+      // H1, H2: an interrupt's and an API error's report goes to the file only. Claude Code ignores StopFailure's output,
+      // and its hooks reference does not describe Interrupt's, so nothing is printed where it could be misread.
+      if (!(phase === 'stop' && adapter.fields.turnEnding(payload))) process.stdout.write(out + '\n');
     }
   } catch {
     /* observe-only: a capture error must never surface to the agent */

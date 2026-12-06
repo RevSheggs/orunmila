@@ -21,6 +21,7 @@ change in what one means is named in this file first, in its release's upgrading
 - Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list later readable events separately as unverified.
 - Apply the claims-block switch to `laws --check`, matching the live gate.
 - Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn.
+- Keep distinct full file paths in compound claims even when their basenames match.
 
 ## [1.1.1] — 2026-12-04
 

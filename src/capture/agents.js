@@ -174,6 +174,15 @@ const CLAUDE_PROMPT_SOURCES = Object.assign(Object.create(null), {
   poll_event: false,
 });
 
+// H1 (1.2.0): the values Claude Code's Interrupt names for who stopped a turn, why and how (SDK 0.3.337, as turnEnding
+// below says). Capture keeps any non-empty string; this list is what a shape-stripped fixture keeps as a word
+// (src/opon/fixtures/strip.js). A value not on it is still recorded, and masked in a fixture.
+const CLAUDE_INTERRUPT_VALUES = Object.freeze({
+  source: Object.freeze(['user', 'session', 'system']),
+  reason: Object.freeze(['stop', 'permission_denied', 'rewind', 'other']),
+  via: Object.freeze(['terminal', 'client']),
+});
+
 /** The payload's `source` when it is a non-empty string; otherwise null. */
 function promptSourceOf(p) {
   return p && typeof p.source === 'string' && p.source ? p.source : null;
@@ -458,4 +467,6 @@ module.exports = {
   LISTING_TOOLS,
   wholeNumber,
   readRange,
+  CLAUDE_PROMPT_SOURCES,
+  CLAUDE_INTERRUPT_VALUES,
 };

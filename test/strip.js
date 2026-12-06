@@ -208,4 +208,39 @@ it('F26 (its cold check): a listed read_range key holding text, and a read_range
   assert.deepStrictEqual(leakCheck(raw, s), []);
 });
 
+it("S6d (H1, H2, H6): a fixture keeps how a turn ended, who sent a prompt and where a claim came from, from fixed lists; an error's text is masked; anything else off a list is replaced", () => {
+  const at = (n) => `2026-11-16T09:01:0${n}.000Z`;
+  const base = { session_id: 'sess-alice-77', turn_id: 't2', agent: 'claude-code' };
+  const raw = [
+    { ...base, ts: at(0), type: 'user_prompt', text: 'pay alice', from_human: true, prompt_source: 'user' },
+    { ...base, ts: at(1), type: 'turn_claim', text: 'Paid Acme.', claim_unconfirmed: true, claim_source: 'transcript' },
+    { ...base, ts: at(2), type: 'turn_end', ended_by: 'interrupt', interrupt: { source: 'user', reason: 'permission_denied', via: 'terminal' } },
+    { ...base, ts: at(3), turn_id: 't3', type: 'user_prompt', text: 'go on', from_human: false, prompt_source: 'loop_wakeup' },
+    { ...base, ts: at(4), turn_id: 't3', type: 'turn_end', ended_by: 'stop_failure', error: 'rate_limit', error_details: 'Acme quota for alice' },
+    { ...base, ts: at(5), turn_id: 't4', type: 'user_prompt', text: 'x', prompt_source: 'acmesource' },
+    { ...base, ts: at(6), turn_id: 't4', type: 'turn_end', ended_by: 'alicestop', interrupt: { source: 'acmeuser', reason: 'stop', aliceway: 'client' } },
+  ];
+  const s = stripEvents(raw);
+  const e = s.events;
+  assert.deepStrictEqual([e[0].from_human, e[0].prompt_source, e[3].from_human, e[3].prompt_source], [true, 'user', false, 'loop_wakeup'], 'who sent a prompt');
+  assert.deepStrictEqual([e[1].claim_unconfirmed, e[1].claim_source], [true, 'transcript'], 'where a claim came from');
+  assert.deepStrictEqual([e[2].ended_by, e[2].interrupt], ['interrupt', { source: 'user', reason: 'permission_denied', via: 'terminal' }], 'an interrupt, kept whole');
+  assert.strictEqual(e[4].ended_by, 'stop_failure');
+  assert.deepStrictEqual([e[4].error, e[4].error_details], ['x'.repeat(10), 'xxxx xxxxx xxx xxxxx'], "an error's code and details: key kept, text masked to its length");
+  const text = JSON.stringify(e).toLowerCase();
+  for (const p of ['alice', 'acme', 'quota']) assert.ok(!text.includes(p), p);
+  assert.ok(![...s.kept].some((k) => /alice|acme/.test(k)), 'nothing private in the kept vocabulary');
+  assert.strictEqual(e[5].prompt_source, 'x'.repeat(10), 'a source off the list is masked');
+  assert.strictEqual(e[6].ended_by, 'x'.repeat(9), 'an ending off the list is masked');
+  assert.deepStrictEqual(Object.values(e[6].interrupt), ['xxxxxxxx', 'stop', 'xxxxxx'], 'an interrupt value off its list is masked');
+  assert.ok(!('aliceway' in e[6].interrupt) && Object.keys(e[6].interrupt).length === 3, JSON.stringify(e[6].interrupt));
+  assert.deepStrictEqual(leakCheck(raw, s), []);
+  // Relevance over the turns whose values are all on the lists (t4's are masked on purpose, so its ending differs).
+  const r = relevance(raw.slice(0, 5), e.slice(0, 5));
+  assert.strictEqual(r.same, true, JSON.stringify(r));
+  const lost = JSON.parse(JSON.stringify(e.slice(0, 5)));
+  delete lost[2].ended_by;
+  assert.strictEqual(relevance(raw.slice(0, 5), lost).same, false, 'a fixture that lost how a turn ended is not the same fixture');
+});
+
 runAll('strip');

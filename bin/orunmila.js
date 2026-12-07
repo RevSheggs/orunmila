@@ -288,7 +288,8 @@ function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: 
  * can exit right after it; no decision control, so it still cannot steer); FileChanged's has no matcher (one would name files for Claude
  * Code to watch). syncRecordedEvents makes them match a known version: each recorded event it has and the recorder is
  * not on gets one; each it lacks (or the async hooks the recorder needs, before 2.1.64) loses the recorder's own
- * entries only, never another Orunmila hook or the user's. An unknown version changes nothing. Returns { added, removed }.
+ * entries only, never another Orunmila hook or the user's; each it has and the recorder is on keeps it, with `async` made
+ * what asyncFor gives (HR7b). An unknown version changes nothing. Returns { added, removed, foreground, background }.
  */
 const RECORDER = 'record-event.js';
 const isRecorder = (h) => ourHook(h) && hookScript(h) === RECORDER;
@@ -302,11 +303,26 @@ function recorderEntry(ev) {
 function syncRecordedEvents(settings, recorded) {
   const added = [];
   const removed = [];
-  if (!recorded.known) return { added, removed };
+  const foreground = [];
+  const background = [];
+  if (!recorded.known) return { added, removed, foreground, background };
+  const { asyncFor } = require('../src/capture/claude-events');
   settings.hooks = settings.hooks || {};
   for (const ev of recorded.wire) {
     const list = Array.isArray(settings.hooks[ev]) ? settings.hooks[ev] : [];
-    if (list.some((e) => ((e && e.hooks) || []).some(isRecorder))) continue;
+    const own = list.flatMap((e) => ((e && e.hooks) || []).filter(isRecorder));
+    if (own.length) {
+      // HR7b: an entry an earlier build wrote keeps the recorder, but its `async` is made what this version writes
+      // (asyncFor), both ways; only the recorder's own entries, never the user's hooks on the same event.
+      const want = asyncFor(ev);
+      const off = own.filter((h) => (h.async === true) !== want);
+      for (const h of off) {
+        if (want) h.async = true;
+        else delete h.async;
+      }
+      if (off.length) (want ? background : foreground).push(ev);
+      continue;
+    }
     settings.hooks[ev] = [...list, recorderEntry(ev)];
     added.push(ev);
   }
@@ -326,7 +342,7 @@ function syncRecordedEvents(settings, recorded) {
     else delete settings.hooks[ev];
     removed.push(ev);
   }
-  return { added, removed };
+  return { added, removed, foreground, background };
 }
 
 /** E3a: what install says about the recorder; `cmd`, the install to run again. */
@@ -736,7 +752,7 @@ function cmdInstall() {
     const sync = syncGatedEvents(settings, gated);
     const matcherMoved = syncPreToolMatcher(settings); // H5a
     const rec = syncRecordedEvents(settings, recorded); // E3a
-    if (sync.added.length || sync.removed.length || matcherMoved || rec.added.length || rec.removed.length) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    if (sync.added.length || sync.removed.length || matcherMoved || rec.added.length || rec.removed.length || rec.foreground.length || rec.background.length) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
     sayGatedEvents(cv, gated);
     sayRecordedEvents(cv, recorded);
     if (matcherMoved) console.log("Orunmila's PreToolUse hook now also snapshots a NotebookEdit's notebook before it runs, so its change is recorded as a file write.");
@@ -746,6 +762,8 @@ function cmdInstall() {
       added.length ? `Added: ${added.join(', ')}.` : 'No hook was added.',
       sync.removed.length ? `Taken out (this Claude Code has no such event): Orunmila's ${sync.removed.join(', ')}.` : '',
       rec.removed.length ? `Taken out: the recorder from ${plural(rec.removed.length)} this Claude Code cannot record.` : '',
+      rec.foreground.length ? `Now in the foreground: the recorder on ${rec.foreground.join(', ')}.` : '', // HR7b
+      rec.background.length ? `Now async: the recorder on ${rec.background.join(', ')}.` : '',
     ].filter(Boolean).join(' ');
     console.log(`Orunmila is already installed in ${p}: its hooks run that starter, which now runs ${rt.version}. ${did}`);
     return;

@@ -1120,4 +1120,37 @@ it('HR7: PostCompact is recorded in the foreground, every other recorded event i
   }
 });
 
+// HR7b (the claim-reality close-out's cold verify): an install run again skipped any event the recorder was already on, so
+// a PostCompact entry an earlier build wrote async stayed async, and its row could still be lost. Orunmila's own recorder
+// entries are brought in line with asyncFor, both ways; the user's own hooks on the same event are left as they are.
+it("HR7b: an install run again brings the recorder's own entries in line with asyncFor, says which, and leaves the user's own", () => {
+  const t = scratch();
+  const file = () => path.join(t.proj, '.claude', 'settings.json');
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0);
+    const s = settingsOf(t.proj);
+    s.hooks.PostCompact[0].hooks[0].async = true; // as a build before HR7 wrote it
+    delete s.hooks.SessionEnd[0].hooks[0].async; // the other way
+    const mine = { matcher: '*', hooks: [{ type: 'command', command: 'node ./mine.js', async: true }] };
+    s.hooks.PostCompact.push(mine); // the user's own, async by their choice
+    fs.writeFileSync(file(), JSON.stringify(s, null, 2));
+    const r = installIn(t.proj, t.home, ['--claude-version', '2.1.336']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const after = settingsOf(t.proj);
+    assert.strictEqual(after.hooks.PostCompact[0].hooks[0].async, undefined, 'PostCompact: foreground');
+    assert.strictEqual(after.hooks.SessionEnd[0].hooks[0].async, true, 'SessionEnd: async');
+    assert.deepStrictEqual(after.hooks.PostCompact[1], mine, "the user's own kept");
+    for (const ev of ce.RECORDED) assert.strictEqual(after.hooks[ev][0].hooks[0].async, ce.asyncFor(ev) ? true : undefined, ev);
+    assert.ok(r.stdout.includes('Now in the foreground: the recorder on PostCompact.'), r.stdout);
+    assert.ok(r.stdout.includes('Now async: the recorder on SessionEnd.'), r.stdout);
+    const before = fs.readFileSync(file(), 'utf8');
+    const again = installIn(t.proj, t.home, ['--claude-version', '2.1.336']);
+    assert.strictEqual(again.status, 0, again.stdout + again.stderr);
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), before, 'nothing to bring in line: nothing written');
+    assert.ok(!again.stdout.includes('Now in the foreground') && !again.stdout.includes('Now async'), again.stdout);
+  } finally {
+    done(t);
+  }
+});
+
 runAll();

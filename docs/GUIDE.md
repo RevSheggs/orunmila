@@ -1003,7 +1003,8 @@ still running when the session ends, so a SessionEnd row can be lost there
 The recorder comes with a plain `orunmila install` only: `--intake` sends
 none of the 26 to the intake, and `--with-gate` over an existing install
 leaves that install exactly as it is, so run a plain `orunmila install` to
-add it. The events written follow the Claude Code version on the machine that
+add it. Run again, a plain install also gives each recorder entry an earlier
+build wrote the `async` this version writes, and says which it moved. The events written follow the Claude Code version on the machine that
 ran install; a teammate who shares a committed `.claude/settings.json` from an
 older Claude Code gets a settings warning for each event that version lacks.
 

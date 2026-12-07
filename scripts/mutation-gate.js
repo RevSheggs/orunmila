@@ -6059,8 +6059,8 @@ MUTANTS.push({
   "id": "HK34-E3a-5 a removal alone is not written",
   "file": "bin/orunmila.js",
   "test": "test/tools-34.js",
-  "from": "|| rec.added.length || rec.removed.length) fs.writeFileSync",
-  "to": "|| rec.added.length) fs.writeFileSync",
+  "from": "|| rec.added.length || rec.removed.length || rec.foreground.length",
+  "to": "|| rec.added.length || rec.foreground.length",
   "fails": [
     "E3a: a change to the recorder alone"
   ]
@@ -7465,6 +7465,72 @@ MUTANTS.push({
   "fails": [
     "HP1: every command answers",
     "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-1 an existing recorder entry's async is never corrected",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "      const off = own.filter((h) => (h.async === true) !== want);",
+  "to": "      const off = [];",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-2 the correction goes one way only (async added, never taken off)",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "        if (want) h.async = true;\n        else delete h.async;",
+  "to": "        if (want) h.async = true;",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-3 the user's own hooks on a recorded event are corrected too",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    const own = list.flatMap((e) => ((e && e.hooks) || []).filter(isRecorder));",
+  "to": "    const own = list.flatMap((e) => ((e && e.hooks) || []).filter(Boolean));",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-4 a correction alone is not written",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": " || rec.removed.length || rec.foreground.length || rec.background.length) fs.writeFileSync(p,",
+  "to": " || rec.removed.length) fs.writeFileSync(p,",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-5 install does not say which entry it moved to the foreground",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "      rec.foreground.length ? `Now in the foreground: the recorder on ${rec.foreground.join(', ')}.` : '', // HR7b\n",
+  "to": "",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-6 the two lists are swapped",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "      if (off.length) (want ? background : foreground).push(ev);",
+  "to": "      if (off.length) (want ? foreground : background).push(ev);",
+  "fails": [
+    "HR7b: an install run again"
   ]
 });
 

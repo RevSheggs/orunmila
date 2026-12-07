@@ -29,11 +29,12 @@ change in what one means is named in this file first, in its release's upgrading
 - **`orunmila install` writes up to 26 more hook events** (E3): the recorder, on each Claude Code event the version it
   finds has (from 2.1.64), each entry `async: true` but PostCompact's, which runs in the foreground: a print-mode
   `/compact` exits right after it, before a background hook writes its row (HR7). Run again, it adds the recorder where
-  the version now has an event and takes only the recorder's own entries out where it lacks one; your own hooks and
-  Orunmila's capture hooks are not touched. With no version known it writes none and changes none, and says how to give
-  one. To get them on an existing install: update, then run `orunmila install`. `orunmila uninstall` takes them out with
-  the rest. Only a plain `orunmila install` writes them: `--intake` sends none of the 26 to the intake, and
-  `--with-gate` over an existing install leaves that install exactly as it is.
+  the version now has an event and takes only the recorder's own entries out where it lacks one, and gives an entry an
+  earlier build wrote the `async` this version writes (HR7b: one written before HR7 kept PostCompact in the background);
+  your own hooks and Orunmila's capture hooks are not touched. With no version known it writes none and changes none,
+  and says how to give one. To get them on an existing install: update, then run `orunmila install`. `orunmila
+  uninstall` takes them out with the rest. Only a plain `orunmila install` writes them: `--intake` sends none of the 26
+  to the intake, and `--with-gate` over an existing install leaves that install exactly as it is.
 - **`orunmila install` refuses to move an Orunmila home back to an older version** (F3, Fable's D3): every project on
   one home runs the one copy `runtime/current` names, so an older copy leaves the hooks a newer one wrote naming
   scripts it lacks, each failing at every event. Over a home that runs a newer Orunmila, install now writes nothing and

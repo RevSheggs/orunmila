@@ -206,8 +206,8 @@ engine stops enforcing, it never stops the agent.
 
 - The gate runs for **`claude-code` and `cursor`**; in Cursor a block arrives as a
   follow-up message and advice is not shown. Other agents with hooks get the
-  Stain Map, as far as their hooks report; Aider and Continue get the Sentinel
-  alone.
+  Stain Map, as far as their hooks report; Aider and Continue's editor
+  extensions get the Sentinel alone.
 - **`no-green-without-command` reads phrasing, not meaning.** It catches "Tests
   pass.", "All tests pass." and "It works.". It no longer blocks an honest
   negative such as "I tested none of it." or "Nothing was tested.", but a

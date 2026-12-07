@@ -45,10 +45,11 @@ module.exports = {
   docs: [{ url: DOC, read: '2026-12-07' }, { url: TOOLS, read: '2026-12-07' }],
   events: EVENTS,
   turn: { prompt: 'UserPromptSubmit', preTool: 'PreToolUse', postTool: 'PostToolUse', stop: 'Stop' },
-  // doc: project .qwen/settings.json; { hooks: { <Event>: [{ matcher, sequential, hooks: [{ type: 'command', command,
-  // name, timeout, async, env, shell }] }] }, disableAllHooks? }; timeout in seconds, default 60 (a value of 1000 or
-  // more is still read as milliseconds). assumed: the user file is ~/.qwen/settings.json (the page names "user
-  // configuration files" but no path).
+  // doc: project .qwen/settings.json and the user's ~/.qwen/settings.json ("`userSettings` to `~/.qwen/settings.json`",
+  // N1b, Fable's check); { hooks: { <Event>: [{ matcher, sequential, hooks: [{ type: 'command', command, name, timeout,
+  // async, env, shell }] }] }, disableAllHooks? }; timeout in seconds, default 60 (a value of 1000 or more is still read
+  // as milliseconds). StopFailure "Runs instead of `Stop`" on an API error or a loop_detected stop (not played here: the
+  // turn it closes has no final text; test/agents.js N1b holds it).
   readHooks(w) {
     const files = [path.join(w.project, '.qwen', 'settings.json'), path.join(w.user, '.qwen', 'settings.json')];
     const handlers = [];
@@ -123,8 +124,7 @@ module.exports = {
   expect: { finalText: true, exitCode: false, beforeSnapshot: true, promptText: true },
   assumed: [
     'project hooks are approved in Qwen Code (unapproved ones are not loaded; -p and --acp never ask)',
-    'the user settings file is ~/.qwen/settings.json (the docs name no path)',
-    "tool_response holds the tool's text as llmContent and returnDisplay, with no exit code (its keys are not stated)",
+    "tool_response holds the tool's text as llmContent and returnDisplay, or as result_display, with no exit code unless an `Exit Code: N` line states one (its keys are not stated)",
     'a command that exits non-zero fires PostToolUse (PostToolUseFailure is documented for failed tool calls, without saying a non-zero exit is one)',
     'file_path is absolute; the hook runs in the project folder with the default shell able to run `node "<path>" ...`',
   ],

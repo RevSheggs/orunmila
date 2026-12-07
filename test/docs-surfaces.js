@@ -170,17 +170,27 @@ it("DOC6 (lines 727-732): the support table is the same in START.md, the README 
 it('DOC7 (N1): every adapter in the registry is in the support table by its label and in the guide\'s per-agent table by its id', () => {
   const { listAgents } = require('../src/capture/agents');
   const { supportOf } = require('../src/capture/support');
-  const support = read('docs/START.md').split('\n').filter((l) => /^\| [A-Z][^|]* \| [A-Z]/.test(l));
+  // N1b (Fable's check): each table's own rows, from its header to its end, never another table's.
+  const tableAfter = (lines, header) => {
+    const at = lines.indexOf(header);
+    assert.ok(at !== -1, `a table headed ${header}`);
+    const rows = [];
+    for (let i = at + 2; i < lines.length && lines[i].startsWith('|'); i++) rows.push(lines[i]);
+    return rows;
+  };
+  const support = tableAfter(read('docs/START.md').split('\n'), '| Agent | Support |');
+  const perAgent = tableAfter(read('docs/GUIDE.md').split('\n'), '| Agent | `--agent` id | Stain Map | Closeout Gate | Config written | Notes |');
   const labelsIn = (row) => row.split('|')[1].trim().split(', ');
-  const guide = read('docs/GUIDE.md').split('\n');
   const missing = [];
   for (const { id, label } of listAgents()) {
     const name = id === 'generic' ? 'Generic' : label;
     const row = support.find((r) => labelsIn(r).includes(name));
+    const words = row ? row.split('|')[2].trim() : '';
     if (!row) missing.push(`START support table: ${name}`);
-    else if (supportOf(id).status === 'experimental' && !/Experimental/.test(row)) missing.push(`START: ${name} is experimental in support.js`);
+    else if (supportOf(id).status === 'experimental' && !words.startsWith('Experimental')) missing.push(`START: ${name} is experimental in support.js`);
+    else if (supportOf(id).status === 'supported' && !/^(Fully supported|Supported)\b/.test(words)) missing.push(`START: ${name} is supported in support.js`);
     // The id cell opens with the id in backticks ("`claude-code` (default)").
-    if (!guide.some((l) => l.startsWith('| ') && l.split('|')[2] && l.split('|')[2].trim().startsWith(`\`${id}\``))) missing.push(`guide per-agent table: \`${id}\``);
+    if (!perAgent.some((l) => l.split('|')[2] && l.split('|')[2].trim().startsWith(`\`${id}\``))) missing.push(`guide per-agent table: \`${id}\``);
   }
   assert.deepStrictEqual(missing, []);
 });

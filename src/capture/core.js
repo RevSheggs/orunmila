@@ -244,7 +244,8 @@ function handlePostTool(payload, adapter) {
       }
     }
     // AS3b: an agent with no pre-tool snapshot whose before-state cannot be told (a write_file, a deletion, a Replacement
-    // found more than once, a failed call) has the event say so; its diff is against '' and shows the whole file.
+    // found more than once, a failed call) has the event say so; its diff is against '' and shows the whole file, except
+    // a failed call's, which shows no change (AS4b, below).
     const beforeUnknown = typeof before !== 'string' && Boolean(adapter.noPreTool);
     // AS4b (Fable's check): a failed call whose before-state is unknown shows no change at all, not the whole file as
     // added: nothing says it changed anything.

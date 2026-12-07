@@ -722,9 +722,9 @@ it('N1 cli: install --agent qwen-code writes .qwen/settings.json groups, named, 
   }
   const cfg = JSON.parse(fs.readFileSync(path.join(work, '.qwen', 'settings.json'), 'utf8'));
   assert.deepStrictEqual(cfg.model, { name: 'qwen3-coder' });
-  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'UserPromptSubmit']);
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'StopFailure', 'UserPromptSubmit']);
   assert.strictEqual(cfg.hooks.PreToolUse.length, 1, 'not doubled');
-  assert.strictEqual(cfg.hooks.PreToolUse[0].matcher, '^(write_file|edit)$');
+  assert.strictEqual(cfg.hooks.PreToolUse[0].matcher, '^(write_file|edit|notebook_edit)$');
   const h = cfg.hooks.Stop[0].hooks[0];
   assert.deepStrictEqual([h.type, h.name, h.timeout], ['command', 'orunmila-stop', 30]);
   rmrf(home);
@@ -752,6 +752,55 @@ it('N1 connector: Qwen Code pattern reads keep their pattern, read_many_files is
   assert.strictEqual(ev.find((e) => e.type === 'turn_claim').text, 'Found two needles.');
   rmrf(home);
   rmrf(work);
+});
+
+it('N1b connector: a Qwen notebook_edit is a write; StopFailure closes the turn with its claim from the transcript; the ask is submitted_prompt; result_display is read', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['qwen-code', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev) => ({ session_id: 'QW2', transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: ev });
+  const nb = path.join(work, 'n.ipynb');
+  fs.writeFileSync(nb, '{"cells": []}\n');
+  const outs = [];
+  outs.push(C('prompt', { ...common('UserPromptSubmit'), prompt: 'fix the notebook\n\n--- expanded @n.ipynb ---', submitted_prompt: 'fix the notebook' }));
+  outs.push(C('preTool', { ...common('PreToolUse'), tool_name: 'notebook_edit', tool_input: { notebook_path: nb }, tool_use_id: 'n1' }));
+  fs.writeFileSync(nb, '{"cells": [1]}\n');
+  outs.push(C('postTool', { ...common('PostToolUse'), tool_name: 'notebook_edit', tool_input: { notebook_path: nb }, tool_response: {}, tool_use_id: 'n1' }));
+  outs.push(C('postTool', { ...common('PostToolUse'), tool_name: 'run_shell_command', tool_input: { command: 'npm test' }, tool_response: { result_display: 'Exit Code: 0\n1 passed' }, tool_use_id: 'c1' }));
+  outs.push(C('stop', { ...common('StopFailure'), error: 'rate_limit', error_details: '429', last_assistant_message: 'API Error: 429 rate limited' }));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Qwen hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  assert.deepStrictEqual(ev.filter((e) => e.type === 'user_prompt').map((e) => e.text), ['fix the notebook']);
+  const w = ev.filter((e) => e.type === 'file_write');
+  assert.strictEqual(w.length, 1);
+  assert.ok(w[0].path === nb && /-\{"cells": \[\]\}/.test(w[0].diff) && /\+\{"cells": \[1\]\}/.test(w[0].diff), w[0].diff);
+  const cmd = ev.find((e) => e.type === 'command_run');
+  assert.deepStrictEqual([cmd.exit_code, cmd.failed, cmd.stdout_excerpt.includes('1 passed')], [0, false, true]);
+  const claim = ev.find((e) => e.type === 'turn_claim');
+  assert.deepStrictEqual([claim.text, claim.claim_unconfirmed, claim.claim_source], ['', true, 'transcript'], 'never the error text');
+  const end = ev.find((e) => e.type === 'turn_end');
+  assert.deepStrictEqual([end.ended_by, end.error, end.error_details], ['stop_failure', 'rate_limit', '429']);
+  assert.strictEqual(ev.filter((e) => e.type === 'turn_end').length, 1);
+  rmrf(home);
+  rmrf(work);
+});
+
+it('N1b laws: a failed command with no stated code is "exit unknown" in each of the green law\'s three findings', () => {
+  const { evaluateTurn } = require('../src/laws/evaluate');
+  const law = { id: 'no-green-without-command', title: 'green', severity: 'block', kind: 'rule', rule: 'verification_without_command', enabled: true };
+  const turnEvents = [{ type: 'command_run', command: 'npm test', exit_code: null, failed: true, stdout_excerpt: '' }];
+  const failedOf = (r) => r.findings.map((f) => f.evidence.failed_commands);
+  // The default rule, and the strict proof's.
+  assert.deepStrictEqual(failedOf(evaluateTurn({ claimText: 'All tests pass.', turnEvents, laws: [law] })), [['exit unknown: npm test']]);
+  assert.deepStrictEqual(failedOf(evaluateTurn({ claimText: 'All tests pass.', turnEvents, laws: [law], strictProof: true })), [['exit unknown: npm test']]);
+  // The claims block's proved: line.
+  const block = 'Done.\n\n```orunmila-claims\nproved: npm test\n```\n';
+  const r = evaluateTurn({ claimText: block, turnEvents, laws: [law], claimsBlock: true });
+  const proved = r.findings.find((f) => f.evidence.declared_command === 'npm test');
+  assert.deepStrictEqual(proved && proved.evidence.failed_commands, ['exit unknown: npm test']);
+  // A stated code still reads as before.
+  assert.deepStrictEqual(failedOf(evaluateTurn({ claimText: 'All tests pass.', turnEvents: [{ ...turnEvents[0], exit_code: 2 }], laws: [law] })), [['exit 2: npm test']]);
 });
 
 // --- Qoder adapter (N2, 2026-12-07) ---------------------------------------------

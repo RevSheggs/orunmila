@@ -130,6 +130,7 @@ module.exports = {
     'a command that exits non-zero fires PostToolUseFailure, its error reading "Command exited with non-zero status code N" (the docs\' example, not a stated rule)',
     "a passing Bash call's tool_response is { stdout, stderr, interrupted } (the docs say its shape depends on the tool)",
     'the hook runs in the project folder, through a shell that can run `node "<path>" ...` (bash -c, or PowerShell)',
+    'Stop still fires when a turn ends on an error (StopFailure is "Notification only", and the docs do not say it replaces Stop; Orunmila hooks Stop alone, so a Stop after a StopFailure cannot open an empty turn)',
   ],
   // For ./qoder-ide.js.
   qoderMatch,

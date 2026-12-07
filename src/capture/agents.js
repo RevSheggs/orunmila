@@ -565,10 +565,15 @@ const REGISTRY = {
   // (qwenlm.github.io/qwen-code-docs/en/users/features/hooks/ and its tools pages, each last updated 2026-11-13, read
   // 2026-12-07). Claude Code's shape: { hooks: { <Event>: [{ matcher, hooks: [{ type: 'command', command, name, timeout }]
   // }] } } in .qwen/settings.json, timeouts in seconds, `name` so /hooks can turn one off, Stop's last_assistant_message.
-  // Tools are Gemini CLI's lineage with their own parameters: write_file and edit (file_path), run_shell_command,
-  // grep_search and glob (pattern, path), list_directory (path), read_many_files (paths, include). No hook payload states
-  // a command's exit code, so none is invented. A plain line a prompt hook prints is added to the model's context, so
-  // every hook prints nothing (AD4). Project hooks run once approved in Qwen Code (installNote).
+  // Tools are Gemini CLI's lineage with their own parameters: write_file, edit and notebook_edit (file_path,
+  // notebook_path), run_shell_command, grep_search and glob (pattern, path), list_directory (path), read_many_files
+  // (paths, include). The shell tool's result names an `Exit Code` (its tools page), but the hooks docs give no field for
+  // it: a code is read only from an `Exit Code: N` line of the response, else it stays unknown, never invented. A plain
+  // line a prompt hook prints is added to the model's context, so every hook prints nothing (AD4). Project hooks run once
+  // approved in Qwen Code (installNote). N1b (Fable's check of N1): StopFailure "Runs instead of `Stop`" when an API error
+  // or a loop_detected stop ends the turn, so it closes the turn too; its last_assistant_message is the formatted error,
+  // so that turn's claim is read from the transcript, unconfirmed. The ask is `submitted_prompt`, the text the user typed,
+  // when given (`prompt` "can include generated or expanded content").
   'qwen-code': withDefaults({
     id: 'qwen-code',
     label: 'Qwen Code',
@@ -582,25 +587,38 @@ const REGISTRY = {
       prompt: 'UserPromptSubmit',
       preTool: 'PreToolUse',
       postTool: ['PostToolUse', 'PostToolUseFailure'],
-      stop: 'Stop',
+      stop: ['Stop', 'StopFailure'],
     },
     // Anchored, since an unanchored "edit" also matches any tool whose name holds it (Qwen's matcher rules).
-    preToolMatcher: '^(write_file|edit)$',
+    preToolMatcher: '^(write_file|edit|notebook_edit)$',
     stopCarriesFinalText: true,
-    installNote: 'Qwen Code runs a project\'s hooks only once you approve them when it asks (a run with -p or --acp never asks, and loads none); /hooks in Qwen Code lists Orunmila\'s.',
+    installNote: "Qwen Code asks you to approve a project's hooks before it runs them, and again after they change; a run with -p or --acp never asks, so it runs only hooks approved before. /hooks in Qwen Code lists Orunmila's.",
     fields: {
-      // The response's keys are not documented: its text is read as Gemini CLI's is, with no code unless the text
-      // states one on a line of its own.
+      prompt: (p) => (typeof p.submitted_prompt === 'string' && p.submitted_prompt ? p.submitted_prompt : defaultFields.prompt(p)),
+      turnEnding: (p) => {
+        if (!p || p.hook_event_name !== 'StopFailure') return null;
+        const given = Object.fromEntries(['error', 'error_details'].filter((k) => typeof p[k] === 'string' && p[k]).map((k) => [k, p[k]]));
+        return { fields: { ended_by: 'stop_failure', ...given }, claimFromTranscript: true };
+      },
+      // The response's keys are not documented (the hook gets "Record<string, unknown>"): its text is read as Gemini
+      // CLI's is (llmContent, returnDisplay), or from result_display, the one text key the docs name (PostToolBatch's);
+      // no code unless the text states one on a line of its own.
       toolResponse: (p) => {
         const r = p.tool_response;
         if (r && typeof r === 'object' && (typeof r.llmContent === 'string' || typeof r.returnDisplay === 'string')) return geminiResponse(r);
+        if (r && typeof r === 'object' && typeof r.result_display === 'string') return geminiResponse({ llmContent: r.result_display, error: r.error });
         return r && typeof r === 'object' ? r : (typeof r === 'string' ? { output: r } : {});
       },
       // grep_search and glob name a folder `path` beside their `pattern`: the pattern is what they read by.
       filePath: (input) => (defaultFields.pattern(input) ? null : defaultFields.filePath(input)),
       pattern: (input) => defaultFields.pattern(input) || [].concat(input.paths || [], input.include || []).join(' ') || null,
     },
-    classifyTool: (name, input) => (/^read_many_files$/i.test(String(name || '')) ? 'pattern_read' : defaultClassifyTool(name, input)),
+    classifyTool: (name, input) => {
+      const n = String(name || '');
+      if (/^read_many_files$/i.test(n)) return 'pattern_read';
+      if (/^notebook_edit$/i.test(n)) return 'write'; // N1b: its notebook_path, as Claude Code's NotebookEdit
+      return defaultClassifyTool(name, input);
+    },
   }),
 
   // Qoder (qoder.com): its command-line tool and its IDE read the same files. N2 (agent adapters round, 2026-12-07): its

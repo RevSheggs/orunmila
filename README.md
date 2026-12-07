@@ -189,8 +189,8 @@ checks out, not that the code is correct. It narrows where you need to look; it
 does not replace the look. The edges to know first:
 
 - The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as
-  a follow-up message and advice is not shown. Other agents with hooks get the
-  Stain Map, as far as their hooks report; Aider and Continue get the Sentinel alone.
+  a follow-up message and advice is not shown. Other hooked agents get the Stain
+  Map, as their hooks report it; Aider and Continue's editor extensions, the Sentinel.
 - Claims are read by fixed rules over the agent's words, not by a model, so an
   agent can word a claim the rules miss.
 - The Glove is the agent's own tools reporting on themselves. The Sentinel sees

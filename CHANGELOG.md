@@ -188,8 +188,9 @@ change in what one means is named in this file first, in its release's upgrading
   reaches `orunmila trail --json` and the trail page's complete-trail rows ("before unknown").
 - **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
   `PostToolUseFailure` and `Stop` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
-  claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code runs a project's hooks only once you
-  approve them. Its docs state no exit code for a command, so none is recorded unless stated; a failed call is flagged.
+  claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code asks you to approve a project's hooks
+  first. Its hooks docs give no exit-code field, so a code is recorded only where a result's `Exit Code: N` line
+  states one; a failed call is flagged.
   Experimental: tested against a simulation of its documentation, not yet a real session.
 - **Qoder** (N2, `--agent qoder`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`
   and `Stop` in `.qoder/settings.json`, which Qoder's command-line tool and its IDE both read, in the group layout,
@@ -198,6 +199,11 @@ change in what one means is named in this file first, in its release's upgrading
   command's code is read from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N", the form
   in its docs' example); any other text leaves it unknown. Qoder runs a project's hooks only in a folder it trusts.
   Experimental: tested against a simulation of its documentation, not yet a real session.
+- **What the cold verify of N1 and AS4b found** (N1b): a Qwen Code `notebook_edit` is a file write, snapshotted
+  before it runs (before, a generic tool call); a Qwen turn that ends on an API error or a loop_detected stop closes on
+  `StopFailure`, which runs instead of `Stop` (before, it never closed), with `ended_by: "stop_failure"` and its claim
+  from the transcript, unconfirmed; the ask is `submitted_prompt`, the text the user typed, when Qwen Code gives it.
+  The laws' "exit unknown" is held at each of their three findings, not only in its helper.
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it

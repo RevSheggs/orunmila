@@ -9,8 +9,14 @@
  * log per session (src/opon/ledger/session-log.js), sends it marks that an
  * adapter has already translated, and calls poll() on a timer.
  *
- *   createIntake({ openLog, clock, checkSender, tickMs = 500, resumes = false })
+ *   createIntake({ openLog, clock, checkSender, tickMs = 500, resumes = false, owedMs = null })
  *     resumes             LD286: a Glove prompt after the session's end resumes it (LD249): it ticks again
+ *     owedMs              SG2c (LD470): a mark for a session that went more than owedMs with nothing
+ *                         written, while it was ticked (not ended), gets the tick it was owed first,
+ *                         stamped at its arrival, as poll() would have written it then: after a stall
+ *                         of the intake's own thread a payload can be handled before the heartbeat's
+ *                         timer runs, and replay's stall rule (settle/engine.js) needs that tick to
+ *                         end the hole. Off (null) unless given; the router gives the lag grace
  *     checkSender(pid, mark)  required: whether a session's first HTTP sender
  *                         runs the agent's own program (LD58; the wiring reads it)
  *     openLog(sessionId)  the session's log ({ append }), opened on its first mark
@@ -74,10 +80,11 @@ const CHANNELS = ['http', 'command']; // detail.channel (decision I-3)
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const { LOOKUP_WORDS } = require('./peer');
 
-function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes = false }) {
+function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes = false, owedMs = null }) {
   if (typeof checkSender !== 'function') throw new Error("createIntake needs checkSender(pid, mark): whether a session's first HTTP sender runs the agent's own program (LD58)");
   const sessions = new Map(); // session id -> { log, last: bigint mono of the last mark written }
   const quiet = BigInt(tickMs) * NS_PER_MS;
+  const owed = Number.isInteger(owedMs) && owedMs > 0 ? BigInt(owedMs) * NS_PER_MS : null; // SG2c
   let stopped = false;
 
   function write(s, m, now, files = []) {
@@ -137,7 +144,7 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
       // A log held again after a release keeps its pin, from the record (LD58, LD123).
       s = { log, last: BigInt(now.mono), pin: typeof log.pin === 'function' ? log.pin() : null, ended: typeof log.ended === 'function' && log.ended() };
       sessions.set(id, s);
-    }
+    } else if (owed !== null && !s.ended && BigInt(now.mono) - s.last > owed) write(s, tickAt(id, now), now); // SG2c: the tick it was owed
     const glove = GLOVE_SOURCES.includes(m.source);
     const pid = Number.isInteger(from.pid) ? from.pid : null;
     let pins = false;
@@ -201,6 +208,9 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
 
   const held = () => [...sessions.keys()].sort();
 
+  /** A heartbeat tick for session `id` at `now` (line 360). */
+  const tickAt = (id, now) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'tick', detail: {}, cause_hint: null });
+
   function poll() {
     if (stopped) return 0;
     const now = clock();
@@ -208,21 +218,7 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
     for (const [id, s] of sessions) {
       if (s.ended) continue; // an ended session never ticks (LD55)
       if (BigInt(now.mono) - s.last < quiet) continue;
-      const tick = {
-        schema_version: 1,
-        session_id: id,
-        source: 'process',
-        agent: null,
-        turn: null,
-        sub_agent: null,
-        observed_at: now.wall,
-        mono_ns: now.mono,
-        target: null,
-        says: 'tick',
-        detail: {},
-        cause_hint: null,
-      };
-      if (write(s, tick, now).ok) written++;
+      if (write(s, tickAt(id, now), now).ok) written++;
     }
     return written;
   }

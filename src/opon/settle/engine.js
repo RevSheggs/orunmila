@@ -206,7 +206,10 @@
  * more than the lag grace, while the session has not ended and not after the
  * intake's closing note, ends a hole in which the intake's own thread did not
  * run: it owed this session a tick every 500 ms of silence and wrote none
- * (router.js heartbeatGaps marks the same hole at the closeout). A hole ended
+ * (router.js heartbeatGaps, at the closeout, names every hole longer than the
+ * lag grace, this one among them). The intake writes that owed tick before the
+ * first record after such a hole, whichever it handles first (SG2c, intake
+ * engine.js owedMs). A hole ended
  * by any other record is no stall (SG2b: a session the intake does not tick,
  * such as one resumed after its closeout with the judge off, has no owed tick).
  * Marks queued meanwhile arrive after it, stamped late. So the

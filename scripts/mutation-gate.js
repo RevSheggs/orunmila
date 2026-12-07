@@ -605,7 +605,7 @@ const MUTANTS = [
     from: "m.detail = { ...m.detail, stamped_by: 'intake' };", to: 'void 0;',
     fails: ['a mark with no mono_ns is stamped with the intake clock'] },
   { id: 'B4 a tick stamped with the last write, not now', file: 'src/opon/intake/engine.js', test: 'test/intake-engine.js',
-    from: 'mono_ns: now.mono,\n        target: null,', to: 'mono_ns: String(s.last),\n        target: null,',
+    from: 'if (write(s, tickAt(id, now), now).ok) written++;', to: 'if (write(s, { ...tickAt(id, now), mono_ns: String(s.last) }, now).ok) written++;',
     fails: ['a tick is a process mark'] },
   { id: "B5 the caller's mark changed in place", file: 'src/opon/intake/engine.js', test: 'test/intake-engine.js',
     from: 'const m = JSON.parse(JSON.stringify(input));', to: 'const m = input;',
@@ -7840,6 +7840,72 @@ MUTANTS.push({
   "to": "          \"enum\": [\"not_loopback\", \"no_tool\", \"timed_out\", \"failed\", \"no_row\", \"slow\"]\n",
   "fails": [
     "mark: every bad fixture is rejected"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-1 the engine writes no owed tick",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "} else if (owed !== null && !s.ended && BigInt(now.mono) - s.last > owed) write(s, tickAt(id, now), now); // SG2c: the tick it was owed",
+  "to": "}",
+  "fails": [
+    "SG2c: with owedMs, a mark after more than owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-2 the router gives the engine no owedMs",
+  "file": "src/opon/intake/router.js",
+  "test": "test/intake-sentinel.js",
+  "from": "owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }",
+  "to": "owedMs: null }",
+  "fails": [
+    "SG2c: when a hook's payload is the first thing the intake handles"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-3 an ended session gets an owed tick",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "owed !== null && !s.ended && BigInt",
+  "to": "owed !== null && BigInt",
+  "fails": [
+    "SG2c: no owed tick at or under owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-4 a silence of exactly owedMs gets an owed tick",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "BigInt(now.mono) - s.last > owed)",
+  "to": "BigInt(now.mono) - s.last >= owed)",
+  "fails": [
+    "SG2c: no owed tick at or under owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-5 the owed tick is stamped with the last write, not its arrival",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "> owed) write(s, tickAt(id, now), now); // SG2c",
+  "to": "> owed) write(s, { ...tickAt(id, now), mono_ns: String(s.last) }, now); // SG2c",
+  "fails": [
+    "SG2c: with owedMs, a mark after more than owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-6 the engine owes ticks with no option given",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "resumes = false, owedMs = null }) {",
+  "to": "resumes = false, owedMs = 1 }) {",
+  "fails": [
+    "SG2c: no owed tick at or under owedMs"
   ]
 });
 

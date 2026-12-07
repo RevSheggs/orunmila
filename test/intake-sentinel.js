@@ -435,6 +435,49 @@ it("SG2: a write whose Sentinel mark the intake could only deliver after a 5 s s
   }
 });
 
+// SG2c (the close-out cold verify of 61122f6, 2026-12-07): the same stall, but a hook's payload is the first thing the
+// intake handles after it, before its heartbeat runs. Before, that mark moved time across the hole and sealed the write's
+// odù (the stall rule needs the intake's own tick), so the one write split in two again (R11, R6).
+it("SG2c: when a hook's payload is the first thing the intake handles after a 5 s stall of its own thread, the tick it owed comes first, and the write is still one odù", async () => {
+  const home = fs.realpathSync(tmpDir());
+  const root = fs.realpathSync(tmpDir());
+  const router = createRouter({ home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: KEY, hookSettingsFor: () => [], sentinel: true, baseline: true, judge: true, watchRows: true });
+  const send = (p) => router.payload({ session_id: 'sg2c', cwd: root, transcript_path: path.join(home, 't.jsonl'), ...p }, { channel: 'command' });
+  const pollFor = async (ms, every = 100) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(every)) router.poll();
+  };
+  try {
+    send({ hook_event_name: 'SessionStart', source: 'startup' });
+    send({ hook_event_name: 'UserPromptSubmit', prompt: 'write x.txt' });
+    assert.ok(await awaitWatching(root, () => router.watchHealth(root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    await pollFor(2000);
+    const file = path.join(root, 'x.txt');
+    const call = { tool_name: 'Write', tool_input: { file_path: file, content: 'hello\n' }, tool_use_id: 'toolu_sg2c_1' };
+    send({ hook_event_name: 'PreToolUse', ...call });
+    fs.writeFileSync(file, 'hello\n');
+    send({ hook_event_name: 'PostToolUse', ...call, tool_response: { success: true } });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); // the intake's own thread, busy
+    send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'true' }, tool_use_id: 'toolu_sg2c_2' }); // before any heartbeat
+    await pollFor(2000);
+    send({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'true' }, tool_use_id: 'toolu_sg2c_2', tool_response: { stdout: '', stderr: '', interrupted: false } });
+    send({ hook_event_name: 'Stop' });
+    send({ hook_event_name: 'SessionEnd', reason: 'exit' });
+    await pollFor(6000, 200);
+    const dir = path.join(home, 'sessions', 'sg2c');
+    const raw = checkLog(dir, 'raw').records.map((r) => r.rec);
+    const bash = raw.findIndex((m) => m.cause_hint === 'toolu_sg2c_2');
+    assert.ok(bash > 0 && raw[bash - 1].says === 'tick' && raw[bash - 1].source === 'process' && !raw[bash - 1].target, 'the owed tick is written before the hook\'s mark: ' + JSON.stringify(raw.slice(Math.max(0, bash - 2), bash + 1).map((m) => [m.source, m.says])));
+    const odus = fs.readFileSync(path.join(dir, 'odu.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.record === 'odu' && o.target && o.target.kind === 'file' && o.target.path === 'x.txt');
+    assert.deepStrictEqual(odus.map((o) => [o.witness_status.glove.status, o.witness_status.sentinel.status, o.attribution, o.conflicts.map((c) => c.kind)]), [['saw', 'saw', 'explained', []]]);
+    assert.ok(raw.some((m) => m.says === 'gap' && m.detail && /^no record for [0-9]+ ms while the intake held this session/.test(m.detail.lost)), 'the closeout still names the stall');
+    assert.strictEqual(verifySession(dir).ok, true, verifySession(dir).words);
+  } finally {
+    router.stop('test over');
+    rmrf(home);
+    rmrf(root);
+  }
+});
+
 // SG1b, SG2b (Fable's cold check of e7105d7, 2026-12-07): a session's release flushes too, a change that cannot be
 // recorded at the stop is named and the stop goes on, two stops share one, and the stall rule needs the intake's own tick.
 it("SG1b: a session's release records a change still in its debounce in that session's log, before its watch row exits and its release note", async () => {

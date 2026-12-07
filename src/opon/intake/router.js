@@ -133,7 +133,7 @@ const { spawnSync } = require('child_process');
 const { createIntake } = require('./engine');
 const { createSessionLog, openSessionLog } = require('../ledger/session-log');
 const { checkLog } = require('../../verify/session');
-const { buildHeader } = require('./header');
+const { buildHeader, DEFAULT_CONFIG } = require('./header');
 const { translatePayload } = require('./adapters/claude-code');
 const { translateCheck } = require('./adapters/law-gate');
 const { normalisePath, isCaseInsensitive, sessionFolderName } = require('./paths');
@@ -279,7 +279,9 @@ function createRouter(o) {
   const sessionsDir = path.join(home, 'sessions');
   const intakeDir = path.join(home, 'intake');
   const states = new Map(); // session id -> { log, root, ci, n, open, pre, last, limit }
-  const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, tickMs: o.tickMs, resumes: Boolean(o.judge) }); // LD286
+  // SG2c (LD470): the tick a session was owed comes before a mark that ends a hole longer than its lag grace (the stall rule's
+  // own threshold, settle/engine.js), so replay sees the stall whichever record the intake handles first after it.
+  const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, tickMs: o.tickMs, resumes: Boolean(o.judge), owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }); // LD286
   // The Ọpọ́n live (slice L1c, LD200), with the live path's flag only: one engine per session it starts.
   // BB6 (plan section 5): with `judge` too (ORUNMILA_JUDGE_LIVE=1, off by default), the closeout writes the verdict log.
   // AT1b (LD330): with `peerBusy` (ORUNMILA_PEER_BUSY=1, off by default), each session's log notes when a peer sharing its folder works.

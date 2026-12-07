@@ -133,17 +133,20 @@ change in what one means is named in this file first, in its release's upgrading
   debounce when it stopped watching, so a write in the last moment before an intake stop or a session's release (30
   quiet minutes) had the Glove's record only. Now the stop waits one debounce, so file events already queued reach the
   Sentinel, and the stop and the release record each change still waiting before the session's watch row says the watch
-  exited; one that cannot be read is named in a gap, and the stop goes on. A write after that wait, or an event the
-  operating system holds longer, is still not recorded; the next start's downtime gap covers the time the intake was not
-  running.
+  exited; one that cannot be read is named in a gap, and the stop goes on. The heartbeat goes on through the wait, and a
+  second stop asked during it shares the first: one closing note, with the first stop's reason. A write after that wait,
+  or an event the operating system holds longer, is still not recorded; the next start's downtime gap covers the time the
+  intake was not running.
 - **A write the intake could only see after its own thread stalled is one odù, not two** (SG2; the same experiment).
   When the intake could not run for longer than the lag grace (3 s), its first heartbeat after the stall moved the
   session's time across all of it, so the write's odù sealed before its Sentinel mark arrived: one write read as two
   flags (R11 on the write, R6 on an unexplained change). A session the intake starts now has `config.stall_hold: true`
   in its header (spec/session-header.schema.json), and replay does not count stalled time toward a group's quiet window,
   ceiling or lag grace, so the late mark joins its write. Only the intake's own heartbeat ends a stall: a hole any other
-  record ends is not one, so a session the intake does not tick is grouped as before. The stall is still named in a gap
-  at the closeout (with the judge on). A session recorded before replays as it did.
+  record ends is not one, so a session the intake does not tick is grouped as before. After a stall the intake can handle
+  a hook's payload or a file event before its heartbeat's timer runs, so it now writes the heartbeat the session was owed
+  first, at that moment, whenever a session it ticks went longer than its lag grace with nothing written (SG2c). The
+  stall is still named in a gap at the closeout (with the judge on). A session recorded before replays as it did.
 - **`orunmila <command> --help` runs nothing** (HP1; found while measuring what the hooks see). A command followed by
   `--help` or `-h` ran as if the flag were not there: `orunmila install --help` performed a real install into
   `~/.orunmila` and the current project, `orunmila update --help` asked the registry, `orunmila watch --help` started

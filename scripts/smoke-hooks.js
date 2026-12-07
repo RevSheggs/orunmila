@@ -15,10 +15,12 @@
  * settings or data: HOME, USERPROFILE and ORUNMILA_HOME point into the throwaway folder.
  *
  *   node scripts/smoke-hooks.js [--bash]
- *     prints one JSON line: { ok, shell, hooks: [{ event, status }], trail: { events, prompt, write }, ends }
- *     exit 0 only when every hook command exited 0, the trail holds the prompt and the write, and the event log's turn
+ *     prints one JSON line: { ok, shell, hooks: [{ event, status }], trail: { events, prompt, write }, ends,
+ *     recorder: [{ event, status }], recorded: { <event>: rows } }
+ *     exit 0 only when every hook command exited 0, the trail holds the prompt and the write, the event log's turn
  *     ends are a Stop's, a StopFailure's and an Interrupt's in that order (S4e: the install names Claude Code 2.1.335,
- *     so it writes both events, and each is run as installed, through cmd.exe and Git Bash on Windows too)
+ *     so it writes both events, and each is run as installed, through cmd.exe and Git Bash on Windows too), and each
+ *     recorder hook install wrote (E3c: all 26 at 2.1.335) exited 0 and wrote one hook_event row, and no other
  */
 
 const fs = require('fs');
@@ -87,6 +89,20 @@ function main() {
         }
       }
     }
+    // E3c (1.2.0): each recorder hook install wrote for the version, run as written with a payload of its event's
+    // shape (MessageDisplay's last batch, as the recorder keeps only that); each must exit 0 and write one row.
+    out.recorder = [];
+    for (const [event, entries] of Object.entries(settings.hooks || {})) {
+      for (const entry of entries || []) {
+        for (const h of entry.hooks || []) {
+          if (!h || h.type !== 'command' || !String(h.command).trim().endsWith('record-event.js')) continue;
+          const payload = { ...common, hook_event_name: event, ...(event === 'MessageDisplay' ? { turn_id: 'smoke-turn', message_id: 'smoke-message', index: 0, final: true, delta: 'done\n' } : {}) };
+          const opts = { env, cwd: project, input: JSON.stringify(payload), encoding: 'utf8', timeout: 60000 };
+          const r = bash ? spawnSync('bash', ['-c', h.command], opts) : spawnSync(h.command, { ...opts, shell: true });
+          out.recorder.push({ event, status: r.status, ...(r.status !== 0 ? { stderr: String(r.stderr || r.error || '').slice(0, 500) } : {}) });
+        }
+      }
+    }
     // PM2b (LD331): the global copy removed (as a package runner's cache is cleared), the prompt hook runs again as
     // written, through the starter and the copy `install` kept in Orunmila's home; the trail is read through it too.
     fs.rmSync(pkg, { recursive: true, force: true });
@@ -116,7 +132,10 @@ function main() {
       log = [];
     }
     out.ends = log.filter((e) => e.type === 'turn_end').map((e) => e.ended_by || 'stop');
-    out.ok = out.hooks.length >= 5 && out.hooks.every((h) => h.status === 0) && out.trail.prompt && out.trail.write && out.trail.afterRemoval && out.ends.join() === 'stop,stop_failure,interrupt';
+    out.recorded = {}; // E3c: the hook_event rows, by event
+    for (const e of log) if (e.type === 'hook_event') out.recorded[e.hook] = (out.recorded[e.hook] || 0) + 1;
+    const recorderOk = out.recorder.length > 0 && out.recorder.every((h) => h.status === 0 && out.recorded[h.event] === 1) && Object.keys(out.recorded).length === out.recorder.length;
+    out.ok = out.hooks.length >= 5 && out.hooks.every((h) => h.status === 0) && out.trail.prompt && out.trail.write && out.trail.afterRemoval && out.ends.join() === 'stop,stop_failure,interrupt' && recorderOk;
   } catch (e) {
     out.error = e.message;
   } finally {

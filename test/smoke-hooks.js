@@ -11,8 +11,12 @@
 
 const { assert, run, it, runAll } = require('./helpers');
 
+// One smoke run (it packs and installs the package) read by every test below.
+let once = null;
+const smoke = () => once || (once = run('scripts/smoke-hooks.js'));
+
 it('W1 (LD297): installed into a path with a space, every hook command runs as written through the shell, and the trail holds the prompt and the write; StopFailure and Interrupt too, each closing its turn (S4e)', () => {
-  const r = run('scripts/smoke-hooks.js');
+  const r = smoke();
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   const out = JSON.parse(r.stdout.trim().split('\n').pop());
   assert.strictEqual(out.ok, true, r.stdout);
@@ -22,8 +26,19 @@ it('W1 (LD297): installed into a path with a space, every hook command runs as w
   assert.deepStrictEqual(out.ends, ['stop', 'stop_failure', 'interrupt'], r.stdout);
 });
 
+it('E3c (1.2.0): every recorder hook install wrote for the version runs as written through the shell, exits 0, and writes one hook_event row', () => {
+  const r = smoke();
+  const out = JSON.parse(r.stdout.trim().split('\n').pop());
+  const want = [...require('../src/capture/claude-events').recordedFor('2.1.335').wire].sort();
+  assert.strictEqual(want.length, 26);
+  assert.deepStrictEqual((out.recorder || []).map((h) => h.event).sort(), want, r.stdout);
+  assert.ok(out.recorder.every((h) => h.status === 0), r.stdout);
+  assert.deepStrictEqual(out.recorded, Object.fromEntries(want.map((ev) => [ev, 1])), r.stdout);
+  assert.strictEqual(out.ok, true, r.stdout);
+});
+
 it('PM2b (LD331): with the installed package removed, the prompt hook still runs as written, through the starter and the copy kept in Orunmila\'s home, and the trail holds that prompt', () => {
-  const r = run('scripts/smoke-hooks.js');
+  const r = smoke();
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   const out = JSON.parse(r.stdout.trim().split('\n').pop());
   assert.deepStrictEqual(out.hooks.filter((h) => h.removed).map((h) => [h.event, h.status]), [['UserPromptSubmit', 0]], r.stdout);

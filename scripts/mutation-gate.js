@@ -6626,6 +6626,28 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-E3c-1 the smoke runs no recorder hook",
+  "file": "scripts/smoke-hooks.js",
+  "test": "test/smoke-hooks.js",
+  "from": "|| !String(h.command).trim().endsWith('record-event.js')) continue;",
+  "to": "|| true) continue;",
+  "fails": [
+    "E3c (1.2.0)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3c-2 the installed recorder writes no row",
+  "file": "src/capture/claude-code/record-event.js",
+  "test": "test/smoke-hooks.js",
+  "from": "runHook('record', getAdapter('claude-code'));",
+  "to": "void runHook;",
+  "fails": [
+    "E3c (1.2.0)"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

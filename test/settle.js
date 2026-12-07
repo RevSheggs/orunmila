@@ -252,4 +252,75 @@ it('rule 8: a slow source\'s mark, observed before its target\'s group sealed bu
   assert.strictEqual(g[1].amends, g[0].group_id);
 }));
 
+// SG2 (the Sentinel stop-gap experiment, 2026-12-07; O: "After a long freeze, one write can show up as two flags ... The
+// late Sentinel record should join the original write instead"): the intake ticks a held session every 500 ms of
+// silence, so a hole longer than the lag grace between two of its records means the intake's own thread did not run
+// (router.js heartbeatGaps marks the same hole at the closeout). The first record after it moved time across the whole
+// hole and sealed the write's group before the file event queued meanwhile arrived. With config.stall_hold (written by
+// the intake from 1.2.0), the stalled time after a group's last moment does not count toward its settling or sealing; a
+// header without it replays as before, so a log written by an older intake verifies unchanged.
+const stalled = (s, { before = [], after = M.tick(6022) } = {}) => {
+  s.append(M.started(1000, 'c1', { kind: 'file', path: 'x.txt' }, 'Write'));
+  s.append(M.edited(1016, 'c1', 'x.txt', 'created'));
+  for (const m of before) s.append(m);
+  s.append(after); // the first record after the stall
+  s.append(M.disk(6032, 'x.txt', 'created')); // the Sentinel's mark, stamped when the thread could run again
+  for (let ms = 6500; ms <= 16000; ms += 500) s.append(M.tick(ms));
+};
+const xGroups = (dir) => groups(dir).filter((x) => x.target && x.target.kind === 'file' && x.target.path === 'x.txt');
+
+it(
+  'SG2: with stall_hold, a write and its Sentinel mark delivered after the intake stalled are one group, both witnesses saw it; without it, two',
+  withBase((base) => {
+    const on = makeLog(base + '/on', { stall_hold: true });
+    stalled(on);
+    const g = xGroups(on.dir);
+    assert.strictEqual(g.length, 1, JSON.stringify(g.map((x) => x.mark_seqs)));
+    assert.strictEqual(g[0].witness_status.glove.status, 'saw');
+    assert.strictEqual(g[0].witness_status.sentinel.status, 'saw');
+    assert.deepStrictEqual(g[0].conflicts, []);
+    assert.strictEqual(g[0].settled_at_ns, ns(6032 + 1500), 'settled a quiet window after its last mark, on the real clock');
+    const off = makeLog(base + '/off', {});
+    stalled(off);
+    // In emitted order the Sentinel's group comes first: the write's waits for its turn to end (C3d2).
+    assert.deepStrictEqual(xGroups(off.dir).map((x) => [x.witness_status.glove.status, x.witness_status.sentinel.status]).sort(), [['saw', 'saw_nothing'], ['saw_nothing', 'saw']], 'an older header: as before');
+  }),
+);
+
+it(
+  "SG2: a restart's gap, the session's end, or the intake's closing note before the jump is no stall: the write's group seals as before",
+  withBase((base) => {
+    const restart = makeLog(base + '/gap', { stall_hold: true });
+    stalled(restart, { after: M.gap(6022, 'every mark sent to intake while it was not running') });
+    assert.strictEqual(xGroups(restart.dir).length, 2);
+    const ended = makeLog(base + '/end', { stall_hold: true });
+    stalled(ended, { before: [M.sessionEnded(1100)] });
+    assert.strictEqual(xGroups(ended.dir).length, 2);
+    // The intake's closing note (intake/engine.js note): it stopped on purpose, so the time to its next start is downtime.
+    const closed = makeLog(base + '/closed', { stall_hold: true });
+    stalled(closed, { before: [{ ...M.tick(1100), target: { kind: 'process', name: 'intake' }, says: 'exited', detail: { exit_status: 'pass', reason: 'a test stop' } }] });
+    assert.strictEqual(xGroups(closed.dir).length, 2);
+  }),
+);
+
+it(
+  'SG2: a stall that begins after a group settled moves out its seal by the stalled time, so a late mark still joins it',
+  withBase((base) => {
+    const mk = (name, cfg) => {
+      const s = makeLog(base + '/' + name, cfg);
+      s.append(M.started(1000, 'c1', { kind: 'file', path: 'x.txt' }, 'Write'));
+      s.append(M.edited(1016, 'c1', 'x.txt', 'created'));
+      for (let ms = 1500; ms <= 3000; ms += 500) s.append(M.tick(ms)); // settled at 2516 by quiet; seal due at 5516
+      s.append(M.tick(9000)); // the first record after a 6 s stall that began at 3000
+      s.append(M.disk(9010, 'x.txt', 'created'));
+      for (let ms = 9500; ms <= 20000; ms += 500) s.append(M.tick(ms));
+      return xGroups(s.dir);
+    };
+    const on = mk('on', { stall_hold: true });
+    assert.strictEqual(on.length, 1, JSON.stringify(on.map((x) => x.mark_seqs)));
+    assert.deepStrictEqual([on[0].witness_status.glove.status, on[0].witness_status.sentinel.status], ['saw', 'saw']);
+    assert.strictEqual(mk('off', {}).length, 2, 'an older header: the seal falls inside the stall, as before');
+  }),
+);
+
 runAll('settle');

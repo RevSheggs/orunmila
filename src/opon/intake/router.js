@@ -298,6 +298,7 @@ function createRouter(o) {
         key: o.installKey,
         diffOf,
         maxPending: o.sentinelMaxPending, // T32 (LD374): no limit unless set
+        debounceMs: o.sentinelDebounceMs, // SG1's tests: a change held in its debounce; 150 ms unless set
         emit: (root, mark, keep) => {
           for (const [id, s] of [...states].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
             if (s.watched && s.root !== root && ((s.extras || []).includes(root) || (s.follows && s.follows.has(root)))) {
@@ -612,7 +613,8 @@ function createRouter(o) {
       lawPacks: lawPacksFor(root),
       hookSettings: hookSettingsFor(root),
       // SEC5c (R3-4): with the laws lock on, the header says so, and the judge reads the repo's rules file under it.
-      config: { ...(sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config || {}), ...(o.lawsLock === true ? { laws_lock: true } : {}) },
+      // SG2: the stall rule (settle/engine.js) applies to this session's replay; a header without it replays as before.
+      config: { ...(sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config || {}), ...(o.lawsLock === true ? { laws_lock: true } : {}), stall_hold: true },
       observedAt: now.wall,
       monoNs: now.mono,
       envValues: entries.map((e) => e.value),
@@ -975,6 +977,7 @@ function createRouter(o) {
    */
   function stop(reason, { signal, socket } = {}) {
     const held = new Set(engine.held());
+    if (sentinels) sentinels.flush(); // SG1: a change still in its debounce is recorded before the watch rows end
     for (const [id, s] of states) if (held.has(id)) rowsEnd(id, s, 'the intake stopped'); // W1: before the closing note
     if (sentinels) sentinels.stop();
     const detail = signal ? { what: 'intake_stop', signal } : socket ? { what: 'intake_stop', asked: 'socket' } : null;

@@ -42,7 +42,9 @@
  *               quietly); router.resume() (test 84; a squat named in each gap);
  *               listen; router.poll() every pollMs.
  *     .stop(reason) -> the router's stop (LD56), then the socket and the lock
- *               removed; null when it never started
+ *               removed; null when it never started. SG1: first it waits
+ *               stopSettleMs (one Sentinel debounce, 150 ms), so file events
+ *               already queued reach the Sentinel and are recorded
  *
  *   onStop(reason)  TE2 (LD283): called for {"op":"stop"}, a stop asked for through `orunmila intake stop`;
  *                   without it the op is refused like any unknown one
@@ -265,7 +267,7 @@ function alive(pid) {
   return !zombie(pid);
 }
 
-function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxLine = MAX_LINE, httpPort = null, httpRetryMs = 1000, lookups = peer, onStop = null, resumeAlso = null, version = null }) {
+function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxLine = MAX_LINE, httpPort = null, httpRetryMs = 1000, lookups = peer, onStop = null, resumeAlso = null, version = null, stopSettleMs = require('./sentinel').DEBOUNCE_MS }) {
   const p = intakePaths(home);
   let server = null;
   let timer = null;
@@ -586,10 +588,25 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
     }
   }
 
+  let stopping = null;
   async function stop(reason, opts = {}) {
     if (!server) return null;
+    if (stopping) return stopping; // SG1: a second stop while the first settles waits for it, never stops the router twice
+    stopping = settleThenStop(reason, opts);
+    try {
+      return await stopping;
+    } finally {
+      stopping = null;
+    }
+  }
+
+  async function settleThenStop(reason, opts) {
     clearInterval(timer);
     clearTimeout(httpTimer);
+    // SG1: one debounce's wait, so a file event the system has queued but not yet delivered reaches the Sentinel; the
+    // router's stop then records every change still waiting (sentinel.js flush). A write after this wait, or an event the
+    // system holds longer, is not recorded: the next start's downtime gap covers the time the intake was not running.
+    if (stopSettleMs > 0) await wait(stopSettleMs);
     const out = router.stop(reason, opts); // opts.signal: a stop no one asked for (TE2)
     const s = server;
     server = null;

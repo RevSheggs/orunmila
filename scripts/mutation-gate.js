@@ -1404,7 +1404,7 @@ const MUTANTS = [
     from: "          g.settledAt = at;\n", to: "          g.settledAt = t;\n",
     fails: ['rules 1 and 7:'] },
   { id: 'R1-3 sealed with no lag grace', file: 'src/opon/settle/engine.js', test: 'test/replay.js',
-    from: "if (g.state === 'settled' && t - g.settledAt >= grace) {", to: "if (g.state === 'settled') {",
+    from: "if (g.state === 'settled' && t - g.settledAt >= grace + stalledAfter(g.settledAt)) {", to: "if (g.state === 'settled') {",
     fails: ['rules 1 and 7:'] },
   { id: 'R1-4 replay uses the default settings', file: 'src/opon/replay/index.js', test: 'test/replay.js',
     from: "const config = configFromHeader(header);", to: "const config = require('../intake/header').DEFAULT_CONFIG;",
@@ -1854,7 +1854,7 @@ const MUTANTS = [
     from: "hold === 'call' || hold === 'sweep' || (g.isCommand", to: "hold === 'sweep' || (g.isCommand",
     fails: ['C3b, the late report'] },
   { id: 'C3b-8 the ceiling not restarted after a wait that outlasted it', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: 'released !== null && released > g.first + ceiling ? released + ceiling : g.first + ceiling', to: 'g.first + ceiling',
+    from: 'released !== null && released > g.first + ceiling ? released + ceiling + stalledAfter(released) : g.first + ceiling + stalledAfter(g.first)', to: 'g.first + ceiling',
     fails: ['C3b, the late report'] },
   { id: 'C3b-9 a released group does not wait from its release', file: 'src/opon/settle/engine.js', test: 'test/settle.js',
     from: 'released !== null && released > fromMarks ? released : fromMarks', to: 'fromMarks',
@@ -7531,6 +7531,128 @@ MUTANTS.push({
   "to": "      if (off.length) (want ? foreground : background).push(ev);",
   "fails": [
     "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1-1 the Sentinel's stop clears a pending change unread again",
+  "file": "src/opon/intake/sentinel.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    flushRoot(root, w); // SG1: a change from the watch's last moment is recorded, never cleared unread",
+  "to": "    for (const p of w.pending.values()) clearTimeout(p.timer);\n    w.pending.clear();",
+  "fails": [
+    "SG1: a Sentinel stopped with a change still in its debounce"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1-2 the router's stop records no pending change before the watch rows end",
+  "file": "src/opon/intake/router.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    if (sentinels) sentinels.flush(); // SG1: a change still in its debounce is recorded before the watch rows end",
+  "to": "",
+  "fails": [
+    "SG1: the router's stop records a pending change"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1-3 the server's stop waits no settle",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    if (stopSettleMs > 0) await wait(stopSettleMs);",
+  "to": "",
+  "fails": [
+    "SG1: the intake server's stop lets a file event"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1-4 a flush records nothing, only clears",
+  "file": "src/opon/intake/sentinel.js",
+  "test": "test/intake-sentinel.js",
+  "from": "      change(root, w, abs, p.at);\n    }\n    w.dropping = false;",
+  "to": "    }\n    w.dropping = false;",
+  "fails": [
+    "SG1: a Sentinel stopped with a change still in its debounce",
+    "SG1: the router's stop records a pending change"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-1 the header's stall_hold is ignored",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "  const stallHold = config.stall_hold === true; // SG2: only a header that says so",
+  "to": "  const stallHold = false;",
+  "fails": [
+    "SG2: with stall_hold, a write and its Sentinel mark"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-2 the stall rule applies with no header field",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "  const stallHold = config.stall_hold === true; // SG2: only a header that says so",
+  "to": "  const stallHold = true;",
+  "fails": [
+    "SG2: with stall_hold, a write and its Sentinel mark"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-3 a restart's gap counts as a stall",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "sessionOver === null && m.says !== 'gap' && !lastClosing)",
+  "to": "sessionOver === null && !lastClosing)",
+  "fails": [
+    "SG2: a restart's gap, the session's end, or the intake's closing note"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-4 the jump after the intake's closing note counts as a stall",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "sessionOver === null && m.says !== 'gap' && !lastClosing)",
+  "to": "sessionOver === null && m.says !== 'gap')",
+  "fails": [
+    "SG2: a restart's gap, the session's end, or the intake's closing note"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-5 the seal does not wait out the stall",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "      if (g.state === 'settled' && t - g.settledAt >= grace + stalledAfter(g.settledAt)) {",
+  "to": "      if (g.state === 'settled' && t - g.settledAt >= grace) {",
+  "fails": [
+    "SG2: a stall that begins after a group settled"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-6 the intake writes no stall_hold into a new header",
+  "file": "src/opon/intake/router.js",
+  "test": "test/intake-sentinel.js",
+  "from": "...(o.lawsLock === true ? { laws_lock: true } : {}), stall_hold: true },",
+  "to": "...(o.lawsLock === true ? { laws_lock: true } : {}) },",
+  "fails": [
+    "SG2: a write whose Sentinel mark the intake could only deliver"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-7 a stall is counted only when it began before the moment",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "(s.from >= at ? d + (s.to - s.from) : d), 0n);",
+  "to": "(s.from < at ? d + (s.to - s.from) : d), 0n);",
+  "fails": [
+    "SG2: with stall_hold, a write and its Sentinel mark"
   ]
 });
 

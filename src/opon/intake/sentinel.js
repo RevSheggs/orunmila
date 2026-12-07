@@ -32,7 +32,9 @@
  *                           (.git, node_modules, .hg, .svn, the build folders, the user's own) has one shallow watch of
  *                           its own, its changes counted, never hashed or diffed; for .git, what HEAD names now and
  *                           the refs under refs/heads (and packed-refs) that changed, at most 20 named
- *     .stop()               close every watcher
+ *     .flush()              SG1: record every change still waiting out its debounce now, each stamped at its last
+ *                           raw event, as its timer would have; the watches stay open
+ *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
  * Each content change becomes one `sentinel` mark (created, modified or
  * deleted; a touch that changes no byte is no mark), stamped at the last raw
@@ -253,9 +255,18 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return { skipped, git };
   }
 
+  /** SG1: each path still waiting out its debounce is read and recorded now, as its timer would have done. */
+  function flushRoot(root, w) {
+    for (const [abs, p] of [...w.pending]) {
+      clearTimeout(p.timer);
+      w.pending.delete(abs);
+      change(root, w, abs, p.at);
+    }
+    w.dropping = false;
+  }
+
   function close(root, w) {
-    for (const p of w.pending.values()) clearTimeout(p.timer);
-    w.pending.clear();
+    flushRoot(root, w); // SG1: a change from the watch's last moment is recorded, never cleared unread
     w.walker.close();
     for (const { fw } of w.skipWatchers) {
       try {
@@ -284,11 +295,15 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return { watchers: w.walker.watcherCount(), pending: w.pending.size, dropping: Boolean(w.dropping), raw: w.raw };
   }
 
+  function flush() {
+    for (const [root, w] of [...watched]) flushRoot(root, w);
+  }
+
   function stop() {
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, stop, ignoreFor, health, summary };
+  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS };

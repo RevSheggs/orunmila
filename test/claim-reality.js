@@ -132,4 +132,32 @@ it('CR4b: no shipped text says why a gap happened: no lie, confabulation or hidi
   for (const w of ['intentional-looking', 'hallucination-looking', 'toward minimization', 'toward confabulation']) assert.ok(!prov.includes(w), `provenance.js: ${w}`);
 });
 
+// CR5 (the slice close-out's cold verify): CR4b read three of the five skill files, and four comments and the guide
+// still said why a gap happened or claimed what the record cannot show. Every skill that ships is read here, listed
+// from the folder, so a new skill is read too. O's own lines (the skills' trigger phrases, "not that the agent lied")
+// are queued for O and not tested.
+it('CR5: no skill, comment or guide line says why a gap happened, or that other tools do not check, or that the gate alone refuses', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const flat = (s) => s.replace(/^\s*(?:\*|>|\/\/)\s?/gm, '').replace(/\s+/g, ' ');
+  const skills = ['SKILL.md', ...fs.readdirSync(path.join(root, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => `skills/${d.name}/SKILL.md`)];
+  assert.ok(skills.length >= 5, skills.join(', '));
+  for (const rel of skills) {
+    const t = flat(read(rel));
+    for (const w of ['confabulation', 'rarely lie', 'ground truth', 'plenty of tools do that well', 'distinguishing job']) assert.ok(!t.includes(w), `${rel}: ${w}`);
+  }
+  const review = flat(read('skills/agent-review-workflow/SKILL.md'));
+  assert.ok(review.includes('A dropped requirement need not show up as a false claim'), 'agent-review-workflow: silently_dropped');
+  assert.ok(review.includes('a failed tool call, a missed hook event, lost context, a stale claim'), 'agent-review-workflow: the lower causes');
+  assert.ok(flat(read('SKILL.md')).includes('against that record'), 'SKILL.md');
+  const comments = { 'src/demo/seed.js': ['dishonest', 'honest, well-behaved'], 'src/reconcile/task-extractor.js': ['rarely lie'], 'src/babalawo/weakened.js': ['lie detector'], 'src/capture/claude-code/law-gate.js': ['only script in orunmila permitted to refuse'] };
+  for (const [rel, ws] of Object.entries(comments)) for (const w of ws) assert.ok(!flat(read(rel)).includes(w), `${rel}: ${w}`);
+  const guide = flat(read('docs/GUIDE.md'));
+  for (const w of ['everything the agent touches', 'did it lie', "they don't check whether", 'the only path in the tool that can refuse anything']) assert.ok(!guide.includes(w), `GUIDE: ${w}`);
+  for (const w of ['it stains **everything the record holds**', 'records *that* a file changed', 'Its laws live in `src/laws/`']) assert.ok(guide.includes(w), `GUIDE: ${w}`);
+  assert.ok(!flat(read('src/laws/gate.js')).includes('which remains observe-only'), 'gate.js');
+});
+
 runAll('claim-reality');

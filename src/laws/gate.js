@@ -9,8 +9,9 @@
  * while the agent is still working, on the Stop hook, before a turn is allowed
  * to end, and it decides whether a turn is refused (Claude Code's Stop hook here;
  * Cursor's stop hook through src/capture/cursor/law-gate.js, which calls it). It
- * is deliberately built OUTSIDE src/capture/, which remains observe-only and
- * exits zero forever. Nothing here changes what the capture layer does.
+ * is deliberately built OUTSIDE src/capture/, whose capture hooks stay
+ * observe-only and exit zero forever (the two law-gate.js hooks there call this
+ * and exit zero too, refusing by their answer). Nothing here changes what the capture layer does.
  *
  * ── What it emits ──────────────────────────────────────────────────────────
  *

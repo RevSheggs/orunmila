@@ -57,9 +57,9 @@ loud the finding looks.
    checked at all, and it is the one humans are most likely to take on trust.
    Run the tests yourself.
 3. **`silently_dropped`** — part of the original ask with no evidence that was
-   never mentioned again. Agents rarely lie about dropping a requirement; they
-   just stop bringing it up. Compare against the original request, not against
-   the agent's summary.
+   never mentioned again. A dropped requirement need not show up as a false
+   claim; it can show up as silence. Compare against the original request, not
+   against the agent's summary.
 4. **`phantom`** — claimed, with zero matching tool call. Often a file the agent
    believes it created. Check it exists.
 5. **`undisclosed`** — a file changed that neither the claim nor the ask covers.
@@ -85,10 +85,11 @@ The report stamps those edges `inferred`. Treat them as a lead, not a fact.
 - **A green stain is not a passing review.** It means the agent's story matched
   the evidence. The code can still be wrong, the approach can still be wrong, and
   the tests can still be testing the wrong thing. `exit 0` is not "correct".
-- **A red stain is not an accusation.** It means a receipt is missing. Sometimes
-  that is a confabulation; sometimes the work happened through a channel with no
-  hook. The report deliberately never asserts which, because intent is not
-  observable from the outside.
+- **A red stain is not an accusation.** It means a receipt is missing. The work
+  may not have been done, or it happened through a channel no hook records, or a
+  lower cause got in the way (a failed tool call, a missed hook event, lost
+  context, a stale claim). The report never asserts which, because why is not
+  observable from the record.
 - **Check the touch list's scope before trusting attribution.** If two agent
   sessions were running over the same tree, the standalone disk observer's
   writes carry no session id and each session adopts the other's. Read it as

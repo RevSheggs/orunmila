@@ -7,8 +7,9 @@
  * law-gate.js — Claude Code Stop hook entry point for the LAW LAYER.
  *
  * Registered SEPARATELY from stop.js, and that separation is the point.
- * stop.js is capture: observe-only, exits zero, never speaks. This one is the
- * only script in orunmila permitted to refuse anything. Keeping them apart is
+ * stop.js is capture: observe-only, exits zero, never speaks. This one may
+ * refuse a turn's end, by its answer on stdout (it exits zero too; Cursor's
+ * gate has its own, src/capture/cursor/law-gate.js). Keeping them apart is
  * what lets the law layer exist without touching the contract the capture layer
  * has always kept.
  *

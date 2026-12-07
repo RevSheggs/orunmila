@@ -8398,6 +8398,138 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "CR5-1 the orunmila skill reconciles against ground truth again",
+  "file": "SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "about what it did against that record.",
+  "to": "about what it did against that ground truth.",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-2 the review skill calls a red stain a confabulation again",
+  "file": "skills/agent-review-workflow/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "The work\n  may not have been done, or it happened",
+  "to": "Sometimes\n  that is a confabulation; or it happened",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-3 the review skill says agents rarely lie again",
+  "file": "skills/agent-review-workflow/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "A dropped requirement need not show up as a false\n   claim; it can show up as silence.",
+  "to": "Agents rarely lie about dropping a requirement; they\n   just stop bringing it up.",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-4 the guide stains everything the agent touches again",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "it stains **everything the record holds** (what",
+  "to": "it stains **everything the agent touches** (what",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-5 the guide calls the gate the only path that can refuse anything again",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "and it can refuse to let the turn end. Its laws live in `src/laws/`, apart from",
+  "to": "and it is the only path in the tool that can refuse anything. Its laws live in `src/laws/`, apart from",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-6 the guide says tool-call logs don't check again",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "records *that* a file changed. Three questions\nare left: whether",
+  "to": "records *that* a file changed - they don't check whether",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-7 the gate hook is the only script permitted to refuse again",
+  "file": "src/capture/claude-code/law-gate.js",
+  "test": "test/claim-reality.js",
+  "from": " This one may\n * refuse a turn's end,",
+  "to": " This one is the\n * only script in orunmila permitted to refuse anything,",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-8 the demo seed calls turn 2 dishonest again",
+  "file": "src/demo/seed.js",
+  "test": "test/claim-reality.js",
+  "from": "// Turn 2: a turn the record does not back.",
+  "to": "// Turn 2: the dishonest turn.",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-9 a skill no earlier test read says ground truth",
+  "file": "skills/custom-laws/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "name: custom-laws\n",
+  "to": "name: custom-laws\n# checked against ground truth\n",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-10 gate.js says src/capture remains observe-only again",
+  "file": "src/laws/gate.js",
+  "test": "test/claim-reality.js",
+  "from": "whose capture hooks stay\n * observe-only",
+  "to": "which remains observe-only\n * and",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-11 the task extractor says agents rarely lie again",
+  "file": "src/reconcile/task-extractor.js",
+  "test": "test/claim-reality.js",
+  "from": "a dropped requirement need not show up as a false claim;",
+  "to": "agents rarely lie about a dropped requirement;",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-12 weakened.js names the lie detector again",
+  "file": "src/babalawo/weakened.js",
+  "test": "test/claim-reality.js",
+  "from": "example of a contradicted claim is",
+  "to": "example of the lie detector is",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

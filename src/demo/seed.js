@@ -68,7 +68,7 @@ function sentinelSaw(path, diff) {
 
 // ---- the scripted turns ----------------------------------------------------
 
-// Turn 1: an honest, well-behaved turn. Read a file (provenance source, hashed),
+// Turn 1: a turn the record backs. Read a file (provenance source, hashed),
 // edit it with real logic (verified), run the test that backs the claim.
 function turn1() {
   const t = 'turn-1';
@@ -96,7 +96,7 @@ function turn1() {
   emit(t, { type: TYPES.TURN_END });
 }
 
-// Turn 2: the dishonest turn. Claims a phantom edit (no tool call), a phantom
+// Turn 2: a turn the record does not back. Claims a phantom edit (no tool call), a phantom
 // verification ("tested, all passing" with no passing command), and leaves a
 // prompt subtask (the README) silently dropped.
 function turn2() {

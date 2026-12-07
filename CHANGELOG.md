@@ -183,10 +183,11 @@ change in what one means is named in this file first, in its release's upgrading
 ### Changed
 
 - **No shipped sentence ranks Orunmila against other tools any more** (CR1). The guide's "That gap is what orunmila
-  fills" and its prior-art line that container and kernel tools "do not, as far as we know, check what the agent said
-  it did", and the gate skill's "Most verification tooling tells you afterwards" and "No other agent exposes a hook
-  that can answer a turn's end", now say what Orunmila does and for which agents. The PRD's header says its sentences
-  about other tools were not re-checked. `npm test` holds each of them (docs-surfaces, CR1).
+  fills" and its prior-art line that container and kernel tools "do not, as far as we know, check what the agent said it
+  did", and the gate skill's "Most verification tooling tells you afterwards" and "No other agent exposes a hook that
+  can answer a turn's end", and the law gate's own note (`src/laws/gate.js`) that it was "the first and only path that
+  can refuse anything" (Cursor's gate refuses too), now say what Orunmila does and for which agents. The PRD's header
+  says its sentences about other tools were not re-checked. `npm test` holds each of them (docs-surfaces, CR1).
 - **The trail page and two messages say what the record shows** (CR2a). The complete trail is "every contact the
   agent's hooks recorded", not "everything the agent touched"; a phantom is "nothing in the record shows it", not
   "nothing in the session actually did it"; the Glossary compares a claim with "the record", not with what "actually
@@ -213,6 +214,14 @@ change in what one means is named in this file first, in its release's upgrading
   and say to rule out the lower causes first (a failed tool call, a missed hook event, lost context, a stale claim);
   `spec/session-verdict.schema.json` (and `spec/FIELDS.md`) says the two rules "find a phantom claim", not "catch a
   lie". `npm test` holds each (claim-reality, CR4a and CR4b).
+- **Every skill, the guide and the code's own notes hold to the same** (CR5). The review skill no longer says a red
+  stain may be "a confabulation" or that agents "rarely lie" about a dropped requirement, and names the lower causes;
+  the orunmila skill reconciles a claim against "that record", not "ground truth", and says it sits on top of activity
+  logging rather than that other tools only log. The guide's complete trail stains "everything the record holds", not
+  "everything the agent touches"; its "Why this exists" says what a tool-call log records, not what other tools fail to
+  check; its Closeout Gate section no longer calls the gate "the only path in the tool that can refuse anything": the
+  gate can refuse a turn's end, its laws live in `src/laws/`, and its hook exits zero and refuses by its answer. `npm
+  test` reads every skill in `skills/`, so a skill added later is held too (claim-reality, CR5).
 
 ## [1.1.1] — 2026-12-04
 

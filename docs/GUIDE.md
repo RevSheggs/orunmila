@@ -362,11 +362,11 @@ Claude Code, Aider, Gemini CLI and direct API are in `bench-results/`.
 
 Agents narrate confidently regardless of what actually happened underneath.
 "I added validation and tested it" might mean exactly that, or it might mean
-a stub with a comment and no test ever ran. Tool-call logs (agent hooks,
-Gryph, etc.) tell you *that* a file changed - they don't check whether the
-agent's own description of the change was accurate, whether a claimed test
-run actually happened and passed, or whether something got changed that was
-never mentioned at all.
+a stub with a comment and no test ever ran. A tool-call log (agent hooks,
+an audit trail such as Gryph) records *that* a file changed. Three questions
+are left: whether the agent's own description of the change was accurate,
+whether a claimed test run happened and passed, and whether something changed
+that was never mentioned at all.
 
 Orunmila checks those three things. It sits on top of activity logging, not
 in place of it.
@@ -414,9 +414,9 @@ Reconciliation runs against **two** sources, not one:
 The stain model above is *skeptical* - it surfaces only the mismatches. **The
 glove** is orunmila's second lens on the same event log (a feature of the one
 tool, exactly like the Filesystem Sentinel - not a separate product): instead of
-staining only what looks wrong, it stains **everything the agent touches** and
-trails it, so you can answer "what, exactly and completely, did it do" - not just
-"did it lie." In code this lens is the `trail` module and the `orunmila trail`
+staining only what looks wrong, it stains **everything the record holds** (what
+the hooks and the Sentinel recorded) and trails it, so you can answer "what does
+the record show it did" - not only "which claims lack a receipt". In code this lens is the `trail` module and the `orunmila trail`
 command; "the glove" is just its name in the docs and the report.
 
 Picture a dye-stained glove: every file read, every write, every command, every
@@ -462,9 +462,10 @@ in 1.x and is removed no sooner than 2.0.0.
 ## The Closeout Gate
 
 Everything else in Orunmila reads history. The gate speaks while the agent is
-still working — on Claude Code's Stop hook, before a turn is allowed to end. It
-is the only path in the tool that can refuse anything, and it lives deliberately
-outside `src/capture/`, which stays observe-only and exits zero forever.
+still working — on Claude Code's Stop hook, before a turn is allowed to end —
+and it can refuse to let the turn end. Its laws live in `src/laws/`, apart from
+the capture hooks, which stay observe-only and exit zero forever; the gate's own
+hook exits zero too, and refuses by its answer.
 
 ```bash
 orunmila install --agent claude-code --with-gate   # capture + gate

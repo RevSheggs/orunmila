@@ -9,11 +9,12 @@ license: Apache-2.0
 ## Overview
 
 Orunmila hooks into an agent's tool-call lifecycle, captures every file write
-(with a real before/after diff), every command run (with exit code), and every
-other tool call - then reconciles the agent's own claim about what it did
-against that ground truth. It does NOT just log activity (plenty of tools do
-that well, e.g. Gryph). The distinguishing job is reconciliation: did the claim
-match reality, and is there a receipt for it at all. On Claude Code (2.1.64
+through its edit tools (with a real before/after diff), every command run (with
+exit code), and every other tool call - then reconciles the agent's own claim
+about what it did against that record. It sits on top of activity logging (an
+audit trail such as Gryph records what ran), not in place of it: its job is
+reconciliation, did the claim match the record, and is there a receipt for it at
+all. On Claude Code (2.1.64
 and later) it also records the session's other hook events (sessions starting
 and ending, permission requests, subagents, compaction, config and folder
 changes) as `hook_event` rows: recorded, not judged (`orunmila trail --json`

@@ -2843,13 +2843,26 @@ const MUTANTS = [
     from: "process.env.ORUNMILA_EDIT_VERBS === '1' ? EDIT_VERBS : []", to: 'EDIT_VERBS',
     fails: ['the verb list (LD203 (b), LD288)'] },
   // F15 and the one-string odù log (LD287).
-  { id: "F15-1 the raw log's latest observed_at is not read", file: 'src/verify/session.js', test: 'test/scale.js',
-    from: '  return at;\n}\n\nmodule.exports = { verifySession', to: '  return null;\n}\n\nmodule.exports = { verifySession',
-    fails: ['F15 (LD287)'] },
-  { id: "F15-2 orunmila json's generated_at is null", file: 'bin/orunmila.js', test: 'test/closeout.js',
-    // F13 (LD455): repointed; the odù path now dates its feedback from its one checkLog read, not latestObservedAt.
-    from: 'const generatedAt = recs.reduce((a, r) => (r && typeof', to: 'const generatedAt = null && recs.reduce((a, r) => (r && typeof',
-    fails: ['F7 (LD248)'] },
+  {
+  "id": "F15-1 the raw log's latest observed_at is not read",
+  "file": "src/verify/session.js",
+  "test": "test/scale.js",
+  "from": "return { header: recs.length ? recs[0] : null, latest };",
+  "to": "return { header: recs.length ? recs[0] : null, latest: null };",
+  "fails": [
+    "F15 (LD287)"
+  ]
+},
+  {
+  "id": "F15-2 orunmila json's generated_at is null",
+  "file": "bin/orunmila.js",
+  "test": "test/closeout.js",
+  "from": "const { header, latest: generatedAt } =",
+  "to": "const generatedAt = null; const { header } =",
+  "fails": [
+    "F7 (LD248)"
+  ]
+},
   { id: 'OS1-1 the resume reads the odù log as one string', file: 'src/opon/intake/live.js', test: 'test/scale.js',
     from: 'disk = fs.readFileSync(st.file);', to: "disk = Buffer.from(fs.readFileSync(st.file, 'utf8'));",
     fails: ['the one-string odù log (LD287)'] },
@@ -7205,10 +7218,10 @@ MUTANTS.push({
 
 MUTANTS.push({
   "id": "HK34-F13-1 the odù path takes no header",
-  "file": "bin/orunmila.js",
+  "file": "src/verify/session.js",
   "test": "test/feedback-verdicts.js",
-  "from": "const header = recs.length ? recs[0] : null;",
-  "to": "const header = null;",
+  "from": "return { header: recs.length ? recs[0] : null, latest };",
+  "to": "return { header: null, latest };",
   "fails": [
     "F12: the odù log's feedback",
     "F12: a header line longer"
@@ -7217,10 +7230,10 @@ MUTANTS.push({
 
 MUTANTS.push({
   "id": "HK34-F13-2 the records are kept in their wrappers",
-  "file": "bin/orunmila.js",
+  "file": "src/verify/session.js",
   "test": "test/feedback-verdicts.js",
-  "from": "const recs = raw ? raw.records.map((r) => r.rec) : [];",
-  "to": "const recs = raw ? raw.records : [];",
+  "from": "const recs = checkLog(dir, 'raw').records.map((r) => r.rec);",
+  "to": "const recs = checkLog(dir, 'raw').records;",
   "fails": [
     "F12: the odù log's feedback",
     "F12: a header line longer",
@@ -7230,10 +7243,10 @@ MUTANTS.push({
 
 MUTANTS.push({
   "id": "HK34-F13-3 an unchecked first line names the agent",
-  "file": "bin/orunmila.js",
+  "file": "src/verify/session.js",
   "test": "test/feedback-verdicts.js",
-  "from": "const header = recs.length ? recs[0] : null;",
-  "to": "const header = recs.length ? recs[0] : JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'raw.jsonl'), 'utf8').split('\\n')[0]);",
+  "from": "return { header: recs.length ? recs[0] : null, latest };",
+  "to": "return { header: recs.length ? recs[0] : JSON.parse(fs.readFileSync(partFile(dir, 'raw', 1), 'utf8').split('\\n')[0]), latest };",
   "fails": [
     "F13: the odù log's feedback takes no agent"
   ]
@@ -7241,10 +7254,10 @@ MUTANTS.push({
 
 MUTANTS.push({
   "id": "HK34-F13-4 the feedback is dated by the earliest record",
-  "file": "bin/orunmila.js",
+  "file": "src/verify/session.js",
   "test": "test/feedback-verdicts.js",
-  "from": "(a === null || r.observed_at > a) ? r.observed_at : a), null);\n    const header",
-  "to": "(a === null || r.observed_at < a) ? r.observed_at : a), null);\n    const header",
+  "from": "(latest === null || r.observed_at > latest)",
+  "to": "(latest === null || r.observed_at < latest)",
   "fails": [
     "F13: the odù log's feedback is dated"
   ]
@@ -7276,8 +7289,8 @@ MUTANTS.push({
   "id": "HK34-F13-7 the header is read without a raw log",
   "file": "bin/orunmila.js",
   "test": "test/feedback-verdicts.js",
-  "from": "const raw = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ?",
-  "to": "const raw = false ?",
+  "from": "const { header, latest: generatedAt } = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ?",
+  "to": "const { header, latest: generatedAt } = false ?",
   "fails": [
     "F12: the odù log's feedback",
     "F12: a header line longer",
@@ -7300,7 +7313,7 @@ MUTANTS.push({
   "id": "HK34-F14-2 the glossary's Glove leaves the recorder out",
   "file": "src/render/trail-visual.js",
   "test": "test/tools-34.js",
-  "from": "command and claim. On Claude Code (2.1.64 and later) it also records",
+  "from": "command and claim. On Claude Code (${ASYNC_FLOOR} and later) it also records",
   "to": "command and claim. It also records",
   "fails": [
     "F14: the trail glossary"
@@ -7311,8 +7324,8 @@ MUTANTS.push({
   "id": "HK34-F14-3 the hook events entry says they are judged",
   "file": "src/render/trail-visual.js",
   "test": "test/tools-34.js",
-  "from": "when it came. Recorded, not judged: no claim",
-  "to": "when it came. Judged: each claim",
+  "from": "where there was one. Recorded, not judged: no claim",
+  "to": "where there was one. Judged: each claim",
   "fails": [
     "F14: the trail glossary"
   ]

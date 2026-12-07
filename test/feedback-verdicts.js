@@ -117,12 +117,11 @@ it("F13: the odù log's feedback is dated by the raw log's latest observed_at", 
   }
 });
 
-it('F12: a header line longer than one block read is read whole, and only that line', () => {
+it('F12: a header line longer than 64 KB, followed by a longer prompt, still names the agent', () => {
   const base = tmpDir();
   try {
-    // The reader takes 64 KB at a time. This header is about 70 KB, so it spans two blocks; the prompt after it is about
-    // 70 KB more, so a third block starts inside the prompt's line, and a reader that went on past the newline would
-    // join a piece of it to the header.
+    // HR6: F12's 64 KB block reader is gone (F13: one checkLog read). The case stays: a header of about 70 KB, then a
+    // prompt of about 70 KB, must still give the header whole and nothing of the line after it.
     const home2 = home(base, { verdictLog: false, config: { pad: 'x'.repeat(70000) }, prompt: 'p'.repeat(70000) });
     const out = json({ ...home2, ORUNMILA_FEEDBACK_FROM_ODU: '1' });
     assert.strictEqual(out.agent, 'claude-code');

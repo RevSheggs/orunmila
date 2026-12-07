@@ -529,14 +529,16 @@ function verifySession(dir) {
 }
 
 /**
- * F15 (LD287): the latest observed_at among the raw log's records (its header and marks, across its parts), read a line
- * at a time as checkLog reads it, never as one string; null when there is none. A log that does not verify gives its
- * records up to the line that broke.
+ * F15 (LD287), F13 and HR6 (LD455, LD458): one read of a session's raw log, a line at a time as checkLog reads it, never
+ * as one string. `latest`: the latest observed_at among its records (its header and marks, across its parts); `header`:
+ * its first record when that line verifies, else null. A log that does not verify gives its records up to the line that
+ * broke, so a header whose own line verifies is kept though a later line breaks (the verdicts' path refuses that log).
  */
-function latestObservedAt(dir) {
-  let at = null;
-  for (const { rec } of checkLog(dir, 'raw').records) if (rec && typeof rec.observed_at === 'string' && (at === null || rec.observed_at > at)) at = rec.observed_at;
-  return at;
+function rawSummary(dir) {
+  const recs = checkLog(dir, 'raw').records.map((r) => r.rec);
+  let latest = null;
+  for (const r of recs) if (r && typeof r.observed_at === 'string' && (latest === null || r.observed_at > latest)) latest = r.observed_at;
+  return { header: recs.length ? recs[0] : null, latest };
 }
 
-module.exports = { verifySession, checkLog, failWords, unverifiedRawMarks, fileWords, latestObservedAt };
+module.exports = { verifySession, checkLog, failWords, unverifiedRawMarks, fileWords, rawSummary };

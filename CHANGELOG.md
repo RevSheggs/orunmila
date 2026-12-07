@@ -120,9 +120,10 @@ change in what one means is named in this file first, in its release's upgrading
 
 - **`orunmila json` and `orunmila feedback` name the session's agent** (F10, from Fable's round 3). Their `agent` was
   `null` for every session: it was looked for as `agent_id` on any row of the whole log, and rows carry `agent`. It is
-  now the agent the session's own rows name (never the Sentinel's `fs-sentinel`), else the session header's when the
-  session is only in the intake's log, on both the verdicts' and the odù log's path (F12): an adapter's id, from a
-  header that passes the log's chain check (F13). `orunmila stats` no longer
+  now the agent the session's own rows name (never the Sentinel's `fs-sentinel`), else the session header's when no row of
+  the session names an adapter (a session only in the intake's log, or one the old log holds only Sentinel rows of),
+  on both the verdicts' and the odù log's path (F12): an adapter's id, from a header whose own line passes the log's
+  chain check (F13). `orunmila stats` no longer
   counts a session whose record opens on a Sentinel row under `fs-sentinel`, and counts one whose rows name only an
   agent Orunmila has no adapter for under `unknown`, where before it used that name.
 - **The accuracy figures in the README, the guide, both skills an agent reads and the measurement write-up are the

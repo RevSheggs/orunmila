@@ -1077,7 +1077,10 @@ function glossaryHtml() {
     if (quote) {
       if (c === '\\') i++;
       else if (c === quote) quote = null;
-    } else if (c === '/' && page[i + 1] === '/') i = page.indexOf('\n', i); // a line comment: its apostrophes open nothing
+    } else if (c === '/' && page[i + 1] === '/') {
+      const nl = page.indexOf('\n', i); // a line comment: its apostrophes open nothing
+      i = nl < 0 ? page.length : nl; // HR6 (T7): a comment at the very end ends the scan, never restarts it
+    }
     else if (c === "'" || c === '"') quote = c;
     else if (c === '{') depth++;
     else if (c === '}' && --depth === 0) end = i + 1;
@@ -1094,7 +1097,8 @@ function glossaryHtml() {
 it('F14: the trail glossary defines "Hook events recorded", and its Glove names the recorder', () => {
   const html = glossaryHtml();
   const entry = (term) => (html.split(`<b>${term}</b>: `)[1] || '').split('</div>')[0];
-  assert.ok(entry('The Glove').includes('On Claude Code (2.1.64 and later) it also records the session'), entry('The Glove'));
+  const { ASYNC_FLOOR } = require('../src/capture/claude-events');
+  assert.ok(entry('The Glove').includes(`On Claude Code (${ASYNC_FLOOR} and later) it also records the session`), entry('The Glove'));
   const hooks = entry('Hook events recorded');
   for (const words of ['recorder', 'Recorded, not judged', 'orunmila trail --json']) assert.ok(hooks.includes(words), `${words}: ${hooks}`);
 });

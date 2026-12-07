@@ -2209,13 +2209,10 @@ function cmdJson() {
     }
     // F7 (LD248): the old path's generated_at is its latest event's time; here, the latest observed_at of the raw log beside
     // the odù log. F15 (LD287): read a line at a time, never as one string (a raw log can pass V8's longest, about 512 MB).
-    // F12, F13 (LD454, LD455): the agent as the verdicts' feedback names it: the old log's rows, else the session header,
-    // the raw log's first record. One chain-checked read gives both that and the latest observed_at, so a header the
-    // check refuses names no agent, as on the verdicts' path.
-    const raw = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ? require('../src/verify/session').checkLog(path.dirname(file), 'raw') : null;
-    const recs = raw ? raw.records.map((r) => r.rec) : [];
-    const generatedAt = recs.reduce((a, r) => (r && typeof r.observed_at === 'string' && (a === null || r.observed_at > a) ? r.observed_at : a), null);
-    const header = recs.length ? recs[0] : null;
+    // F12, F13, HR6 (LD454, LD455, LD458): the agent as the verdicts' feedback names it: the old log's rows, else the session
+    // header, the raw log's first record. One chain-checked read (rawSummary) gives both that and the latest observed_at,
+    // so a header whose own line the check refuses names no agent.
+    const { header, latest: generatedAt } = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ? require('../src/verify/session').rawSummary(path.dirname(file)) : { header: null, latest: null };
     return feedbackFromOdu({ sessionId, agent: detectAgent(sessionId, header), oduText: fs.readFileSync(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
   };
   // BB9 (LD273): the verdicts' feedback with ORUNMILA_FEEDBACK_FROM_VERDICTS=1, in the same 1.0 shape; with --side-by-side, beside the old path's.

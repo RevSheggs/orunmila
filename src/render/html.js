@@ -19,6 +19,7 @@
  */
 
 const { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
+const { ASYNC_FLOOR } = require('../capture/claude-events'); // HR6 (T6): the recorder's floor, one source
 
 // HTML1 (LD305): one palette for the page. The outcomes the tabs also show take the tabs' colours; the ask outcomes
 // only this file shows add theirs. Before, the header and the tabs gave one outcome two colours.
@@ -241,7 +242,7 @@ function renderHookEvents(trail) {
   const list = Array.isArray(trail.hook_events) ? trail.hook_events : [];
   if (!list.length) {
     return `<h2 class="trail-h">Hook events recorded</h2>
-  <p class="dim">No hook events recorded for this session. The recorder runs only where <code>orunmila install</code> wired it (Claude Code 2.1.64 and later, with the version known), and a trail read from the intake's log does not carry them.</p>`;
+  <p class="dim">No hook events recorded for this session. The recorder runs only where <code>orunmila install</code> wired it (Claude Code ${ASYNC_FLOOR} and later, with the version known), and a trail read from the intake's log does not carry them.</p>`;
   }
   const counts = new Map();
   for (const h of list) counts.set(h.hook, (counts.get(h.hook) || 0) + 1);

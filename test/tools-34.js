@@ -341,4 +341,157 @@ it('E2: the capture hooks do not load the recorder\'s field module: loading core
   assert.strictEqual(r.stdout, 'false', r.stderr);
 });
 
+// E3a (LD438, LD439): install wires the recorder, async, to each recorded event the Claude Code version has; never with no
+// version known, never to WorktreeCreate or WorktreeRemove; an install run again adds and takes out only the recorder's
+// own entries; uninstall takes them out.
+const isRec = (h) => h && h.type === 'command' && /record-event\.js/.test(String(h.command));
+const recEvents = (s) => Object.keys(s.hooks || {}).filter((ev) => s.hooks[ev].some((e) => (e.hooks || []).some(isRec))).sort();
+function scratch() {
+  const os = require('os');
+  return { home: fs.mkdtempSync(path.join(os.tmpdir(), 'e3-home-')), proj: fs.mkdtempSync(path.join(os.tmpdir(), 'e3-proj-')) };
+}
+function done(t) {
+  rmrf(t.home);
+  rmrf(t.proj);
+}
+
+it('E3a: a fresh install for 2.1.336 records all 26 other events, async, through the starter; FileChanged has no matcher; 33 events in all', () => {
+  const t = scratch();
+  try {
+    const r = installIn(t.proj, t.home, ['--claude-version', '2.1.336']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const s = settingsOf(t.proj);
+    assert.deepStrictEqual(recEvents(s), [...ce.RECORDED].sort());
+    assert.strictEqual(Object.keys(s.hooks).length, 33, Object.keys(s.hooks).join(' '));
+    assert.ok(!('WorktreeCreate' in s.hooks) && !('WorktreeRemove' in s.hooks));
+    const stopCmd = s.hooks.Stop[0].hooks[0].command;
+    for (const ev of ce.RECORDED) {
+      const want = { hooks: [{ type: 'command', command: stopCmd.replace('stop.js', 'record-event.js'), async: true }] };
+      if (ev !== 'FileChanged') want.matcher = '*';
+      assert.deepStrictEqual(s.hooks[ev], [want], ev);
+    }
+    assert.ok(/recorder/i.test(r.stdout) && /26/.test(r.stdout), r.stdout);
+    assert.ok(/WorktreeCreate and WorktreeRemove are never hooked/.test(r.stdout), r.stdout);
+  } finally {
+    done(t);
+  }
+});
+
+it('E3a: the recorder hook install wrote runs: its command, given an event, writes a hook_event row', () => {
+  const t = scratch();
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0);
+    const cmd = settingsOf(t.proj).hooks.CwdChanged[0].hooks[0].command;
+    const ohome = path.join(t.home, '.orunmila');
+    const r = spawnSync(cmd, { shell: true, cwd: t.proj, encoding: 'utf8', input: JSON.stringify({ ...B, hook_event_name: 'CwdChanged', old_cwd: '/a', new_cwd: '/b' }), env: { ...process.env, HOME: t.home, USERPROFILE: t.home, ORUNMILA_HOME: ohome } });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const row = readEvents(ohome).find((e) => e.type === 'hook_event');
+    assert.deepStrictEqual(row && [row.hook, row.fields], ['CwdChanged', { old_cwd: '/a', new_cwd: '/b' }]);
+  } finally {
+    done(t);
+  }
+});
+
+it('E3a: for 2.1.100 only the events it has; for 2.1.63 (before async) and with no version known, none, and it says how to add them', () => {
+  for (const [v, want] of [['2.1.100', ce.recordedFor('2.1.100').wire], ['2.1.63', []], ['unknown', []]]) {
+    const t = scratch();
+    try {
+      const r = installIn(t.proj, t.home, ['--claude-version', v]);
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      assert.deepStrictEqual(recEvents(settingsOf(t.proj)), [...want].sort(), v);
+      if (v === 'unknown') assert.ok(/--claude-version X\.Y\.Z/.test(r.stdout) && /recorder/i.test(r.stdout), r.stdout);
+      else assert.ok(r.stdout.includes(ce.recordedFor(v).lacks[0]), `${v} names what it lacks: ${r.stdout}`);
+    } finally {
+      done(t);
+    }
+  }
+  assert.ok(ce.recordedFor('2.1.100').wire.length > 0 && ce.recordedFor('2.1.100').lacks.length > 0, 'a version between: some of each');
+});
+
+it("E3a: an install run again adds the recorder where the version now has it, takes only the recorder's own entries out where it lacks it, and with no version known changes nothing", () => {
+  const t = scratch();
+  const file = () => path.join(t.proj, '.claude', 'settings.json');
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.100']).status, 0);
+    const up = installIn(t.proj, t.home, ['--claude-version', '2.1.336']);
+    assert.strictEqual(up.status, 0, up.stdout + up.stderr);
+    assert.deepStrictEqual(recEvents(settingsOf(t.proj)), [...ce.RECORDED].sort());
+    assert.ok(new RegExp(`the recorder on ${ce.recordedFor('2.1.100').lacks.length} events`).test(up.stdout), up.stdout);
+    const s = settingsOf(t.proj);
+    s.hooks.PostModelSwitch.push({ matcher: '*', hooks: [{ type: 'command', command: 'node ./mine.js' }] }); // the user's own
+    fs.writeFileSync(file(), JSON.stringify(s, null, 2));
+    const down = installIn(t.proj, t.home, ['--claude-version', '2.1.100']);
+    assert.strictEqual(down.status, 0, down.stdout + down.stderr);
+    const after = settingsOf(t.proj);
+    assert.deepStrictEqual(recEvents(after), [...ce.recordedFor('2.1.100').wire].sort());
+    assert.deepStrictEqual(after.hooks.PostModelSwitch, [{ matcher: '*', hooks: [{ type: 'command', command: 'node ./mine.js' }] }], "the user's own kept");
+    assert.ok(!('PreSkillShellCommand' in after.hooks), 'an emptied event is removed');
+    // The capture hooks as they were, but Interrupt (2.1.335), which 2.1.100 lacks, so the gated sync takes it out (S4b).
+    assert.deepStrictEqual(Object.keys(after.hooks).filter((ev) => !ce.RECORDED.includes(ev)).sort(), Object.keys(s.hooks).filter((ev) => !ce.RECORDED.includes(ev) && ev !== 'Interrupt').sort(), 'the capture hooks untouched');
+    const before = fs.readFileSync(file(), 'utf8');
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', 'unknown']).status, 0);
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), before, 'unknown: nothing changed');
+  } finally {
+    done(t);
+  }
+});
+
+it('E3a: a change to the recorder alone is written: 2.1.334 to 2.1.331 takes out PreSkillShellCommand (2.1.332) and nothing else', () => {
+  const t = scratch();
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.334']).status, 0);
+    const before = settingsOf(t.proj);
+    assert.ok('PreSkillShellCommand' in before.hooks && !('Interrupt' in before.hooks));
+    const r = installIn(t.proj, t.home, ['--claude-version', '2.1.331']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const after = settingsOf(t.proj);
+    delete before.hooks.PreSkillShellCommand;
+    assert.deepStrictEqual(after, before);
+    assert.ok(/Taken out: the recorder from 1 event /.test(r.stdout), r.stdout);
+  } finally {
+    done(t);
+  }
+});
+
+it('E3a: uninstall takes every recorder entry out; a recorder from another copy makes a plain install refuse, as a capture hook does', () => {
+  const t = scratch();
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0);
+    assert.deepStrictEqual(recEvents(settingsOf(t.proj)), [...ce.RECORDED].sort(), 'there to take out');
+    const u = spawnSync(process.execPath, [BIN, 'uninstall', '--agent', 'claude-code'], { cwd: t.proj, encoding: 'utf8', env: { ...process.env, HOME: t.home, USERPROFILE: t.home, ORUNMILA_HOME: path.join(t.home, '.orunmila') } });
+    assert.strictEqual(u.status, 0, u.stdout + u.stderr);
+    assert.deepStrictEqual(recEvents(settingsOf(t.proj)), []);
+    fs.writeFileSync(path.join(t.proj, '.claude', 'settings.json'), JSON.stringify({ hooks: { SessionStart: [{ matcher: '*', hooks: [{ type: 'command', command: 'node "/elsewhere/orunmila/src/capture/claude-code/record-event.js"', async: true }] }] } }));
+    const r = installIn(t.proj, t.home, ['--claude-version', '2.1.336']);
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(/Refusing to install/.test(r.stderr) && /record-event\.js/.test(r.stderr), r.stderr);
+    const u2 = spawnSync(process.execPath, [BIN, 'uninstall', '--agent', 'claude-code'], { cwd: t.proj, encoding: 'utf8', env: { ...process.env, HOME: t.home, USERPROFILE: t.home, ORUNMILA_HOME: path.join(t.home, '.orunmila') } });
+    assert.strictEqual(u2.status, 0, u2.stdout + u2.stderr);
+    assert.deepStrictEqual(recEvents(settingsOf(t.proj)), [], 'a recorder named by its own path is Orunmila\'s too');
+  } finally {
+    done(t);
+  }
+});
+
+it("E3a: the recorder sits beside the intake's SessionStart sender, and going below 2.1.64 takes the recorder out and leaves the sender", () => {
+  const t = scratch();
+  const sender = (s) => (s.hooks.SessionStart || []).flatMap((e) => e.hooks).filter((h) => /intake-send\.js/.test(String(h.command)));
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--intake', '--claude-version', 'unknown']).status, 0);
+    assert.strictEqual(sender(settingsOf(t.proj)).length, 1);
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0);
+    let s = settingsOf(t.proj);
+    assert.strictEqual(sender(s).length, 1, 'the sender kept');
+    assert.ok(recEvents(s).includes('SessionStart'), 'the recorder added beside it');
+    const down = installIn(t.proj, t.home, ['--claude-version', '2.1.63']);
+    assert.strictEqual(down.status, 0, down.stdout + down.stderr);
+    s = settingsOf(t.proj);
+    assert.deepStrictEqual(recEvents(s), []);
+    assert.strictEqual(sender(s).length, 1, 'the sender kept');
+    assert.ok(/2\.1\.64/.test(down.stdout), down.stdout);
+  } finally {
+    done(t);
+  }
+});
+
 runAll();

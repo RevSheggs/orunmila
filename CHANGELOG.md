@@ -26,6 +26,11 @@ change in what one means is named in this file first, in its release's upgrading
   version it finds has them (`claude --version`, or `--claude-version X.Y.Z`), and takes Orunmila's own entries out of
   either when the version found lacks it; your own hooks are never touched. With no version known it changes neither,
   and says how to give one. To get the two new events on an existing install: update, then run `orunmila install`.
+- **`orunmila install` writes up to 26 more hook events** (E3): the recorder, on each Claude Code event the version it
+  finds has (from 2.1.64), each entry `async: true`. Run again, it adds the recorder where the version now has an event
+  and takes only the recorder's own entries out where it lacks one; your own hooks and Orunmila's capture hooks are not
+  touched. With no version known it writes none and changes none, and says how to give one. To get them on an existing
+  install: update, then run `orunmila install`. `orunmila uninstall` takes them out with the rest.
 - **`orunmila install` run again changes the matcher of Orunmila's own PreToolUse hook** from `Write|Edit|MultiEdit` to
   `Write|Edit|MultiEdit|NotebookEdit`, and says so, so a NotebookEdit's notebook is snapshotted before it changes. Only an
   entry running Orunmila's `pre-tool-use.js` with exactly the old matcher is changed; one you edited is left as it is.
@@ -52,8 +57,10 @@ change in what one means is named in this file first, in its release's upgrading
   `hook_event` row per event (session start and end, setup, permission requests and denials, subagents, tasks,
   compaction, config and folder changes, model switches, MCP elicitations and the rest), with the event's names, ids,
   paths and counts; text that carries content is kept as its length only (docs/SCHEMA.md). A row has no `turn_id`, so
-  no claim is judged on it, and recording never starts a turn. It prints nothing. `orunmila install` does not wire it
-  yet.
+  no claim is judged on it, and recording never starts a turn. It prints nothing. `orunmila install` wires it (E3) to
+  each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the agent; from Claude
+  Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are never hooked: a hook
+  there replaces Claude Code's own worktree handling.
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
   (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
 - **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook

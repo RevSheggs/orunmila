@@ -61,7 +61,7 @@ function mergeClaudeHook(settings, eventName, matcher, command) {
  * words with their quotes taken off; and every command hook in a settings object whose script is not there (a package
  * runner's cache cleared, a copy moved), as [{ event, script }]. Such a hook runs nothing, so it records nothing.
  */
-const ORUNMILA_SCRIPTS = ['orunmila-start.js', 'user-prompt-submit.js', 'pre-tool-use.js', 'post-tool-use.js', 'stop.js', 'law-gate.js', 'intake-send.js', 'connector.js'];
+const ORUNMILA_SCRIPTS = ['orunmila-start.js', 'user-prompt-submit.js', 'pre-tool-use.js', 'post-tool-use.js', 'stop.js', 'law-gate.js', 'intake-send.js', 'connector.js', 'record-event.js'];
 /** The command's words, quotes taken off, and the index of the first that names one of Orunmila's scripts (or -1). */
 function scriptOf(command) {
   const words = [];
@@ -110,7 +110,7 @@ function missingHookScripts(settings) {
   return out;
 }
 
-// The four purpose-named Claude-Code capture scripts. We detect an existing
+// The purpose-named Claude-Code capture scripts (E3a, 1.2.0: the recorder too). We detect an existing
 // install by SCRIPT BASENAME (not full command string) so that a second install
 // pointing at a DIFFERENT copy of orunmila (e.g. ~/.claude/orunmila/... vs
 // tools/orunmila/...) is caught. Two live registrations double every captured
@@ -121,6 +121,7 @@ const CLAUDE_HOOK_BASENAMES = [
   'pre-tool-use.js',
   'post-tool-use.js',
   'stop.js',
+  'record-event.js',
 ];
 
 // Find any already-registered orunmila capture hook in a Claude settings object,
@@ -245,7 +246,7 @@ function lensState({ agentId = 'claude-code', global = false } = {}) {
 const orunmilaHome = () => process.env.ORUNMILA_HOME || path.join(os.homedir(), '.orunmila');
 const hookFor = (rel) => require('../src/runtime/install').hookCommand(orunmilaHome(), rel);
 
-function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: [] } } = {}) {
+function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: [] }, recorded = { known: false, wire: [], lacks: [] } } = {}) {
   const settings = readJson(p, {});
   const existing = findExistingClaudeHooks(settings);
   if (existing.length) {
@@ -276,8 +277,72 @@ function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: 
   mergeClaudeHook(settings, 'Stop', '*', s('stop.js'));
   // S4b (D-INST): StopFailure and Interrupt, each to stop.js (D-WIRE), only for a Claude Code known to have it.
   for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', s('stop.js'));
+  syncRecordedEvents(settings, recorded); // E3a: the recorder, on each recorded event this version has
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
   return { installed: true };
+}
+
+/**
+ * E3a (1.2.0, all 34 hooks; LD438, LD439): the recorder's entries. Each runs record-event.js through the starter with
+ * `async: true`, so it never slows or steers the agent; FileChanged's has no matcher (one would name files for Claude
+ * Code to watch). syncRecordedEvents makes them match a known version: each recorded event it has and the recorder is
+ * not on gets one; each it lacks (or the async hooks the recorder needs, before 2.1.64) loses the recorder's own
+ * entries only, never another Orunmila hook or the user's. An unknown version changes nothing. Returns { added, removed }.
+ */
+const RECORDER = 'record-event.js';
+const isRecorder = (h) => ourHook(h) && hookScript(h) === RECORDER;
+function recorderEntry(ev) {
+  const matcher = require('../src/capture/claude-events').matcherFor(ev);
+  const hook = { type: 'command', command: hookFor(`src/capture/claude-code/${RECORDER}`), async: true };
+  return matcher === null ? { hooks: [hook] } : { matcher, hooks: [hook] };
+}
+function syncRecordedEvents(settings, recorded) {
+  const added = [];
+  const removed = [];
+  if (!recorded.known) return { added, removed };
+  settings.hooks = settings.hooks || {};
+  for (const ev of recorded.wire) {
+    const list = Array.isArray(settings.hooks[ev]) ? settings.hooks[ev] : [];
+    if (list.some((e) => ((e && e.hooks) || []).some(isRecorder))) continue;
+    settings.hooks[ev] = [...list, recorderEntry(ev)];
+    added.push(ev);
+  }
+  for (const ev of recorded.lacks) {
+    if (!Array.isArray(settings.hooks[ev])) continue;
+    let out = 0;
+    const kept = settings.hooks[ev]
+      .map((e) => {
+        if (!e || !Array.isArray(e.hooks)) return e;
+        const left = e.hooks.filter((h) => !isRecorder(h));
+        out += e.hooks.length - left.length;
+        return { ...e, hooks: left };
+      })
+      .filter((e) => !e || !Array.isArray(e.hooks) || e.hooks.length);
+    if (!out) continue;
+    if (kept.length) settings.hooks[ev] = kept;
+    else delete settings.hooks[ev];
+    removed.push(ev);
+  }
+  return { added, removed };
+}
+
+/** E3a: what install says about the recorder; `cmd`, the install to run again. */
+function sayRecordedEvents(cv, recorded, cmd = 'orunmila install') {
+  const ce = require('../src/capture/claude-events');
+  const all = ce.RECORDED.length;
+  if (!recorded.known) {
+    console.log(`The recorder for Claude Code's other ${all} hook events is not written either, for the same reason. To add it: ${cmd} --claude-version X.Y.Z`);
+  } else {
+    if (recorded.wire.length) {
+      console.log(`The recorder takes ${recorded.wire.length} of Claude Code's other ${all} hook events (async: it never slows or steers the agent;`);
+      console.log('it keeps names, ids, paths and counts, and text that carries content as its length only).');
+    }
+    if (recorded.lacks.length) {
+      const why = ce.atLeast(cv.version, ce.ASYNC_FLOOR) ? 'does not have them' : `runs no hook in the background (from ${ce.ASYNC_FLOOR}), which the recorder needs`;
+      console.log(`Not recorded, as Claude Code ${cv.version} ${why}: ${recorded.lacks.join(', ')}. Install again after updating Claude Code to add them.`);
+    }
+  }
+  console.log(`${Object.keys(ce.NOT_WIRED).join(' and ')} are never hooked: ${ce.NOT_WIRED.WorktreeCreate}.\n`);
 }
 
 /**
@@ -552,6 +617,7 @@ function cmdInstall() {
   // before anything is written. S5b (D-S5-INST): --intake looks it up too, for the same two events.
   let cv = null;
   let gated = { known: false, wire: [], lacks: [] };
+  let recorded = { known: false, wire: [], lacks: [] }; // E3a: the recorder's events for this version
   const vi = args.indexOf('--claude-version');
   if (vi !== -1 || (adapter.id === 'claude-code' && !args.includes('--gate-only'))) {
     const ce = require('../src/capture/claude-events');
@@ -562,6 +628,7 @@ function cmdInstall() {
       return;
     }
     gated = ce.gatedFor(cv.version);
+    recorded = ce.recordedFor(cv.version);
     if (adapter.id !== 'claude-code') console.log(`--claude-version is for claude-code; ${adapter.label}'s hooks do not depend on it.`);
   }
   const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
@@ -641,10 +708,18 @@ function cmdInstall() {
     const settings = readJson(p, {});
     const sync = syncGatedEvents(settings, gated);
     const matcherMoved = syncPreToolMatcher(settings); // H5a
-    if (sync.added.length || sync.removed.length || matcherMoved) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    const rec = syncRecordedEvents(settings, recorded); // E3a
+    if (sync.added.length || sync.removed.length || matcherMoved || rec.added.length || rec.removed.length) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
     sayGatedEvents(cv, gated);
+    sayRecordedEvents(cv, recorded);
     if (matcherMoved) console.log("Orunmila's PreToolUse hook now also snapshots a NotebookEdit's notebook before it runs, so its change is recorded as a file write.");
-    const did = [sync.added.length ? `Added: ${sync.added.join(', ')}.` : 'No hook was added.', sync.removed.length ? `Taken out (this Claude Code has no such event): Orunmila's ${sync.removed.join(', ')}.` : ''].filter(Boolean).join(' ');
+    const plural = (n) => `${n} event${n === 1 ? '' : 's'}`;
+    const added = [...sync.added, ...(rec.added.length ? [`the recorder on ${plural(rec.added.length)}`] : [])];
+    const did = [
+      added.length ? `Added: ${added.join(', ')}.` : 'No hook was added.',
+      sync.removed.length ? `Taken out (this Claude Code has no such event): Orunmila's ${sync.removed.join(', ')}.` : '',
+      rec.removed.length ? `Taken out: the recorder from ${plural(rec.removed.length)} this Claude Code cannot record.` : '',
+    ].filter(Boolean).join(' ');
     console.log(`Orunmila is already installed in ${p}: its hooks run that starter, which now runs ${rt.version}. ${did}`);
     return;
   }
@@ -751,8 +826,11 @@ function cmdInstall() {
   }
 
   if (adapter.id === 'claude-code') {
-    const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, gated });
-    if (res && res.installed) sayGatedEvents(cv, gated);
+    const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, gated, recorded });
+    if (res && res.installed) {
+      sayGatedEvents(cv, gated);
+      sayRecordedEvents(cv, recorded);
+    }
     if (res && res.installed === false) {
       captureInstalled = false;
       if (!wantsGate) {

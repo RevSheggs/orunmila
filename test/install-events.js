@@ -15,6 +15,8 @@ const { assert, fs, path, ROOT, tmpDir, rmrf, it, runAll, WINDOWS } = require('.
 
 const BIN = path.join(ROOT, 'bin', 'orunmila.js');
 const BASE_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'];
+// E3a (1.2.0): with a version known, the recorder's events follow, in the hooks reference's order (claude-events.js).
+const { RECORDED, recordedFor } = require('../src/capture/claude-events');
 
 function machine() {
   const base = fs.realpathSync(tmpDir());
@@ -23,6 +25,7 @@ function machine() {
   m.data = path.join(m.home, '.orunmila');
   m.settings = path.join(m.proj, '.claude', 'settings.json');
   m.stopCmd = `node "${path.join(m.data, 'bin', 'orunmila-start.js')}" src/capture/claude-code/stop.js`;
+  m.recCmd = `node "${path.join(m.data, 'bin', 'orunmila-start.js')}" src/capture/claude-code/record-event.js`;
   m.senderCmd = `node "${path.join(m.data, 'bin', 'orunmila-start.js')}" src/capture/claude-code/intake-send.js`;
   return m;
 }
@@ -41,7 +44,7 @@ it('S4b: a fresh install for Claude Code 2.1.336 writes StopFailure and Interrup
     const r = install(m, { version: '2.1.336' });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     const s = read(m);
-    assert.deepStrictEqual(Object.keys(s.hooks), [...BASE_EVENTS, 'StopFailure', 'Interrupt']);
+    assert.deepStrictEqual(Object.keys(s.hooks), [...BASE_EVENTS, 'StopFailure', 'Interrupt', ...RECORDED]);
     for (const ev of ['StopFailure', 'Interrupt']) assert.deepStrictEqual(s.hooks[ev], [{ matcher: '*', hooks: [{ type: 'command', command: m.stopCmd }] }], ev);
     assert.ok(r.stdout.includes('2.1.336'), r.stdout);
   } finally {
@@ -54,7 +57,7 @@ it('S4b: a fresh install for 2.1.100 writes StopFailure and not Interrupt (from 
   try {
     const r = install(m, { version: '2.1.100' });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-    assert.deepStrictEqual(Object.keys(read(m).hooks), [...BASE_EVENTS, 'StopFailure']);
+    assert.deepStrictEqual(Object.keys(read(m).hooks), [...BASE_EVENTS, 'StopFailure', ...recordedFor('2.1.100').wire]);
     assert.ok(r.stdout.includes('2.1.335'), r.stdout);
   } finally {
     rmrf(m.base);
@@ -81,7 +84,7 @@ it('S4b: install run again for 2.1.336 over an install made with the version unk
     const r = install(m, { version: '2.1.336' });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     const after = commandsOf(read(m));
-    assert.deepStrictEqual(after, { ...before, StopFailure: [m.stopCmd], Interrupt: [m.stopCmd] });
+    assert.deepStrictEqual(after, { ...before, StopFailure: [m.stopCmd], Interrupt: [m.stopCmd], ...Object.fromEntries(RECORDED.map((ev) => [ev, [m.recCmd]])) });
     const bytes = fs.readFileSync(m.settings, 'utf8');
     const again = install(m, { version: '2.1.336' });
     assert.strictEqual(again.status, 0, again.stdout + again.stderr);
@@ -118,7 +121,7 @@ it('S4b: --claude-version wins over ORUNMILA_CLAUDE_VERSION; a value that is not
   try {
     const r = install(m, { version: 'unknown', args: ['--claude-version', '2.1.336'] });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-    assert.deepStrictEqual(Object.keys(read(m).hooks), [...BASE_EVENTS, 'StopFailure', 'Interrupt']);
+    assert.deepStrictEqual(Object.keys(read(m).hooks), [...BASE_EVENTS, 'StopFailure', 'Interrupt', ...RECORDED]);
     const m2 = machine();
     try {
       for (const args of [['--claude-version', 'latest'], ['--claude-version']]) {
@@ -147,7 +150,7 @@ it('S4b (every OS): with neither set, install reads `claude --version` from PATH
     env.PATH = bin;
     const r = spawnSync(process.execPath, [BIN, 'install'], { cwd: m.proj, encoding: 'utf8', env: { ...env, HOME: m.home, USERPROFILE: m.home, ORUNMILA_HOME: m.data, ORUNMILA_INTAKE_PORT: '0' } });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-    assert.deepStrictEqual(Object.keys(read(m).hooks), [...BASE_EVENTS, 'StopFailure', 'Interrupt']);
+    assert.deepStrictEqual(Object.keys(read(m).hooks), [...BASE_EVENTS, 'StopFailure', 'Interrupt', ...RECORDED]);
     assert.ok(r.stdout.includes('2.1.340'), r.stdout);
   } finally {
     rmrf(m.base);

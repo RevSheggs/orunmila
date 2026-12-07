@@ -952,6 +952,22 @@ every route leaves behind"). The hooks work only where that home exists, so run
 `orunmila install` again on each machine (or cloud environment) the project's
 sessions run on.
 
+Which of Claude Code's hook events `orunmila install` writes depends on the
+Claude Code version it finds (`claude --version`, or `--claude-version
+X.Y.Z`), since Claude Code may refuse a settings file naming an event it does
+not have. Every install writes the five capture events (UserPromptSubmit,
+PreToolUse, PostToolUse, PostToolUseFailure, Stop). With the version known it
+adds StopFailure (from 2.1.78) and Interrupt (from 2.1.335), and the recorder
+on each of the other 26 events of the hooks reference the version has (from
+2.1.64): session start and end, setup, permission requests and denials,
+subagents, tasks, compaction, config, folder and file changes, model switches,
+MCP elicitations and the rest. The recorder runs in the background
+(`async: true`), so it never slows or steers the agent, and keeps one
+`hook_event` row per event: names, ids, paths and counts, and text that
+carries content as its length only (SCHEMA.md). WorktreeCreate and
+WorktreeRemove are never hooked: a hook there replaces Claude Code's own
+worktree handling. With the version unknown, install writes only the five.
+
 ## What it cannot see
 
 Before you rely on a green stain, know the edges. The throughline:

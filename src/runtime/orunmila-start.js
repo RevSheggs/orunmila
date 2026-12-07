@@ -42,6 +42,7 @@ const SCRIPTS = new Set([
   'src/capture/claude-code/stop.js',
   'src/capture/claude-code/law-gate.js',
   'src/capture/claude-code/intake-send.js',
+  'src/capture/claude-code/record-event.js', // E3a (1.2.0): the recorder for the other 26 hook events
   'src/capture/connector.js',
   'src/capture/cursor/law-gate.js', // CG1 (LD394): the Closeout Gate's Cursor hooks
   'bin/orunmila.js',

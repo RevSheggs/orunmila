@@ -3103,7 +3103,7 @@ const MUTANTS = [
     fails: ['S4a: the suite pins ORUNMILA_CLAUDE_VERSION'] },
   // S4b (1.2.0, D-INST, D-SYNC): install writes StopFailure and Interrupt by version, fresh and on an upgrade.
   { id: "HK4b-1 a fresh install ignores the version's events", file: 'bin/orunmila.js', test: 'test/install-events.js',
-    from: 'const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, gated });', to: 'const res = installClaudeCode(root, p, { tolerateExisting: wantsGate });',
+    from: 'const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, gated, recorded });', to: 'const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, recorded });',
     fails: ['S4b: a fresh install for Claude Code 2.1.336', 'S4b: a fresh install for 2.1.100'] },
   { id: 'HK4b-2 an upgrade adds nothing', file: 'bin/orunmila.js', test: 'test/install-events.js',
     from: '    const sync = syncGatedEvents(settings, gated);', to: '    const sync = { added: [], removed: [] };',
@@ -5832,8 +5832,8 @@ MUTANTS.push({
   "id": "HK34-5a-7 an upgrade does not write the moved matcher",
   "file": "bin/orunmila.js",
   "test": "test/tools-34.js",
-  "from": "if (sync.added.length || sync.removed.length || matcherMoved) fs.writeFileSync",
-  "to": "if (sync.added.length || sync.removed.length) fs.writeFileSync",
+  "from": "sync.removed.length || matcherMoved || rec.added.length",
+  "to": "sync.removed.length || rec.added.length",
   "fails": [
     "H5a: an install run again"
   ]
@@ -5992,6 +5992,135 @@ MUTANTS.push({
   "to": "if (k in p) fields[k] = p[k];",
   "fails": [
     "E2: a kept name whose value is an object"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-1 every Orunmila hook counts as the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const isRecorder = (h) => ourHook(h) && hookScript(h) === RECORDER;",
+  "to": "const isRecorder = (h) => ourHook(h);",
+  "fails": [
+    "E3a: the recorder sits beside"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-2 the recorder is not async",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "command: hookFor(`src/capture/claude-code/${RECORDER}`), async: true };",
+  "to": "command: hookFor(`src/capture/claude-code/${RECORDER}`) };",
+  "fails": [
+    "E3a: a fresh install for 2.1.336"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-3 FileChanged gets a matcher key",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "return matcher === null ? { hooks: [hook] } : { matcher, hooks: [hook] };",
+  "to": "return { matcher, hooks: [hook] };",
+  "fails": [
+    "E3a: a fresh install for 2.1.336"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-4 an install run again leaves the recorder as it was",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const rec = syncRecordedEvents(settings, recorded); // E3a",
+  "to": "const rec = { added: [], removed: [] }; // E3a",
+  "fails": [
+    "E3a: an install run again",
+    "E3a: the recorder sits beside"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-5 a removal alone is not written",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "|| rec.added.length || rec.removed.length) fs.writeFileSync",
+  "to": "|| rec.added.length) fs.writeFileSync",
+  "fails": [
+    "E3a: a change to the recorder alone"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-6 the version's recorded events are never computed",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    recorded = ce.recordedFor(cv.version);\n",
+  "to": "\n",
+  "fails": [
+    "E3a: a fresh install for 2.1.336",
+    "E3a: the recorder hook install wrote runs",
+    "E3a: for 2.1.100",
+    "E3a: an install run again",
+    "E3a: uninstall takes",
+    "E3a: the recorder sits beside",
+    "E3a: a change to the recorder alone"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-7 the starter refuses the recorder",
+  "file": "src/runtime/orunmila-start.js",
+  "test": "test/tools-34.js",
+  "from": "  'src/capture/claude-code/record-event.js', // E3a",
+  "to": "  // E3a",
+  "fails": [
+    "E3a: the recorder hook install wrote runs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-8 a recorder from another copy is not a capture hook",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "  'stop.js',\n  'record-event.js',\n];",
+  "to": "  'stop.js',\n];",
+  "fails": [
+    "E3a: uninstall takes"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-9 a lacked event keeps the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const left = e.hooks.filter((h) => !isRecorder(h));",
+  "to": "const left = e.hooks.filter(() => true);",
+  "fails": [
+    "E3a: an install run again",
+    "E3a: the recorder sits beside"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-10 no version known says nothing of the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    console.log(`The recorder for Claude Code's other ${all} hook events is not written either",
+  "to": "    if (0) console.log(`The recorder for Claude Code's other ${all} hook events is not written either",
+  "fails": [
+    "E3a: for 2.1.100"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-11 a recorder named by its own path is not Orunmila's",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "'intake-send.js', 'connector.js', 'record-event.js'];",
+  "to": "'intake-send.js', 'connector.js'];",
+  "fails": [
+    "E3a: uninstall takes"
   ]
 });
 

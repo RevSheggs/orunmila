@@ -13,8 +13,9 @@
  *   upgraded           this repository, packed, installed globally over it: exit 0
  *   install-again      `orunmila install` run again in the project: exit 0
  *   hooks-moved        every Orunmila hook now runs the starter in Orunmila's home, none was dropped, and exactly
- *                      StopFailure and Interrupt were added (S4e: the earlier install is made with the Claude Code
- *                      version unknown, and install-again names 2.1.335, which has both)
+ *                      StopFailure and Interrupt were added, with the recorder on each event 2.1.335 has (S4e, E3a:
+ *                      the earlier install is made with the Claude Code version unknown, and install-again names
+ *                      2.1.335, which has both and all 26 recorded events)
  *   capture-continues  the prompt hook, run as written again, exits 0 and is recorded
  *   old-log-kept       the event log still holds what was recorded before the upgrade; owner-only (not on Windows,
  *                      which has no POSIX modes)
@@ -107,7 +108,9 @@ function main() {
       else added.push(h.event);
     }
     const off = hooks.filter((h) => !h.command.startsWith(`node "${starter}" `)).length;
-    step('hooks-moved', !left.length && added.sort().join() === 'Interrupt,StopFailure' && !off, `${hooks.length} Orunmila hooks (${before} before); added: ${added.join(', ') || 'none'}; dropped: ${left.join(', ') || 'none'}; ${off} not on the starter`);
+    // E3a (1.2.0): and the recorder on each event 2.1.335 has (src/capture/claude-events.js).
+    const want = ['Interrupt', 'StopFailure', ...require('../src/capture/claude-events').recordedFor('2.1.335').wire].sort().join();
+    step('hooks-moved', !left.length && added.sort().join() === want && !off, `${hooks.length} Orunmila hooks (${before} before); added: ${added.join(', ') || 'none'}; dropped: ${left.join(', ') || 'none'}; ${off} not on the starter`);
     step('capture-continues', fire(m, 'after the upgrade'));
     const log = path.join(m.data, 'events.jsonl');
     const owner = process.platform === 'win32' || (fs.existsSync(log) && (fs.statSync(log).mode & 0o077) === 0);

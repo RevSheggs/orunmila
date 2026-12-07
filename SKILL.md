@@ -216,7 +216,7 @@ engine stops enforcing, it never stops the agent.
   tested the right thing.
 - Lineage (read -> write) is a **turn-scoped heuristic**, stamped `inferred`, not
   proven data flow.
-- Detection accuracy is **100% on a labelled set of 17 turns / 38 assertions**
+- Detection accuracy is **100% on a labelled set of 20 turns / 41 assertions**
   (`npm run accuracy`). Say "100% on our labelled set", never "100% accurate" -
   the set is small.
 - The standalone Filesystem Sentinel (`watch`, `watch-fs`) writes carry **no

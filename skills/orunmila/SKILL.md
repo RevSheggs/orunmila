@@ -55,7 +55,7 @@ mentioning — the more common and harder-to-spot failure).
    ```bash
    npx orunmila watch
    ```
-   It is worth a measured +5.3 points of detection accuracy, and its watch rows
+   It is worth a measured +4.9 points of detection accuracy, and its watch rows
    (start, a heartbeat each minute, stop) are what let a session read Clean.
 
 ## Want to show them before installing?
@@ -79,7 +79,7 @@ nothing touched in their real log.
   the install turns on a daily check that runs it in the background
   (`npx orunmila install --without-updates` turns that off). The HTML report loads nothing from the internet,
   so opening or sharing it reveals nothing to a third party.
-- **Detection accuracy is 100% on a labelled set of 17 turns / 38 assertions**
+- **Detection accuracy is 100% on a labelled set of 20 turns / 41 assertions**
   (`npm run accuracy` in a clone reproduces it). Say "100% on our labelled set",
   not "100% accurate" — the set is small, and saying so is the point.
 - **Sharing a report is safe by default.** The rendered copy collapses their home

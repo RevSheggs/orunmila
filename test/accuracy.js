@@ -210,13 +210,24 @@ function bar(pct) {
   return '\u2588'.repeat(n) + '\u2591'.repeat(20 - n);
 }
 
+/**
+ * F11 (Fable's round 3, item 3b): the figures, measured, for a reader other than this report: test/docs-surfaces.js
+ * (RS6) holds the README's and the guide's accuracy table to them, so the docs cannot lag the corpus again.
+ */
+function measure() {
+  const cases = loadCases();
+  return {
+    turns: cases.length,
+    off: scoreConfig(cases, { sentinel: false }),
+    on: scoreConfig(cases, { sentinel: true }),
+    trail: scoreTrailCompleteness(cases),
+    precision: scorePrecision(loadPrecisionCases()),
+  };
+}
+
 function main() {
   const cases = loadCases();
-  const precisionCases = loadPrecisionCases();
-  const off = scoreConfig(cases, { sentinel: false });
-  const on = scoreConfig(cases, { sentinel: true });
-  const trail = scoreTrailCompleteness(cases);
-  const precision = scorePrecision(precisionCases);
+  const { off, on, trail, precision } = measure();
 
   console.log('\n=== orunmila DETECTION ACCURACY (measured against a labelled corpus) ===\n');
   console.log(`Corpus: ${cases.length} labelled turns, ${on.total} ground-truth assertions.\n`);
@@ -272,4 +283,6 @@ function main() {
   process.exit(0);
 }
 
-main();
+module.exports = { measure };
+
+if (require.main === module) main();

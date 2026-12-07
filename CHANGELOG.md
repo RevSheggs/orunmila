@@ -122,6 +122,10 @@ change in what one means is named in this file first, in its release's upgrading
   now the agent the session's own rows name (never the Sentinel's `fs-sentinel`), else the session header's when the
   session is only in the intake's log. `orunmila stats` no longer counts a session whose record opens on a Sentinel row
   under `fs-sentinel`.
+- **The accuracy figures in the README, the guide, both skills an agent reads and the measurement write-up are the
+  corpus's** (F11, from Fable's round 3). They gave 1.1.1's (38 of 38 assertions over 17 turns, 94.7% hooks only,
+  +5.3 points, 21/21 in the trail) after the labelled set grew to 41 assertions over 20 turns (95.1% hooks only, +4.9
+  points, 28/28). `npm test` now fails when any of them differs from what `npm run accuracy` measures (RS6).
 - Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list later readable events separately as unverified.
 - Apply the claims-block switch to `laws --check`, matching the live gate.
 - Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn.

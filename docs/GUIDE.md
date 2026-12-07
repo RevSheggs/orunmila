@@ -299,16 +299,17 @@ npm run accuracy:gate     # the same, failing under 95% sentinel-ON accuracy
 
 | Measure | Result | Source |
 |---|---|---|
-| Detection accuracy, sentinel ON | **100%** (38 of 38 assertions over 17 turns) | `npm run accuracy` |
-| Detection accuracy, hooks only | 94.7% (36/38) | `npm run accuracy` |
-| **What the sentinel is worth** | **+5.3 percentage points** | the delta between those two |
-| Trail completeness (the glove) | 100% (21/21 events in the trail) | `npm run accuracy` |
+| Detection accuracy, sentinel ON | **100%** (41 of 41 assertions over 20 turns) | `npm run accuracy` |
+| Detection accuracy, hooks only | 95.1% (39/41) | `npm run accuracy` |
+| **What the sentinel is worth** | **+4.9 percentage points** | the delta between those two |
+| Trail completeness (the glove) | 100% (28/28 events in the trail) | `npm run accuracy` |
 | False alarms on ordinary non-work text | 0 — 15/15 cases stayed clean | `test/cases/precision/` |
 | Release gate | publish refused under 95% detection accuracy | `prepublishOnly` in `package.json` |
 
-**Read that honestly: the labelled set is 17 turns and 38 assertions.** That is
+**Read that honestly: the labelled set is 20 turns and 41 assertions.** That is
 small. "100% on our labelled set" is the claim; "100% accurate" is not, and the
-difference matters.
+difference matters. The test suite fails when these figures differ from what
+`npm run accuracy` measures (`test/docs-surfaces.js`, RS6).
 
 It matters more than usual here, because of what happened on 2026-10-28. The
 corpus was scoring a clean 100% while **three separate false-green paths were

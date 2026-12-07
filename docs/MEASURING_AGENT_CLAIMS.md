@@ -5,7 +5,8 @@ produced each one is named next to it, and the commands to reproduce them are at
 the bottom. Updated 2026-11-28: the field figures below say which were retired and
 what replaced them, and the closing paragraph says what the tool is today (Apache
 2.0, one network call). Updated 2026-12-04 for 1.1.1: the suite count, and the update's
-provenance check. The three findings are as measured then.*
+provenance check. Updated 2026-12-07: the current detection accuracy, now held to the corpus by a test. The three
+findings are as measured then.*
 
 ---
 
@@ -197,8 +198,8 @@ cat bench-results/README.md   # all 29 benchmark runs, with methodology
 OPENROUTER_API_KEY=<key> node scripts/bench.js --agent direct-api --model <provider/model>
 ```
 
-Current detection accuracy: **100% on a labelled set of 17 turns / 38
-assertions**, with the independent disk observer on; 94.7% without it. Phantom
+Current detection accuracy: **100% on a labelled set of 20 turns / 41
+assertions**, with the independent disk observer on; 95.1% without it. Phantom
 precision 100% (15/15 real-log-derived non-work cases stayed clean). The labelled
 set is small, and after finding #3 above I'd rather say so twice than round it
 up once.

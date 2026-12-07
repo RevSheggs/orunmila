@@ -7069,6 +7069,116 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F11-1 the README's sentinel-ON row goes back to 1.1.1's",
+  "file": "README.md",
+  "test": "test/docs-surfaces.js",
+  "from": "(41 of 41 assertions over 20 turns)",
+  "to": "(38 of 38 assertions over 17 turns)",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-2 the guide's hooks-only row goes back to 1.1.1's",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "| 95.1% (39/41) |",
+  "to": "| 94.7% (36/38) |",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-3 the guide's sentinel worth goes back to 1.1.1's",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "**+4.9 percentage points**",
+  "to": "**+5.3 percentage points**",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-4 the README's trail row goes back to 1.1.1's",
+  "file": "README.md",
+  "test": "test/docs-surfaces.js",
+  "from": "(28/28 events in the trail)",
+  "to": "(21/21 events in the trail)",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-5 the README's labelled-set sentence goes back to 1.1.1's",
+  "file": "README.md",
+  "test": "test/docs-surfaces.js",
+  "from": "the labelled set is 20 turns and 41 assertions.",
+  "to": "the labelled set is 17 turns and 38 assertions.",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-6 SKILL.md's labelled set goes back to 1.1.1's",
+  "file": "SKILL.md",
+  "test": "test/docs-surfaces.js",
+  "from": "labelled set of 20 turns / 41 assertions",
+  "to": "labelled set of 17 turns / 38 assertions",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-7 the orunmila skill's sentinel worth goes back to 1.1.1's",
+  "file": "skills/orunmila/SKILL.md",
+  "test": "test/docs-surfaces.js",
+  "from": "a measured +4.9 points",
+  "to": "a measured +5.3 points",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-8 the write-up's hooks-only figure goes back to 1.1.1's",
+  "file": "docs/MEASURING_AGENT_CLAIMS.md",
+  "test": "test/docs-surfaces.js",
+  "from": "95.1% without it.",
+  "to": "94.7% without it.",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-9 the README miscounts the false alarms",
+  "file": "README.md",
+  "test": "test/docs-surfaces.js",
+  "from": "| 0 — 15/15 cases stayed clean |",
+  "to": "| 1 — 15/15 cases stayed clean |",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-10 the harness's turn count is not the corpus's",
+  "file": "test/accuracy.js",
+  "test": "test/docs-surfaces.js",
+  "from": "    turns: cases.length,",
+  "to": "    turns: cases.length - 3,",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

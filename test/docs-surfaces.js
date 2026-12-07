@@ -222,6 +222,30 @@ it("RS4 (F4): npm's one-line description is the README's opening clause", () => 
   assert.ok(opening.includes(clause), `"${clause}" is not in the README's opening: ${opening.slice(0, 200)}`);
 });
 
+// RS6 (F11, Fable's round 3, item 3b): the accuracy table said 38/38 over 17 turns while the gate measured 41/41 over
+// 20; nothing bound the two. Each row is built from the harness's own figures and must be in the README and the guide.
+it("RS6 (F11): the README's and the guide's accuracy figures are the ones npm run accuracy measures now", () => {
+  const { turns, off, on, trail, precision } = require('./accuracy').measure();
+  const pct = (p) => p.toFixed(1).replace(/\.0$/, '');
+  const want = [
+    `| Detection accuracy, sentinel ON | **${pct(on.pct)}%** (${on.correct} of ${on.total} assertions over ${turns} turns) | \`npm run accuracy\` |`,
+    `| Detection accuracy, hooks only | ${pct(off.pct)}% (${off.correct}/${off.total}) | \`npm run accuracy\` |`,
+    `| **What the sentinel is worth** | **+${(on.pct - off.pct).toFixed(1)} percentage points** | the delta between those two |`,
+    `| Trail completeness (the glove) | ${pct(trail.pct)}% (${trail.documented}/${trail.totalEvents} events in the trail) | \`npm run accuracy\` |`,
+    `| False alarms on ordinary non-work text | ${precision.total - precision.clean} — ${precision.clean}/${precision.total} cases stayed clean | \`test/cases/precision/\` |`,
+    `the labelled set is ${turns} turns and ${on.total} assertions.`,
+  ];
+  const flat = (f) => read(f).replace(/[ \t]*\n[ \t]*/g, ' ');
+  for (const f of ['README.md', 'docs/GUIDE.md']) assert.deepStrictEqual(want.filter((w) => !flat(f).includes(w)), [], f);
+  // The two skills an agent reads say it in a sentence each.
+  const set = `${pct(on.pct)}% on a labelled set of ${turns} turns / ${on.total} assertions`;
+  for (const f of ['SKILL.md', 'skills/orunmila/SKILL.md']) assert.ok(flat(f).includes(set), `${f}: ${set}`);
+  assert.ok(flat('skills/orunmila/SKILL.md').includes(`a measured +${(on.pct - off.pct).toFixed(1)} points of detection accuracy`), 'the sentinel\'s worth');
+  // The measurement write-up's "Current detection accuracy" paragraph.
+  const m = `Current detection accuracy: **${set}**, with the independent disk observer on; ${pct(off.pct)}% without it.`;
+  assert.ok(flat('docs/MEASURING_AGENT_CLAIMS.md').includes(m), `the write-up: ${m}`);
+});
+
 it('RS5 (F13): no heading of docs/SCHEMA.md calls released fields unreleased', () => {
   const heads = read('docs/SCHEMA.md').split('\n').filter((l) => /^#{1,6} /.test(l));
   assert.deepStrictEqual(heads.filter((h) => h.includes('(unreleased)')), []);

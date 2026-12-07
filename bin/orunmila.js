@@ -426,16 +426,19 @@ function sayGatedEvents(cv, gated, cmd = 'orunmila install') {
   console.log('');
 }
 
-// Antigravity: { "orunmila": { "EventName": [{ "matcher": "...", "hooks": [{ "type": "command", "command": "..." }] }] } }
+// Antigravity: { "<hook name>": { "<Event>": [...] } } (antigravity.google/docs/hooks). AS3: Orunmila's block is
+// "orunmila", written whole each time (so an install run twice is the same file, and an earlier install's PreToolUse and
+// wrapped events go); PreToolUse and PostToolUse take [{ matcher, hooks: [handler] }], the other events a bare list of
+// handlers. The user's own blocks are kept.
 function installAntigravity(adapter, root, p) {
   const settings = readJson(p, {});
-  settings.orunmila = settings.orunmila || {};
+  const grouped = new Set(adapter.groupedEvents || []);
+  const block = {};
   for (const [phase, eventName] of Object.entries(adapter.events)) {
-    const matcher = phase === 'preTool' ? (adapter.preToolMatcher || '*') : '*';
-    settings.orunmila[eventName] = [
-      { matcher, hooks: [{ type: 'command', command: `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}` }] },
-    ];
+    const handler = { type: 'command', command: `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}` };
+    block[eventName] = grouped.has(eventName) ? [{ matcher: '*', hooks: [handler] }] : [handler];
   }
+  settings.orunmila = block;
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
 }
 

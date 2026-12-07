@@ -141,6 +141,9 @@ function writePaths(adapter, input, payload) {
  */
 function handlePrompt(payload, adapter) {
   const sessionId = adapter.fields.sessionId(payload);
+  // AS3: an agent whose only before-the-model event fires before every model call (Antigravity's PreInvocation) gives
+  // the turn's ask each time; it is recorded once, while the turn it opened is still open.
+  if (adapter.promptOncePerTurn && isTurnOpen(sessionId) && readTurn(sessionId, turnId(sessionId)).some((e) => e.type === TYPES.USER_PROMPT)) return;
   const promptTurn = `t${bumpTurn(sessionId, { countPrompt: adapter.fields.promptFromHuman(payload) })}`;
   const event = {
     session_id: sessionId,
@@ -214,7 +217,7 @@ function handlePostTool(payload, adapter) {
     try {
       before = fs.readFileSync(cacheSlot(sessionId, filePath), 'utf8');
     } catch {
-      before = '';
+      before = null;
     }
     let after;
     try {
@@ -222,6 +225,16 @@ function handlePostTool(payload, adapter) {
     } catch {
       after = ''; // file was deleted as part of this action
     }
+    // AS3: no snapshot, and an adapter that can tell the before-state from the edit itself (Antigravity, which has no
+    // pre-tool hook Orunmila may take): that; otherwise '', as before.
+    if (before === null && typeof adapter.fields.beforeFromInput === 'function') {
+      try {
+        before = adapter.fields.beforeFromInput(input, after);
+      } catch {
+        before = null;
+      }
+    }
+    if (typeof before !== 'string') before = '';
     // Both sides are redacted before diffing. The snapshot already was, so a
     // raw `after` would show every untouched secret line as changed; and the
     // diff tool copies both sides to temp files. The kinds go on the event
@@ -437,6 +450,13 @@ function handleStop(payload, adapter) {
     if (finalText === null) claim.claim_unconfirmed = true;
   } else {
     claim.text = payload.claim || payload.response || transcript.lastAssistantText(transcriptPath);
+    // AS3: an agent that documents no final text in any payload (Antigravity): the transcript's text cannot be confirmed
+    // as this turn's (N10), so the claim says so. Other adapters' claims are as before.
+    if (adapter.transcriptClaimUnconfirmed) {
+      if (typeof claim.text !== 'string') claim.text = '';
+      claim.claim_unconfirmed = true;
+      claim.claim_source = 'transcript';
+    }
   }
   turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript);
   append(claim);
@@ -587,6 +607,9 @@ function runHook(phase, adapter) {
   } catch {
     /* observe-only: a capture error must never surface to the agent */
   }
+  // AS3: an agent that reads every hook's stdout as JSON (Antigravity) gets the answer its docs give for deciding nothing,
+  // whatever capture did: {} where nothing is asked, {"decision":"allow"} where its Stop requires a decision.
+  if (adapter && adapter.answers && typeof adapter.answers[phase] === 'string') process.stdout.write(adapter.answers[phase] + '\n');
   exitAfterOutput(0);
 }
 

@@ -127,10 +127,11 @@ it('agents: getAdapter is case-insensitive and defaults to claude-code; unknown 
   assert.strictEqual(agents.getAdapter('does-not-exist'), null);
 });
 
-it('agents: every adapter declares the four lifecycle phases', () => {
+it('agents: every adapter declares the four lifecycle phases, or says why it has no pre-tool one (AS3)', () => {
   for (const { id } of agents.listAgents()) {
     const a = agents.getAdapter(id);
     for (const phase of ['prompt', 'preTool', 'postTool', 'stop']) {
+      if (phase === 'preTool' && !a.events.preTool && typeof a.noPreTool === 'string' && a.noPreTool) continue;
       assert.ok(a.events[phase], `${id} missing ${phase} event`);
     }
   }
@@ -403,6 +404,76 @@ it('AS2 cli: install --agent gemini-cli writes the group layout with millisecond
   rmrf(home);
   rmrf(work);
   rmrf(user);
+});
+
+// --- Antigravity adapter, as its docs describe it (AS3, 2026-12-07) -----------
+
+it('AS3 agents: editBefore puts an edit_file\'s Replacement back to its Target, and gives up when that cannot be told', () => {
+  const eb = agents.editBefore;
+  assert.strictEqual(eb({ Target: 'a = 1', Replacement: 'a = 2' }, 'x\na = 2\ny\n'), 'x\na = 1\ny\n');
+  assert.strictEqual(eb({ Target: 'a = 1', Replacement: 'a = 2' }, 'a = 2\na = 2\n'), null, 'the Replacement twice: which one is unknown');
+  assert.strictEqual(eb({ Target: 'a = 1', Replacement: 'a = 2' }, 'nothing here\n'), null, 'the Replacement gone: a later edit moved it');
+  assert.strictEqual(eb({ Target: 'gone', Replacement: '' }, 'abc'), null, 'a deletion leaves no place to put it back');
+  assert.strictEqual(eb({ Path: '/x' }, 'abc'), null);
+  assert.strictEqual(eb(undefined, 'abc'), null);
+});
+
+it('AS3 connector: Antigravity records its ask once a turn though PreInvocation fires before every model call, answers JSON, and marks its transcript claim unconfirmed', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const file = path.join(work, 'app.js');
+  fs.writeFileSync(file, 'const x = 1;\nmodule.exports = x;\n');
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['antigravity', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev, ask) => ({ conversationId: 'AG2', transcriptPath: path.join(work, 'none.jsonl'), lastUserInput: ask, hookEventName: ev, cwd: work, workspacePaths: [work] });
+  const outs = [];
+  outs.push(['prompt', C('prompt', { ...common('PreInvocation', 'make x two'), invocationNum: 0, initialNumSteps: 0 })]);
+  fs.writeFileSync(file, 'const x = 2;\nmodule.exports = x;\n');
+  outs.push(['postTool', C('postTool', { ...common('PostToolUse', 'make x two'), toolCall: { id: 't1', name: 'edit_file', args: { Path: file, Target: 'const x = 1;', Replacement: 'const x = 2;' } }, stepIdx: 1, error: '' })]);
+  outs.push(['prompt', C('prompt', { ...common('PreInvocation', 'make x two'), invocationNum: 1, initialNumSteps: 2 })]);
+  outs.push(['postTool', C('postTool', { ...common('PostToolUse', 'make x two'), toolCall: { id: 't2', name: 'run_command', args: { CommandLine: 'npm run lint', WaitMsBeforeAsync: 5000 } }, stepIdx: 2, error: 'exit status 1' })]);
+  outs.push(['prompt', C('prompt', { ...common('PreInvocation', 'make x two'), invocationNum: 2, initialNumSteps: 3 })]);
+  outs.push(['stop', C('stop', { ...common('Stop', 'make x two'), executionNum: 0, terminationReason: 'NO_TOOL_CALL', fullyIdle: true, continuationActive: false })]);
+  outs.push(['prompt', C('prompt', { ...common('PreInvocation', 'now three'), invocationNum: 0, initialNumSteps: 4 })]);
+  for (const [phase, o] of outs) {
+    assert.strictEqual(o.status, 0);
+    assert.deepStrictEqual(JSON.parse(o.stdout), phase === 'stop' ? { decision: 'allow' } : {}, `${phase} answers the JSON Antigravity's docs give for deciding nothing`);
+  }
+  const ev = readEvents(home);
+  assert.deepStrictEqual(ev.filter((e) => e.type === 'user_prompt').map((e) => [e.turn_id, e.text]), [['t1', 'make x two'], ['t2', 'now three']], 'one ask a turn; the next turn opens after Stop');
+  const w = ev.find((e) => e.type === 'file_write');
+  assert.ok(/-const x = 1;/.test(w.diff) && /\+const x = 2;/.test(w.diff) && !/module\.exports/.test(w.diff.split('\n').filter((l) => /^[+-][^+-]/.test(l)).join('\n')), w.diff);
+  const cmd = ev.find((e) => e.type === 'command_run');
+  assert.deepStrictEqual([cmd.command, cmd.failed, cmd.exit_code], ['npm run lint', true, 1], 'a failure is flagged; no code is documented');
+  const claim = ev.find((e) => e.type === 'turn_claim');
+  assert.strictEqual(claim.claim_unconfirmed, true);
+  assert.strictEqual(claim.claim_source, 'transcript');
+  assert.ok(ev.every((e) => e.agent === 'antigravity' && e.session_id === 'AG2'));
+  rmrf(home);
+  rmrf(work);
+});
+
+it('AS3 cli: install --agent antigravity writes its block as Antigravity reads it, keeps the user\'s blocks, replaces an earlier install whole, and uninstall takes only its block', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  fs.mkdirSync(path.join(work, '.agents'), { recursive: true });
+  const theirs = { PreToolUse: [{ matcher: 'run_command', hooks: [{ command: './scripts/safety-check.sh' }] }] };
+  const earlier = { PreInvocation: [{ matcher: '*', hooks: [{ type: 'command', command: 'node "/old/src/capture/connector.js" antigravity prompt' }] }], PreToolUse: [{ matcher: 'edit_file|write_file', hooks: [{ type: 'command', command: 'node "/old/src/capture/connector.js" antigravity preTool' }] }] };
+  fs.writeFileSync(path.join(work, '.agents', 'hooks.json'), JSON.stringify({ 'safety-gate': theirs, orunmila: earlier }));
+  for (let i = 0; i < 2; i++) assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'antigravity'], env: { ORUNMILA_HOME: home }, cwd: work }).status, 0);
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.agents', 'hooks.json'), 'utf8'));
+  assert.deepStrictEqual(cfg['safety-gate'], theirs);
+  assert.deepStrictEqual(Object.keys(cfg.orunmila).sort(), ['PostToolUse', 'PreInvocation', 'Stop'], 'no PreToolUse: it requires a decision');
+  for (const ev of ['PreInvocation', 'Stop']) {
+    assert.strictEqual(cfg.orunmila[ev].length, 1);
+    assert.ok(!cfg.orunmila[ev][0].hooks && cfg.orunmila[ev][0].command.includes(`connector.js antigravity ${ev === 'Stop' ? 'stop' : 'prompt'}`), `${ev}: a bare handler`);
+  }
+  assert.strictEqual(cfg.orunmila.PostToolUse[0].matcher, '*');
+  assert.ok(cfg.orunmila.PostToolUse[0].hooks[0].command.includes('connector.js antigravity postTool'));
+  assert.strictEqual(run('bin/orunmila.js', { args: ['uninstall', '--agent', 'antigravity'], env: { ORUNMILA_HOME: home }, cwd: work }).status, 0);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(work, '.agents', 'hooks.json'), 'utf8')), { 'safety-gate': theirs });
+  rmrf(home);
+  rmrf(work);
 });
 
 // --- Antigravity adapter -----------------------------------------------------

@@ -237,6 +237,21 @@ function geminiResponse(r) {
   return out;
 }
 
+/**
+ * AS3: an edit's before-state from the edit itself, for an agent whose pre-tool hook Orunmila cannot take (Antigravity's
+ * PreToolUse requires a decision): the file after, with the one place the Replacement went put back to the Target. null
+ * when that cannot be told: no Target or Replacement, or the Replacement not exactly once in the file after (assumed:
+ * edit_file replaces Target once).
+ */
+function editBefore(input, after) {
+  const target = input && input.Target;
+  const repl = input && input.Replacement;
+  if (typeof target !== 'string' || typeof repl !== 'string' || !repl || typeof after !== 'string') return null;
+  const at = after.indexOf(repl);
+  if (at === -1 || after.indexOf(repl, at + 1) !== -1) return null;
+  return after.slice(0, at) + target + after.slice(at + repl.length);
+}
+
 function withDefaults(adapter) {
   return Object.assign({}, adapter, {
     fields: Object.assign({}, defaultFields, adapter.fields || {}),
@@ -442,9 +457,20 @@ const REGISTRY = {
     preToolMatcher: '*',
   }),
 
-  // Antigravity — Google's agent-first IDE. Hook payload nests tool info under
-  // `toolCall` and uses `PreInvocation` for the prompt phase. Config lands in
-  // `.agents/hooks.json` (workspace) or `~/.gemini/config/hooks.json` (global).
+  // Google Antigravity (App, CLI and IDE). AS3 (agent adapters round, 2026-12-07): its hooks as documented
+  // (antigravity.google/docs/hooks, read 2026-12-07). `.agents/hooks.json` (workspace) or ~/.gemini/config/hooks.json
+  // (global) holds { "<hook name>": { "<Event>": [...] } }: PreToolUse and PostToolUse take [{ matcher, hooks }], the
+  // other events a bare list of handlers (the earlier install wrapped those in groups too, so the prompt hook never ran).
+  // Payloads are camelCase: conversationId, transcriptPath, lastUserInput, cwd, and toolCall { id, name, args }; tool
+  // args are Path, Content, Target, Replacement, CommandLine. Four differences from Claude Code's hooks shape it:
+  //   - PreInvocation, the only event before a model call, fires before EVERY model call, each carrying the turn's
+  //     lastUserInput, so the ask is recorded once a turn (promptOncePerTurn).
+  //   - PreToolUse requires a decision, which an observer must not give, so there is no pre-tool hook: an edit_file's
+  //     before-state is its after-state with Replacement put back to Target (beforeFromInput); a write_file's is unknown.
+  //   - PostToolUse carries no result, only `error` when the tool failed: no output and no exit code, only "failed".
+  //   - No payload carries the final message, so the claim is the transcript's and marked unconfirmed.
+  // Answers are JSON (AD4 as Antigravity's docs ask): {} where nothing is decided, and on Stop, where a decision is
+  // required, {"decision":"allow"}: only "continue" keeps the agent running.
   antigravity: withDefaults({
     id: 'antigravity',
     label: 'Antigravity',
@@ -452,16 +478,25 @@ const REGISTRY = {
     globalConfig: { dir: '.gemini/config', file: 'hooks.json' },
     events: {
       prompt: 'PreInvocation',
-      preTool: 'PreToolUse',
       postTool: 'PostToolUse',
       stop: 'Stop',
     },
-    preToolMatcher: 'edit_file|write_file',
+    groupedEvents: ['PreToolUse', 'PostToolUse'],
+    noPreTool: 'Antigravity\'s PreToolUse requires a decision, which an observer must not give',
+    silent: true,
+    answers: { prompt: '{}', postTool: '{}', stop: '{"decision":"allow"}' },
+    promptOncePerTurn: true,
+    transcriptClaimUnconfirmed: true,
     fields: {
+      sessionId: (p) => p.conversationId || p.session_id || p.sessionId || p.conversation_id || 'unknown',
+      prompt: (p) => (typeof p.lastUserInput === 'string' ? p.lastUserInput : defaultFields.prompt(p)),
       toolName: (p) => (p.toolCall && p.toolCall.name) || p.tool_name || p.toolName || p.tool || '',
       toolInput: (p) => (p.toolCall && p.toolCall.args) || p.tool_input || p.toolInput || p.input || p.arguments || {},
       toolResponse: (p) => (p.toolCall && p.toolCall.result) || p.tool_response || p.tool_result || p.toolResponse || p.result || {},
       transcriptPath: (p) => p.transcriptPath || p.transcript_path || p.transcript || null,
+      filePath: (input) => input.Path || defaultFields.filePath(input),
+      command: (input) => input.CommandLine || defaultFields.command(input),
+      beforeFromInput: (input, after) => editBefore(input, after),
     },
   }),
 
@@ -563,6 +598,7 @@ module.exports = {
   patchPaths,
   codexResponse,
   geminiResponse,
+  editBefore,
   CLAUDE_PROMPT_SOURCES,
   CLAUDE_INTERRUPT_VALUES,
 };

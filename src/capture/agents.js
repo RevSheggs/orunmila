@@ -34,6 +34,9 @@
  *               "apply_patch" (Codex) all become the same FILE_WRITE event.
  *   transcript  optional module with lastAssistantText/lastUserText for the stop
  *               phase. Defaults to the shared JSONL transcript reader.
+ *   passSignal  N2b (D1a, AD11): how the agent's record shows a command passed when it states no exit code: 'hook'
+ *               (its success hook fires only for a call that did not fail: Claude Code, Qoder), 'code' (only a
+ *               stated code 0 is a pass; a run with none proves nothing), or absent (not stated: read as before).
  *
  * Defaults below are deliberately liberal: they already understand the common
  * Claude-Code field names AND a number of alternatives (toolName/tool, path/
@@ -303,6 +306,9 @@ const REGISTRY = {
       postTool: ['PostToolUse', 'PostToolUseFailure'],
       stop: 'Stop',
     },
+    // N2b (D1a): PostToolUse fires for a call that did not fail (PostToolUseFailure for one that did), so a passing
+    // command with no code stated passed.
+    passSignal: 'hook',
     // preTool matcher: which tools should be snapshotted before they run.
     // H5a: NotebookEdit too, so its before-snapshot is taken (install writes this matcher; an upgrade moves 1.1.x's).
     preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit',
@@ -457,6 +463,7 @@ const REGISTRY = {
     // AS3b: no code is invented. Codex's payload states none (above), so a Codex command is marked failed only when its
     // text opens with a non-zero code; otherwise its result is unknown, and the strict proof reads it so (facts.js).
     exitNeverInvented: true,
+    passSignal: 'code', // N2b (D1a): PostToolUse fires for a failed command too, with no code: only a stated 0 passes
     events: {
       prompt: 'UserPromptSubmit',
       preTool: 'PreToolUse',
@@ -522,6 +529,7 @@ const REGISTRY = {
     noPreTool: 'Antigravity\'s PreToolUse requires a decision, which an observer must not give',
     silent: true,
     exitNeverInvented: true,
+    passSignal: 'code', // N2b (D1a): no result and no code in its payload: a run with no failure flagged proves nothing
     answers: { prompt: '{}', postTool: '{}', stop: '{"decision":"allow"}' },
     promptOncePerTurn: true,
     transcriptClaimUnconfirmed: true,
@@ -554,6 +562,7 @@ const REGISTRY = {
     hookName: true, // Gemini's /hooks enables and disables a hook by its name
     silent: true,
     exitNeverInvented: true, // AS3b: a failure with no Exit Code line (a timeout's "(none)") keeps its code unknown
+    passSignal: 'code', // N2b (D1a): a code comes only from an Exit Code line
     events: {
       prompt: 'BeforeAgent',
       preTool: 'BeforeTool',
@@ -606,6 +615,9 @@ const REGISTRY = {
     hookName: true,
     silent: true,
     exitNeverInvented: true,
+    // N2b (D1a): PostToolUse fires only if the tool did not fail (Fable's reading of coreToolScheduler.ts), but whether a
+    // command that exits non-zero is a failed tool is not stated, so only a stated code passes.
+    passSignal: 'code',
     events: {
       prompt: 'UserPromptSubmit',
       preTool: 'PreToolUse',
@@ -653,6 +665,12 @@ const REGISTRY = {
   // form leaves the code unknown, never invented). The IDE sends tool_response as a string and its own tool names, each
   // matched by a Claude-style one (search_replace is Edit, grep_code Grep, search_file Glob). A plain line a prompt hook
   // prints joins the conversation, so every hook prints nothing (AD4). Project hooks run only in a trusted folder.
+// N2b (Fable's check of N2): the IDE's edit_file and delete_file have no Claude-style name, so the matcher names them, and
+// delete_file is a write; its search_web and fetch_content are network calls. StopFailure ("when the Agent stops
+// unexpectedly due to an error", with error_type, error, error_details and last_assistant_message) closes its turn too;
+// were both it and Stop to fire for one ending, the second, carrying the same final text, is skipped (repeatEndingOnce).
+// A `success: true` in a tool's response is a flag, not an exit code. PostToolUse fires only for a call that succeeded,
+// so a passing command with no code passed (passSignal 'hook', D1a).
   qoder: withDefaults({
     id: 'qoder',
     label: 'Qoder',
@@ -661,16 +679,25 @@ const REGISTRY = {
     timeout: 30, // seconds (Qoder's unit; the CLI's default is 600, the IDE's 30)
     silent: true,
     exitNeverInvented: true,
+    passSignal: 'hook',
+    repeatEndingOnce: true,
     events: {
       prompt: 'UserPromptSubmit',
       preTool: 'PreToolUse',
       postTool: ['PostToolUse', 'PostToolUseFailure'],
-      stop: 'Stop',
+      stop: ['Stop', 'StopFailure'],
     },
-    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit',
+    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit|edit_file|delete_file',
     stopCarriesFinalText: true,
     installNote: "Qoder runs a project's hooks only in a folder it trusts (it asks; security.folderTrust.enabled is on by default). Its IDE reads the same file and loads it at its next start. With QODER_CONFIG_DIR set, Qoder reads its user settings there, so --global (~/.qoder) would not reach it.",
     fields: {
+      turnEnding: (p) => {
+        if (!p || p.hook_event_name !== 'StopFailure') return null;
+        const given = Object.fromEntries(['error_type', 'error', 'error_details'].filter((k) => typeof p[k] === 'string' && p[k]).map((k) => [k, p[k]]));
+        return { fields: { ended_by: 'stop_failure', ...given }, claimFromTranscript: false };
+      },
+      // Numbers only: a response's `success: true` is not an exit code.
+      exitCode: (response) => (typeof response.exit_code === 'number' ? response.exit_code : (typeof response.exitCode === 'number' ? response.exitCode : null)),
       toolResponse: (p) => {
         const r = p.tool_response;
         const out = r && typeof r === 'object' ? Object.assign({}, r) : (typeof r === 'string' ? { output: r } : {});
@@ -684,8 +711,9 @@ const REGISTRY = {
     },
     classifyTool: (name, input) => {
       const n = String(name || '');
-      if (/^search_replace$/i.test(n)) return 'write';
+      if (/^(search_replace|delete_file)$/i.test(n)) return 'write';
       if (/^(grep_code|search_file)$/i.test(n)) return 'pattern_read';
+      if (/^(search_web|fetch_content)$/i.test(n)) return 'network';
       return defaultClassifyTool(name, input);
     },
   }),
@@ -715,6 +743,7 @@ const REGISTRY = {
     timeout: 30, // seconds (Junie's unit; its defaults run from 2 to 600)
     silent: true,
     exitNeverInvented: true,
+    passSignal: 'code', // N2b (D1a): a command's code is stated, so a run with none (timed out, in the background) proves nothing
     carrySession: true,
     events: {
       prompt: 'UserPromptSubmit',
@@ -761,6 +790,16 @@ const REGISTRY = {
   }),
 };
 
+/**
+ * N2b (D1a, AD11): the pass signal of the adapter a row names by its `agent`: 'hook', 'code', or null when the adapter
+ * states none, the row names no adapter, or names one Orunmila does not know. Never getAdapter's Claude Code default.
+ */
+function passSignalOf(agentId) {
+  if (typeof agentId !== 'string' || !Object.prototype.hasOwnProperty.call(REGISTRY, agentId)) return null;
+  const signal = REGISTRY[agentId].passSignal;
+  return signal === 'hook' || signal === 'code' ? signal : null;
+}
+
 function getAdapter(agentId) {
   const key = String(agentId || 'claude-code').toLowerCase();
   return REGISTRY[key] || null;
@@ -801,6 +840,7 @@ module.exports = {
   getAdapter,
   listAgents,
   agentOf,
+  passSignalOf,
   configPath,
   defaultFields,
   defaultClassifyTool,

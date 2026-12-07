@@ -137,7 +137,11 @@ function emptyOrJson(stdout, allowJson) {
 
 // --- the engine -------------------------------------------------------------------------------------------------------
 
-/** Run one event as the agent does: every one of OUR hooks under it whose matcher takes the tool, through the shell. */
+/**
+ * Run one event as the agent does: every one of OUR hooks under it whose matcher takes the tool, through the shell. N2b:
+ * `payload` may be a function of the hook, for an agent whose payload depends on the hook's own group (Augment's Stop
+ * carries the final text only when the group's metadata asks for it).
+ */
 function fire(spec, w, event, payload, toolNames, failures) {
   if (!event) return [];
   const { handlers } = spec.readHooks(w);
@@ -147,7 +151,8 @@ function fire(spec, w, event, payload, toolNames, failures) {
     if (!spec.matches(h, toolNames || [], event)) continue;
     const command = spec.commandFor ? spec.commandFor(h) : h.command;
     const env = { ...process.env, ...w.env, ...(spec.hookEnv ? spec.hookEnv(w) : {}) };
-    const r = spawnSync(command, { shell: true, input: JSON.stringify(payload), cwd: spec.hookCwd ? spec.hookCwd(w) : w.project, env, encoding: 'utf8', timeout: 60000 });
+    const body = typeof payload === 'function' ? payload(h) : payload;
+    const r = spawnSync(command, { shell: true, input: JSON.stringify(body), cwd: spec.hookCwd ? spec.hookCwd(w) : w.project, env, encoding: 'utf8', timeout: 60000 });
     const problem = spec.checkOutput(event, r.status, r.stdout || '');
     if (r.status !== 0) failures.push(`${event}: the hook exited ${r.status} (${String(r.stderr || '').trim().slice(0, 200)})`);
     if (problem) failures.push(`${event}: ${problem}`);
@@ -176,7 +181,9 @@ function check(spec) {
     const ours = read.handlers.filter((h) => isOurs(h.command));
     for (const h of read.handlers) if (h.malformed) failures.push(`the agent's hook file: ${h.malformed}`);
     if (!ours.length) failures.push(`no Orunmila hook in any file ${spec.product} reads (${(read.files || []).join(', ') || 'none named'})`);
-    for (const h of ours) if (!spec.events.includes(h.event)) failures.push(`a hook under "${h.event}", an event ${spec.product} does not document, so it never fires`);
+    // N2b: an event another reader of the same file documents (Qoder's CLI, for its IDE: "each entry point only runs the
+    // events it supports") is not a fault; the spec names it and the doc that says so.
+    for (const h of ours) if (!spec.events.includes(h.event) && !(spec.otherReadersEvents || []).includes(h.event)) failures.push(`a hook under "${h.event}", an event ${spec.product} does not document, so it never fires`);
     for (const [phase, ev] of Object.entries(spec.turn)) {
       if (ev && !ours.some((h) => h.event === ev)) failures.push(`no Orunmila hook on ${ev} (the ${phase} of a turn)`);
     }
@@ -198,7 +205,8 @@ function check(spec) {
       const sh = spec.tools.shell(ctx, c.command, c.code, c.output);
       all.push(...fire(spec, w, T.preTool, P.preTool(ctx, sh), sh.names, failures));
       if (spec.payload.beforeModel) all.push(...fire(spec, w, T.beforeModel, P.beforeModel(ctx, ASK), [], failures));
-      all.push(...fire(spec, w, sh.postEvent || T.postTool, P.postTool(ctx, sh), sh.names, failures));
+      // N2b: a call the agent reports no result for (Factory: one that "ends in an error" fires no PostToolUse).
+      if (!sh.skip) all.push(...fire(spec, w, sh.postEvent || T.postTool, P.postTool(ctx, sh), sh.names, failures));
     }
     all.push(...fire(spec, w, T.stop, P.stop(ctx, FINAL), [], failures));
 
@@ -221,9 +229,11 @@ function check(spec) {
     // [command, exit code, failed]. An agent that states the code gives it; one that states it only for a failure
     // ('onFailure', N2: Qoder's PostToolUseFailure text) gives it there and none for a pass; one that only flags a failure
     // ('flagged') gives failed with the code unknown, never an invented 1 (AS3b); one that does neither gives neither.
+    // N2b: one that never reports a failing call ('unseen', Factory) gives the passing command alone.
     const cmds = of('command_run').map((e) => [e.command, e.exit_code, e.failed === true]);
     const flagged = expect.failedCommand === 'flagged';
-    const wantCmds = [[PASSING.command, expect.exitCode === true ? 0 : null, false], [FAILING.command, expect.exitCode ? 1 : null, Boolean(expect.exitCode) || flagged]];
+    const wantCmds = [[PASSING.command, expect.exitCode === true ? 0 : null, false]];
+    if (expect.failedCommand !== 'unseen') wantCmds.push([FAILING.command, expect.exitCode ? 1 : null, Boolean(expect.exitCode) || flagged]);
     if (JSON.stringify(cmds) !== JSON.stringify(wantCmds)) failures.push(`commands recorded ${JSON.stringify(cmds)}, wanted ${JSON.stringify(wantCmds)}`);
     if (of('tool_call').length) failures.push(`fell through to generic tool calls: ${JSON.stringify(of('tool_call').map((e) => e.tool_name))}`);
     const claims = of('turn_claim');

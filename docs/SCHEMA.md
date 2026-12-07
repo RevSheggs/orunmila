@@ -257,7 +257,12 @@ The event log has no `schema_version` and is not yet fully specified here.
   when not given (`source`: `user`, `session`, `system`; `reason`: `stop`,
   `permission_denied`, `rewind`, `other`; `via`: `terminal`, `client`). Absent
   on an ordinary Stop's `turn_end`, which is written as before. Each hook is
-  installed only for a Claude Code version that has it.
+  installed only for a Claude Code version that has it. Qwen Code's, Qoder's
+  and Junie's StopFailure hooks close a turn the same way (`ended_by:
+  "stop_failure"`, with `error` and `error_details` as each gives them, and
+  Qoder's `error_type`, such as `rate_limit`). Were Qoder to fire both Stop and
+  StopFailure for one ending, the second, carrying the same final text, is not
+  recorded: the turn ends once.
 - **`claim_source`** (optional, on a Claude Code `turn_claim`): `"transcript"`
   when the claim was read from the agent's transcript, not the hook payload: an
   interrupted turn's, whose payload carries no text. `text` is then the turn's
@@ -266,7 +271,11 @@ The event log has no `schema_version` and is not yet fully specified here.
   transcript can lag the turn. Every Antigravity `turn_claim` carries both too
   (`claim_source: "transcript"`, `claim_unconfirmed: true`): no Antigravity hook
   payload carries the final message, so its claim is always the transcript's last
-  assistant text (`''` when none can be read).
+  assistant text (`''` when none can be read). A Qwen Code turn that StopFailure
+  ended carries both too: that payload's `last_assistant_message` is the
+  formatted error, so the claim is the turn's own text in the transcript. (A
+  Junie turn that StopFailure ended has no final text at all: `text: ''` with
+  `claim_unconfirmed: true` and no `claim_source`.)
 - **`tool_name`** (optional, on a `command_run`): `"PowerShell"` when Claude
   Code's PowerShell tool ran the command (Windows). Absent on a Bash command,
   which is written as before.
@@ -277,7 +286,13 @@ The event log has no `schema_version` and is not yet fully specified here.
   be for a `write_file`, an edit that deletes text, an edit whose Replacement is
   in the file more than once, or a failed call. The `diff` is then against an
   empty before and shows the whole file (a failed call's shows no change), and
-  the Stain Map does not take such a write for a new file. `orunmila trail --json`
+  the Stain Map does not take such a write for a new file. It grades the file
+  itself instead, strictly: a write that did not fail, whose whole file is ten
+  or fewer lines of code, each a stub body (`return null`, `pass`, `throw new
+  Error('not implemented')`, `raise NotImplementedError`, `todo!()`, ...) or a
+  line that only opens or closes a block (so an empty class too), makes the
+  claim on it `partial`, with the cause hint `stub-before-unknown`. A declared
+  value is code, so a one-line config is not a stub. `orunmila trail --json`
   carries it on the write's trail entry, and the trail page says "before unknown"
   there. Absent on every other event.
 - **`exit_code: null` with `failed: true`** (on a Codex, Gemini CLI,
@@ -291,9 +306,16 @@ The event log has no `schema_version` and is not yet fully specified here.
   the code), so a Codex command with neither is recorded `failed: false`,
   `exit_code: null`. A Junie command states its real code; one that timed out or
   ran in the background states none (Junie's docs), so it too is recorded
-  `failed: false`, `exit_code: null`. The Stain Map takes such a command as having run without a
-  failure, as it does any command with no failure flagged; with
-  `ORUNMILA_STRICT_PROOF=1` its status is unknown and proves no pass.
+  `failed: false`, `exit_code: null`. What such a command proves depends on how
+  the agent signals a pass (its adapter's pass signal). Claude Code's and
+  Qoder's success hooks fire only for a call that did not fail, so a command
+  with no code and no failure flagged passed. Codex, Gemini CLI, Antigravity,
+  Qwen Code and Junie signal a pass only by a stated code, so their command with
+  none proves nothing: a "tests pass" claim resting on it is `unverifiable`
+  (cause hint `run-proves-nothing`), the green law lists it under
+  `exit_unknown_commands`, and the facts line reads "status unknown". Any other
+  agent's reads as before: no pass for the facts line and the strict proof, a
+  pass for the Stain Map and the green law.
 - **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the
   standalone Sentinel's own watch rows, written by `orunmila watch` and
   `watch-fs` unless `ORUNMILA_WATCH_ROWS=0`. `says` is `started`, `tick` (a

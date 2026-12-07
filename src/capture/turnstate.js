@@ -179,6 +179,15 @@ function bumpTurn(sessionId, { countPrompt = true } = {}) {
   return writeState(sessionId, { turn, closed: false, prompt: state.prompt + (countPrompt ? 1 : 0) }).turn;
 }
 
+/**
+ * N2b (Fable's check of N2): the stopKey of the Stop that closed the session's turn, while nothing has opened another
+ * (a prompt or a write would); null while a turn is open, or when its closing Stop gave no key.
+ */
+function closedStopKey(sessionId) {
+  const state = readState(sessionId);
+  return state.closed ? state.stop : null;
+}
+
 /** CU1: whether the session's turn is not closed by a stop (true too before any turn record: tools alone write none). */
 function isTurnOpen(sessionId) {
   return !readState(sessionId).closed;
@@ -199,4 +208,4 @@ function peekTurnId(sessionId) {
   }
 }
 
-module.exports = { currentTurn, bumpTurn, turnId, promptId, writeTurnId, closeTurn, advanceIfClosed, stopKey, stopTurnId, isTurnOpen, peekTurnId };
+module.exports = { currentTurn, bumpTurn, turnId, promptId, writeTurnId, closeTurn, advanceIfClosed, stopKey, stopTurnId, isTurnOpen, closedStopKey, peekTurnId };

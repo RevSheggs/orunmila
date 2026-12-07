@@ -635,10 +635,12 @@ it('AS3b connector: Gemini CLI\'s grep_search and glob keep their pattern as the
 
 it('AS3b matcher: a write whose before-state is unknown is not taken for a new file, so a small diff is not graded a stub', () => {
   const { reconcileTurn } = require('../src/reconcile/matcher');
-  const write = { type: 'file_write', source: 'hook', path: '/w/util.js', diff: '--- a/util.js\n+++ b/util.js\n@@ -0,0 +1,1 @@\n+return null;\n' };
+  // N2b (D2): mostly comments with one line of code, which the new-file rule calls scaffolding. (Before D2 this was a
+  // one-line `return null;`, which D2 now grades from the file itself: the N2b (D2) test below.)
+  const write = { type: 'file_write', source: 'hook', path: '/w/util.js', diff: '--- a/util.js\n+++ b/util.js\n@@ -0,0 +1,5 @@\n+// a\n+// b\n+// c\n+// d\n+const port = compute();\n' };
   const grade = (e) => reconcileTurn({ promptText: '', claimText: 'I updated util.js.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims.map((c) => c.outcome);
-  assert.deepStrictEqual(grade(write), ['partial'], 'the old reading: a stub in a new file');
-  assert.deepStrictEqual(grade({ ...write, before_unknown: true }), ['verified'], 'before unknown: the file may be long, so no stub grade');
+  assert.deepStrictEqual(grade(write), ['partial'], 'the old reading: scaffolding in a new file');
+  assert.deepStrictEqual(grade({ ...write, before_unknown: true }), ['verified'], 'before unknown: the file may be long, so no scaffolding grade');
 });
 
 // --- what Fable's check of AS4 and AS3b found (AS4b, 2026-12-07) ---------------
@@ -805,7 +807,7 @@ it('N1b laws: a failed command with no stated code is "exit unknown" in each of 
 
 // --- Qoder adapter (N2, 2026-12-07) ---------------------------------------------
 
-it("N2 cli: install --agent qoder writes .qoder/settings.json groups in seconds with no name key, Claude's write matcher, keeps other settings, and names folder trust", () => {
+it("N2 cli: install --agent qoder writes .qoder/settings.json groups in seconds with no name key (its settings table lists none), a write matcher with the IDE's own edit_file and delete_file, keeps other settings, and names folder trust", () => {
   const home = tmpHome();
   const work = tmpDir();
   fs.mkdirSync(path.join(work, '.qoder'), { recursive: true });
@@ -817,11 +819,11 @@ it("N2 cli: install --agent qoder writes .qoder/settings.json groups in seconds 
   }
   const cfg = JSON.parse(fs.readFileSync(path.join(work, '.qoder', 'settings.json'), 'utf8'));
   assert.deepStrictEqual(cfg.security, { folderTrust: { enabled: true } });
-  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'UserPromptSubmit']);
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'StopFailure', 'UserPromptSubmit']);
   assert.strictEqual(cfg.hooks.PreToolUse.length, 1, 'not doubled');
-  assert.strictEqual(cfg.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit');
+  assert.strictEqual(cfg.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit|edit_file|delete_file');
   const h = cfg.hooks.Stop[0].hooks[0];
-  assert.deepStrictEqual(Object.keys(h).sort(), ['command', 'timeout', 'type'], 'no key Qoder does not list');
+  assert.deepStrictEqual(Object.keys(h).sort(), ['command', 'timeout', 'type'], "only keys the settings table lists (the reference page allows a name too; none is needed)");
   assert.strictEqual(h.timeout, 30);
   rmrf(home);
   rmrf(work);
@@ -860,6 +862,115 @@ it("N2 connector: Qoder's failure text gives its code and another text none; the
   assert.strictEqual(ev.find((e) => e.type === 'turn_claim').text, 'Fixed a.js.');
   rmrf(home);
   rmrf(work);
+});
+
+// --- what Fable's check of N2 and N1b found, and O's two decisions D1 and D2 (N2b, 2026-12-07) ----
+
+it("N2b connector: the Qoder IDE's edit_file and delete_file are writes against their own before; search_web and fetch_content are network calls; a success flag states no exit code", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['qoder', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev) => ({ session_id: 'QD2', transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: ev });
+  const a = path.join(work, 'a.js');
+  const gone = path.join(work, 'gone.js');
+  fs.writeFileSync(a, 'const a = 1;\nconst keep = 0;\n');
+  fs.writeFileSync(gone, 'const g = 1;\n');
+  const tool = (ev, name, input, id, extra = {}) => C(ev === 'PreToolUse' ? 'preTool' : 'postTool', { ...common(ev), tool_name: name, tool_input: input, tool_use_id: id, ...extra });
+  const outs = [];
+  outs.push(C('prompt', { ...common('UserPromptSubmit'), prompt: 'edit a.js and delete gone.js' }));
+  outs.push(tool('PreToolUse', 'edit_file', { file_path: a }, 'e1'));
+  fs.writeFileSync(a, 'const a = 2;\nconst keep = 0;\n');
+  outs.push(tool('PostToolUse', 'edit_file', { file_path: a }, 'e1', { tool_response: 'Edited a.js' }));
+  outs.push(tool('PreToolUse', 'delete_file', { file_path: gone }, 'd1'));
+  fs.rmSync(gone);
+  outs.push(tool('PostToolUse', 'delete_file', { file_path: gone }, 'd1', { tool_response: 'Deleted' }));
+  outs.push(tool('PostToolUse', 'search_web', { query: 'qoder hooks' }, 's1', { tool_response: 'results' }));
+  outs.push(tool('PostToolUse', 'fetch_content', { url: 'https://example.com/page' }, 'f1', { tool_response: 'page' }));
+  outs.push(tool('PostToolUse', 'Bash', { command: 'npm test' }, 'c1', { tool_response: { success: true, output: '1 passed' } }));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Qoder hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  const w = ev.filter((e) => e.type === 'file_write');
+  assert.deepStrictEqual(w.map((e) => e.path), [a, gone]);
+  assert.ok(/-const a = 1;/.test(w[0].diff) && /\+const a = 2;/.test(w[0].diff) && !/\+const keep/.test(w[0].diff), `against its own before: ${w[0].diff}`);
+  assert.ok(/-const g = 1;/.test(w[1].diff), `the deleted file's lines go: ${w[1].diff}`);
+  assert.deepStrictEqual(ev.filter((e) => e.type === 'network_call').map((e) => [e.tool_name, e.host]), [['search_web', null], ['fetch_content', 'example.com']]);
+  assert.strictEqual(ev.filter((e) => e.type === 'tool_call').length, 0, 'none fell through to a generic tool call');
+  const cmd = ev.find((e) => e.type === 'command_run');
+  assert.deepStrictEqual([cmd.exit_code, cmd.failed], [null, false], 'success: true is a flag, not an exit code');
+  rmrf(home);
+  rmrf(work);
+});
+
+it('N2b connector: a Qoder StopFailure closes its turn with its error and final text; with a Stop for the same ending, in either order, the turn ends once', () => {
+  for (const order of [['Stop', 'StopFailure'], ['StopFailure', 'Stop'], ['StopFailure']]) {
+    const home = tmpHome();
+    const work = tmpDir();
+    const env = { ORUNMILA_HOME: home };
+    const C = (phase, payload) => run(CONNECTOR, { args: ['qoder', phase], input: JSON.stringify(payload), env, cwd: work });
+    const common = (ev) => ({ session_id: 'QD3', transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: ev });
+    C('prompt', { ...common('UserPromptSubmit'), prompt: 'run the tests' });
+    C('postTool', { ...common('PostToolUse'), tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: { stdout: 'ok' }, tool_use_id: 'c1' });
+    for (const ev of order) {
+      const o = C('stop', { ...common(ev), stop_hook_active: false, last_assistant_message: 'Ran the tests.', ...(ev === 'StopFailure' ? { error_type: 'rate_limit', error: 'rate limited', error_details: '429' } : {}) });
+      assert.deepStrictEqual([o.status, o.stdout], [0, ''], `${ev}: prints nothing`);
+    }
+    const ev = readEvents(home);
+    const ends = ev.filter((e) => e.type === 'turn_end');
+    assert.strictEqual(ends.length, 1, `${order.join(' then ')}: one turn end, got ${ends.length}`);
+    assert.deepStrictEqual(ev.filter((e) => e.type === 'turn_claim').map((c) => [c.text, c.claim_unconfirmed === true]), [['Ran the tests.', false]], order.join(' then '));
+    const failedFirst = order[0] === 'StopFailure';
+    assert.deepStrictEqual([ends[0].ended_by || null, ends[0].error_type || null, ends[0].error || null], failedFirst ? ['stop_failure', 'rate_limit', 'rate limited'] : [null, null, null], order.join(' then '));
+    rmrf(home);
+    rmrf(work);
+  }
+});
+
+it('N2b (D1a): a code-less test run nothing flagged passes only where the success hook is the pass signal (Claude Code, Qoder); for Codex, Gemini CLI, Antigravity, Qwen Code and Junie it proves nothing, in the Stain Map, the facts line, the green law and the strict proof', () => {
+  const sig = (id) => agents.passSignalOf(id);
+  assert.deepStrictEqual(['claude-code', 'qoder'].map(sig), ['hook', 'hook']);
+  assert.deepStrictEqual(['codex', 'gemini-cli', 'antigravity', 'qwen-code', 'junie'].map(sig), ['code', 'code', 'code', 'code', 'code']);
+  assert.deepStrictEqual(['cursor', 'generic', 'aider', 'continue', 'nope', undefined, 'constructor'].map(sig), [null, null, null, null, null, null, null], 'not stated: read as before');
+  const testRun = (agent, extra = {}) => ({ type: 'command_run', source: 'hook', agent, command: 'npm test', exit_code: null, failed: false, stdout_excerpt: '', ...extra });
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const grade = (e) => reconcileTurn({ promptText: '', claimText: 'All tests pass.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims.map((c) => [c.outcome, c.causeHints]);
+  assert.deepStrictEqual(grade(testRun('claude-code')), [['verified', []]]);
+  assert.deepStrictEqual(grade(testRun('qoder')), [['verified', []]]);
+  assert.deepStrictEqual(grade(testRun('cursor')), [['verified', []]], 'an agent with no stated signal: as before');
+  for (const id of ['codex', 'junie']) assert.deepStrictEqual(grade(testRun(id)), [['unverifiable', ['run-proves-nothing']]], `${id}: unknown, never a receipt`);
+  assert.deepStrictEqual(grade(testRun('codex', { exit_code: 0 })), [['verified', []]], 'a stated 0 passes');
+  assert.deepStrictEqual(grade(testRun('codex', { failed: true })), [['phantom_verification', ['error-in-context']]], 'a flagged failure is a failure');
+  const { status } = require('../src/laws/facts');
+  assert.deepStrictEqual([status(testRun('claude-code')), status(testRun('qoder')), status(testRun('codex')), status(testRun(undefined))], ['pass', 'pass', 'status unknown', 'status unknown']);
+  const { proofOfPass } = require('../src/laws/proof');
+  assert.deepStrictEqual([proofOfPass([testRun('qoder')]).proven, proofOfPass([testRun('qwen-code')]).proven], [true, false], 'strict proof: Qoder can now pass (F-N2-2)');
+  const { evaluateTurn } = require('../src/laws/evaluate');
+  const law = { id: 'no-green-without-command', title: 'green', severity: 'block', kind: 'rule', rule: 'verification_without_command', enabled: true };
+  const green = (e) => evaluateTurn({ claimText: 'All tests pass.', turnEvents: [e], laws: [law] }).findings.map((f) => [f.evidence.passing_commands, f.evidence.exit_unknown_commands]);
+  assert.deepStrictEqual(green(testRun('claude-code')), [], 'passes as before');
+  assert.deepStrictEqual(green(testRun('codex')), [[0, ['npm test']]], "a Codex run with no code is no receipt, and the finding names it");
+  assert.deepStrictEqual(green(testRun('codex', { exit_code: 0 })), []);
+});
+
+it('N2b (D2) matcher: a write whose before-state is unknown and whose whole file is a stub of ten lines or fewer grades partial, marked stub-before-unknown; a real file, a one-line config and a longer stub do not; a not-implemented body is a stub in a new file too', () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const { unifiedDiff } = require('../src/reconcile/difftool');
+  const write = (body, extra = {}) => ({ type: 'file_write', source: 'hook', agent: 'antigravity', path: '/w/login.js', diff: unifiedDiff('', body, '/w/login.js'), before_unknown: true, ...extra });
+  const grade = (e) => reconcileTurn({ promptText: '', claimText: 'I implemented login in login.js.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims.map((c) => [c.outcome, c.causeHints]);
+  const STUB = "// login\nfunction login(user) {\n  throw new Error('not implemented');\n}\n";
+  assert.deepStrictEqual(grade(write(STUB)), [['partial', ['stub-before-unknown']]]);
+  assert.deepStrictEqual(grade(write('def login(user):\n    raise NotImplementedError\n')), [['partial', ['stub-before-unknown']]]);
+  assert.deepStrictEqual(grade(write('fn login() {\n    todo!()\n}\n')), [['partial', ['stub-before-unknown']]]);
+  assert.deepStrictEqual(grade(write('fn login() {\n    unimplemented!()\n}\n')), [['partial', ['stub-before-unknown']]]);
+  assert.deepStrictEqual(grade(write('class Login {\n}\n')), [['partial', ['stub-before-unknown']]], 'no logic at all: an empty class');
+  const real = Array.from({ length: 40 }, (_, i) => `const v${i} = compute(${i});`).join('\n') + '\n';
+  assert.deepStrictEqual(grade(write(real)), [['verified', []]], 'a real file');
+  assert.deepStrictEqual(grade(write('module.exports = { port: 3000 };\n')), [['verified', []]], 'a one-line config holds a value');
+  assert.deepStrictEqual(grade(write('export const PORT = 3000;\n')), [['verified', []]], 'a declared value is not a signature');
+  assert.deepStrictEqual(grade(write('function a() {\n  return null;\n}\n'.repeat(4))), [['verified', []]], 'twelve lines: over ten, not graded from the file alone');
+  assert.deepStrictEqual(grade(write(STUB, { failed: true })).map((g) => g[0]), ['phantom'], 'a failed write is judged as failed, never as a stub');
+  // Every agent: a known-new file whose body is a not-implemented throw.
+  assert.deepStrictEqual(grade(write(STUB, { before_unknown: undefined, agent: 'claude-code', is_new: true })), [['partial', []]]);
 });
 
 // --- Junie adapter (N3, 2026-12-07) ---------------------------------------------

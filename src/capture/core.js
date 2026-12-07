@@ -23,7 +23,7 @@ const { unifiedDiff } = require('../reconcile/difftool');
 const { sha256 } = require('./fs-sentinel/hasher');
 const { redactString } = require('../store/secrets');
 const legacy = require('../store/legacy');
-const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, turnId, peekTurnId } = require('./turnstate');
+const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, closedStopKey, turnId, peekTurnId } = require('./turnstate');
 const { reconcileAndPersist } = require('../reconcile');
 const { renderTurn } = require('../render/terminal');
 const { deriveVcsEvents } = require('./vcs-evidence');
@@ -448,6 +448,9 @@ function turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript) {
  */
 function handleStop(payload, adapter) {
   const sessionId = adapter.fields.sessionId(payload);
+  // N2b (Fable's check of N2): an agent that may fire two endings for one stop (Qoder's Stop and StopFailure) has the
+  // second skipped when nothing came between them and it carries the same final text: the turn is closed once.
+  if (adapter.repeatEndingOnce && closedStopKey(sessionId) === stopKey(adapter.fields.finalText(payload))) return null;
   const turn = writeTurnId(sessionId);
   const transcriptPath = adapter.fields.transcriptPath(payload);
   const transcript = adapter.transcript || defaultTranscript;

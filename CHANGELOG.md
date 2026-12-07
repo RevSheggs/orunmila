@@ -73,6 +73,13 @@ change in what one means is named in this file first, in its release's upgrading
   not `1` (AS3b): `failed: true` still says it failed, and that is what the Stain Map and the laws read; the laws'
   findings say "exit unknown" for it (AS4b). A script that took `exit_code: 1` as "failed" should read `failed`
   (docs/SCHEMA.md).
+- **A Codex, Gemini CLI, Antigravity, Qwen Code or Junie test run that states no exit code no longer counts as a pass**
+  (N2b, D1a). These agents signal a pass only by a stated code: Codex's hook fires for a failed command too, with no
+  code, so before, a failed Codex test run read as a receipt for "tests pass". Such a run now proves nothing: the
+  claim is `unverifiable` (cause hint `run-proves-nothing`), and the green law's finding names it under
+  `exit_unknown_commands`. A run with a stated code reads as before. Claude Code's and Qoder's success hooks fire only
+  for a call that did not fail, so their code-less runs pass as before, and a Qoder run now passes the strict proof
+  too (`ORUNMILA_STRICT_PROOF=1`), as Claude Code's does.
 
 ### Added
 
@@ -218,6 +225,18 @@ change in what one means is named in this file first, in its release's upgrading
   `StopFailure`, which runs instead of `Stop` (before, it never closed), with `ended_by: "stop_failure"` and its claim
   from the transcript, unconfirmed; the ask is `submitted_prompt`, the text the user typed, when Qwen Code gives it.
   The laws' "exit unknown" is held at each of their three findings, not only in its helper.
+- **What the cold verify of N2 and N1b found** (N2b): the Qoder IDE's `edit_file` and `delete_file`, which have no
+  Claude-style name, are snapshotted before they run and recorded as file writes (before, `edit_file` showed the whole
+  file as new and `delete_file` was a generic tool call), and its `search_web` and `fetch_content` are network calls.
+  A Qoder turn that ends on an error closes on `StopFailure` (`ended_by: "stop_failure"`, with `error_type`, `error`
+  and `error_details`); were Qoder to fire Stop too for that ending, the turn still ends once. A `success: true` in a
+  Qoder tool's response is no longer taken for exit code 0.
+- **A stub written where the file's earlier content is unknown is graded `partial` again** (N2b, D2). An Antigravity
+  `write_file` (`before_unknown`) shows the whole file, so since AS3b no such write was graded a stub. Now the file
+  itself is graded, strictly: ten or fewer lines of code, each a stub body or a line that only opens or closes a block,
+  makes the claim on it `partial`, marked `stub-before-unknown`; a declared value, such as a one-line config, is code.
+  For every agent, `throw new Error('not implemented')`, `raise NotImplementedError`, `todo!()` and `unimplemented!()`
+  are stub bodies now, as `return null` and `pass` are.
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it

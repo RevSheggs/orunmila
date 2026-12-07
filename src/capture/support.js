@@ -29,7 +29,9 @@ const SUPPORT = {
   // as an automatic follow-up message that the agent then acted on.
   // AS5 (2026-12-07): Cursor is now named Grok Build (its changelog); its Agents Window hooks page,
   // https://docs.grok.com/build/agents-window/hooks (cursor.com/docs/hooks 308-redirects there; read 2026-12-07,
-  // F-AS4-9), describes the same .cursor/hooks.json, version 1. Grok Build's Terminal UI reads .grok/hooks/ instead.
+  // F-AS4-9), describes the same .cursor/hooks.json, version 1. Grok Build's Terminal UI reads .grok/hooks/, and reads
+  // Claude Code's (.claude/settings.json) and Cursor's (.cursor/hooks.json) hook files as well (N2b, F-N2-6: its hooks
+  // page, docs.grok.com/build/features/hooks, read 2026-12-07).
   cursor: { status: 'supported', words: "supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown); the editor's agent reads the same hooks file, not yet run there; Cursor is now named Grok Build, and its hooks page (read 2026-12-07) describes the same file" },
   'gemini-cli': { status: 'experimental', words: SIMULATED },
   codex: { status: 'experimental', words: SIMULATED },

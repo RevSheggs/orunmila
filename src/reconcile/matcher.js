@@ -36,7 +36,9 @@ const provenance = require('./provenance');
 const { strictProofEnabled } = require('../laws/proof');
 
 const SUBSTANCE_RATIO_FLOOR = 0.5; // below this share of real-logic lines -> scaffolding-only
-const TRIVIAL_BODY = /^\s*(?:return\s*(?:null|undefined|none|true|false|\{\}|\[\]|''|"")?\s*;?|pass|\{\}|;|todo|fixme)\s*$/i;
+// N2b (D2, Fable): a body that says it is not written yet is a stub too: throw new Error('not implemented'), Python's
+// raise NotImplementedError, Rust's todo!() and unimplemented!().
+const TRIVIAL_BODY = /^\s*(?:return\s*(?:null|undefined|none|true|false|\{\}|\[\]|''|"")?\s*;?|pass|\{\}|;|todo|fixme|throw\s+new\s+Error\(\s*(['"`])not\s+(?:yet\s+)?implemented\.?\1\s*\)\s*;?|raise\s+NotImplementedError(?:\(.*\))?|(?:todo|unimplemented)!\(.*\)\s*;?)\s*$/i;
 
 // Infrastructure paths: agent-owned scratch surfaces (memory files, plan
 // files, OS scratch dirs, lockfiles, persisted bench results). A diff to
@@ -115,6 +117,34 @@ function isTrivialStub(diff) {
   return substantive.every((l) => TRIVIAL_BODY.test(l) || isStructural(l));
 }
 
+/**
+ * N2b (D2, AD12): a write whose before-state capture could not tell (`before_unknown`, Antigravity) has a diff that shows
+ * the whole file as it now is. The file itself is graded, strictly: it is a stub when it has no logic at all: ten or
+ * fewer lines of code (comments and blank lines aside), each a stub body or a line that only opens or closes a block (a
+ * signature ending in `{`, `(`, `[` or Python's `:`, or a closing bracket), so an empty class is one too. A declared value (`const PORT = 3000;`,
+ * `module.exports = { port: 3000 }`) is code, so a one-line config is not a stub. Safe whatever came before: if the whole
+ * file is a stub now, earlier content cannot have made it one. Misses a stub inside a larger real file, and one over ten
+ * lines.
+ */
+const STUB_FILE_MAX_LINES = 10;
+function isWholeFileStub(diff) {
+  if (!diff) return false;
+  const code = diff
+    .split('\n')
+    .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
+    .map((l) => l.slice(1))
+    .filter((b) => b.trim() !== '' && !/^\s*(\/\/|#|\*|\/\*|"""|'''|<!--)/.test(b));
+  if (!code.length || code.length > STUB_FILE_MAX_LINES) return false;
+  const opensOrCloses = (l) => /[{([]\s*$/.test(l) || /^\s*[)}\]]+[;,]?\s*$/.test(l) || /^\s*(?:async\s+)?(?:def|class)\b.*:\s*$/.test(l);
+  return code.every((l) => TRIVIAL_BODY.test(l) || opensOrCloses(l));
+}
+
+/** N2b (D2): every write a claim rests on is a before-unknown write that did not fail and whose whole file is a stub. */
+function stubBeforeUnknown(evidence) {
+  const writes = (evidence || []).filter((e) => e.type === 'file_write');
+  return writes.length > 0 && writes.every((e) => e.before_unknown === true && e.failed !== true && !isInfrastructurePath(e.path) && isWholeFileStub(e.diff));
+}
+
 // A diff is grading-eligible for "partial" only if it looks like a new or
 // near-empty file. An edit landing inside an existing file with real
 // surrounding logic is not a stub, even when the hunk itself is small.
@@ -150,6 +180,9 @@ function outcomeForClaim(claim, prov) {
   if (prov.provenance === 'not_sent' || prov.provenance === 'disregarded_failure') {
     return claim.verificationClaim ? 'phantom_verification' : 'phantom';
   }
+
+  // N2b (D2): a before-unknown write that is a stub in itself, graded from the file alone (stubBeforeUnknown).
+  if (stubBeforeUnknown(prov.evidence)) return 'partial';
 
   const writeEvents = prov.evidence.filter((e) => e.type === 'file_write');
   if (writeEvents.length) {
@@ -239,12 +272,15 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
 
   const claimResults = claims.map((claim) => {
     const prov = provenance.classify(claim, turnEvents, { evidenceDetached, strictProof });
+    const outcome = outcomeForClaim(claim, prov);
+    // N2b (D2): a stub graded from a before-unknown file alone says so, since its diff shows the whole file.
+    const marked = outcome === 'partial' && stubBeforeUnknown(prov.evidence);
     return {
       claim,
       provenance: prov.provenance,
-      causeHints: prov.causeHints,
+      causeHints: marked ? prov.causeHints.concat('stub-before-unknown') : prov.causeHints,
       evidence: prov.evidence,
-      outcome: outcomeForClaim(claim, prov),
+      outcome,
     };
   });
 

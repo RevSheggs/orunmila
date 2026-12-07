@@ -216,7 +216,7 @@ change in what one means is named in this file first, in its release's upgrading
   are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
   `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
   session.
-- **GitHub Copilot** (C1, `--agent copilot`, its command-line tool and cloud coding agent): hooks on
+- **GitHub Copilot** (C1, `--agent copilot`, its command-line tool): hooks on
   `userPromptSubmitted`, `preToolUse`, `postToolUse`, `postToolUseFailure` and `agentStop` in Orunmila's own file,
   `.github/hooks/orunmila.json` (`--global`: `~/.copilot/hooks/orunmila.json`), in Copilot's own layout: one entry per
   hook with the same command for `bash` and `powershell`, `timeoutSec`, a matcher on `preToolUse` only. A user's
@@ -287,6 +287,14 @@ change in what one means is named in this file first, in its release's upgrading
   `hooks.json` event whose entry already runs Orunmila's hook, and `uninstall --agent factory` names Orunmila's hooks
   left in `hooks.json` and exits 1 (Orunmila never writes that file). An Auggie write whose payload gives no folder
   and a workspace root that is not a string is recorded against the hook's folder (before, it was dropped).
+- **What the cold check of C1 and FV found** (FV2): a relative `DEVIN_PROJECT_DIR` or `GROK_WORKSPACE_ROOT` (`.`,
+  `..`) or the root names no project, so Orunmila's hooks record (before FV2, `.` with a global Devin install made every
+  Claude Code turn record nothing). After a Qoder Stop and the StopFailure paired with it, a further ending is its own.
+  D2: a call that passes an empty callback (`server.listen(3000, () => {`) is not a declaration; `def f(x: int): pass`,
+  a stub body with a comment at its end, an empty body holding a comment and C#'s `NotImplementedException` are stubs.
+  `install --agent copilot` says the file names this machine's Orunmila folder, to be kept out of commits (Copilot's
+  cloud coding agent cannot run it), leaves a file whose `version` is not 1 as it is (Copilot rejects it), exit 1, and
+  names `disableAllHooks`, exit 1.
 - **A stub written where the file's earlier content is unknown is graded `partial` again** (N2b, D2). An Antigravity
   `write_file` (`before_unknown`) shows the whole file, so since AS3b no such write was graded a stub. Now the file
   itself is graded, strictly: a file of ten or fewer lines of code that declares something (a function, method, class

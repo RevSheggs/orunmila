@@ -23,7 +23,7 @@ const { unifiedDiff } = require('../reconcile/difftool');
 const { sha256 } = require('./fs-sentinel/hasher');
 const { redactString } = require('../store/secrets');
 const legacy = require('../store/legacy');
-const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, closedEnding, turnId, peekTurnId } = require('./turnstate');
+const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, closedEnding, closedStopKey, turnId, peekTurnId } = require('./turnstate');
 const { reconcileAndPersist } = require('../reconcile');
 const { renderTurn } = require('../render/terminal');
 const { deriveVcsEvents } = require('./vcs-evidence');
@@ -455,7 +455,11 @@ function handleStop(payload, adapter) {
   // so a second Stop, or a second StopFailure with its own error, is still recorded, as its own turn.
   const endingKind = (p) => (adapter.fields.turnEnding(p) ? 'failure' : 'stop');
   const closedBy = adapter.repeatEndingOnce ? closedEnding(sessionId) : null;
-  if (closedBy && closedBy !== endingKind(payload)) return null;
+  if (closedBy && closedBy !== 'paired' && closedBy !== endingKind(payload)) {
+    // FV2: the pair is complete; a further ending, of either kind, is its own (before, every later one of this kind was skipped).
+    closeTurn(sessionId, { stop: closedStopKey(sessionId), ending: 'paired' });
+    return null;
+  }
   const turn = writeTurnId(sessionId);
   const transcriptPath = adapter.fields.transcriptPath(payload);
   const transcript = adapter.transcript || defaultTranscript;
@@ -670,7 +674,8 @@ function stepsAside(adapter) {
       // An agent's own hooks always record: no agent names itself in readsHooksOf.
       if (!other.senderEnv || !Array.isArray(other.readsHooksOf) || !other.readsHooksOf.includes(adapter.id)) continue;
       const named = process.env[other.senderEnv];
-      if (!named) continue;
+      // FV2: a relative name ('.', '..') or the root names no project folder (Devin's and Grok Build's are absolute).
+      if (!named || !path.isAbsolute(named) || path.dirname(named) === named) continue;
       let dir;
       try {
         dir = fs.realpathSync.native(named); // a real path, as the hook's own folder is read

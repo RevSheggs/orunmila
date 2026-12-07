@@ -609,6 +609,16 @@ function sayShadowed(adapter, p) {
 function installEntries(adapter, root, p) {
   const read = readAgentConfig(adapter, p);
   if (!read) return false;
+  // FV2 (Fable's check of C1): Copilot rejects a whole file whose version is not 1, so such a file is left as it is.
+  if (read.version !== undefined && read.version !== 1) {
+    console.log(`${adapter.label}: ${p} says version ${JSON.stringify(read.version)}; Copilot reads version 1 only and rejects the whole file otherwise, so it was left as it is and Orunmila's hooks were not written. Set "version": 1 and install again.`);
+    process.exitCode = 1;
+    return false;
+  }
+  if (read.disableAllHooks === true) {
+    console.log(`${adapter.label}: ${p} sets disableAllHooks, so Copilot runs none of its hooks, Orunmila's included, until it is removed.`);
+    process.exitCode = 1;
+  }
   const settings = removeOurHooks(read).settings;
   const hooks = settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
   for (const [phase, eventNames] of Object.entries(adapter.events)) {

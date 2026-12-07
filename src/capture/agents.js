@@ -949,8 +949,9 @@ const REGISTRY = {
     },
   }),
 
-  // GitHub Copilot: its command-line tool and cloud coding agent, which read a repository's .github/hooks/*.json (the
-  // cloud agent reads only those). C1 (agent adapters round, 2026-12-07): its hooks as documented
+  // GitHub Copilot: its command-line tool, which reads a repository's .github/hooks/*.json. FV2 (Fable's check of C1):
+  // the file names this machine's Orunmila folder, so Copilot's cloud coding agent (which reads only those files) and a
+  // teammate's clone cannot run it; install says to keep it out of the repository's commits. C1 (agent adapters round, 2026-12-07): its hooks as documented
   // (docs.github.com/en/copilot/reference/hooks-reference, read 2026-12-07). Orunmila's own file, .github/hooks/orunmila.json
   // ({ version: 1, hooks: { <event>: [{ type, bash, powershell, timeoutSec, matcher }] } }: one entry per hook, no groups;
   // the user folder ~/.copilot/hooks/ with --global). camelCase events, so camelCase payloads: sessionId, prompt, toolName,
@@ -978,7 +979,7 @@ const REGISTRY = {
     // Copilot anchors a matcher itself (^(?:PATTERN)$) and tests it against toolName.
     preToolMatcher: 'edit|create',
     transcriptClaimUnconfirmed: true,
-    installNote: "Copilot reads .github/hooks/orunmila.json in this repository (its cloud coding agent reads only .github/hooks/). Its command-line tool also runs the hooks in .claude/settings.json; Copilot names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's.",
+    installNote: "Copilot's command-line tool reads .github/hooks/orunmila.json in this repository. The file names this machine's Orunmila folder, so keep it out of the repository's commits: Copilot's cloud coding agent and a teammate's clone cannot run it, and a preToolUse hook that fails may stop the tool (--global writes ~/.copilot/hooks/ instead). Copilot also runs the hooks in .claude/settings.json; Copilot names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's.",
     fields: {
       toolInput: (p) => {
         const a = p && p.toolArgs !== undefined ? p.toolArgs : (p && p.tool_input) || {};

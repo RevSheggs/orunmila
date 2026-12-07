@@ -133,18 +133,24 @@ function isTrivialStub(diff) {
 const STUB_FILE_MAX_LINES = 10;
 const CONTROL_LINE = /^\s*(?:\}\s*)?(?:if|else|elif|for|foreach|while|do|switch|case|default|try|catch|except|finally|with|match|loop|unless|until|select)\b/;
 const DECL_WORD = /^\s*(?:export\s+(?:default\s+)?)?(?:(?:pub(?:\([^)]*\))?|public|private|protected|internal|static|async|abstract|final|override|unsafe|extern)\s+)*(?:function\*?|class|interface|struct|impl|trait|fn|func)\b/;
-const isDeclOpener = (l) => /\{\s*$/.test(l) && !CONTROL_LINE.test(l) && (DECL_WORD.test(l) || /\)\s*(?:->\s*[^{]+|:\s*[^{]+)?\{\s*$/.test(l) || /=>\s*\{\s*$/.test(l));
+// FV2 (Fable's check of FV): a signature (`name(args) {`, with its modifiers and type before it) or a function assigned
+// to a name opens a declaration; a call that passes a callback (`server.listen(3000, () => {`) does not.
+const SIG_OPENER = /^\s*(?:(?:export|default|public|private|protected|internal|static|async|abstract|final|override|virtual|unsafe|extern|inline)\s+)*(?:[\w$<>[\],.?*&]+\s+)*[\w$]+\s*\([^()]*\)\s*(?:->\s*[^{]+|:\s*[^{]+|throws\s+[^{]+)?\{\s*$/;
+const ASSIGNED_FN = /^\s*(?:export\s+)?(?:(?:const|let|var)\s+)?[\w$.]+\s*=\s*(?:async\s+)?(?:function\b[^{]*|(?:\([^()]*\)|[\w$]+)\s*=>\s*)\{\s*$/;
+const isDeclOpener = (l) => /\{\s*$/.test(l) && !CONTROL_LINE.test(l) && (DECL_WORD.test(l) || SIG_OPENER.test(l) || ASSIGNED_FN.test(l));
 const isPyDeclOpener = (l) => /^\s*(?:async\s+)?(?:def|class)\b.*:\s*$/.test(l);
 const isCloser = (l) => /^\s*[)}\]]+[;,)]*\s*$/.test(l);
 const isStubBody = (l) =>
   TRIVIAL_BODY.test(l) ||
   /^\s*\.\.\.\s*$/.test(l) ||
-  /^\s*(?:throw\s+new\s+Error|panic)\(\s*(['"`])(?:not\s+(?:yet\s+)?implemented(?:\s+yet)?|todo|fixme)\.?\1\s*\)\s*;?\s*$/i.test(l);
+  /^\s*(?:throw\s+new\s+Error|panic)\(\s*(['"`])(?:not\s+(?:yet\s+)?implemented(?:\s+yet)?|todo|fixme)\.?\1\s*\)\s*;?\s*$/i.test(l) ||
+  /^\s*throw\s+new\s+NotImplementedException\(\s*\)\s*;?\s*$/.test(l); // FV2: C#'s
 function isOneLineStubDecl(l) {
   const js = l.match(/^(.*\{)(.*)\}\s*;?\s*$/);
   if (js && isDeclOpener(js[1]) && (js[2].trim() === '' || isStubBody(js[2]))) return true;
   if (/^\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>\s*(?:null|undefined|\{\}|\[\]|''|""|\(\s*\{\s*\}\s*\))\s*;?\s*$/.test(l)) return true;
-  const py = l.match(/^\s*(?:async\s+)?(?:def|class)\b[^:]*(?:\([^)]*\))?[^:]*:\s*(\S.*)$/);
+  // FV2: a typed parameter's colon is inside the parentheses (`def f(x: int): pass`).
+  const py = l.match(/^\s*(?:async\s+)?def\s+[\w$]+\s*\(.*\)\s*(?:->\s*[^:]+)?:\s*(\S.*)$/) || l.match(/^\s*class\s+[\w$]+\s*(?:\([^)]*\))?\s*:\s*(\S.*)$/);
   return Boolean(py && isStubBody(py[1]));
 }
 function isWholeFileStub(diff) {
@@ -155,7 +161,9 @@ function isWholeFileStub(diff) {
     .map((l) => l.slice(1).replace(/\r$/, ''))
     .filter((b) => b.trim() !== '');
   const isComment = (b) => /^\s*(\/\/|#|\*|\/\*|"""|'''|<!--)/.test(b);
-  const code = added.filter((b) => !isComment(b));
+  // FV2: a comment at a line's end, or inside it, is not code (`return null; // TODO`, `function f() { /* TODO */ }`).
+  const strip = (b) => b.replace(/\/\*.*?\*\//g, ' ').replace(/\s+\/\/.*$/, '').replace(/\s+#\s.*$/, '');
+  const code = added.filter((b) => !isComment(b)).map(strip).filter((b) => b.trim() !== '');
   if (!code.length) return added.some((b) => /\b(?:todo|fixme|not\s+(?:yet\s+)?implemented)\b/i.test(b));
   if (code.length > STUB_FILE_MAX_LINES) return false;
   let declares = false;

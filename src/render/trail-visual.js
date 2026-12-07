@@ -817,7 +817,9 @@ ${graph3d.source()}
       + '<b>nothing flagged</b>: touched, and no check flagged it; that is not a verdict that it is right.</div>';
     // PG1: the words the header uses (the witness line, the judge's line) defined where a reader looks for them.
     var words = [
-      ['The Glove', 'Orunmila\\u2019s record of what the agent\\u2019s own hooks reported: each prompt, tool call, command and claim.'],
+      ['The Glove', 'Orunmila\\u2019s record of what the agent\\u2019s own hooks reported: each prompt, tool call, command and claim. On Claude Code (2.1.64 and later) it also records the session\\u2019s other hook events: recorded, not judged.'],
+      // F14 (the hooks round's close-out sweep): the section the 1.2.0 recorder added, defined where a reader looks.
+      ['Hook events recorded', 'The section after the complete trail: Claude Code\\u2019s other hook events (a session starting or ending, a permission asked for, a subagent finishing, and more) as the recorder kept them, each with the turn on record when it came. Recorded, not judged: no claim is checked against them. orunmila trail --json holds them all, as hook_events.'],
       ['The Sentinel', 'Orunmila\\u2019s own watcher of the disk, which sees a file change whoever made it, inside the folders it watches.'],
       ['Both witnesses', 'A change both the Glove and the Sentinel recorded. One witness alone is still a fact; the page says which one, and why the other has nothing.'],
       ['odù', 'One thing that happened, put together from every mark of it (an edit, a command, a change on disk), as the session log keeps it.'],

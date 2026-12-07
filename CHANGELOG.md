@@ -77,7 +77,8 @@ change in what one means is named in this file first, in its release's upgrading
   them (each session with work ranked by its last row that is not a recorded event). `orunmila trail --json`
   lists a session's recorded events as `hook_events`, with their count in `totals`; the trail page has a "Hook events
   recorded" section after the complete trail, with how many of each, then each event's time, turn, subagent and kept
-  fields (the first 500; a session with none says so, and why there may be none), and `orunmila status` and
+  fields (the first 500; a session with none says so, and why there may be none), and its Glossary tab defines the
+  section and names the recorder in its Glove (F14), and `orunmila status` and
   `orunmila stats` say how many of the events captured are recorded hook events (E4, F6). In `trail --json` an event
   keeps the payload's `prompt_id` and `permission_mode` where it gave them. `orunmila install` says where the rows
   show; `install --intake`, and `status` on a settings file holding only the intake's hooks, say the recorder is not

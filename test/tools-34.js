@@ -1064,4 +1064,39 @@ it('F10: stats counts a session whose record opens on a Sentinel row under its a
   }
 });
 
+/** The Glossary tab as a reader sees it: the page's own renderGlossary, run against a stub element. */
+function glossaryHtml() {
+  const page = require('../src/render/trail-visual').renderTrailVisual({});
+  const start = page.indexOf('function renderGlossary(){');
+  assert.ok(start > 0, 'the page has a renderGlossary');
+  let depth = 0;
+  let quote = null;
+  let end = -1;
+  for (let i = page.indexOf('{', start); i < page.length && end < 0; i++) {
+    const c = page[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = null;
+    } else if (c === '/' && page[i + 1] === '/') i = page.indexOf('\n', i); // a line comment: its apostrophes open nothing
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) end = i + 1;
+  }
+  const el = { innerHTML: '' };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const ctx = { document: { getElementById: () => el }, P: { stain: {}, channel: {}, glyph: {} }, escjs: esc };
+  require('vm').runInNewContext(`${page.slice(start, end)}; renderGlossary();`, ctx);
+  return el.innerHTML;
+}
+
+// F14 (the hooks round's close-out sweep): the trail page lists "Hook events recorded", and its glossary did not define
+// it; its Glove was "each prompt, tool call, command and claim", as README and START were before F8.
+it('F14: the trail glossary defines "Hook events recorded", and its Glove names the recorder', () => {
+  const html = glossaryHtml();
+  const entry = (term) => (html.split(`<b>${term}</b>: `)[1] || '').split('</div>')[0];
+  assert.ok(entry('The Glove').includes('On Claude Code (2.1.64 and later) it also records the session'), entry('The Glove'));
+  const hooks = entry('Hook events recorded');
+  for (const words of ['recorder', 'Recorded, not judged', 'orunmila trail --json']) assert.ok(hooks.includes(words), `${words}: ${hooks}`);
+});
+
 runAll();

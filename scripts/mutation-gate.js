@@ -7285,6 +7285,50 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F14-1 the glossary does not define the hook events section",
+  "file": "src/render/trail-visual.js",
+  "test": "test/tools-34.js",
+  "from": "['Hook events recorded', 'The section after",
+  "to": "['Hook events', 'The section after",
+  "fails": [
+    "F14: the trail glossary"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F14-2 the glossary's Glove leaves the recorder out",
+  "file": "src/render/trail-visual.js",
+  "test": "test/tools-34.js",
+  "from": "command and claim. On Claude Code (2.1.64 and later) it also records",
+  "to": "command and claim. It also records",
+  "fails": [
+    "F14: the trail glossary"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F14-3 the hook events entry says they are judged",
+  "file": "src/render/trail-visual.js",
+  "test": "test/tools-34.js",
+  "from": "when it came. Recorded, not judged: no claim",
+  "to": "when it came. Judged: each claim",
+  "fails": [
+    "F14: the trail glossary"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F14-4 the hook events entry does not say where they all are",
+  "file": "src/render/trail-visual.js",
+  "test": "test/tools-34.js",
+  "from": "orunmila trail --json holds them all, as hook_events.",
+  "to": "the log holds them all.",
+  "fails": [
+    "F14: the trail glossary"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

@@ -8133,6 +8133,94 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "CLR2b-1 the GUIDE drops no-grep-as-basis's measurement",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "`no-grep-as-basis` was measured on a different corpus, 194 real sessions (its note",
+  "to": "`no-grep-as-basis` was measured on a different corpus (its note",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-2 the GUIDE's lead names one blocking law",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "This was decided on measurement, not taste: two laws block, `no-green-without-command`\nand `no-grep-as-basis`, each on its own measurement. Over 111 sessions / 796 claimed\nturns the evidentiary laws touch **414 turns**, and\n`no-green-without-command` is precise",
+  "to": "This was decided on measurement, not taste. Over 111 sessions / 796 claimed\nturns the evidentiary laws touch **414 turns**, and only\n`no-green-without-command` is precise",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-3 gate.js says only one law blocks",
+  "file": "src/laws/gate.js",
+  "test": "test/claim-reality.js",
+  "from": " * decision, made on measurement rather than taste. Two laws have proved precise",
+  "to": " * decision, made on measurement rather than taste. Only one law has proved precise",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-4 gate.js drops the corpus of no-grep-as-basis",
+  "file": "src/laws/gate.js",
+  "test": "test/claim-reality.js",
+  "from": "its note in packs/canon.json: over 194 real sessions its first cut",
+  "to": "its note in packs/canon.json: its first cut",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-5 gate.js says only this one blocks",
+  "file": "src/laws/gate.js",
+  "test": "test/claim-reality.js",
+  "from": " * the four warn laws advise rather than block.",
+  "to": " * only this one blocks.",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-6 closeout-gate-setup names one blocking law",
+  "file": "skills/closeout-gate-setup/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "before changing them. On real sessions two laws proved precise enough to be worth",
+  "to": "before changing them. On real sessions only `no-green-without-command` proved precise enough to be worth",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-7 custom-laws names one evidence law",
+  "file": "skills/custom-laws/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "on real sessions two laws proved precise enough to block on,",
+  "to": "on real sessions only one evidence law proved precise enough to block on,",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-8 the canon's no-grep-as-basis stops blocking",
+  "file": "src/laws/packs/canon.json",
+  "test": "test/claim-reality.js",
+  "from": "\"title\": \"A pattern match is never the basis for a claim\",\n      \"severity\": \"block\",",
+  "to": "\"title\": \"A pattern match is never the basis for a claim\",\n      \"severity\": \"warn\",",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

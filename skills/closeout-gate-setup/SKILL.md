@@ -80,8 +80,9 @@ test`). A miss is `no-green-without-command`'s finding. Prose is still read.
 ## Tuning block vs advise
 
 The defaults are set on measurement, not taste, and it is worth explaining why
-before changing them. On real sessions only `no-green-without-command` proved
-precise enough to be worth stopping a turn over. The current figures are in the
+before changing them. On real sessions two laws proved precise enough to be worth
+stopping a turn over: `no-green-without-command`, and `no-grep-as-basis` once it
+was narrowed to targets written as a path. The current figures for each are in the
 guide (`docs/GUIDE.md`), under "Why only two block".
 
 The asymmetry drives everything: a false advisory costs the agent a sentence of

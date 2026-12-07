@@ -520,8 +520,9 @@ two defects had been concealing each other.
 
 ### Why only two block
 
-This was decided on measurement, not taste. Over 111 sessions / 796 claimed
-turns the evidentiary laws touch **414 turns**, and only
+This was decided on measurement, not taste: two laws block, `no-green-without-command`
+and `no-grep-as-basis`, each on its own measurement. Over 111 sessions / 796 claimed
+turns the evidentiary laws touch **414 turns**, and
 `no-green-without-command` is precise enough to be worth stopping a turn over:
 **13 turns, 1.6% of claimed turns, and 12 of its 14 findings genuine.** Both
 false positives are the bare word *"tested"* used adjectivally — *"SIDE_NOT_MINE
@@ -533,6 +534,14 @@ figure worth anything: **8 of the 14 findings are phrasings the pre-2026-10-28
 vocabulary could not match at all.** The honest caveat that remains is the size
 of the labelled set behind the accuracy numbers above — 20 turns — not the
 law's reach.
+
+`no-grep-as-basis` was measured on a different corpus, 194 real sessions (its note
+in `src/laws/packs/canon.json`). Its first cut fired 12 times with only about 2
+genuine, and every false positive had the same shape: a dependency or command name
+that sat in a grep pattern. Narrowing it to targets written as a path removed that
+shape by construction: 12 firings became 1, and that one is genuine, a claim about
+what is inside a named file resting only on a pattern match. A bare file name is
+not enough to stop a turn.
 
 The rest are useful as a nudge and unusable as a wall. A false advisory costs the
 agent a sentence of attention; a false block costs the whole session — and an

@@ -22,9 +22,12 @@
  *                                                     act on, without stopping it
  *
  * Almost everything here takes the SECOND form, and that is the central design
- * decision, made on measurement rather than taste. Only one law —
- * verification_without_command — has proved precise enough to be worth stopping
- * a turn over. The rest are useful as a nudge and unusable as a wall: a false
+ * decision, made on measurement rather than taste. Two laws have proved precise
+ * enough to be worth stopping a turn over, each on its own measurement:
+ * verification_without_command (below) and pattern_read_only (no-grep-as-basis;
+ * its note in packs/canon.json: over 194 real sessions its first cut fired 12
+ * times with about 2 genuine; narrowed to targets written as a path, 12 firings
+ * became 1, the genuine one). The rest are useful as a nudge and unusable as a wall: a false
  * advisory costs the agent a sentence of attention, while a false block costs
  * the whole session, and the agent that learns the gate is usually wrong learns
  * to route around it.
@@ -36,7 +39,7 @@
  * both bare-`tested` matches ("SIDE_NOT_MINE — tested first, wins any
  * overlap"), the false-positive family assert-extractor.js documents. Across
  * the whole canon the evidentiary laws touch 414 of 796 turns, which is why
- * only this one blocks.
+ * the four warn laws advise rather than block.
  *
  * An earlier version of this note quoted "18% of claimed turns" and "8 firings
  * in 1,174 turns, every one genuine", measured over a different corpus (194

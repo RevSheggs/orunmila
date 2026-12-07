@@ -193,6 +193,11 @@ change in what one means is named in this file first, in its release's upgrading
   happened". The page's note when a session has no odù log, and `orunmila json`'s errors with
   `ORUNMILA_FEEDBACK_FROM_ODU=1` or `ORUNMILA_FEEDBACK_FROM_VERDICTS=1`, name `orunmila install --with-judge` beside
   `ORUNMILA_OPON_LIVE=1`: with the variable unset, the judge's switch turns the odù log on.
+- **Why two laws block, in every place that explains it** (CR2b). The guide's "Why only two block", the gate skill,
+  the custom-laws skill and the law gate's own notes gave the reason for one blocking law, `no-green-without-command`,
+  while the canon blocks with two. Each now names `no-grep-as-basis` too, with its own measurement from its note in the
+  canon: 194 real sessions, a different corpus from the other law's 111; narrowed to targets written as a path, 12
+  firings became 1, the genuine one. `npm test` holds them against the canon's severities (claim-reality, CR2b).
 
 ## [1.1.1] — 2026-12-04
 

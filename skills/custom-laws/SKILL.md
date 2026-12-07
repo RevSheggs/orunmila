@@ -89,8 +89,10 @@ finds the gate obstructive switches it off — at which point it enforces nothin
 at all.
 
 This is measured in the shipped canon, and the same logic applies to theirs:
-on real sessions only one evidence law proved precise enough to block on. Four
-laws stayed advisory **because the measurement said so**, not out of caution.
+on real sessions two laws proved precise enough to block on,
+`no-green-without-command` and `no-grep-as-basis`, and the second only once it was
+narrowed (12 firings became 1). Four laws stayed advisory **because the measurement
+said so**, not out of caution.
 
 Default to `warn`. Earn `block`.
 

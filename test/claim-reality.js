@@ -45,4 +45,34 @@ it('CR2a: the page and both feedback paths name the judge as a way the odù log 
   }
 });
 
+// CR2b: the canon has two blocking laws (src/laws/packs/canon.json, severity "block"), and four places gave the reason
+// for one. no-grep-as-basis blocks on its own measurement, its note in canon.json: 194 real sessions, a different
+// corpus from the 111 sessions behind no-green-without-command; narrowed to targets written as a path, 12 firings
+// became 1.
+it('CR2b: every place that says why laws block names both blocking laws and the measurement behind each', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const flat = (s) => s.replace(/^\s*(?:\*|>)\s?/gm, '').replace(/\s+/g, ' ');
+  const canon = JSON.parse(read('src/laws/packs/canon.json'));
+  const blocking = canon.laws.filter((l) => l.severity === 'block').map((l) => l.id).sort();
+  assert.deepStrictEqual(blocking, ['no-green-without-command', 'no-grep-as-basis']);
+  const guide = flat(read('docs/GUIDE.md'));
+  const from = guide.indexOf('### Why only two block');
+  assert.ok(from >= 0, 'the GUIDE section');
+  const section = guide.slice(from, guide.indexOf('### ', from + 4));
+  for (const s of ['two laws block', 'no-green-without-command', 'no-grep-as-basis', '194 real sessions', '12 firings became 1']) assert.ok(section.includes(s), `GUIDE: ${s}`);
+  assert.ok(!section.includes('only `no-green-without-command` is precise'), 'GUIDE still names one');
+  const gate = flat(read('src/laws/gate.js'));
+  assert.ok(!gate.includes('Only one law'), 'gate.js still says only one law');
+  for (const s of ['pattern_read_only', '194 real sessions', '12 firings became 1', 'the four warn laws advise']) assert.ok(gate.includes(s), `gate.js: ${s}`);
+  const setup = flat(read('skills/closeout-gate-setup/SKILL.md'));
+  assert.ok(!setup.includes('only `no-green-without-command` proved precise enough'), 'closeout-gate-setup still names one');
+  assert.ok(setup.includes('two laws proved precise enough'), 'closeout-gate-setup names two');
+  const custom = flat(read('skills/custom-laws/SKILL.md'));
+  assert.ok(!custom.includes('only one evidence law proved precise enough'), 'custom-laws still names one');
+  assert.ok(custom.includes('two laws proved precise enough to block on'), 'custom-laws names two');
+});
+
 runAll('claim-reality');

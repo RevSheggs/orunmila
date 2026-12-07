@@ -487,6 +487,28 @@ function installCursorGate(p) {
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
 }
 
+/**
+ * AS1 (agent adapters round, 2026-12-07): an agent that reads Claude Code's layout, { hooks: { <Event>: [{ matcher,
+ * hooks: [{ type: 'command', command, timeout }] }] } } (Codex first). Orunmila's entries, in a group or as the one
+ * string an earlier install wrote, are taken out of every event and the user's own kept (removeOurHooks), then one group
+ * per phase event is added: a matcher only on the before-tool event (the adapter's preToolMatcher), a timeout in the
+ * agent's own unit when the adapter names one. Run twice, it writes the same file.
+ */
+function installGroups(adapter, root, p) {
+  const settings = removeOurHooks(readJson(p, {})).settings;
+  const hooks = settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
+  for (const [phase, eventNames] of Object.entries(adapter.events)) {
+    for (const ev of [].concat(eventNames)) {
+      const hook = { type: 'command', command: `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}` };
+      if (adapter.timeout) hook.timeout = adapter.timeout;
+      const group = phase === 'preTool' && adapter.preToolMatcher ? { matcher: adapter.preToolMatcher, hooks: [hook] } : { hooks: [hook] };
+      hooks[ev] = (Array.isArray(hooks[ev]) ? hooks[ev] : []).concat([group]);
+    }
+  }
+  settings.hooks = hooks;
+  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+}
+
 // Generic agents: a flat { hooks: { <theirEventName>: "node connector.js <agent> <phase>" } }
 // JSON. Each adapter's `events` map declares which of its hook names maps to
 // which lifecycle phase; we expand array values (e.g. two postTool variants).
@@ -871,11 +893,14 @@ function cmdInstall() {
     installAntigravity(adapter, root, p);
   } else if (adapter.id === 'cursor') {
     installCursor(adapter, root, p);
+  } else if (adapter.layout === 'groups') {
+    installGroups(adapter, root, p);
   } else {
     installGeneric(adapter, root, p);
   }
 
   if (captureInstalled) console.log(`${LENSES['stain-map'].name} installed for ${adapter.label} into ${p}`);
+  if (captureInstalled && adapter.installNote) console.log(adapter.installNote);
 
   // The law layer is opt-in and, when it goes in, it is READ OUT. A rule that
   // can interrupt someone's work must never be something they discover by being

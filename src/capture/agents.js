@@ -191,6 +191,34 @@ function promptSourceOf(p) {
   return p && typeof p.source === 'string' && p.source ? p.source : null;
 }
 
+/**
+ * AS1: the files a patch in Codex's apply_patch format touches, in order, each once: the paths after `*** Add File:`,
+ * `*** Update File:`, `*** Delete File:` and `*** Move to:` (a moved file's old and new names). [] for anything else.
+ */
+function patchPaths(text) {
+  if (typeof text !== 'string') return [];
+  const out = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$/.exec(line);
+    if (m && !out.includes(m[1])) out.push(m[1]);
+  }
+  return out;
+}
+
+/**
+ * AS1: a Codex tool_response as Orunmila reads one. Codex sends a local tool's "model-facing output", which for a
+ * shell call is text; when that text opens with `Exit code: N`, N is the exit code and the text after `Output:` the
+ * output. That opening is not documented (assumed, marked so in test/agent-sim/specs/codex.js): without it the code
+ * stays unknown, never invented. An object (an MCP result) is kept as it is.
+ */
+function codexResponse(r) {
+  if (typeof r !== 'string') return r && typeof r === 'object' ? r : {};
+  const m = /^Exit code: (\d{1,9})\s*(?:\r?\n|$)/.exec(r);
+  if (!m) return { output: r };
+  const at = r.search(/^Output:\r?\n/m);
+  return { exit_code: Number(m[1]), output: at === -1 ? r.slice(m[0].length) : r.slice(at).replace(/^Output:\r?\n/, '') };
+}
+
 function withDefaults(adapter) {
   return Object.assign({}, adapter, {
     fields: Object.assign({}, defaultFields, adapter.fields || {}),
@@ -348,19 +376,38 @@ const REGISTRY = {
     preToolMatcher: '*',
   }),
 
-  // Codex CLI — OpenAI's coding agent. Edits via apply_patch, shell via a single
-  // exec tool. camelCase + snake_case both handled by defaults.
+  // Codex (OpenAI). AS1 (agent adapters round, 2026-12-07): its hooks as documented (learn.chatgpt.com/docs/hooks and the
+  // generated input schemas in the codex repository, read 2026-12-07). The earlier entry named events Codex never had
+  // (on_user_message, before_tool, ...) in a layout it does not read, so it recorded nothing (the imitation, test/agent-sim).
+  // .codex/hooks.json holds { hooks: { <Event>: [{ matcher, hooks: [{ type: 'command', command, timeout }] }] } }; the
+  // project's .codex layer runs once the user trusts it (/hooks in Codex). Shell calls are `Bash` (tool_input.command);
+  // file edits are `apply_patch`, whose tool_input.command is the patch text, so its paths are read from the patch.
+  // Stop carries last_assistant_message. Every hook prints nothing: Codex adds a prompt hook's plain stdout to the
+  // model's context and calls plain text on Stop invalid (AD4).
   codex: withDefaults({
     id: 'codex',
-    label: 'Codex CLI',
+    label: 'Codex',
     config: { dir: '.codex', file: 'hooks.json' },
+    layout: 'groups',
+    timeout: 30, // seconds (Codex's unit; its default is 600)
+    silent: true,
     events: {
-      prompt: 'on_user_message',
-      preTool: 'before_tool',
-      postTool: 'after_tool',
-      stop: 'on_turn_complete',
+      prompt: 'UserPromptSubmit',
+      preTool: 'PreToolUse',
+      postTool: 'PostToolUse',
+      stop: 'Stop',
     },
-    preToolMatcher: 'apply_patch|write_file',
+    // Codex matches apply_patch as apply_patch, Edit or Write; one name suffices.
+    preToolMatcher: '^apply_patch$',
+    stopCarriesFinalText: true,
+    installNote: 'Codex runs a project\'s hooks only once you trust them: in Codex, run /hooks and trust Orunmila\'s.',
+    fields: {
+      toolResponse: (p) => codexResponse(p.tool_response),
+      filePaths: (input, payload) => {
+        const cwd = payload && typeof payload.cwd === 'string' ? payload.cwd : process.cwd();
+        return patchPaths(input && input.command).map((f) => path.resolve(cwd, f));
+      },
+    },
   }),
 
   // Continue (VS Code/JetBrains) — config in .continue; tools are edit/read/run.
@@ -488,6 +535,8 @@ module.exports = {
   LISTING_TOOLS,
   wholeNumber,
   readRange,
+  patchPaths,
+  codexResponse,
   CLAUDE_PROMPT_SOURCES,
   CLAUDE_INTERRUPT_VALUES,
 };

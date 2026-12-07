@@ -247,6 +247,121 @@ it('cli: install --agent claude-code quotes the hook script path (space/backslas
   rmrf(work);
 });
 
+// --- Codex adapter (AS1, agent adapters round, 2026-12-07) --------------------
+
+const CODEX_PATCH = [
+  '*** Begin Patch',
+  '*** Add File: new.js',
+  '+export const fresh = 1;',
+  '*** Update File: a.js',
+  '@@',
+  '-const a = 1;',
+  '+const a = 2;',
+  '*** Delete File: b.js',
+  '*** Update File: c.js',
+  '*** Move to: d.js',
+  '*** End Patch',
+  '',
+].join('\n');
+
+it('AS1 agents: patchPaths names every file a Codex patch adds, updates, deletes or moves, each once, in order', () => {
+  assert.deepStrictEqual(agents.patchPaths(CODEX_PATCH), ['new.js', 'a.js', 'b.js', 'c.js', 'd.js']);
+  assert.deepStrictEqual(agents.patchPaths('*** Update File: a.js\r\n*** Update File: a.js\r\n'), ['a.js'], 'CRLF, and a path named twice is one file');
+  assert.deepStrictEqual(agents.patchPaths('*** Update File: dir with space/x.js   \n'), ['dir with space/x.js'], 'spaces inside a path kept, trailing ones dropped');
+  for (const none of [undefined, null, 42, {}, '', 'echo hi', '*** Begin Patch\n*** End Patch\n']) assert.deepStrictEqual(agents.patchPaths(none), [], `${JSON.stringify(none)}: no path`);
+});
+
+it('AS1 agents: codexResponse reads an "Exit code: N" opening, and invents no code without one', () => {
+  assert.deepStrictEqual(agents.codexResponse('Exit code: 1\nWall time: 0.4 seconds\nOutput:\nlint failed\n'), { exit_code: 1, output: 'lint failed\n' });
+  assert.deepStrictEqual(agents.codexResponse('Exit code: 0'), { exit_code: 0, output: '' });
+  assert.deepStrictEqual(agents.codexResponse('Exit code: 0\nhello\n'), { exit_code: 0, output: 'hello\n' }, 'no Output: line, the rest is the output');
+  assert.deepStrictEqual(agents.codexResponse('Success. Updated the following files:\nM a.js\n'), { output: 'Success. Updated the following files:\nM a.js\n' });
+  assert.deepStrictEqual(agents.codexResponse('the text said Exit code: 3 later'), { output: 'the text said Exit code: 3 later' }, 'only an opening counts');
+  assert.deepStrictEqual(agents.codexResponse('Output:\nExit code: 3\n'), { output: 'Output:\nExit code: 3\n' }, 'a line inside the output is output, not the code');
+  assert.deepStrictEqual(agents.codexResponse({ content: [] }), { content: [] }, 'an object is kept');
+  assert.deepStrictEqual(agents.codexResponse(undefined), {});
+  const codex = agents.getAdapter('codex');
+  assert.strictEqual(codex.fields.exitCode(codex.fields.toolResponse({ tool_response: 'Wall time: 1s\nOutput:\nx' })), null, 'unknown stays unknown');
+});
+
+it('AS1 connector: one Codex apply_patch that adds, updates, deletes and moves gives one file_write per file, each against its own before', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const at = (f) => path.join(work, f);
+  fs.writeFileSync(at('a.js'), 'const a = 1;\n');
+  fs.writeFileSync(at('b.js'), 'const b = 1;\n');
+  fs.writeFileSync(at('c.js'), 'const c = 1;\n');
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['codex', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = { session_id: 'CX1', cwd: work, transcript_path: null, turn_id: 't-1', model: 'm', permission_mode: 'default' };
+  const call = { ...common, tool_name: 'apply_patch', tool_use_id: 'call_1', tool_input: { command: CODEX_PATCH } };
+
+  const outs = [];
+  outs.push(C('prompt', { ...common, hook_event_name: 'UserPromptSubmit', prompt: 'rename c.js to d.js and tidy up' }));
+  outs.push(C('preTool', { ...call, hook_event_name: 'PreToolUse' }));
+  fs.writeFileSync(at('new.js'), 'export const fresh = 1;\n');
+  fs.writeFileSync(at('a.js'), 'const a = 2;\n');
+  fs.rmSync(at('b.js'));
+  fs.renameSync(at('c.js'), at('d.js'));
+  outs.push(C('postTool', { ...call, hook_event_name: 'PostToolUse', tool_response: 'Success. Updated the following files:\nA new.js\nM a.js\nD b.js\nM d.js\n' }));
+  outs.push(C('stop', { ...common, hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'Renamed c.js to d.js.' }));
+
+  for (const o of outs) {
+    assert.strictEqual(o.status, 0);
+    assert.strictEqual(o.stdout, '', 'Codex hooks print nothing (AD4)');
+  }
+  const writes = readEvents(home).filter((e) => e.type === 'file_write');
+  assert.deepStrictEqual(writes.map((w) => path.basename(w.path)), ['new.js', 'a.js', 'b.js', 'c.js', 'd.js']);
+  const diff = (f) => writes.find((w) => path.basename(w.path) === f).diff;
+  assert.ok(/\+export const fresh = 1;/.test(diff('new.js')), diff('new.js'));
+  assert.ok(/-const a = 1;/.test(diff('a.js')) && /\+const a = 2;/.test(diff('a.js')), diff('a.js'));
+  assert.ok(/-const b = 1;/.test(diff('b.js')), 'the deleted file shows its lines going');
+  assert.ok(/-const c = 1;/.test(diff('c.js')) && /\+const c = 1;/.test(diff('d.js')), 'a move is the old name emptied and the new one filled');
+  assert.ok(writes.every((w) => w.agent === 'codex' && w.call_id === 'call_1'));
+  const claim = readEvents(home).find((e) => e.type === 'turn_claim');
+  assert.strictEqual(claim.text, 'Renamed c.js to d.js.');
+  assert.ok(!claim.claim_unconfirmed, 'the Stop payload carried the text');
+  assert.ok(fs.readFileSync(path.join(home, 'last-turn-report.txt'), 'utf8').length > 0, 'the report goes to the last-turn file');
+  rmrf(home);
+  rmrf(work);
+});
+
+it('AS1 cli: install --agent codex writes .codex/hooks.json in Codex\'s group layout, keeps the user\'s hooks, and does not double on a second run', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  fs.mkdirSync(path.join(work, '.codex'), { recursive: true });
+  const theirs = { matcher: '^Bash$', hooks: [{ type: 'command', command: 'echo theirs', timeout: 5 }] };
+  // An earlier Orunmila wrote one flat string per invented event: taken out.
+  const old = { hooks: { PreToolUse: [theirs], after_tool: 'node "/old/orunmila/src/capture/connector.js" codex postTool' }, model: 'keep-me' };
+  fs.writeFileSync(path.join(work, '.codex', 'hooks.json'), JSON.stringify(old));
+  for (let i = 0; i < 2; i++) {
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'codex'], env: { ORUNMILA_HOME: home }, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(/trust/.test(r.stdout), 'install says the project hooks need trusting in Codex');
+  }
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.codex', 'hooks.json'), 'utf8'));
+  assert.strictEqual(cfg.model, 'keep-me');
+  assert.ok(!cfg.hooks.after_tool, 'the old invented event is gone');
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PreToolUse', 'Stop', 'UserPromptSubmit']);
+  assert.deepStrictEqual(cfg.hooks.PreToolUse[0], theirs, 'the user\'s own hook kept, first');
+  assert.strictEqual(cfg.hooks.PreToolUse.length, 2, 'one Orunmila group, not two');
+  assert.strictEqual(cfg.hooks.PreToolUse[1].matcher, '^apply_patch$');
+  for (const [ev, phase] of [['UserPromptSubmit', 'prompt'], ['PostToolUse', 'postTool'], ['Stop', 'stop']]) {
+    assert.strictEqual(cfg.hooks[ev].length, 1, ev);
+    assert.strictEqual(cfg.hooks[ev][0].matcher, undefined, `${ev}: no matcher`);
+    const h = cfg.hooks[ev][0].hooks[0];
+    assert.strictEqual(h.type, 'command');
+    assert.strictEqual(h.timeout, 30, 'whole seconds');
+    assert.ok(h.command.includes(`orunmila-start.js" src/capture/connector.js codex ${phase}`), h.command);
+  }
+  const u = run('bin/orunmila.js', { args: ['uninstall', '--agent', 'codex'], env: { ORUNMILA_HOME: home }, cwd: work });
+  assert.strictEqual(u.status, 0);
+  const after = JSON.parse(fs.readFileSync(path.join(work, '.codex', 'hooks.json'), 'utf8'));
+  assert.deepStrictEqual(after.hooks, { PreToolUse: [theirs] }, 'uninstall leaves only the user\'s hook');
+  rmrf(home);
+  rmrf(work);
+});
+
 // --- Antigravity adapter -----------------------------------------------------
 
 it('agents: antigravity field accessors read nested toolCall payloads', () => {

@@ -40,7 +40,8 @@ function report(agent) {
 
 it("DOC6 (line 733), CU2: an experimental adapter's session report says so, first (Codex); a Claude Code or Cursor session's does not", () => {
   const codex = report('codex');
-  assert.ok(codex.startsWith('Experimental adapter (Codex CLI):'), codex);
+  // AS1 (2026-12-07): the label is Codex, as its hooks page names it (learn.chatgpt.com/docs/hooks).
+  assert.ok(codex.startsWith('Experimental adapter (Codex):'), codex);
   assert.ok(!report('claude-code').includes('Experimental adapter'));
   assert.ok(!report('cursor').includes('Experimental adapter'), 'Cursor passed test 49');
 });

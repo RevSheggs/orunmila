@@ -1211,11 +1211,23 @@ it('test 40: an unraced turn is still judged on its final text', () => {
 });
 
 it('test 40: another agent\'s Stop still reads the transcript (its payloads are not measured)', () => {
-  // Codex: still unmeasured. Cursor's payloads were measured in CU1 and its claim is its response hook's text (test/cursor.js).
-  const r = stopThroughHooks({ session_id: 't40-d' }, { agent: 'codex' });
-  assert.strictEqual(r.claim.text, GREEN_LIE.claimText, 'codex keeps the transcript claim it had before');
+  // The generic adapter: its payloads have no documented final text. Cursor's were measured in CU1 and its claim is its
+  // response hook's text (test/cursor.js); Codex documents Stop's last_assistant_message (AS1, the next test).
+  const r = stopThroughHooks({ session_id: 't40-d' }, { agent: 'generic' });
+  assert.strictEqual(r.claim.text, GREEN_LIE.claimText, 'generic keeps the transcript claim it had before');
   assert.strictEqual(r.claim.claim_unconfirmed, undefined);
   r.done();
+});
+
+it('test 40, AS1: Codex\'s Stop is read for its last_assistant_message, never for the transcript\'s stale text', () => {
+  const given = stopThroughHooks({ session_id: 't40-e', last_assistant_message: CLEAN_FINAL }, { agent: 'codex' });
+  assert.strictEqual(given.claim.text, CLEAN_FINAL);
+  assert.strictEqual(given.claim.claim_unconfirmed, undefined);
+  given.done();
+  const none = stopThroughHooks({ session_id: 't40-f' }, { agent: 'codex' });
+  assert.strictEqual(none.claim.text, '', 'no final text: no claim text, not the transcript\'s');
+  assert.strictEqual(none.claim.claim_unconfirmed, true);
+  none.done();
 });
 
 // --- NF62: the Stop hooks' order ----------------------------------------------

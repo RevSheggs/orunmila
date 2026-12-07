@@ -114,6 +114,24 @@ function realCwd(payload, adapter) {
   }
 }
 
+/**
+ * AS1 (agent adapters round, 2026-12-07): every file a write tool touches. One tool call can touch several (Codex's
+ * apply_patch adds, updates, deletes and moves files in one patch), so an adapter that names `filePaths` gives them all;
+ * every other adapter gives its one `filePath`, so its events are as before. Never throws.
+ */
+function writePaths(adapter, input, payload) {
+  try {
+    if (typeof adapter.fields.filePaths === 'function') {
+      const list = adapter.fields.filePaths(input, payload);
+      return Array.isArray(list) ? list.filter((f) => typeof f === 'string' && f) : [];
+    }
+    const one = adapter.fields.filePath(input);
+    return one ? [one] : [];
+  } catch {
+    return [];
+  }
+}
+
 // --- lifecycle handlers -----------------------------------------------------
 
 /**
@@ -148,20 +166,20 @@ function handlePreTool(payload, adapter) {
   const input = adapter.fields.toolInput(payload);
   const sessionId = adapter.fields.sessionId(payload);
   if (adapter.classifyTool(toolName, input) !== 'write') return;
-  const filePath = adapter.fields.filePath(input);
-  if (!filePath) return;
-  let before;
-  try {
-    before = fs.readFileSync(filePath, 'utf8');
-  } catch {
-    before = ''; // file doesn't exist yet — a legit "before" state too
-  }
-  try {
-    // Redacted before it touches disk: the snapshot is a copy of the file, so
-    // it would otherwise keep every secret the file holds until postTool runs.
-    fs.writeFileSync(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });
-  } catch {
-    /* cache failure must never block the agent's tool call */
+  for (const filePath of writePaths(adapter, input, payload)) {
+    let before;
+    try {
+      before = fs.readFileSync(filePath, 'utf8');
+    } catch {
+      before = ''; // file doesn't exist yet — a legit "before" state too
+    }
+    try {
+      // Redacted before it touches disk: the snapshot is a copy of the file, so
+      // it would otherwise keep every secret the file holds until postTool runs.
+      fs.writeFileSync(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });
+    } catch {
+      /* cache failure must never block the agent's tool call */
+    }
   }
 }
 
@@ -190,9 +208,8 @@ function handlePostTool(payload, adapter) {
     base.sub_agent_type = adapter.fields.subAgentType(payload);
   }
 
-  if (kind === 'write') {
-    const filePath = adapter.fields.filePath(input);
-    if (!filePath) return;
+  // One file_write per file the tool touched (AS1: writePaths), each diffed against its own snapshot.
+  const writeEvent = (filePath) => {
     let before;
     try {
       before = fs.readFileSync(cacheSlot(sessionId, filePath), 'utf8');
@@ -226,6 +243,10 @@ function handlePostTool(payload, adapter) {
     } catch {
       /* best effort */
     }
+  };
+
+  if (kind === 'write') {
+    for (const filePath of writePaths(adapter, input, payload)) writeEvent(filePath);
   } else if (kind === 'read' || kind === 'pattern_read') {
     const exact = exactCapture();
     const listing = exact && kind === 'read' && LISTING_TOOLS.test(String(toolName));
@@ -559,7 +580,9 @@ function runHook(phase, adapter) {
       }
       // H1, H2: an interrupt's and an API error's report goes to the file only. Claude Code ignores StopFailure's output,
       // and its hooks reference does not describe Interrupt's, so nothing is printed where it could be misread.
-      if (!(phase === 'stop' && adapter.fields.turnEnding(payload))) process.stdout.write(out + '\n');
+      // AD4 (agent adapters round, 2026-12-07): an adapter marked `silent` prints nothing at all, since its agent reads a
+      // hook's stdout as a decision, as context for the model, or as invalid (Codex calls plain text on Stop invalid).
+      if (!adapter.silent && !(phase === 'stop' && adapter.fields.turnEnding(payload))) process.stdout.write(out + '\n');
     }
   } catch {
     /* observe-only: a capture error must never surface to the agent */

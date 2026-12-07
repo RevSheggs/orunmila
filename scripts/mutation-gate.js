@@ -8567,6 +8567,16 @@ MUTANTS.push(
     from: 'Anyone can compute a new valid chain.', to: 'A new valid chain can be computed.', fails: ['SPEC-NOTE: spec/correlating.md'] },
 );
 
+// README-INTRO (O, 2026-12-06): the Kubescape-style intro, O's credit line word for word.
+MUTANTS.push(
+  { id: 'README-INTRO-1 the credit line is not O\'s wording', file: 'README.md', test: 'test/docs-surfaces.js',
+    from: 'created by Olusegun Ayoade (RevSheggs)', to: 'created by Olusegun Oluwatosin Ayoade (RevSheggs)',
+    fails: ['README-INTRO: the README opens'] },
+  { id: 'README-INTRO-2 the tagline is gone', file: 'README.md', test: 'test/docs-surfaces.js',
+    from: '### What your AI coding agent said it did, checked against what actually happened\n\n', to: '',
+    fails: ['README-INTRO: the README opens'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

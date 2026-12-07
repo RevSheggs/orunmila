@@ -218,7 +218,8 @@ it("RS3 (F6): SKILL.md says the laws lock is on and ORUNMILA_LAWS=off works from
 
 it("RS4 (F4): npm's one-line description is the README's opening clause", () => {
   const clause = require('../package.json').description.split(':')[0].toLowerCase();
-  const opening = read('README.md').split('\n\n')[1].replace(/\s+/g, ' ').toLowerCase();
+  // The opening is the first paragraph after the title and the tagline (headings), as README-INTRO lays it out.
+  const opening = read('README.md').split('\n\n').slice(1).find((b) => !b.startsWith('#')).replace(/\s+/g, ' ').toLowerCase();
   assert.ok(opening.includes(clause), `"${clause}" is not in the README's opening: ${opening.slice(0, 200)}`);
 });
 
@@ -304,6 +305,18 @@ it('CREDIT: the [Unreleased] CHANGELOG names Artur Onysko (resonance-null) on ea
   const bullets = unreleased.split('\n- ').slice(1);
   const credited = (n) => bullets.some((b) => b.includes(`#${n}`) && b.includes('Artur Onysko') && b.includes('`resonance-null`'));
   assert.deepStrictEqual([21, 22, 23, 24, 25, 27, 28, 31, 32].filter((n) => !credited(n)), [], 'each merged pull request (and issue #21) credited in its own bullet');
+});
+
+
+// README-INTRO (O, 2026-12-06: the Kubescape-style intro, "published ready for the next version", with O's credit line
+// word for word): the title, the tagline, the official definition as the first sentence, the credit, then the star line.
+it('README-INTRO: the README opens with its title, the tagline, the definition, the credit line and the star line, in that order', () => {
+  const blocks = read('README.md').split('\n\n').slice(0, 5).map((b) => b.replace(/\s+/g, ' ').trim());
+  assert.deepStrictEqual(blocks.slice(0, 2), ['# Orunmila', '### What your AI coding agent said it did, checked against what actually happened']);
+  assert.ok(blocks[2].startsWith('**Orunmila is a free command-line tool that checks what your AI coding agent said it did against what actually happened on your machine.**'), blocks[2]);
+  assert.strictEqual(blocks[3], 'Orunmila was created by Olusegun Ayoade (RevSheggs) and is free and open source under the Apache 2.0 licence.');
+  assert.strictEqual(blocks[4], 'Please star ⭐ the repo if you want us to keep developing and improving Orunmila!');
+  assert.strictEqual(require('../package.json').license, 'Apache-2.0', 'the credit line names the licence the package carries');
 });
 
 runAll('docs-surfaces');

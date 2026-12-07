@@ -1,8 +1,14 @@
-# orunmila
+# Orunmila
+
+### What your AI coding agent said it did, checked against what actually happened
 
 **Orunmila is a free command-line tool that checks what your AI coding agent said it did against what actually
 happened on your machine.** It records the agent's own actions, watches your project folder on disk, and shows, claim
 by claim, which claims have a receipt and which don't. No AI model judges anything, and it all runs on your machine.
+
+Orunmila was created by Olusegun Ayoade (RevSheggs) and is free and open source under the Apache 2.0 licence.
+
+Please star ⭐ the repo if you want us to keep developing and improving Orunmila!
 
 [![CI](https://github.com/RevSheggs/orunmila/actions/workflows/ci.yml/badge.svg)](https://github.com/RevSheggs/orunmila/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/orunmila.svg)](https://www.npmjs.com/package/orunmila)
@@ -183,29 +189,23 @@ evidence or a fix on each.
 
 ## What it cannot see
 
-**Orunmila reports evidence, never intent.** A green stain means the receipt
-checks out, not that the code is correct. It narrows where you need to look; it
-does not replace the look. The edges to know first:
+**Orunmila reports evidence, never intent.** A green stain means the receipt checks out, not that the code is correct.
+It narrows where you need to look; it does not replace the look. The edges to know first:
 
-- The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as
-  a follow-up message and advice is not shown. Other agents get the Stain Map.
-- Claims are read by fixed rules over the agent's words, not by a model, so an
-  agent can word a claim the rules miss.
-- The Glove is the agent's own tools reporting on themselves. The Sentinel sees
-  that bytes changed, never who changed them, and nothing outside the folders it
-  watches (folders outside the project only if you choose them:
-  `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). A
-  session whose record does not show the Sentinel watching reads Unproven, never Clean.
-  The event log `orunmila watch` writes its rows to keeps no chain: anything running as
-  you can add a row there. The intake's record is chained.
-- With two agent sessions in one folder, the standalone Sentinel cannot tell
-  their changes apart; the intake's record can.
+- The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as a follow-up message and advice is not
+  shown. Other agents get the Stain Map.
+- Claims are read by fixed rules over the agent's words, not by a model, so an agent can word a claim the rules miss.
+- The Glove is the agent's own tools reporting on themselves. The Sentinel sees that bytes changed, never who changed
+  them, and nothing outside the folders it watches (folders outside the project only if you choose them:
+  `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). A session whose record does not
+  show the Sentinel watching reads Unproven, never Clean. The event log `orunmila watch` writes its rows to keeps no
+  chain: anything running as you can add a row there. The intake's record is chained.
+- With two agent sessions in one folder, the standalone Sentinel cannot tell their changes apart; the intake's record
+  can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.
 
-Every limit, and the known defects with their status:
-[What it cannot see](docs/GUIDE.md#what-it-cannot-see) in the guide,
-[`review/ISSUES.md`](review/ISSUES.md) (as of 2026-10-28), and the
-[changelog](CHANGELOG.md) for findings since.
+Every limit, and the known defects with their status: [What it cannot see](docs/GUIDE.md#what-it-cannot-see) in the
+guide, [`review/ISSUES.md`](review/ISSUES.md) (as of 2026-10-28), and the [changelog](CHANGELOG.md) for findings since.
 
 ## How accurate is it?
 

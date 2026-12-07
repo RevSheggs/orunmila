@@ -197,6 +197,14 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Changed
 
+- **The README opens with a tagline, who made Orunmila, and an invitation to star it** (README-INTRO). The order is:
+  - the title;
+  - the line "What your AI coding agent said it did, checked against what actually happened";
+  - the definition, still the first sentence and still npm's description;
+  - "Orunmila was created by Olusegun Ayoade (RevSheggs) and is free and open source under the Apache 2.0 licence";
+  - an invitation to star the repository.
+  `npm test` holds the order and the words (docs-surfaces, README-INTRO). "What it cannot see" is rewrapped to the
+  README's width, with no word changed, so the README stays under its 260-line limit.
 - **No shipped sentence ranks Orunmila against other tools any more** (CR1). The guide's "That gap is what orunmila
   fills" and its prior-art line that container and kernel tools "do not, as far as we know, check what the agent said it
   did", and the gate skill's "Most verification tooling tells you afterwards" and "No other agent exposes a hook that

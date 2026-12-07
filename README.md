@@ -45,7 +45,7 @@ not stop commands as they run. A red mark means a receipt is missing, not that t
 
 **How it knows.** Two witnesses, side by side.
 - The **Glove** is the agent's own hooks: every file it read or changed, every command and its exit code, every tool
-  and web call.
+  and web call. On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).
 - The **Sentinel** watches your project folder on disk, whoever changes it, so a change the agent never mentioned
   still shows.
 

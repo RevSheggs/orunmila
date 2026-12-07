@@ -10,8 +10,10 @@ Sometimes that is true. Sometimes the test was never run, the file named was
 never touched, or a change was made that the agent never mentioned. Orunmila
 checks the agent's account against two witnesses. The **Glove** is the agent's
 own hooks: every file it read or changed, every command it ran and how it
-ended, every tool it called. The **Sentinel** watches your project folder on
-disk, whoever changes it. Fixed rules, never an AI model, compare what the agent
+ended, every tool it called. On Claude Code (2.1.64 and later) it also records
+the session's other hook events, such as a session starting or ending, a
+permission asked for or a subagent finishing: recorded, not judged. The
+**Sentinel** watches your project folder on disk, whoever changes it. Fixed rules, never an AI model, compare what the agent
 said with what the two witnesses recorded, and everything runs on your machine.
 
 ## Install, and your first session
@@ -113,7 +115,7 @@ How to read it:
 | Name | Plain name | What it is |
 |---|---|---|
 | Orunmila | The witness | The whole tool: it records, it never judges by itself |
-| Glove | The agent-side witness | What the agent's own hooks report: prompts, reads, writes, commands, tool calls, its closing claim |
+| Glove | The agent-side witness | What the agent's own hooks report: prompts, reads, writes, commands, tool calls, its closing claim; on Claude Code, its other hook events too (recorded, not judged) |
 | Sentinel | The disk watcher | Every change in the watched folder, whoever made it |
 | Mark (àmì) | A raw observation | One report from one witness about one thing at one moment |
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |

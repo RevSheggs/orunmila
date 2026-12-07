@@ -946,4 +946,17 @@ it('F7: the version check refuses a package.json below a script\'s first version
   }
 });
 
+// F8 (the surface sweep's S-6, S-7, S-8; Fable's round 2, D2 and N6): the pages a user reads first name the recorder in
+// the Glove; the guide counts the recorder's limits right and names the readers that leave its rows out (each checked
+// on a scratch session: json, laws --check, report and the feedback drop hold no hook_event).
+it('F8: README, SKILL.md and START.md name the recorder in the Glove; the guide counts five limits and names the readers without the rows', () => {
+  const doc = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\s+/g, ' ');
+  const glove = "On Claude Code (2.1.64 and later) it also records the session's other hook events";
+  for (const f of ['README.md', 'SKILL.md', 'docs/START.md']) assert.ok(doc(f).includes(glove), f);
+  const guide = doc('docs/GUIDE.md');
+  assert.ok(guide.includes('Five limits of the recorder.') && !guide.includes('Four limits of the recorder.'), 'the count');
+  assert.ok(guide.includes('`orunmila report`, `orunmila json`, `orunmila laws --check` and `orunmila feedback` leave them out'), 'the readers');
+  assert.ok(guide.includes('`orunmila status` and `orunmila stats` say how many there are'), 'stats too');
+});
+
 runAll();

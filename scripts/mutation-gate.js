@@ -6802,6 +6802,72 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F8-1 the README's Glove omits the recorder",
+  "file": "README.md",
+  "test": "test/tools-34.js",
+  "from": "On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).",
+  "to": "On Claude Code it records other events (not judged).",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-2 SKILL.md omits the recorder",
+  "file": "SKILL.md",
+  "test": "test/tools-34.js",
+  "from": "it also records the session's other hook events (sessions starting",
+  "to": "it records other events (sessions starting",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-3 START.md's Glove omits the recorder",
+  "file": "docs/START.md",
+  "test": "test/tools-34.js",
+  "from": "the session's other hook events, such as",
+  "to": "other events, such as",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-4 the guide miscounts the limits",
+  "file": "docs/GUIDE.md",
+  "test": "test/tools-34.js",
+  "from": "Five limits of the recorder.",
+  "to": "Four limits of the recorder.",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-5 the guide drops a reader that leaves the rows out",
+  "file": "docs/GUIDE.md",
+  "test": "test/tools-34.js",
+  "from": "`orunmila laws --check` and `orunmila feedback` leave them\nout.",
+  "to": "`orunmila laws --check` leave them\nout.",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-6 the guide omits stats' count",
+  "file": "docs/GUIDE.md",
+  "test": "test/tools-34.js",
+  "from": "`orunmila status` and `orunmila stats` say how many",
+  "to": "`orunmila status` says how many",
+  "fails": [
+    "F8: README"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

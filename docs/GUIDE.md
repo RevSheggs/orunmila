@@ -961,7 +961,8 @@ Orunmila is refused, with nothing written, unless you pass `--allow-older`.
 An install by a version before 1.2.0 (`npx orunmila@1.1.1 install` in another
 project, say) is not refused, because its own code does not check: the
 recorder's 26 hooks then fail until `orunmila install` of 1.2.0 or later runs
-again. `orunmila status` names the hooks and the copy, and exits 1.
+again. `orunmila status` names the hooks, the copy and the first version that
+ships what it lacks, and exits 1.
 
 Which of Claude Code's hook events `orunmila install` writes depends on the
 Claude Code version it finds (`claude --version`, or `--claude-version
@@ -977,12 +978,13 @@ MCP elicitations and the rest. The recorder runs in the background
 `hook_event` row per event: names, ids, paths and counts, and text that
 carries content as its length only (SCHEMA.md). The trail page lists them
 under "Hook events recorded", `orunmila trail --json` as `hook_events`, and
-`orunmila status` says how many there are. They are recorded, not judged: no
-claim is checked against them. WorktreeCreate and
-WorktreeRemove are never hooked: a hook there replaces Claude Code's own
+`orunmila status` and `orunmila stats` say how many there are. They are
+recorded, not judged: no claim is checked against them, and `orunmila report`,
+`orunmila json`, `orunmila laws --check` and `orunmila feedback` leave them
+out. WorktreeCreate and WorktreeRemove are never hooked: a hook there replaces Claude Code's own
 worktree handling. With the version unknown, install writes only the five.
 
-Four limits of the recorder. FileChanged fires only for a file something
+Five limits of the recorder. FileChanged fires only for a file something
 names for Claude Code to watch (another hook's matcher or `watchPaths`); the
 recorder's own entry has no matcher, so it adds none, and with nothing else
 watching it records nothing. MessageDisplay runs once per batch of streamed
@@ -990,7 +992,7 @@ lines in an interactive session (once per message in `-p` and the SDK): the
 recorder starts for each batch, in the background, and writes a row only for
 the message's last one. In `claude -p`, Claude Code stops a background hook
 still running when the session ends, so a SessionEnd row can be lost there.
-And the recorder comes with a plain `orunmila install` only: `--intake` sends
+The recorder comes with a plain `orunmila install` only: `--intake` sends
 none of the 26 to the intake, and `--with-gate` over an existing install
 leaves that install exactly as it is, so run a plain `orunmila install` to
 add it. The events written follow the Claude Code version on the machine that

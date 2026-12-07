@@ -18,9 +18,9 @@ const check = (ms, result) => ({ ...M.claimed(ms), source: 'law_gate', says: 'ch
 const sweep = (ms, says, detail) => ({ ...M.tick(ms), target: { kind: 'process', name: 'closeout' }, says, detail });
 
 /** A home with one closed session: a phantom file claim the rescan disproves (high), and a hand edit. */
-function home(base, { verdictLog }) {
-  const s = makeLog(path.join(base, 'sessions'), {}, { baseline: [{ path: 'config.ts', size: 4, fingerprint: 'sha256:' + 'a'.repeat(64) }] });
-  s.append(M.prompted(0));
+function home(base, { verdictLog, config = {}, prompt = null }) {
+  const s = makeLog(path.join(base, 'sessions'), config, { baseline: [{ path: 'config.ts', size: 4, fingerprint: 'sha256:' + 'a'.repeat(64) }] });
+  s.append(prompt ? { ...M.prompted(0), detail: { prompt, from_human: true } } : M.prompted(0));
   s.append(M.disk(100, 'src/hand.ts'));
   s.append({ ...M.claimed(900), detail: { text: 'I updated config.ts.' } });
   s.append(check(901, 'passed'));
@@ -70,6 +70,31 @@ it("F10: the verdicts' feedback names the agent the session header names, when t
   const base = tmpDir();
   try {
     assert.strictEqual(json({ ...home(base, { verdictLog: true }), ORUNMILA_FEEDBACK_FROM_VERDICTS: '1' }).agent, 'claude-code');
+  } finally {
+    rmrf(base);
+  }
+});
+
+// F12 (Fable's round 4, item 1): the odù log's feedback names it the same way, from the raw log's header line.
+it("F12: the odù log's feedback names the agent the session header names, when the old log has no row of it", () => {
+  const base = tmpDir();
+  try {
+    const out = json({ ...home(base, { verdictLog: false }), ORUNMILA_FEEDBACK_FROM_ODU: '1' });
+    assert.deepStrictEqual([out.source, out.agent], ['odu_log', 'claude-code']);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('F12: a header line longer than one block read is read whole, and only that line', () => {
+  const base = tmpDir();
+  try {
+    // The reader takes 64 KB at a time. This header is about 70 KB, so it spans two blocks; the prompt after it is about
+    // 70 KB more, so a third block starts inside the prompt's line, and a reader that went on past the newline would
+    // join a piece of it to the header.
+    const home2 = home(base, { verdictLog: false, config: { pad: 'x'.repeat(70000) }, prompt: 'p'.repeat(70000) });
+    const out = json({ ...home2, ORUNMILA_FEEDBACK_FROM_ODU: '1' });
+    assert.strictEqual(out.agent, 'claude-code');
   } finally {
     rmrf(base);
   }

@@ -528,7 +528,7 @@ and partly disqualifies already.
 Recall is now measured rather than unknown, which is what makes that precision
 figure worth anything: **8 of the 14 findings are phrasings the pre-2026-10-28
 vocabulary could not match at all.** The honest caveat that remains is the size
-of the labelled set behind the accuracy numbers above — 17 turns — not the
+of the labelled set behind the accuracy numbers above — 20 turns — not the
 law's reach.
 
 The rest are useful as a nudge and unusable as a wall. A false advisory costs the

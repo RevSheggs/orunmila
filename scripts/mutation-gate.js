@@ -7179,6 +7179,99 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F12-1 the odù path names the agent from the rows only",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "agent: detectAgent(sessionId, header), oduText:",
+  "to": "agent: detectAgent(sessionId), oduText:",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-2 the header is looked for one level down",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "return JSON.parse(Buffer.concat(parts).toString('utf8'));",
+  "to": "return JSON.parse(Buffer.concat(parts).toString('utf8')).header;",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-3 the first block is kept whole past its newline",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "parts.push(Buffer.from(buf.subarray(0, end < 0 ? n : end)));",
+  "to": "parts.push(Buffer.from(buf.subarray(0, n)));",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-4 the reader goes on past the header's newline",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "          if (end >= 0) break;",
+  "to": "",
+  "fails": [
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-5 a block with no newline is dropped",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "parts.push(Buffer.from(buf.subarray(0, end < 0 ? n : end)));",
+  "to": "if (end >= 0) parts.push(Buffer.from(buf.subarray(0, end)));",
+  "fails": [
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-6 the line ends at a carriage return",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "const end = buf.subarray(0, n).indexOf(10);",
+  "to": "const end = buf.subarray(0, n).indexOf(13);",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-7 the odù path reads the raw log beside the wrong file",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "const rawFile = path.join(path.dirname(file), 'raw.jsonl');",
+  "to": "const rawFile = path.join(path.dirname(file), 'odu.jsonl');",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-8 the guide's labelled set is 17 turns again",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "accuracy numbers above — 20 turns",
+  "to": "accuracy numbers above — 17 turns",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

@@ -237,6 +237,9 @@ it("RS6 (F11): the README's and the guide's accuracy figures are the ones npm ru
   ];
   const flat = (f) => read(f).replace(/[ \t]*\n[ \t]*/g, ' ');
   for (const f of ['README.md', 'docs/GUIDE.md']) assert.deepStrictEqual(want.filter((w) => !flat(f).includes(w)), [], f);
+  // F12 (Fable's round 4): "Why only two block" names the labelled set's size again, and F11 left it at 17.
+  const why = `the labelled set behind the accuracy numbers above — ${turns} turns`;
+  assert.ok(flat('docs/GUIDE.md').includes(why), `the guide's "Why only two block": ${why}`);
   // The two skills an agent reads say it in a sentence each.
   const set = `${pct(on.pct)}% on a labelled set of ${turns} turns / ${on.total} assertions`;
   for (const f of ['SKILL.md', 'skills/orunmila/SKILL.md']) assert.ok(flat(f).includes(set), `${f}: ${set}`);

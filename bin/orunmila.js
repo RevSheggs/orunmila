@@ -2209,8 +2209,29 @@ function cmdJson() {
     }
     // F7 (LD248): the old path's generated_at is its latest event's time; here, the latest observed_at of the raw log beside
     // the odù log. F15 (LD287): read a line at a time, never as one string (a raw log can pass V8's longest, about 512 MB).
-    const generatedAt = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ? require('../src/verify/session').latestObservedAt(path.dirname(file)) : null;
-    return feedbackFromOdu({ sessionId, agent: detectAgent(sessionId), oduText: fs.readFileSync(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
+    const rawFile = path.join(path.dirname(file), 'raw.jsonl');
+    const generatedAt = fs.existsSync(rawFile) ? require('../src/verify/session').latestObservedAt(path.dirname(file)) : null;
+    // F12 (LD454): the agent as the verdicts' feedback names it: the old log's rows, else the session header, which is the
+    // raw log's first line. Only that line is read, a block at a time (F15: a raw log can be very large).
+    const header = (() => {
+      let fd;
+      try {
+        fd = fs.openSync(rawFile, 'r');
+        const parts = [];
+        const buf = Buffer.alloc(65536);
+        for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0; ) {
+          const end = buf.subarray(0, n).indexOf(10);
+          parts.push(Buffer.from(buf.subarray(0, end < 0 ? n : end)));
+          if (end >= 0) break;
+        }
+        return JSON.parse(Buffer.concat(parts).toString('utf8'));
+      } catch {
+        return null; // no raw log, or a first line that is not JSON: no header to name the agent
+      } finally {
+        if (fd !== undefined) fs.closeSync(fd);
+      }
+    })();
+    return feedbackFromOdu({ sessionId, agent: detectAgent(sessionId, header), oduText: fs.readFileSync(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
   };
   // BB9 (LD273): the verdicts' feedback with ORUNMILA_FEEDBACK_FROM_VERDICTS=1, in the same 1.0 shape; with --side-by-side, beside the old path's.
   const fromVerdicts = process.env.ORUNMILA_FEEDBACK_FROM_VERDICTS === '1' || fallback;

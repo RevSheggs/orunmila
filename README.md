@@ -220,7 +220,7 @@ Every limit, and the known defects with their status:
 
 **Read that honestly: the labelled set is 20 turns and 41 assertions.** That is small. "100% on our labelled set" is
 the claim; "100% accurate" is not. The test suite fails when these figures differ from what `npm run accuracy`
-measures. The measurements from real sessions, the three false-green defects they found in Orunmila itself, and how each figure was made:
+measures, and CI runs it on Windows, Linux and macOS. The measurements from real sessions, the three false-green defects they found in Orunmila itself, and how each figure was made:
 [How accurate is it?](docs/GUIDE.md#how-accurate-is-it) in the guide, and
 [**I measured how often AI coding agents claim work they didn't do**](docs/MEASURING_AGENT_CLAIMS.md).
 

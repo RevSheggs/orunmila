@@ -688,6 +688,17 @@ function cmdInstall() {
     }
   }
   const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
+  // AS4 (agent adapters round, 2026-12-07): an agent with no hooks gets no hooks file (an earlier install's was read by
+  // nothing). What it does is still seen on disk, by the Sentinel; nothing is written here.
+  if (adapter.hookless) {
+    console.log(`${adapter.label}: ${adapter.hookless}, so there is nothing for Orunmila to install into, and nothing was written.`);
+    console.log("Its file changes are still recorded by the Sentinel, which watches the project's files on disk. Keep this running in the");
+    console.log(`project folder while ${adapter.label} works:`);
+    console.log('  orunmila watch-fs');
+    console.log(`It records what changed, not what ${adapter.label} asked or said, so there is no claim to check against the changes.`);
+    if (fs.existsSync(p)) console.log(`An earlier Orunmila wrote ${p}; take its entries out with: orunmila uninstall --agent ${adapter.id}${global ? ' --global' : ''}`);
+    return;
+  }
   fs.mkdirSync(path.dirname(p), { recursive: true });
 
   // F19 (LD336): Orunmila's capture hooks already here. Each runs this home's starter: installing again is an upgrade
@@ -2178,10 +2189,14 @@ function cmdLaws() {
 
 function cmdAgents() {
   console.log('Supported agents (use with: orunmila install --agent <id>):\n');
+  const { supportOf } = require('../src/capture/support');
   for (const a of listAgents()) {
     const adapter = getAdapter(a.id);
-    console.log(`  ${a.id.padEnd(12)} ${a.label}  (config: ${adapter.config.dir}/${adapter.config.file})`);
+    // AS4: an agent with no hooks has no config Orunmila writes; AD3: each line says how far the adapter is supported.
+    const where = adapter.hookless ? 'no hooks: orunmila watch-fs records its file changes' : `config: ${adapter.config.dir}/${adapter.config.file}`;
+    console.log(`  ${a.id.padEnd(12)} ${a.label}  (${where}; ${supportOf(a.id).status})`);
   }
+  console.log('\nHow far each is supported, and what was tested: the support table in docs/START.md.');
 }
 
 // Parse --include (and the --include-text shorthand). Comma-separated.

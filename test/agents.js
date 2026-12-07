@@ -132,6 +132,11 @@ it('agents: every adapter declares the four lifecycle phases, or says why it has
     const a = agents.getAdapter(id);
     for (const phase of ['prompt', 'preTool', 'postTool', 'stop']) {
       if (phase === 'preTool' && !a.events.preTool && typeof a.noPreTool === 'string' && a.noPreTool) continue;
+      // AS4: an agent with no hooks declares none, and says why.
+      if (typeof a.hookless === 'string' && a.hookless) {
+        assert.deepStrictEqual(a.events, {}, `${id}: hookless, so no events`);
+        continue;
+      }
       assert.ok(a.events[phase], `${id} missing ${phase} event`);
     }
   }
@@ -471,6 +476,26 @@ it('AS2b connector: a Gemini tool that errs is failed; list_directory and read_m
   assert.deepStrictEqual(ev.filter((e) => e.type === 'turn_claim').map((c) => c.text), ['First answer.', 'Second answer.']);
   rmrf(home);
   rmrf(work);
+});
+
+it('AS4 cli: install --agent aider or continue writes nothing, names the Sentinel, and points at uninstall for an earlier install\'s file', () => {
+  for (const [id, dir] of [['aider', '.aider'], ['continue', '.continue']]) {
+    const home = tmpHome();
+    const work = tmpDir();
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', id], env: { ORUNMILA_HOME: home }, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(/nothing was written/.test(r.stdout) && /orunmila watch-fs/.test(r.stdout), r.stdout);
+    assert.ok(!fs.existsSync(path.join(work, dir)), `${id}: no folder, no hooks file`);
+    // An earlier install's file: named, and uninstall takes Orunmila's entries out of it.
+    fs.mkdirSync(path.join(work, dir));
+    fs.writeFileSync(path.join(work, dir, 'hooks.json'), JSON.stringify({ hooks: { stop: `node "/old/orunmila/src/capture/connector.js" ${id} stop` }, mine: 1 }));
+    const again = run('bin/orunmila.js', { args: ['install', '--agent', id], env: { ORUNMILA_HOME: home }, cwd: work });
+    assert.ok(again.stdout.includes(`orunmila uninstall --agent ${id}`), again.stdout);
+    assert.strictEqual(run('bin/orunmila.js', { args: ['uninstall', '--agent', id], env: { ORUNMILA_HOME: home }, cwd: work }).status, 0);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(work, dir, 'hooks.json'), 'utf8')), { hooks: {}, mine: 1 });
+    rmrf(home);
+    rmrf(work);
+  }
 });
 
 // --- Antigravity adapter, as its docs describe it (AS3, 2026-12-07) -----------

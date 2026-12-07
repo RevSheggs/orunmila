@@ -123,9 +123,10 @@ Claude Code is fully supported. Cursor is supported. Other agents are experiment
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. |
-| Gemini CLI, Codex, Continue, Antigravity, Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider | Experimental, sentinel only (Aider has no hooks). |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Generic | Experimental: built, tested only with sample data; results may be wrong. |
+| Aider, Continue | Experimental, sentinel only: neither has hooks Orunmila can use, so `orunmila install` writes nothing for them and `orunmila watch-fs` records their file changes. |
 | Windsurf | No adapter exists. |
 
 Other routes (pnpm, a project-only install, a git clone) and what an install
@@ -202,10 +203,8 @@ does not replace the look. The edges to know first:
   their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.
 
-Every limit, and the known defects with their status:
-[What it cannot see](docs/GUIDE.md#what-it-cannot-see) in the guide,
-[`review/ISSUES.md`](review/ISSUES.md) (as of 2026-10-28), and the
-[changelog](CHANGELOG.md) for findings since.
+Every limit, and the known defects with their status: [What it cannot see](docs/GUIDE.md#what-it-cannot-see) in the guide,
+[`review/ISSUES.md`](review/ISSUES.md) (as of 2026-10-28), and the [changelog](CHANGELOG.md) for findings since.
 
 ## How accurate is it?
 

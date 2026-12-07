@@ -56,6 +56,15 @@ change in what one means is named in this file first, in its release's upgrading
   not have (Claude Code checks a settings file's events against its own list, and warns about each event it lacks and
   skips it: a settings warning). It reads a
   settings file holding only the intake's hooks too, and names the install that fixes each route.
+- **Codex, Gemini CLI and Antigravity users: run `orunmila install --agent <id>` again** (the agent adapters round,
+  AS1-AS3). Their earlier installs wrote hooks under event names or in a layout the agent does not read, so those
+  sessions recorded nothing, or one prompt a session (Gemini CLI). Install again rewrites Orunmila's own entries and
+  keeps yours. Codex: trust the new hooks with `/hooks`. Gemini CLI with `--global`: the user file is now
+  `~/.gemini/settings.json`; an earlier `~/.gemini/config/settings.json` is not read by Gemini CLI and can be deleted.
+- **`orunmila install --agent aider` and `--agent continue` write nothing** (AS4): neither agent has hooks Orunmila
+  can use, and the hooks file an earlier install wrote was read by nothing. Install names the Sentinel
+  (`orunmila watch-fs`) instead; `orunmila uninstall --agent <id>` takes an earlier install's entries out.
+- **`orunmila agents` adds each agent's support status**, and for Aider and Continue says they have no hooks.
 
 ### Added
 
@@ -142,6 +151,26 @@ change in what one means is named in this file first, in its release's upgrading
 - With strict proof enabled, a passing test run remains in the record, but a
   later hook-recorded write in the same turn makes it stale for closeout.
   The gate names the write and the Stain Map shows both pieces of evidence.
+- **Codex** (AS1, AS1b): hooks on the four events Codex documents (`UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `Stop`) in `.codex/hooks.json`'s group layout, timeouts in seconds; each file one `apply_patch` adds, updates,
+  deletes or moves is its own `file_write`, against its own before-snapshot; the claim is Stop's
+  `last_assistant_message`; no hook prints anything. Codex's hook payload gives a command's output, not its exit code,
+  so the code is recorded unknown, never invented. A patch on a remote target is recorded as a tool call (its files
+  are not this machine's), and a review-only call takes no snapshot.
+- **Gemini CLI** (AS2, AS2b): a turn runs from `BeforeAgent` to `AfterAgent` (before, from `SessionStart` to
+  `SessionEnd`: one prompt and one claim a session); hooks as lists of groups in `.gemini/settings.json`, named
+  `orunmila-<phase>` for `/hooks`, timeouts in milliseconds; the claim is `prompt_response`; a tool whose response
+  carries `error` is recorded failed; `replace`, `run_shell_command`, `list_directory`, `search_file_content` and
+  `google_web_search` are recognised, and `read_many_files` is a pattern read of its globs. No hook prints anything.
+- **Antigravity** (AS3): `PreInvocation` and `Stop` hooks are bare handler lists, as its docs give them (before,
+  wrapped in groups, so they never ran). The ask is recorded once a turn, though `PreInvocation` fires before every
+  model call. No `PreToolUse` hook, since it requires a decision: an `edit_file`'s before-state is rebuilt from the
+  edit. A failed command is flagged (no exit code is given); the claim comes from the transcript, marked unconfirmed.
+  Each hook answers the JSON its docs give for deciding nothing.
+- **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
+  file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
+  marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: these three adapters
+  are still experimental, not yet run on a real session.
 
 ## [1.1.1] — 2026-12-04
 

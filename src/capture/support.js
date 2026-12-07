@@ -15,6 +15,11 @@
  */
 
 const SAMPLE = 'experimental: built, tested only with sample data; results may be wrong';
+// AD3 (agent adapters round, 2026-12-07): an adapter rebuilt from its agent's hook docs and played through the imitation
+// (test/agent-sim) passes against those docs; only a real session shows the agent does what its docs say.
+const SIMULATED = 'experimental: tested against a simulation built from its hook documentation (read 2026-12-07); not yet run on a real session';
+// AS4: an agent with no hooks Orunmila can use; install writes nothing and names the Sentinel.
+const SENTINEL_ONLY = (label) => `experimental, sentinel only (${label} has no hooks Orunmila can use; orunmila watch-fs records its file changes); results may be wrong`;
 
 const SUPPORT = {
   'claude-code': { status: 'supported', words: 'fully supported, tested on real sessions' },
@@ -22,13 +27,14 @@ const SUPPORT = {
   // check right and the false claim caught, after CU1. The editor's agent was not run.
   // CG1 (LD394, 2026-11-28, session 946e60e0): the Closeout Gate run in a real session of the same agent, a block answered
   // as an automatic follow-up message that the agent then acted on.
-  cursor: { status: 'supported', words: "supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown); the editor's agent reads the same hooks file, not yet run there" },
-  'gemini-cli': { status: 'experimental', words: SAMPLE },
-  codex: { status: 'experimental', words: SAMPLE },
-  continue: { status: 'experimental', words: SAMPLE },
-  antigravity: { status: 'experimental', words: SAMPLE },
+  // AS5 (2026-12-07): Cursor is now named Grok Build (its changelog); docs.grok.com's hooks page describes the same file.
+  cursor: { status: 'supported', words: "supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown); the editor's agent reads the same hooks file, not yet run there; Cursor is now named Grok Build, and its hooks page (read 2026-12-07) describes the same file" },
+  'gemini-cli': { status: 'experimental', words: SIMULATED },
+  codex: { status: 'experimental', words: SIMULATED },
+  antigravity: { status: 'experimental', words: SIMULATED },
   generic: { status: 'experimental', words: SAMPLE },
-  aider: { status: 'experimental', words: 'experimental, sentinel only (Aider has no hooks); results may be wrong' },
+  continue: { status: 'experimental', words: SENTINEL_ONLY('Continue') },
+  aider: { status: 'experimental', words: SENTINEL_ONLY('Aider') },
 };
 
 function supportOf(id) {

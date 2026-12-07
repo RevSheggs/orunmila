@@ -399,21 +399,15 @@ const REGISTRY = {
     },
   }),
 
-  // Aider — drives edits via git commits + a chat history file. It has no native
-  // hook system, so it relies on the filesystem sentinel for writes and the
-  // generic transcript reader for the chat; the adapter still defines an id and
-  // config dir so `install --agent aider` documents the sentinel-based setup.
+  // Aider: no hook system (its docs describe none, the round's research of 2026-12-07). AS4: `install --agent aider`
+  // writes nothing (the hooks file an earlier install wrote here was read by nothing) and names the Sentinel, which sees
+  // its files change on disk. `config` stays so `uninstall --agent aider` takes an earlier install's entries out.
   aider: withDefaults({
     id: 'aider',
     label: 'Aider',
     config: { dir: '.aider', file: 'hooks.json' },
-    events: {
-      prompt: 'user_prompt',
-      preTool: 'pre_tool',
-      postTool: 'post_tool',
-      stop: 'stop',
-    },
-    preToolMatcher: '*',
+    hookless: 'Aider has no hook system',
+    events: {},
   }),
 
   // Codex (OpenAI). AS1 (agent adapters round, 2026-12-07): its hooks as documented (learn.chatgpt.com/docs/hooks and the
@@ -457,18 +451,15 @@ const REGISTRY = {
     },
   }),
 
-  // Continue (VS Code/JetBrains) — config in .continue; tools are edit/read/run.
+  // Continue (VS Code, JetBrains, CLI). AS4: no hooks found in its docs (the round's research of 2026-12-07, one search,
+  // marked so); the earlier entry's events (onUserInput, beforeToolCall, ...) were not Continue's. Like Aider: install
+  // writes nothing and names the Sentinel; `config` stays for uninstall.
   continue: withDefaults({
     id: 'continue',
     label: 'Continue',
     config: { dir: '.continue', file: 'hooks.json' },
-    events: {
-      prompt: 'onUserInput',
-      preTool: 'beforeToolCall',
-      postTool: 'afterToolCall',
-      stop: 'onResponseComplete',
-    },
-    preToolMatcher: '*',
+    hookless: 'Continue documents no hooks (none found on 2026-12-07)',
+    events: {},
   }),
 
   // Google Antigravity (App, CLI and IDE). AS3 (agent adapters round, 2026-12-07): its hooks as documented

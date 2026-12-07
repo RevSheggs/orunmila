@@ -150,15 +150,17 @@ it("DOC6: docs/START.md has each part the brief asks for, the README's first tab
 
 it("DOC6 (lines 727-732): the support table is the same in START.md, the README and the guide, and says what src/capture/support.js says", () => {
   const { supportOf } = require('../src/capture/support');
-  const rows = (text) => text.split('\n').filter((l) => /^\| (Claude Code|Cursor|Gemini CLI, Codex, Continue, Antigravity, Generic|Aider|Windsurf) \| [A-Z]/.test(l));
+  // AD3, AS4 (2026-12-07): the rows as the agent adapters round left them.
+  const rows = (text) => text.split('\n').filter((l) => /^\| (Claude Code|Cursor|Codex, Gemini CLI, Antigravity|Generic|Aider, Continue|Windsurf) \| [A-Z]/.test(l));
   const start = rows(read('docs/START.md'));
-  assert.strictEqual(start.length, 5);
+  assert.strictEqual(start.length, 6);
   assert.deepStrictEqual(rows(read('README.md')), start);
   assert.ok(start.every((r) => read('docs/GUIDE.md').includes(r)));
   assert.strictEqual(supportOf('claude-code').status, 'supported');
   // CU2: Cursor's row from test 49's result, the same limits the report's source states; CG1 (LD394): its gate.
   for (const w of ['tested on real sessions', "Cursor's command-line agent", 'test 49', 'the Closeout Gate, whose block arrives as an automatic follow-up message', 'not yet run there']) assert.ok(start[1].includes(w) && supportOf('cursor').words.includes(w), `Cursor row: ${w}`);
-  assert.ok(start[3].includes('sentinel only') && start[4].includes('No adapter exists'));
+  assert.ok(start[2].includes('tested against a simulation built from each one\'s hook documentation') && start[2].includes('not yet run on a real session'));
+  assert.ok(start[4].includes('sentinel only') && start[5].includes('No adapter exists'));
 });
 
 it("SW4 (the close-out's sweep): the help names both agents the Closeout Gate runs for", () => {

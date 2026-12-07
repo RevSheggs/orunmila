@@ -13,7 +13,7 @@ const { spawnSync } = require('child_process');
 
 const BIN = path.join(ROOT, 'bin', 'orunmila.js');
 
-it('DOC6: every adapter has its support line, as the brief states it: Claude Code supported, Cursor experimental until test 49, Aider sentinel only, the rest sample data only', () => {
+it('DOC6: every adapter has its support line, as the brief states it: Claude Code supported, Cursor experimental until test 49, Aider and Continue sentinel only, Codex, Gemini CLI and Antigravity simulated from their docs, generic sample data only', () => {
   const { SUPPORT, supportOf } = require('../src/capture/support');
   const { listAgents } = require('../src/capture/agents');
   assert.deepStrictEqual(listAgents().map((a) => a.id).sort(), Object.keys(SUPPORT).sort(), 'one line per adapter, no more');
@@ -23,7 +23,11 @@ it('DOC6: every adapter has its support line, as the brief states it: Claude Cod
   for (const id of ['gemini-cli', 'codex', 'continue', 'antigravity', 'generic', 'aider']) assert.strictEqual(supportOf(id).status, 'experimental', id);
   for (const w of ['tested on real sessions', "Cursor's command-line agent", 'test 49', 'the Closeout Gate, whose block arrives as an automatic follow-up message', 'not yet run there']) assert.ok(supportOf('cursor').words.includes(w), `${w}: ${supportOf('cursor').words}`);
   assert.ok(/sentinel only/.test(supportOf('aider').words), supportOf('aider').words);
-  for (const id of ['gemini-cli', 'codex', 'continue', 'antigravity', 'generic']) assert.ok(/tested only with sample data; results may be wrong/.test(supportOf(id).words), id);
+  // AD3: the three adapters rebuilt from their docs say what that proves and what it does not; generic stays sample data.
+  for (const id of ['gemini-cli', 'codex', 'antigravity']) assert.ok(/tested against a simulation built from its hook documentation \(read 2026-12-07\); not yet run on a real session/.test(supportOf(id).words), id);
+  assert.ok(/tested only with sample data; results may be wrong/.test(supportOf('generic').words));
+  // AS4: Continue, like Aider, has no hooks Orunmila can use.
+  assert.ok(/sentinel only/.test(supportOf('continue').words) && /watch-fs/.test(supportOf('continue').words), supportOf('continue').words);
   assert.strictEqual(supportOf('windsurf').status, 'none', 'no Windsurf adapter exists');
 });
 

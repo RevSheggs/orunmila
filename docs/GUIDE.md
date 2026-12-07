@@ -897,9 +897,10 @@ How far each is supported, stated plainly:
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. |
-| Gemini CLI, Codex, Continue, Antigravity, Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider | Experimental, sentinel only (Aider has no hooks). |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Generic | Experimental: built, tested only with sample data; results may be wrong. |
+| Aider, Continue | Experimental, sentinel only: neither has hooks Orunmila can use, so `orunmila install` writes nothing for them and `orunmila watch-fs` records their file changes. |
 | Windsurf | No adapter exists. |
 
 An experimental adapter's session says so on the first line of `orunmila report`.
@@ -908,11 +909,12 @@ What each adapter writes and where:
 | Agent | `--agent` id | Stain Map | Closeout Gate | Config written | Notes |
 |---|---|---|---|---|---|
 | Claude Code | `claude-code` (default) | ✅ | ✅ | `.claude/settings.json` | Richest hook surface; the original target |
-| Antigravity | `antigravity` | ✅ | — | `.agents/hooks.json` | Google's agent-first IDE; nested `toolCall` payload mapped automatically |
-| Cursor | `cursor` | ✅ | ✅ (a block arrives as a follow-up message) | `.cursor/hooks.json` | Cursor's own tool names (`Read`, `Write`, `Grep`, `Shell`) mapped automatically, as measured in test 49 |
-| Aider | `aider` | ✅ | — | `.aider/hooks.json` | No native hooks — pair with `watch-fs` (disk sentinel) |
-| Codex CLI | `codex` | ✅ | — | `.codex/hooks.json` | `apply_patch` / exec mapped automatically |
-| Continue | `continue` | ✅ | — | `.continue/hooks.json` | VS Code / JetBrains |
+| Cursor (now named Grok Build) | `cursor` | ✅ | ✅ (a block arrives as a follow-up message) | `.cursor/hooks.json` | Cursor's own tool names (`Read`, `Write`, `Grep`, `Shell`) mapped automatically, as measured in test 49 |
+| Codex | `codex` | ✅ | — | `.codex/hooks.json` (trust it in Codex with `/hooks`) | Each file an `apply_patch` touches is its own write. Codex's hook payload gives a command's output, not its exit code, so the code reads unknown |
+| Gemini CLI | `gemini-cli` | ✅ | — | `.gemini/settings.json` | A turn runs from BeforeAgent to AfterAgent; the final answer is AfterAgent's `prompt_response` |
+| Antigravity | `antigravity` | ✅ | — | `.agents/hooks.json` | Google's agent (App, CLI, IDE). No pre-tool hook, since its PreToolUse requires a decision: an `edit_file`'s before-state comes from the edit. A failed command is flagged, with no exit code; the claim comes from the transcript, marked unconfirmed |
+| Aider | `aider` | sentinel only | — | none | No hooks: `orunmila watch-fs` records its file changes |
+| Continue | `continue` | sentinel only | — | none | No hooks found in its docs (2026-12-07): `orunmila watch-fs` records its file changes |
 | Generic | `generic` | ✅ | — | `.orunmila/agent-hooks.json` | Any agent that can run a command per event with JSON on stdin |
 
 The **Closeout Gate runs for `claude-code` and `cursor`**: it needs a hook that
@@ -920,8 +922,9 @@ can answer the end of a turn. Claude Code's Stop hook can refuse the turn and
 hand the agent a note. Cursor's stop hook can only submit a follow-up message,
 so in Cursor (`orunmila install --agent cursor --with-gate`) a block arrives as
 an automatic message the agent then answers, at most twice per prompt, and
-advice is not shown (it stays in the gate's record). Every other agent gets the
-Stain Map: full capture, full reconciliation, full reports.
+advice is not shown (it stays in the gate's record). Every other agent with
+hooks gets the Stain Map, as far as its hooks report (the Notes column); Aider
+and Continue get the Sentinel alone.
 
 All agents write the **same** `~/.orunmila/events.jsonl`. The stain model, the
 glove, and the HTML report never know or care which agent produced an event.
@@ -1186,7 +1189,8 @@ them live in one file, `src/capture/agents.js`:
 
 1. **where the agent's hook config lives** (`.claude/`, `.cursor/`, …),
 2. **what the agent calls its hook events** (Claude's `PostToolUse` vs Cursor's
-   `postToolUse` and `afterAgentResponse` vs Codex's `after_tool`),
+   `postToolUse` and `afterAgentResponse` vs Gemini CLI's `AfterTool` and
+   `AfterAgent`), and what each may print,
 3. **how the agent names payload fields and tools** (`tool_name` vs `tool`,
    Claude's `Edit` vs Cursor's `Write` vs Codex's `apply_patch`).
 
@@ -1196,12 +1200,16 @@ downstream of it. A non-Claude agent's hook events all point at one tiny
 script, `src/capture/connector.js <agent> <phase>`, which loads the adapter and
 runs the shared core. **Adding an agent is a registry entry, not a code fork.**
 
-To add an agent: add an entry to the `REGISTRY` in `src/capture/agents.js` (id,
-config path, its event names per lifecycle phase, and any tool names the
-defaults don't already cover), then `install --agent <id>`. The default tool and
-field accessors already understand most common naming conventions, so most
-agents need only the `id`, `config`, and `events`. PRs adding agents are exactly
-what this project wants.
+To add an agent: first write a spec of it in `test/agent-sim/specs/`, from its
+hook documentation alone, marking each fact documented or assumed (the Codex,
+Gemini CLI and Antigravity specs are examples). `node test/agent-sim.js` then
+plays one turn through Orunmila as the agent would and says what it got wrong.
+Then add an entry to the `REGISTRY` in `src/capture/agents.js` (id, config path,
+its event names per lifecycle phase, its file layout, and any tool names the
+defaults don't already cover) until the spec passes. The default tool and field
+accessors already understand most common naming conventions. A passing spec
+shows Orunmila matches the docs; a real session shows the agent does. PRs adding
+agents are exactly what this project wants.
 
 ## No AI judges the agent
 

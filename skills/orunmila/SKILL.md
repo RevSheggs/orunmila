@@ -37,7 +37,11 @@ mentioning — the more common and harder-to-spot failure).
    npx orunmila install
    ```
    Add `--global` for every project instead of just this one. For a non-Claude
-   agent, add `--agent <id>` — run `npx orunmila agents` to list them.
+   agent, add `--agent <id>` — run `npx orunmila agents` to list them, each with
+   how far it is supported. Cursor is tested on real sessions; Codex, Gemini CLI
+   and Antigravity were built from their hook docs and tested against a
+   simulation of them, not yet a real session, so say so; Aider and Continue have
+   no hooks, and `npx orunmila watch-fs` records their file changes.
 3. **Tell the user to start a new session.** Hooks load at session start, so a
    running session will not pick this up. Skipping this is the single most
    common reason someone reports "it isn't working".

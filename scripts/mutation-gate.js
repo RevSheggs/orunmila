@@ -3121,6 +3121,10 @@ const MUTANTS = [
   { id: "AS2b-2 a retried AfterAgent's ask from the transcript", file: 'src/capture/core.js', test: 'test/agents.js',
     from: "(typeof adapter.fields.stopPrompt === 'function' && adapter.fields.stopPrompt(payload)) || ", to: '',
     fails: ['AS2b connector: a Gemini tool that errs is failed; list_directory and read_many_files name what they read; web_fetch names its host; a retried AfterAgent takes its ask from the payload'] },
+  // AS4: an agent with no hooks gets no hooks file.
+  { id: 'AS4-1 a hooks file written for an agent with no hooks', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '  if (adapter.hookless) {\n    console.log(', to: '  if (false) {\n    console.log(',
+    fails: ["AS4 cli: install --agent aider or continue writes nothing, names the Sentinel, and points at uninstall for an earlier install's file"] },
   // AS3: Antigravity's ask once a turn, an edit's before-state from the edit, its JSON answers, its unconfirmed claim.
   { id: 'AS3-1 every PreInvocation records the ask', file: 'src/capture/core.js', test: 'test/agents.js',
     from: 'if (adapter.promptOncePerTurn && isTurnOpen(sessionId)', to: 'if (false && isTurnOpen(sessionId)',

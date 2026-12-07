@@ -117,6 +117,16 @@ change in what one means is named in this file first, in its release's upgrading
   Claude Code for that one (every install writes it). It names the recorder's events too (E3): how many it is on, those
   the version has that it is not on (install adds them), and those it is on that the version cannot record (install
   takes it out; exit 1), and says WorktreeCreate and WorktreeRemove are never hooked.
+- **`spec/correlating.md`: joining another tool's record with Orunmila's** (SPEC-NOTE, #34). For a tool that keeps
+  its own record of a session, such as one that approves actions, a sandbox or an audit log, it says the following:
+  - Join on the file's path and its fingerprint (`net_change.after`: a plain SHA-256 anyone holding the bytes can
+    recompute; a `.env` file's is keyed, so join it by path and time only).
+  - Time narrows the candidates but never settles a match, and a join has a third answer, "possible".
+  - Keep the link in your own record, never in Orunmila's logs.
+  - A join never upgrades Unproven or Incomplete.
+  - A join cannot show which process wrote a file, that a session was live, or which of two disagreeing records is
+    wrong.
+  It adds no format. `npm test` holds each fact in it against the code or schema it comes from (spec, SPEC-NOTE).
 
 ### Fixed
 

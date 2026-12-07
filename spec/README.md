@@ -44,6 +44,7 @@ The text of this specification and its schema files are licensed under the Apach
 | `updates-header.schema.json` | The update log's header: the first line of `updates.jsonl` in Orunmila's home |
 | `update.schema.json` | One update of Orunmila by itself: from and to, npm's integrity hash, the self-check, whether it switched |
 | `claims-block.md` | The claims block: the fenced `orunmila-claims` block an agent may end a turn with (`changed:`, `proved:`, `not done:`) |
+| `correlating.md` | Joining another tool's record with Orunmila's: what to join on, how to keep the records apart, and what a join cannot show. It adds no format |
 
 ## A session folder
 

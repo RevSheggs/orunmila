@@ -435,4 +435,51 @@ it('SP2 test 27: a session record a developer wrote from spec/ alone is intact b
   }
 });
 
+// SPEC-NOTE (O, 2026-12-07: "i love go"; the correlation run on RevSheggs/orunmila#34): spec/correlating.md tells
+// another tool how to join its own record with Orunmila's. Each fact it gives is held here against the code or the
+// schema it comes from, so the note cannot drift from them (one copy of each fact; the code is that copy).
+it('SPEC-NOTE: spec/correlating.md gives the join key, the verdicts a join never upgrades and the statuses exactly as the code and schemas have them', () => {
+  const file = path.join(SPEC, 'correlating.md');
+  assert.ok(fs.existsSync(file), 'spec/correlating.md');
+  const note = fs.readFileSync(file, 'utf8').replace(/[ \t]*\n[ \t]*/g, ' ');
+  // The join key: a plain SHA-256 of the bytes anyone holding them can recompute; a keyed one for a file on the redaction list.
+  const crypto = require('crypto');
+  const { fingerprint } = require('../src/opon/intake/redact');
+  const bytes = Buffer.from('const a = 1;\n');
+  assert.strictEqual(fingerprint('src/a.js', bytes), 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex'));
+  assert.ok(fingerprint('.env', bytes, Buffer.alloc(32, 7)).startsWith('hmac-sha256:'));
+  for (const s of [
+    "`sha256:` followed by the 64 lowercase hex digits of the SHA-256 of the file's bytes",
+    '`hmac-sha256:`, keyed with a secret only Orunmila holds',
+    'Join such a file by path and time only.',
+  ]) assert.ok(note.includes(s), s);
+  // A join never upgrades a verdict: Unproven replaces only Clean (the watch proof), and Incomplete has three causes.
+  const { provenVerdict } = require('../src/opon/watch/proof');
+  for (const v of ['clean', 'look_at_this', 'violation', 'incomplete']) assert.strictEqual(provenVerdict(v, null), v === 'clean' ? 'unproven' : v, v);
+  assert.strictEqual(provenVerdict('clean', { proven: true }), 'clean');
+  // One sealed odù that gives each cause the judge has: a gap, a hook's mark with no law gate in the session, and the
+  // Sentinel seeing a change inside the project while the Glove saw nothing. (A cause added later is not seen here until
+  // a test gives it; the note's sentence must then name it.)
+  const { judgeOdus } = require('../src/babalawo/verdict');
+  const rules = { verdict: new Proxy({}, { get: () => 'look_at_this' }), protect: [] };
+  const odu = { odu_id: 'o1', state: 'sealed', action: 'gap', mark_seqs: [2], witnesses: ['hook', 'sentinel'], target: { kind: 'file', path: 'a.js' },
+    witness_status: { glove: { status: 'saw_nothing' }, sentinel: { status: 'saw', mark_seqs: [2] } } };
+  const { session } = judgeOdus({ header: {}, odus: [odu], rules });
+  assert.strictEqual(session.verdict, 'incomplete');
+  assert.deepStrictEqual(session.reasons.map((r) => `${r.reason} ${r.rule}`).sort(), ['gap R9', 'glove_silent R14', 'law_gate_silent R13'], 'the judge\'s reasons for Incomplete');
+  for (const s of [
+    'Unproven replaces only Clean',
+    'a gap (R9), a silent law gate (R13) or a silent Glove (R14)',
+    'A join never upgrades either.',
+  ]) assert.ok(note.includes(s), s);
+  // The witness statuses, as the odù schema has them.
+  const statuses = load(path.join(SPEC, 'odu.schema.json')).definitions.witness.properties.status.enum;
+  assert.deepStrictEqual(statuses, ['saw', 'saw_nothing', 'out_of_scope', 'down']);
+  for (const s of statuses) assert.ok(note.includes('`' + s + '`'), s);
+  // What a valid chain shows, quoted from hash-chain.md, which must still say it.
+  const quote = 'Anyone can compute a new valid chain.';
+  assert.ok(fs.readFileSync(path.join(SPEC, 'hash-chain.md'), 'utf8').replace(/\s+/g, ' ').includes(quote), 'hash-chain.md');
+  assert.ok(note.includes(quote), 'the note quotes it');
+});
+
 runAll('spec');

@@ -8552,6 +8552,21 @@ MUTANTS.push({
   ]
 });
 
+// SPEC-NOTE (O, 2026-12-07: "i love go"; #34): spec/correlating.md is held against the code and schemas it describes.
+MUTANTS.push(
+  { id: 'SPEC-NOTE-1 Unproven replaces more than Clean', file: 'src/opon/watch/proof.js', test: 'test/spec.js',
+    from: "  return verdict === 'clean' && !(watch && watch.proven === true) ? 'unproven' : verdict;",
+    to: "  return verdict !== 'violation' && !(watch && watch.proven === true) ? 'unproven' : verdict;",
+    fails: ['SPEC-NOTE: spec/correlating.md'] },
+  { id: 'SPEC-NOTE-2 the note names a rule the judge does not use', file: 'spec/correlating.md', test: 'test/spec.js',
+    from: 'a silent Glove (R14)', to: 'a silent Glove (R15)', fails: ['SPEC-NOTE: spec/correlating.md'] },
+  { id: 'SPEC-NOTE-3 the judge gives Incomplete another rule than the note names', file: 'src/babalawo/verdict/index.js', test: 'test/spec.js',
+    from: "reasons.push({ reason: 'glove_silent', rule: 'R14',", to: "reasons.push({ reason: 'glove_silent', rule: 'R15',",
+    fails: ['SPEC-NOTE: spec/correlating.md'] },
+  { id: 'SPEC-NOTE-4 hash-chain.md no longer says what the note quotes', file: 'spec/hash-chain.md', test: 'test/spec.js',
+    from: 'Anyone can compute a new valid chain.', to: 'A new valid chain can be computed.', fails: ['SPEC-NOTE: spec/correlating.md'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

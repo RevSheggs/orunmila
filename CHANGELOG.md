@@ -119,6 +119,11 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Fixed
 
+- **`orunmila <command> --help` runs nothing** (HP1; found while measuring what the hooks see). A command followed by `--help` or `-h` ran as if the
+  flag were not there: `orunmila install --help` performed a real install into `~/.orunmila` and the current project,
+  `orunmila update --help` asked the registry, `orunmila watch --help` started watching. Each now prints its own lines
+  of `orunmila --help` and exits 0, writing nothing; `orunmila glove --help` shows `trail`'s. `orunmila --help` names
+  it. No command read either flag before, so nothing else changes.
 - **`orunmila json` and `orunmila feedback` name the session's agent** (F10, from Fable's round 3). Their `agent` was
   `null` for every session: it was looked for as `agent_id` on any row of the whole log, and rows carry `agent`. It is
   now the agent the session's own rows name (never the Sentinel's `fs-sentinel`), else the session header's when no row of

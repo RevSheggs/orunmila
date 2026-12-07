@@ -156,6 +156,9 @@ orunmila install --with-judge            # the Babaláwo, at the intake's next s
 orunmila lenses                          # which do I have right now?
 ```
 
+Any command followed by `--help` or `-h` prints its own lines of `orunmila
+--help` and runs nothing: `orunmila install --help` installs nothing.
+
 Hooks are read at session start, so **start a new session** in your project after
 installing. Work normally. You'll get a terminal stain report after each turn;
 run `orunmila watch` in a second terminal, in the project folder, for the

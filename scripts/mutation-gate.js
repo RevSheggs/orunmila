@@ -5459,7 +5459,7 @@ MUTANTS.push(
 // taken what it wrote (a pipe on macOS takes it asynchronously): the help, log delete's list, and the three hooks' answers.
 MUTANTS.push(
   { id: 'R3e-2-1 the help ends with process.exit', file: 'bin/orunmila.js', test: 'test/version.js',
-    from: '  process.exitCode = cmd && !HELP ? 1 : 0;\n} else COMMANDS[cmd]();', to: '  process.exit(cmd && !HELP ? 1 : 0);\n} else COMMANDS[cmd]();', fails: ['R3e-2: the help, the version'] },
+    from: '  process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;\n} else COMMANDS[cmd]();', to: '  process.exit(cmd && !HELP && !ASKS_HELP ? 1 : 0);\n} else COMMANDS[cmd]();', fails: ['R3e-2: the help, the version'] },
   { id: "R3e-2-2 log delete's list ends with process.exit", file: 'bin/orunmila.js', test: 'test/version.js',
     from: '      process.exitCode = targets.length ? 1 : 0; // R3e-2', to: '      process.exit(targets.length ? 1 : 0); // R3e-2', fails: ['R3e-2: orunmila log delete'] },
   { id: "R3e-2-3 Claude Code's gate exits at once after its answer", file: 'src/capture/claude-code/law-gate.js', test: 'test/gate-marks.js',
@@ -7385,6 +7385,86 @@ MUTANTS.push({
   "to": "      for (const ev of []) if (recorded.wire.includes(ev)) console.log(",
   "fails": [
     "HR7: PostCompact is recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-1 a command asked for help runs anyway",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help' || a === '-h');",
+  "to": "const ASKS_HELP = false;",
+  "fails": [
+    "HP1: every command answers",
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-2 -h is not read as help",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help' || a === '-h');",
+  "to": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help');",
+  "fails": [
+    "HP1: every command answers"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-3 only the argument right after the command is read",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help' || a === '-h');",
+  "to": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && [args[1]].some((a) => a === '--help' || a === '-h');",
+  "fails": [
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-4 a command's help runs on into the next command's lines",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "    if (line.startsWith('  orunmila ')) on = line.slice('  orunmila '.length).split(' ')[0] === name;",
+  "to": "    if (line.startsWith('  orunmila ')) on = on || line.slice('  orunmila '.length).split(' ')[0] === name;",
+  "fails": [
+    "HP1: every command answers",
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-5 glove's help is looked up as glove, not trail",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "  console.log(ASKS_HELP ? usageOf(USAGE, cmd === 'glove' ? 'trail' : cmd) : USAGE);",
+  "to": "  console.log(ASKS_HELP ? usageOf(USAGE, cmd) : USAGE);",
+  "fails": [
+    "HP1: every command answers"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-6 the usage does not name <command> --help",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "  orunmila <command> --help                       that command's own lines of this text; it runs nothing (exit 0)\n",
+  "to": "",
+  "fails": [
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-7 a command's help exits 1",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "  process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;",
+  "to": "  process.exitCode = cmd && !HELP ? 1 : 0;",
+  "fails": [
+    "HP1: every command answers",
+    "HP1: the usage names"
   ]
 });
 

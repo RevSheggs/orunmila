@@ -3015,12 +3015,29 @@ const COMMANDS = {
 // process.exit drops what it has not taken: the help (8.5 KB) reached its reader without its last lines. The exit code is
 // set, and the process ends once stdout has taken it all.
 const HELP = cmd === '--help' || cmd === '-h' || cmd === 'help';
+// HP1 (LD464; O, 2026-12-07: "why is orunmila install --help installing orunmila?"): a command followed by --help or -h
+// prints its own lines of the usage and runs nothing, so it writes nothing. Before, every command ran: install --help
+// installed, update --help asked the registry, watch --help watched. No command reads either flag itself.
+const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help' || a === '-h');
+
+/** HP1: the lines of the usage that start `  orunmila <name>`, each with the indented lines that continue it. */
+function usageOf(usage, name) {
+  const out = [];
+  let on = false;
+  for (const line of usage.split('\n')) {
+    if (line.startsWith('  orunmila ')) on = line.slice('  orunmila '.length).split(' ')[0] === name;
+    else if (!line.startsWith('   ')) on = false;
+    if (on) out.push(line);
+  }
+  return `Usage:\n${out.join('\n')}\n\nNothing was run. Every command: orunmila --help. Every switch and limit: docs/GUIDE.md`;
+}
+
 if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
   console.log(require('../package.json').version);
-} else if (!cmd || HELP || !COMMANDS[cmd]) {
+} else if (!cmd || HELP || !COMMANDS[cmd] || ASKS_HELP) {
   // R3-8 (2026-12-02): asking for help is not an error. `--help`, `-h` and `help` print the usage and exit 0, as most
   // tools do; an unknown command prints it and exits 1.
-  console.log(`orunmila - claim-vs-reality verification for AI coding agents
+  const USAGE = `orunmila - claim-vs-reality verification for AI coding agents
 
 Usage: orunmila <command> [options]
 
@@ -3058,6 +3075,7 @@ Install
   orunmila agents                                 list supported agents and their config locations
   orunmila --version                              the installed version
   orunmila --help                                 this text (exit 0)
+  orunmila <command> --help                       that command's own lines of this text; it runs nothing (exit 0)
 
 The Stain Map — read what happened
   orunmila trail [--session ID] [--out path] [--archive STAMP] [--no-redact-home]
@@ -3120,6 +3138,7 @@ Both lenses
                                                   (a convenience, not evidence: orunmila verify proves the record)
 
 Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: review/ISSUES.md
-`);
-  process.exitCode = cmd && !HELP ? 1 : 0;
+`;
+  console.log(ASKS_HELP ? usageOf(USAGE, cmd === 'glove' ? 'trail' : cmd) : USAGE);
+  process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;
 } else COMMANDS[cmd]();

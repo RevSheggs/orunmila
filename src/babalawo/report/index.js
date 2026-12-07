@@ -28,6 +28,7 @@ const { weakening } = require('../weakened');
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
 const { watchProof, provenVerdict } = require('../../opon/watch/proof');
+const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
 
 const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
 const LABEL = { violation: 'Violation', look_at_this: 'Look at this', incomplete: 'Incomplete', unproven: 'Unproven', clean: 'Clean' };
@@ -114,8 +115,14 @@ function ruleWords(v, o, bySeq) {
       const sig = (stop.detail && stop.detail.signal) || 'a signal';
       return `Orunmila's intake was stopped by ${sig}, which no one asked for through \`orunmila intake stop\`: a person, a logout or shutdown, or the agent may have sent it, and Orunmila does not know which; marks sent until it came back are lost`;
     }
-    case 'R17':
-      return `A payload for this session came from another process${Number.isInteger(d.sender_pid) ? ` (pid ${d.sender_pid}` : ' ('}${Number.isInteger(d.pinned_pid) ? `; the session is pinned to pid ${d.pinned_pid})` : ')'}: it was kept out of the session's record. Orunmila does not know who sent it`;
+    case 'R17': {
+      const pinned = Number.isInteger(d.pinned_pid) ? `the session is pinned to pid ${d.pinned_pid}` : null;
+      if (Number.isInteger(d.sender_pid)) return `A payload for this session came from another process (pid ${d.sender_pid}${pinned ? `; ${pinned}` : ''}): it was kept out of the session's record. Orunmila does not know who sent it`;
+      // FV1: no pid recorded: the lookup named no process, so the record cannot say it was another one.
+      const why = Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, d.sender_lookup) ? LOOKUP_WORDS[d.sender_lookup] : null;
+      const said = [why, pinned].filter(Boolean).join('; ');
+      return `A payload for this session came from a process the intake could not name${said ? ` (${said})` : ''}: it was kept out of the session's record, and the record cannot show whether it was the pinned process. Orunmila does not know who sent it`;
+    }
     case 'R6':
       return `${t} changed and no agent tool call or command explains it (it may have been you, a formatter or another program)`;
     case 'R7':

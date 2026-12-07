@@ -29,7 +29,10 @@
  *                         that process (NF49); a later one from another pid is
  *                         written as a `tampered` mark (what: foreign_sender, both
  *                         pids, the payload as text) and never as the session's
- *                         own mark (decision I-2, test 82). The pinning mark
+ *                         own mark (decision I-2, test 82); a sender the lookup
+ *                         could not name (no pid) is tampered too, with
+ *                         detail.sender_lookup when the caller gives `lookup`, the
+ *                         lookup's reason (FV1; peer.js LOOKUP_WORDS). The pinning mark
  *                         carries detail.sender_pid, which only intake writes,
  *                         so a restart re-pins from the record; a first sender
  *                         checkSender refuses pins nothing and is tampered
@@ -69,6 +72,7 @@ const NS_PER_MS = 1000000n;
 const GLOVE_SOURCES = ['hook', 'agent_claim']; // the Glove's marks: the agent's own hooks and its claim
 const CHANNELS = ['http', 'command']; // detail.channel (decision I-3)
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const { LOOKUP_WORDS } = require('./peer');
 
 function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes = false }) {
   if (typeof checkSender !== 'function') throw new Error("createIntake needs checkSender(pid, mark): whether a session's first HTTP sender runs the agent's own program (LD58)");
@@ -87,9 +91,11 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
    * session's mark (I-2): another process than the pinned one, or, at first
    * contact, one the sender check refused (LD58: no pinned_pid then).
    */
-  function foreign(s, id, m, pid, now) {
+  function foreign(s, id, m, pid, now, lookup = null) {
     const detail = { what: 'foreign_sender', received: JSON.stringify(m) };
     if (pid !== null) detail.sender_pid = pid; // an HTTP sender not named by the lookup has none (LD139)
+    const why = pid === null && Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, lookup) ? lookup : null; // FV1: why it has none
+    if (why) detail.sender_lookup = why;
     if (s.pin !== null) detail.pinned_pid = s.pin;
     const t = {
       schema_version: 1,
@@ -109,7 +115,9 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
     return {
       ok: false,
       reason:
-        s.pin !== null
+        s.pin !== null && pid === null
+          ? `a payload for session ${id} came from a process the intake could not name (${why ? `${LOOKUP_WORDS[why]}; ` : ''}the session is pinned to pid ${s.pin}): recorded as tampered, not as the session's mark`
+          : s.pin !== null
           ? `a payload for session ${id} came from another process (pid ${pid}; the session is pinned to pid ${s.pin}): recorded as tampered, not as the session's mark`
           : `a payload for session ${id} came from pid ${pid}, which the sender check says is not running the agent's own program: recorded as tampered, and nothing is pinned`,
       tampered: r.ok ? r.seq : null,
@@ -143,7 +151,7 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
       } else if (s.pin !== pid) return foreign(s, id, m, pid, now);
     } else if (glove && from.channel === 'http' && pid === null && s.pin !== null) {
       // An HTTP sender that could not be named is not the pinned process as far as the record can show (LD139).
-      return foreign(s, id, m, null, now);
+      return foreign(s, id, m, null, now, from.lookup);
     }
     if (glove && isObject(m.detail) && 'sender_pid' in m.detail) {
       // Only intake writes sender_pid on a Glove mark (LD58).

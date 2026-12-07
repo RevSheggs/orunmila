@@ -7,11 +7,18 @@
  * (slice H1, LD139; design D-I 4.2(a), 4.6; NF49). Built-ins and the system's
  * own lsof and ps only, with no administrator rights.
  *
- *   peerPid(socket)       -> Promise<pid | null>: the process holding the client
+ *   peerLookup(socket, { timeoutMs = 5000 }?)
+ *                         -> Promise<{ pid, why }>: the process holding the client
  *                            end of an accepted loopback TCP connection. From
  *                            `lsof -Fpn` on the client's port: the row whose name
- *                            is `<client>-><server>` is the client's end. null
- *                            when lsof is missing, fails, or names no such row.
+ *                            is `<client>-><server>` is the client's end. With no
+ *                            pid, `why` says which (FV1, the false Violation of
+ *                            2026-12-07): `not_loopback`, `no_tool` (no lsof, or
+ *                            no netstat on Windows), `timed_out` (no answer in
+ *                            timeoutMs), `failed` (it could not run), or `no_row`
+ *                            (it ran and named no such connection); else null
+ *   peerPid(socket)       -> Promise<pid | null>: peerLookup's pid alone
+ *   LOOKUP_WORDS          each `why` in plain words, for the mark's reason and the report
  *   holderPid(port)       -> pid | null: the process listening on 127.0.0.1:<port>
  *                            (a squatter, test 83), by the same lsof
  *   isAgentProgram(pid)   -> boolean: the pid runs a program named `claude` (the
@@ -73,29 +80,49 @@ function lsofRows(text) {
   return rows;
 }
 
-function peerPid(socket) {
+const LOOKUP_MS = 5000;
+
+/** FV1: each reason a lookup named no pid, in the words the mark's reason and the report give it. */
+const LOOKUP_WORDS = {
+  not_loopback: 'it did not come from 127.0.0.1',
+  no_tool: 'this system has no lookup tool (lsof, or netstat on Windows)',
+  timed_out: 'its lookup did not answer in time',
+  failed: 'its lookup could not run',
+  no_row: 'its lookup found no open connection from it',
+};
+
+/**
+ * FV1: a lookup's answer. A row found counts even from a run that timed out or exited non-zero (lsof exits 1 when one
+ * of its selections matched nothing; its rows still count). With no row: killed at its timeout is `timed_out`, an error
+ * with a system code (it could not start) is `failed`, anything else `no_row`.
+ */
+function answer(err, pid) {
+  if (pid !== null) return { pid, why: null };
+  return { pid: null, why: err && err.killed ? 'timed_out' : err && typeof err.code === 'string' ? 'failed' : 'no_row' };
+}
+
+function peerLookup(socket, { timeoutMs = LOOKUP_MS } = {}) {
   return new Promise((resolve) => {
     const client = `${socket.remoteAddress}:${socket.remotePort}`;
     const server = `${socket.localAddress}:${socket.localPort}`;
-    if (socket.remoteAddress !== '127.0.0.1') return resolve(null);
+    if (socket.remoteAddress !== '127.0.0.1') return resolve({ pid: null, why: 'not_loopback' });
     if (WIN) {
-      if (!NETSTAT) return resolve(null);
+      if (!NETSTAT) return resolve({ pid: null, why: 'no_tool' });
       // W3e: the client's own row is local <client>, foreign <server>; the server's row is the other way round.
-      return execFile(NETSTAT, ['-ano', '-p', 'TCP'], { timeout: 5000, windowsHide: true }, (err, stdout) => {
+      return execFile(NETSTAT, ['-ano', '-p', 'TCP'], { timeout: timeoutMs, windowsHide: true }, (err, stdout) => {
         const hit = netstatRows(stdout || '').find((r) => r.local === client && r.foreign === server);
-        resolve(hit ? hit.pid : null);
-        void err;
+        resolve(answer(err, hit ? hit.pid : null));
       });
     }
-    if (!LSOF) return resolve(null);
-    execFile(LSOF, ['-nP', '-a', `-iTCP@127.0.0.1:${socket.remotePort}`, '-Fpn'], { timeout: 5000 }, (err, stdout) => {
-      // lsof exits 1 when one of its selections matched nothing; its rows still count.
+    if (!LSOF) return resolve({ pid: null, why: 'no_tool' });
+    execFile(LSOF, ['-nP', '-a', `-iTCP@127.0.0.1:${socket.remotePort}`, '-Fpn'], { timeout: timeoutMs }, (err, stdout) => {
       const hit = lsofRows(stdout || '').find((r) => r.names.includes(`${client}->${server}`));
-      resolve(hit && Number.isInteger(hit.pid) ? hit.pid : null);
-      void err;
+      resolve(answer(err, hit && Number.isInteger(hit.pid) ? hit.pid : null));
     });
   });
 }
+
+const peerPid = (socket, opts) => peerLookup(socket, opts).then((r) => r.pid);
 
 function holderPid(port) {
   if (WIN) {
@@ -139,4 +166,4 @@ function isAgentProgram(pid) {
   return AGENT_PROGRAMS.has(path.basename(comm));
 }
 
-module.exports = { peerPid, holderPid, isAgentProgram, lsofRows, netstatRows, tasklistName };
+module.exports = { peerLookup, peerPid, holderPid, isAgentProgram, lsofRows, netstatRows, tasklistName, LOOKUP_WORDS };

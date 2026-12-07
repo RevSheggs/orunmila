@@ -11,7 +11,8 @@
  * session pinned to the posting process (slice H1, LD139; peer.js).
  *   createServer({ ..., httpPort = null, httpRetryMs = 1000, lookups })
  *     httpPort  null: no HTTP channel; 0: any free port (tests). A POST body is
- *               a hook payload, routed on channel `http` with the client's pid;
+ *               a hook payload, routed on channel `http` with the client's pid
+ *               (peer.js peerLookup), or with no pid and why not (FV1);
  *               the answer is 200 with an empty body, a tampered one included.
  *               A port another process holds is a squat (test 83, TCP form):
  *               written to the error log with the holder's pid where lsof
@@ -294,7 +295,8 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       return;
     }
     const sock = req.socket;
-    if (!pids.has(sock)) pids.set(sock, lookups.peerPid(sock)); // while the connection is open
+    // FV1: the lookup's answer and, with no pid, why (a caller's lookups with peerPid alone give no why)
+    if (!pids.has(sock)) pids.set(sock, lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null }))); // while the connection is open
     const chunks = [];
     let size = 0;
     let over = false;
@@ -326,9 +328,9 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
         answer(400);
         return;
       }
-      const pid = await pids.get(sock);
+      const who = await pids.get(sock);
       try {
-        const out = router.payload(payload, { channel: 'http', pid });
+        const out = router.payload(payload, { channel: 'http', pid: who.pid, ...(who.pid === null && who.why ? { lookup: who.why } : {}) });
         for (const r of (out && out.results) || []) {
           if (r && r.tampered === null) router.error(`a tampered mark could not be written to the session's log: ${r.refused}`, payload);
         }

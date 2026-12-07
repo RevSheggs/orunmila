@@ -1198,10 +1198,10 @@ const MUTANTS = [
   // Slice H1 (LD139): the HTTP channel, pinned to the posting process. Not covered by
   // a mutant: the error-log line for a tampered mark the log refuses (no test makes one).
   { id: 'H1-1 HTTP payloads labelled as the command channel', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
-    from: "const out = router.payload(payload, { channel: 'http', pid });", to: "const out = router.payload(payload, { channel: 'command', pid });",
+    from: "router.payload(payload, { channel: 'http', pid: who.pid,", to: "router.payload(payload, { channel: 'command', pid: who.pid,",
     fails: ['H1: a POST to the HTTP port', 'test 82 (over HTTP)'] },
   { id: 'H1-2 the posting pid is never looked up', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
-    from: 'if (!pids.has(sock)) pids.set(sock, lookups.peerPid(sock));', to: 'if (!pids.has(sock)) pids.set(sock, Promise.resolve(null));',
+    from: 'if (!pids.has(sock)) pids.set(sock, lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null })));', to: 'if (!pids.has(sock)) pids.set(sock, Promise.resolve({ pid: null, why: null }));',
     fails: ['H1: a POST to the HTTP port'] },
   { id: 'H1-3 an unnamed HTTP sender passes a pinned session', file: 'src/opon/intake/engine.js', test: 'test/intake-server.js',
     from: "} else if (glove && from.channel === 'http' && pid === null && s.pin !== null) {", to: '} else if (false) {',
@@ -7719,6 +7719,127 @@ MUTANTS.push({
   "to": "m.says === 'tick' && !lastClosing)",
   "fails": [
     "SG2b: only the intake's own tick ends a stall"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-1 a timed-out lookup reads as no connection found",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "why: err && err.killed ? 'timed_out' : err",
+  "to": "why: err && false ? 'timed_out' : err",
+  "fails": [
+    "FV1: the sender lookup says why it named no pid"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-2 a lookup that ran and found nothing reads as failed",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "err && typeof err.code === 'string' ? 'failed' : 'no_row' };",
+  "to": "err ? 'failed' : 'no_row' };",
+  "fails": [
+    "FV1: the sender lookup says why it named no pid"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-3 the lookup gives up its timeout option",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "'-Fpn'], { timeout: timeoutMs }, (err, stdout) => {",
+  "to": "'-Fpn'], { timeout: LOOKUP_MS }, (err, stdout) => {",
+  "fails": [
+    "FV1: the sender lookup says why it named no pid"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-4 the server drops the lookup's reason",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-server.js",
+  "from": "...(who.pid === null && who.why ? { lookup: who.why } : {})",
+  "to": "...{}",
+  "fails": [
+    "FV1: for a pinned session, a payload whose sender the lookup could not name"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-5 the engine writes no sender_lookup",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-server.js",
+  "from": "    if (why) detail.sender_lookup = why;\n",
+  "to": "",
+  "fails": [
+    "FV1: for a pinned session, a payload whose sender the lookup could not name"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-6 the engine writes a reason it does not know",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-server.js",
+  "from": "pid === null && Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, lookup) ? lookup : null;",
+  "to": "pid === null && lookup ? lookup : null;",
+  "fails": [
+    "FV1: for a pinned session, a payload whose sender the lookup could not name"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-7 the engine's reason says another process for an unnamed sender again",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-server.js",
+  "from": "        s.pin !== null && pid === null\n",
+  "to": "        false\n",
+  "fails": [
+    "FV1: for a pinned session, a payload whose sender the lookup could not name"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-8 the report says another process for an unnamed sender again",
+  "file": "src/babalawo/report/index.js",
+  "test": "test/intake-server.js",
+  "from": "      if (Number.isInteger(d.sender_pid)) return `A payload",
+  "to": "      if (true) return `A payload",
+  "fails": [
+    "FV1: R17's sentence says \"another process\" only when"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-9 the report leaves out why the sender was not named",
+  "file": "src/babalawo/report/index.js",
+  "test": "test/intake-server.js",
+  "from": "      const said = [why, pinned].filter(Boolean).join('; ');",
+  "to": "      const said = [pinned].filter(Boolean).join('; ');",
+  "fails": [
+    "FV1: R17's sentence says \"another process\" only when"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-10 the report drops that the record cannot tell it from the pinned process",
+  "file": "src/babalawo/report/index.js",
+  "test": "test/intake-server.js",
+  "from": ", and the record cannot show whether it was the pinned process. Orunmila",
+  "to": ". Orunmila",
+  "fails": [
+    "FV1: R17's sentence says \"another process\" only when"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-11 the mark schema takes any lookup reason",
+  "file": "spec/mark.schema.json",
+  "test": "test/spec.js",
+  "from": "          \"enum\": [\"not_loopback\", \"no_tool\", \"timed_out\", \"failed\", \"no_row\"]\n",
+  "to": "          \"enum\": [\"not_loopback\", \"no_tool\", \"timed_out\", \"failed\", \"no_row\", \"slow\"]\n",
+  "fails": [
+    "mark: every bad fixture is rejected"
   ]
 });
 

@@ -610,4 +610,88 @@ it(
   }),
 );
 
+// --- FV1 (the false Violation, session 4df40313, 2026-12-07): a sender the lookup could not name ----------------------
+
+/** A loopback server and one client connected to it; resolves { port, server end, close }. */
+async function loopbackPair() {
+  const srv = net.createServer();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const accepted = new Promise((r) => srv.once('connection', r));
+  const c = net.createConnection(srv.address().port, '127.0.0.1');
+  const s = await accepted;
+  return { port: srv.address().port, s, close: () => (c.destroy(), s.destroy(), new Promise((r) => srv.close(r))) };
+}
+const closedPort = () =>
+  new Promise((res) => {
+    const t = net.createServer();
+    t.listen(0, '127.0.0.1', () => {
+      const port = t.address().port;
+      t.close(() => res(port));
+    });
+  });
+
+it('FV1: the sender lookup says why it named no pid (not loopback, no lookup tool, no answer in time, no open connection from that port), and names this process on its own connection', async () => {
+  const peer = require('../src/opon/intake/peer');
+  assert.deepStrictEqual(await peer.peerLookup({ remoteAddress: '::1', remotePort: 1, localAddress: '::1', localPort: 2 }), { pid: null, why: 'not_loopback' });
+  const pair = await loopbackPair();
+  try {
+    const tool = process.platform === 'win32' ? fs.existsSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'netstat.exe')) : ['/usr/sbin/lsof', '/usr/bin/lsof'].some((p) => fs.existsSync(p));
+    if (!tool) {
+      assert.deepStrictEqual(await peer.peerLookup(pair.s), { pid: null, why: 'no_tool' });
+      return;
+    }
+    assert.deepStrictEqual(await peer.peerLookup(pair.s), { pid: process.pid, why: null });
+    assert.strictEqual(await peer.peerPid(pair.s), process.pid, 'peerPid gives the pid alone, as before');
+    assert.deepStrictEqual(await peer.peerLookup(pair.s, { timeoutMs: 1 }), { pid: null, why: 'timed_out' });
+    const gone = { remoteAddress: '127.0.0.1', remotePort: await closedPort(), localAddress: '127.0.0.1', localPort: pair.port };
+    assert.deepStrictEqual(await peer.peerLookup(gone), { pid: null, why: 'no_row' });
+  } finally {
+    await pair.close();
+  }
+});
+
+it(
+  'FV1: for a pinned session, a payload whose sender the lookup could not name is tampered with why (sender_lookup), no pid, and the engine\'s reason says it could not name it',
+  withHome(async ({ home, project, serve }) => {
+    const peer = require('../src/opon/intake/peer');
+    const lookups = { peerLookup: peer.peerLookup, peerPid: peer.peerPid, holderPid: peer.holderPid };
+    const r = await serve({ httpPort: 0, routerOpts: mine, lookups }).start();
+    await post(r.http.port, cc(project).prompt('pinned'));
+    lookups.peerLookup = async () => ({ pid: null, why: 'timed_out' });
+    await post(r.http.port, cc(project).prompt('unnamed'));
+    assert.ok(await until(() => raw(home, 'ses_s1').some((m) => m.says === 'tampered')));
+    const t = raw(home, 'ses_s1').find((m) => m.says === 'tampered');
+    assert.deepStrictEqual([t.detail.what, 'sender_pid' in t.detail, t.detail.pinned_pid, t.detail.sender_lookup], ['foreign_sender', false, process.pid, 'timed_out']);
+    const { createIntake } = require('../src/opon/intake/engine');
+    const written = [];
+    const intake = createIntake({ openLog: () => ({ append: (m) => (written.push(m), { ok: true, seq: written.length }) }), clock, checkSender: () => true });
+    intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: 100 });
+    const got = intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: null, lookup: 'no_row' });
+    assert.strictEqual(got.reason, "a payload for session s came from a process the intake could not name (its lookup found no open connection from it; the session is pinned to pid 100): recorded as tampered, not as the session's mark");
+    assert.strictEqual(written[1].detail.sender_lookup, 'no_row');
+    const bare = intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: null, lookup: 'made up' });
+    assert.strictEqual(bare.reason, "a payload for session s came from a process the intake could not name (the session is pinned to pid 100): recorded as tampered, not as the session's mark");
+    assert.ok(!('sender_lookup' in written[2].detail), 'a reason the intake does not know is not written');
+  }),
+);
+
+it('FV1: R17\'s sentence says "another process" only when the record names the sender; an unnamed one is "a process the intake could not name", with why when recorded', () => {
+  const { buildReport } = require('../src/babalawo/report');
+  const sentence = (detail) => {
+    const marks = [{ seq: 5, source: 'process', says: 'tampered', target: { kind: 'process' }, detail }];
+    const odus = [{ record: 'odu', odu_id: 'o1', state: 'sealed', target: { kind: 'process' }, mark_seqs: [5], conflicts: [], witness_status: {} }];
+    const ws = { glove: { status: 'saw_nothing' }, sentinel: { status: 'out_of_scope', scope: 'not_a_disk_event' } };
+    const verdicts = [{ record: 'verdict', odu_id: 'o1', verdict: 'violation', rule: 'R17', also: [], opened: [], mark_seqs: [5], witness_status: ws }];
+    return buildReport({ header: null, marks, odus, verdicts }).findings.find((f) => f.rule === 'R17').sentence;
+  };
+  const named = sentence({ what: 'foreign_sender', sender_pid: 4242, pinned_pid: 4100 });
+  assert.ok(named.startsWith('A payload for this session came from another process (pid 4242; the session is pinned to pid 4100): it was kept out'), named);
+  const why = sentence({ what: 'foreign_sender', pinned_pid: 4100, sender_lookup: 'timed_out' });
+  assert.ok(why.startsWith('A payload for this session came from a process the intake could not name (its lookup did not answer in time; the session is pinned to pid 4100): it was kept out'), why);
+  const old = sentence({ what: 'foreign_sender', pinned_pid: 4100 });
+  assert.ok(old.startsWith('A payload for this session came from a process the intake could not name (the session is pinned to pid 4100): it was kept out'), old);
+  assert.ok(why.includes('the record cannot show whether it was the pinned process'), why);
+  assert.ok(!named.includes('cannot show whether'), named);
+});
+
 runAll('intake-server');

@@ -120,6 +120,14 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Fixed
 
+- **A Violation for a sender the intake could not name now says so, and why** (FV1; found by a session's own close-out,
+  2026-12-07). When the lookup of the process behind an HTTP hook payload names none, a session already pinned to its
+  first sender records the payload as tampered, never as its own (LD139), and the judge gives R17, a Violation. The
+  report said the payload "came from another process (; the session is pinned to pid ...)", which the record does not
+  show. Now the tampered mark says why the lookup named no process (`detail.sender_lookup`: `timed_out`, `failed`,
+  `no_row`, `no_tool` or `not_loopback`; spec/mark.schema.json), and the report says the payload came from a process the
+  intake could not name, with that reason, and that the record cannot show whether it was the pinned process. The
+  verdict is unchanged: an unnamed sender stays tampered.
 - **A stop of the intake, or a session's release, records a change still waiting in the Sentinel** (SG1; found by the
   Sentinel stop-gap experiment, 2026-12-07). Before, the Sentinel dropped unread every change still in its 150 ms
   debounce when it stopped watching, so a write in the last moment before an intake stop or a session's release (30

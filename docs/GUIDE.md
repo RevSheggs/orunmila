@@ -952,6 +952,17 @@ every route leaves behind"). The hooks work only where that home exists, so run
 `orunmila install` again on each machine (or cloud environment) the project's
 sessions run on.
 
+Every project on one machine shares that home, so they all run the one copy
+`~/.orunmila/runtime/current` names, and an install in any project moves them
+all. An install by an older Orunmila than the one that wrote a project's hooks
+leaves hooks naming scripts the older copy lacks, and each of those then fails
+at every event. So from 1.2.0, an install over a home that runs a newer
+Orunmila is refused, with nothing written, unless you pass `--allow-older`.
+An install by a version before 1.2.0 (`npx orunmila@1.1.1 install` in another
+project, say) is not refused, because its own code does not check: the
+recorder's 26 hooks then fail until `orunmila install` of 1.2.0 or later runs
+again. `orunmila status` names the hooks and the copy, and exits 1.
+
 Which of Claude Code's hook events `orunmila install` writes depends on the
 Claude Code version it finds (`claude --version`, or `--claude-version
 X.Y.Z`), since Claude Code may refuse a settings file naming an event it does

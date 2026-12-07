@@ -114,7 +114,11 @@ function starterTarget(starter, rel) {
   }
   if (!/^[0-9A-Za-z][0-9A-Za-z._+-]*$/.test(version) || typeof rel !== 'string') return { ok: false, file: path.join(runtime, 'current'), words: 'the current version is not a folder name' };
   const file = path.join(runtime, version, ...rel.split('/'));
-  return fs.existsSync(file) ? { ok: true, file, words: null } : { ok: false, file, words: `version ${version} has no ${rel}` };
+  if (fs.existsSync(file)) return { ok: true, file, words: null };
+  // F3 (Fable's D3, LD445): the copy is there but lacks the script (an install of another version replaced the copy the
+  // hook was written for), told apart from a copy that is gone.
+  const there = fs.existsSync(path.join(runtime, version));
+  return { ok: false, file, words: `version ${version} has no ${rel}`, ...(there && { version, current: path.join(runtime, 'current') }) };
 }
 
 /** The first 12 hex of a folder's fingerprint over `files`, as a version folder's name holds it (PM2c1 names a download so). */

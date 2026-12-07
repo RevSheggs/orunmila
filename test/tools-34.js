@@ -724,6 +724,62 @@ it('E4b: the page counts each hook, names a row\'s subagent and turn, and shows 
   assert.ok(html.includes('The first 500 of 501 are shown'), 'says so');
 });
 
+// F3 (Fable's D3, LD445): every project on one Orunmila home runs the one copy `runtime/current` names. An install by
+// another version replaces it for all of them; one by an older version leaves hooks a newer one wrote naming a script
+// the copy lacks. Install refuses to move a home back to an older version unless asked; status names the cause.
+const currentOf = (t) => fs.readFileSync(path.join(t.home, '.orunmila', 'runtime', 'current'), 'utf8').trim();
+function setCurrent(t, folder, from) {
+  const dir = path.join(t.home, '.orunmila', 'runtime', folder);
+  if (from) fs.cpSync(path.join(t.home, '.orunmila', 'runtime', from), dir, { recursive: true });
+  else fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(t.home, '.orunmila', 'runtime', 'current'), folder + '\n');
+}
+
+it('F3: install refuses to move a home that runs a newer Orunmila back to this one, unless --allow-older', () => {
+  const t = scratch();
+  const proj2 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'f3-proj2-'));
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0);
+    const mine = currentOf(t);
+    setCurrent(t, '0.0.1_bbbbbbbbbbbb');
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0, 'an older copy in use is replaced, as before');
+    assert.strictEqual(currentOf(t), mine);
+    setCurrent(t, '99.0.0_aaaaaaaaaaaa');
+    const r = installIn(proj2, t.home, ['--claude-version', '2.1.336']);
+    const out = r.stdout + r.stderr;
+    assert.strictEqual(r.status, 1, out);
+    assert.ok(out.includes('runs Orunmila 99.0.0') && out.includes('orunmila install --allow-older') && out.includes('Nothing was written'), out);
+    assert.strictEqual(currentOf(t), '99.0.0_aaaaaaaaaaaa');
+    assert.ok(!fs.existsSync(path.join(proj2, '.claude')), 'nothing written in the project');
+    const r2 = installIn(proj2, t.home, ['--claude-version', '2.1.336', '--allow-older']);
+    assert.strictEqual(r2.status, 0, r2.stdout + r2.stderr);
+    assert.strictEqual(currentOf(t), mine);
+  } finally {
+    done(t);
+    rmrf(proj2);
+  }
+});
+
+it('F3: status names a home whose copy lacks a hook\'s script as moved by another version, and the way back', () => {
+  const t = scratch();
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0);
+    setCurrent(t, '1.0.0_cccccccccccc', currentOf(t));
+    fs.rmSync(path.join(t.home, '.orunmila', 'runtime', '1.0.0_cccccccccccc', 'src', 'capture', 'claude-code', 'record-event.js'));
+    const r = statusIn(t, '2.1.336');
+    assert.strictEqual(r.status, 1, r.stdout);
+    assert.ok(r.stdout.includes('26 hooks name a script that is not there'), r.stdout);
+    assert.ok(r.stdout.includes("This home's copy of Orunmila is 1.0.0") && r.stdout.includes('has no src/capture/claude-code/record-event.js'), r.stdout);
+    assert.ok(r.stdout.includes(`Run orunmila install with Orunmila ${require('../package.json').version} or later`), r.stdout);
+    assert.ok(!r.stdout.includes("a package runner's cache"), 'not the cache');
+    fs.rmSync(path.join(t.home, '.orunmila', 'runtime', '1.0.0_cccccccccccc'), { recursive: true });
+    const gone = statusIn(t, '2.1.336');
+    assert.ok(gone.stdout.includes("a package runner's cache") && !gone.stdout.includes("This home's copy"), 'a copy that is gone: the cache, as before');
+  } finally {
+    done(t);
+  }
+});
+
 it('E4b: status says how many of the events captured are recorded hook events', () => {
   const home = tmpHome();
   try {

@@ -31,6 +31,13 @@ change in what one means is named in this file first, in its release's upgrading
   and takes only the recorder's own entries out where it lacks one; your own hooks and Orunmila's capture hooks are not
   touched. With no version known it writes none and changes none, and says how to give one. To get them on an existing
   install: update, then run `orunmila install`. `orunmila uninstall` takes them out with the rest.
+- **`orunmila install` refuses to move an Orunmila home back to an older version** (F3, Fable's D3): every project on
+  one home runs the one copy `runtime/current` names, so an older copy leaves the hooks a newer one wrote naming
+  scripts it lacks, each failing at every event. Over a home that runs a newer Orunmila, install now writes nothing and
+  exits 1, naming both versions, unless given `--allow-older`. An install by a version before this one cannot be
+  stopped (its own code does not check): one by 1.1.1 or earlier on a home 1.2.0 wired leaves the recorder's 26 hooks
+  failing until `orunmila install` of 1.2.0 or later runs again. `orunmila status` now names that cause, the copy in
+  use and what it lacks, where before it blamed a cleared package-runner cache.
 - **`orunmila status`'s `Events captured: N` line can end in ` (M of them recorded hook events)`** when the log holds
   any. N still counts every event. A script reading the number should read the digits after the colon, not the rest of
   the line.

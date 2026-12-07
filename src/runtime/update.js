@@ -183,4 +183,4 @@ async function updateNow({ home, registry, held, name = 'orunmila', publisher = 
   return { status: 'switched', words: `switched from ${from} to ${latest} (${path.join(runtime, folder)}), published by ${identity && identity.repository ? identity.repository : 'the trusted publisher'}${identity && identity.run ? ` (${identity.run})` : ''}; ${from} is kept as the previous version` };
 }
 
-module.exports = { updateNow, compareVersions, selfCheck };
+module.exports = { updateNow, compareVersions, selfCheck, SEMVER }; // SEMVER: install's F3 check reads versions as this file does

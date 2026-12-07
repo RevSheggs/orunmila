@@ -102,7 +102,7 @@ function missingHookScripts(settings) {
         else if (path.basename(s) === STARTER) {
           // PM2b (LD331): the starter is there; the script it runs is the current version's.
           const t = starterTarget(s, words[at + 1]);
-          if (!t.ok) out.push({ event, script: t.file });
+          if (!t.ok) out.push({ event, script: t.file, ...(t.version && { rel: words[at + 1], version: t.version, current: t.current }) });
         }
       }
     }
@@ -630,6 +630,25 @@ function cmdInstall() {
     gated = ce.gatedFor(cv.version);
     recorded = ce.recordedFor(cv.version);
     if (adapter.id !== 'claude-code') console.log(`--claude-version is for claude-code; ${adapter.label}'s hooks do not depend on it.`);
+  }
+  // F3 (Fable's D3, LD445): every project whose hooks name this home runs the one copy `runtime/current` names, so an
+  // install moves all of them. Moving them back to an older version leaves the hooks a newer one wrote naming scripts
+  // the older copy lacks (each then fails at every event); refused before anything is written, unless asked for.
+  {
+    const { compareVersions, SEMVER } = require('../src/runtime/update');
+    const own = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+    let inUse = null;
+    try {
+      inUse = fs.readFileSync(path.join(orunmilaHome(), 'runtime', 'current'), 'utf8').trim().split('_')[0];
+    } catch {
+      /* no copy in use yet: inUse stays null */
+    }
+    if (inUse && SEMVER.test(inUse) && SEMVER.test(own) && compareVersions(inUse, own) > 0 && !args.includes('--allow-older')) {
+      console.error(`Refusing: this Orunmila home (${orunmilaHome()}) runs Orunmila ${inUse}, newer than this copy (${own}). Every project whose hooks name this home runs that one copy, so installing ${own} would move each of them back, and a hook ${inUse} wrote that ${own} does not have would fail at every event. Nothing was written.`);
+      console.error(`Install with Orunmila ${inUse} or later instead (npm i -g orunmila@latest, then orunmila install), or move every project on this home back to ${own} with: orunmila install --allow-older`);
+      process.exitCode = 1;
+      return;
+    }
   }
   const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -1171,7 +1190,13 @@ function cmdStatus() {
     if (missing.length) {
       console.log(`  \x1b[31m${missing.length} ${missing.length === 1 ? 'hook names a script that is' : 'hooks name a script that is'} not there\x1b[0m, so ${missing.length === 1 ? 'it records' : 'they record'} nothing:`);
       for (const m of missing) console.log(`    [${m.event}] ${m.script}`);
-      console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\'s cache can be cleared.');
+      // F3 (Fable's D3, LD445): a copy that is there but lacks the script was put there by another version's install.
+      const moved = missing.filter((m) => m.version);
+      for (const v of [...new Set(moved.map((m) => m.version))]) {
+        const of = moved.filter((m) => m.version === v);
+        console.log(`  This home's copy of Orunmila is ${v.split('_')[0]} (${of[0].current}), and it has no ${[...new Set(of.map((m) => m.rel))].join(', ')}: an install by another version on this home replaced the copy these hooks were written for, and every project on this home runs that one copy. Run orunmila install with Orunmila ${require('../package.json').version} or later, in any project on this home.`);
+      }
+      if (moved.length < missing.length) console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\'s cache can be cleared.');
       process.exitCode = 1;
     }
     // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file. S5b: for the intake's hooks
@@ -2985,8 +3010,11 @@ THREE LENSES, installed separately (orunmila lenses — which do I have?):
 Install
   orunmila install [--agent ID] [--global]        the Stain Map alone (default agent: claude-code)
   orunmila install --claude-version X.Y.Z | unknown
-                                                  the Claude Code version, where claude is not on PATH: StopFailure
-                                                  and Interrupt are written only for a version that has them
+                                                  the Claude Code version, where claude is not on PATH: StopFailure,
+                                                  Interrupt and the recorder's 26 events are written only for a
+                                                  version that has them
+  orunmila install --allow-older                  install over a home that runs a newer Orunmila (refused without it):
+                                                  every project on the home moves back to this copy
   orunmila install --with-gate [--agent ID]       both lenses, for claude-code or cursor (--with-laws is the original spelling)
   orunmila install --gate-only                    add the Closeout Gate to an existing Stain Map install
   orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first);

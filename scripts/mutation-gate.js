@@ -2759,7 +2759,7 @@ const MUTANTS = [
     from: 'if (!fs.existsSync(s)) out.push({ event, script: s });', to: 'if (false) out.push({ event, script: s });', // PM2b reshaped the line
     fails: ['PM3 (LD291)'] },
   { id: 'PM3-2 status exits 0 with a missing script', file: 'bin/orunmila.js', test: 'test/status-hooks.js',
-    from: "      console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\\'s cache can be cleared.');\n      process.exitCode = 1;", to: "      console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\\'s cache can be cleared.');",
+    from: "a package runner\\'s cache can be cleared.');\n      process.exitCode = 1;", to: "a package runner\\'s cache can be cleared.');", // F3 (LD445) put a condition before the line
     fails: ['PM3 (LD291)'] },
   { id: "PM3-3 a quoted script path keeps its quotes", file: 'bin/orunmila.js', test: 'test/status-hooks.js',
     from: 'words.push(m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3]);', to: 'words.push(m[0]);',
@@ -6447,6 +6447,105 @@ MUTANTS.push({
   "to": "",
   "fails": [
     "E4b: status says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-1 install refuses an older copy in use, not a newer one",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "compareVersions(inUse, own) > 0 && !args.includes('--allow-older')",
+  "to": "compareVersions(inUse, own) < 0 && !args.includes('--allow-older')",
+  "fails": [
+    "F3: install refuses"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-2 --allow-older is not read",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "compareVersions(inUse, own) > 0 && !args.includes('--allow-older')",
+  "to": "compareVersions(inUse, own) > 0",
+  "fails": [
+    "F3: install refuses"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-3 the refusal goes on to install",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "orunmila install --allow-older`);\n      process.exitCode = 1;\n      return;\n",
+  "to": "orunmila install --allow-older`);\n      process.exitCode = 1;\n",
+  "fails": [
+    "F3: install refuses"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-4 the refusal exits 0",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "orunmila install --allow-older`);\n      process.exitCode = 1;\n",
+  "to": "orunmila install --allow-older`);\n",
+  "fails": [
+    "F3: install refuses"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-5 a copy lacking the script is not told apart",
+  "file": "src/runtime/install.js",
+  "test": "test/tools-34.js",
+  "from": "...(there && { version, current: path.join(runtime, 'current') })",
+  "to": "...(false && { version, current: path.join(runtime, 'current') })",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-6 a copy that is gone reads as one lacking the script",
+  "file": "src/runtime/install.js",
+  "test": "test/tools-34.js",
+  "from": "const there = fs.existsSync(path.join(runtime, version));",
+  "to": "const there = true;",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-7 the cache line is said for a moved copy too",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "if (moved.length < missing.length) console.log(",
+  "to": "if (true) console.log(",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-8 status names the absolute path, not the script",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "${[...new Set(of.map((m) => m.rel))].join(', ')}",
+  "to": "${of[0].script}",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-9 status names no version to install",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "Run orunmila install with Orunmila ${require('../package.json').version} or later",
+  "to": "Run orunmila install with Orunmila 0 or later",
+  "fails": [
+    "F3: status names"
   ]
 });
 

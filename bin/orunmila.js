@@ -284,7 +284,8 @@ function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: 
 
 /**
  * E3a (1.2.0, all 34 hooks; LD438, LD439): the recorder's entries. Each runs record-event.js through the starter with
- * `async: true`, so it never slows or steers the agent; FileChanged's has no matcher (one would name files for Claude
+ * `async: true`, so it never slows or steers the agent, but PostCompact's (HR7, LD463: in the foreground, as Claude Code
+ * can exit right after it; no decision control, so it still cannot steer); FileChanged's has no matcher (one would name files for Claude
  * Code to watch). syncRecordedEvents makes them match a known version: each recorded event it has and the recorder is
  * not on gets one; each it lacks (or the async hooks the recorder needs, before 2.1.64) loses the recorder's own
  * entries only, never another Orunmila hook or the user's. An unknown version changes nothing. Returns { added, removed }.
@@ -292,8 +293,10 @@ function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: 
 const RECORDER = 'record-event.js';
 const isRecorder = (h) => ourHook(h) && hookScript(h) === RECORDER;
 function recorderEntry(ev) {
-  const matcher = require('../src/capture/claude-events').matcherFor(ev);
-  const hook = { type: 'command', command: hookFor(`src/capture/claude-code/${RECORDER}`), async: true };
+  const { matcherFor, asyncFor } = require('../src/capture/claude-events');
+  const matcher = matcherFor(ev);
+  // HR7 (LD463): async, but for an event written in the foreground (FOREGROUND: PostCompact).
+  const hook = { type: 'command', command: hookFor(`src/capture/claude-code/${RECORDER}`), ...(asyncFor(ev) && { async: true }) };
   return matcher === null ? { hooks: [hook] } : { matcher, hooks: [hook] };
 }
 function syncRecordedEvents(settings, recorded) {
@@ -338,6 +341,7 @@ function sayRecordedEvents(cv, recorded, cmd = 'orunmila install') {
       const share = recorded.wire.length === all ? `all ${all} of Claude Code's other hook events` : `${recorded.wire.length} of Claude Code's other ${all} hook events`;
       console.log(`The recorder takes ${share} (async: it never slows or steers the agent;`);
       console.log('it keeps names, ids, paths and counts, and text that carries content as its length only).');
+      for (const ev of Object.keys(ce.FOREGROUND)) if (recorded.wire.includes(ev)) console.log(`${ev} is recorded in the foreground: ${ce.FOREGROUND[ev]}. It has no decision control, so it still cannot steer the agent.`);
       if (recorded.wire.includes('FileChanged')) console.log('FileChanged records only a file something else names for Claude Code to watch (another hook\'s matcher or watchPaths); the recorder names none.');
       console.log('The rows show on the trail page ("Hook events recorded"), in orunmila trail --json (hook_events), and in orunmila status and orunmila stats (their count).');
     }

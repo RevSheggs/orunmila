@@ -366,7 +366,7 @@ it('E3a: a fresh install for 2.1.336 records all 26 other events, async, through
     assert.ok(!('WorktreeCreate' in s.hooks) && !('WorktreeRemove' in s.hooks));
     const stopCmd = s.hooks.Stop[0].hooks[0].command;
     for (const ev of ce.RECORDED) {
-      const want = { hooks: [{ type: 'command', command: stopCmd.replace('stop.js', 'record-event.js'), async: true }] };
+      const want = { hooks: [{ type: 'command', command: stopCmd.replace('stop.js', 'record-event.js'), ...(ce.asyncFor(ev) && { async: true }) }] }; // HR7: PostCompact in the foreground
       if (ev !== 'FileChanged') want.matcher = '*';
       assert.deepStrictEqual(s.hooks[ev], [want], ev);
     }
@@ -1101,6 +1101,23 @@ it('F14: the trail glossary defines "Hook events recorded", and its Glove names 
   assert.ok(entry('The Glove').includes(`On Claude Code (${ASYNC_FLOOR} and later) it also records the session`), entry('The Glove'));
   const hooks = entry('Hook events recorded');
   for (const words of ['recorder', 'Recorded, not judged', 'orunmila trail --json']) assert.ok(hooks.includes(words), `${words}: ${hooks}`);
+});
+
+// HR7 (LD463; research hook-visibility-2026-12-07): a print-mode `/compact` exits about 0.8 s after PostCompact; written
+// async, its row was lost in 2 runs of 2, and written in the foreground it was kept (1 of 1). PostCompact has no decision
+// control, so in the foreground it still cannot steer the agent. Every other recorded event stays async (LD438).
+it('HR7: PostCompact is recorded in the foreground, every other recorded event in the background, and install says why', () => {
+  assert.deepStrictEqual(Object.keys(ce.FOREGROUND), ['PostCompact']);
+  const t = scratch();
+  try {
+    const r = installIn(t.proj, t.home, ['--claude-version', '2.1.336']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const s = settingsOf(t.proj);
+    for (const ev of ce.RECORDED) assert.strictEqual(s.hooks[ev][0].hooks[0].async, ev === 'PostCompact' ? undefined : true, ev);
+    assert.ok(r.stdout.includes('PostCompact is recorded in the foreground: Claude Code can exit right after it'), r.stdout);
+  } finally {
+    done(t);
+  }
 });
 
 runAll();

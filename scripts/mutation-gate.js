@@ -6024,10 +6024,11 @@ MUTANTS.push({
   "id": "HK34-E3a-2 the recorder is not async",
   "file": "bin/orunmila.js",
   "test": "test/tools-34.js",
-  "from": "command: hookFor(`src/capture/claude-code/${RECORDER}`), async: true };",
+  "from": "command: hookFor(`src/capture/claude-code/${RECORDER}`), ...(asyncFor(ev) && { async: true }) };",
   "to": "command: hookFor(`src/capture/claude-code/${RECORDER}`) };",
   "fails": [
-    "E3a: a fresh install for 2.1.336"
+    "E3a: a fresh install for 2.1.336",
+    "HR7: PostCompact is recorded"
   ]
 });
 
@@ -7339,6 +7340,51 @@ MUTANTS.push({
   "to": "the log holds them all.",
   "fails": [
     "F14: the trail glossary"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-HR7-1 no event is written in the foreground",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "const FOREGROUND = Object.freeze({ PostCompact: 'Claude Code can exit right after it (a print-mode /compact does), before a hook in the background has written its row' });",
+  "to": "const FOREGROUND = Object.freeze({});",
+  "fails": [
+    "HR7: PostCompact is recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-HR7-2 asyncFor says async for every event",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "const asyncFor = (event) => !(event in FOREGROUND);",
+  "to": "const asyncFor = (event) => true;",
+  "fails": [
+    "HR7: PostCompact is recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-HR7-3 install writes async whatever asyncFor says",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "...(asyncFor(ev) && { async: true }) };",
+  "to": "async: true };",
+  "fails": [
+    "HR7: PostCompact is recorded",
+    "E3a: a fresh install for 2.1.336"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-HR7-4 install does not say why PostCompact runs in the foreground",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "      for (const ev of Object.keys(ce.FOREGROUND)) if (recorded.wire.includes(ev)) console.log(",
+  "to": "      for (const ev of []) if (recorded.wire.includes(ev)) console.log(",
+  "fails": [
+    "HR7: PostCompact is recorded"
   ]
 });
 

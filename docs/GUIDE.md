@@ -975,7 +975,10 @@ on each of the other 26 events of the hooks reference the version has (from
 2.1.64): session start and end, setup, permission requests and denials,
 subagents, tasks, compaction, config, folder and file changes, model switches,
 MCP elicitations and the rest. The recorder runs in the background
-(`async: true`), so it never slows or steers the agent, and keeps one
+(`async: true`), so it never slows or steers the agent (PostCompact's entry runs
+in the foreground: a print-mode `/compact` exits right after it, which stops a
+hook still running in the background, and PostCompact cannot steer the agent
+either way), and keeps one
 `hook_event` row per event: names, ids, paths and counts, and text that
 carries content as its length only (SCHEMA.md). The trail page lists them
 under "Hook events recorded", `orunmila trail --json` as `hook_events`, and
@@ -992,7 +995,8 @@ watching it records nothing. MessageDisplay runs once per batch of streamed
 lines in an interactive session (once per message in `-p` and the SDK): the
 recorder starts for each batch, in the background, and writes a row only for
 the message's last one. In `claude -p`, Claude Code stops a background hook
-still running when the session ends, so a SessionEnd row can be lost there.
+still running when the session ends, so a SessionEnd row can be lost there
+(PostCompact's runs in the foreground for this reason).
 The recorder comes with a plain `orunmila install` only: `--intake` sends
 none of the 26 to the intake, and `--with-gate` over an existing install
 leaves that install exactly as it is, so run a plain `orunmila install` to

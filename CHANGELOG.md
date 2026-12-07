@@ -216,6 +216,15 @@ change in what one means is named in this file first, in its release's upgrading
   are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
   `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
   session.
+- **Devin** (N5, `--agent devin`, Devin's command-line tool): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`
+  and `Stop` under `hooks` in `.devin/config.json` (`--global`: `~/.config/devin/config.json`), group layout, timeouts
+  in seconds, an anchored write matcher (Devin's is an unanchored regular expression), no hook prints anything. No exit
+  code is given: `success: false` is a failure, with its error, and a run with no code proves no pass. No payload
+  carries the final text or a transcript, so the claim is empty and unconfirmed. Devin also runs the hooks in
+  `.claude/settings.json`: where Orunmila's Claude Code hooks are there and Devin has Orunmila's own hooks, the Claude
+  Code ones step aside while Devin runs them (it sets `DEVIN_PROJECT_DIR`), so a Devin turn is recorded once, as
+  Devin's. The Closeout Gate's and the intake's Claude Code hooks are not told apart yet. Experimental: tested against
+  a simulation of its documentation, not yet a real session.
 - **Factory Droid** (N4, `--agent factory`, Factory's command-line agent): hooks on `UserPromptSubmit`, `PreToolUse`,
   `PostToolUse` and `Stop` under `hooks` in `.factory/settings.json`, group layout, timeouts in seconds, no hook prints
   anything. Not in `.factory/hooks.json`, where Droid's `/hooks` saves: an event defined there replaces the same event
@@ -249,7 +258,7 @@ change in what one means is named in this file first, in its release's upgrading
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
-  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid) is still experimental, not yet run on a real session.
+  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin) is still experimental, not yet run on a real session.
 
 ## [1.1.1] — 2026-12-04
 

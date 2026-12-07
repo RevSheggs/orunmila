@@ -297,8 +297,8 @@ The event log has no `schema_version` and is not yet fully specified here.
   carries it on the write's trail entry, and the trail page says "before unknown"
   there. Absent on every other event.
 - **`exit_code: null` with `failed: true`** (on a Codex, Gemini CLI,
-  Antigravity, Qwen Code or Qoder `command_run`): the command failed and its exit
-  code was not stated. These agents' commands never get the invented `1`
+  Antigravity, Qwen Code, Qoder or Devin `command_run`): the command failed and
+  its exit code was not stated. These agents' commands never get the invented `1`
   described under `ORUNMILA_EXACT_CAPTURE` below. A Qoder command's code is read
   from its `PostToolUseFailure` error when that reads "Command exited with
   non-zero status code N" (the form in Qoder's docs); a passing Qoder command
@@ -312,7 +312,7 @@ The event log has no `schema_version` and is not yet fully specified here.
   Qoder's and Factory Droid's success hooks fire only for a call that did not
   fail (Droid fires none for a call that ends in an error), so a command
   with no code and no failure flagged passed. Codex, Gemini CLI, Antigravity,
-  Qwen Code and Junie signal a pass only by a stated code, so their command with
+  Qwen Code, Junie and Devin signal a pass only by a stated code, so their command with
   none proves nothing: a "tests pass" claim resting on it is `unverifiable`
   (cause hint `run-proves-nothing`), the green law lists it under
   `exit_unknown_commands`, and the facts line reads "status unknown". Any other

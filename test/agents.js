@@ -1343,4 +1343,110 @@ it("N4 connector: Droid's Create, Edit and ApplyPatch are writes, Execute a comm
   rmrf(work);
 });
 
+// --- Devin's command-line tool (N5, 2026-12-07) ------------------------------------
+
+it("N5 cli: install --agent devin writes .devin/config.json's hooks in groups in seconds with an anchored write matcher, keeps the user's settings and hooks, --global writes ~/.config/devin/config.json, and names Claude Code's hooks Devin also runs", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const fakeHome = tmpDir();
+  const env = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  fs.mkdirSync(path.join(work, '.devin'), { recursive: true });
+  const theirs = { matcher: 'exec', hooks: [{ type: 'command', command: 'echo audit', timeout: 5 }] };
+  fs.writeFileSync(path.join(work, '.devin', 'config.json'), JSON.stringify({ permissions: { allow: ['Read'] }, hooks: { PreToolUse: [theirs] } }));
+  for (let i = 0; i < 2; i++) {
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'devin'], env, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+    assert.ok(/\.claude\/settings\.json/.test(r.stdout), r.stdout);
+  }
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.devin', 'config.json'), 'utf8'));
+  assert.deepStrictEqual(cfg.permissions, { allow: ['Read'] });
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PreToolUse', 'Stop', 'UserPromptSubmit']);
+  assert.deepStrictEqual(cfg.hooks.PreToolUse[0], theirs, "the user's own hook kept, first");
+  assert.strictEqual(cfg.hooks.PreToolUse.length, 2, 'not doubled');
+  assert.strictEqual(cfg.hooks.PreToolUse[1].matcher, '^(write|edit|apply_patch|notebook_edit)$');
+  assert.ok(new RegExp(cfg.hooks.PreToolUse[1].matcher).test('write') && !new RegExp(cfg.hooks.PreToolUse[1].matcher).test('overwrite_all'), 'anchored');
+  assert.strictEqual(cfg.hooks.Stop[0].matcher, undefined, 'Stop takes no matcher');
+  const h = cfg.hooks.Stop[0].hooks[0];
+  assert.deepStrictEqual([h.type, h.timeout], ['command', 30]);
+  assert.ok(!fs.existsSync(path.join(work, '.devin', 'hooks.v1.json')));
+  const g = run('bin/orunmila.js', { args: ['install', '--agent', 'devin', '--global'], env, cwd: work });
+  assert.strictEqual(g.status, 0, g.stderr + g.stdout);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(fakeHome, '.config', 'devin', 'config.json'), 'utf8')).hooks.Stop, 'the user file');
+  assert.strictEqual(run('bin/orunmila.js', { args: ['uninstall', '--agent', 'devin'], env, cwd: work }).status, 0);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(work, '.devin', 'config.json'), 'utf8')).hooks, { PreToolUse: [theirs] });
+  rmrf(home);
+  rmrf(work);
+  rmrf(fakeHome);
+});
+
+it("N5 connector: Devin's write and edit are writes against their own before, apply_patch's files resolve against DEVIN_PROJECT_DIR; exec's success flag states no code, success false is a failure with its error; no hook prints", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home, DEVIN_PROJECT_DIR: work };
+  const sub = path.join(work, 'sub'); // the hook's own folder is not stated: a patch's files resolve against the project
+  fs.mkdirSync(sub);
+  const C = (phase, payload) => run(CONNECTOR, { args: ['devin', phase], input: JSON.stringify(payload), env, cwd: sub });
+  const common = (ev) => ({ session_id: 'DV1', prompt_id: 'p1', hook_event_name: ev });
+  const a = path.join(work, 'a.js');
+  const b = path.join(work, 'b.js');
+  fs.writeFileSync(a, 'const a = 1;\n');
+  fs.writeFileSync(b, 'const b = 1;\n');
+  const tool = (ev, name, input, response) => C(ev === 'PreToolUse' ? 'preTool' : 'postTool', { ...common(ev), tool_name: name, tool_input: input, ...(response === undefined ? {} : { tool_response: response }) });
+  const ok = { success: true, output: 'ok', error: null };
+  const outs = [];
+  outs.push(C('prompt', { ...common('UserPromptSubmit'), prompt: 'fix a.js and b.js' }));
+  outs.push(tool('PreToolUse', 'edit', { file_path: a, old_string: 'const a = 1;', new_string: 'const a = 2;' }));
+  fs.writeFileSync(a, 'const a = 2;\n');
+  outs.push(tool('PostToolUse', 'edit', { file_path: a, old_string: 'const a = 1;', new_string: 'const a = 2;' }, ok));
+  const patch = '*** Begin Patch\n*** Update File: b.js\n@@\n-const b = 1;\n+const b = 2;\n*** End Patch\n';
+  outs.push(tool('PreToolUse', 'apply_patch', { patch }));
+  fs.writeFileSync(b, 'const b = 2;\n');
+  outs.push(tool('PostToolUse', 'apply_patch', { patch }, ok));
+  outs.push(tool('PostToolUse', 'exec', { command: 'npm test', shell_id: 's1' }, { success: true, output: '1 passed', error: null }));
+  outs.push(tool('PostToolUse', 'exec', { command: 'npm run lint', shell_id: 's1' }, { success: false, output: '', error: 'exit status 1' }));
+  outs.push(C('stop', { ...common('Stop'), stop_hook_active: false }));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Devin hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  const w = ev.filter((e) => e.type === 'file_write');
+  assert.deepStrictEqual(w.map((e) => e.path), [a, b]);
+  assert.ok(/-const a = 1;/.test(w[0].diff) && /-const b = 1;/.test(w[1].diff), 'each against its own before');
+  const cmds = ev.filter((e) => e.type === 'command_run');
+  assert.deepStrictEqual(cmds.map((c) => [c.command, c.exit_code, c.failed]), [['npm test', null, false], ['npm run lint', null, true]]);
+  assert.ok(/exit status 1/.test(cmds[1].stdout_excerpt || ''), `the error is kept with the output: ${JSON.stringify(cmds[1])}`);
+  assert.strictEqual(agents.passSignalOf('devin'), 'code', 'a success flag is no exit code: only a stated code passes');
+  assert.strictEqual(ev.filter((e) => e.type === 'turn_end').length, 1);
+  for (const c of ev.filter((e) => e.type === 'turn_claim')) assert.strictEqual(c.claim_unconfirmed, true, 'no final text anywhere: never a confirmed claim');
+  rmrf(home);
+  rmrf(work);
+});
+
+it("N5 connector: Orunmila's Claude Code hooks, run by Devin (which reads .claude/settings.json), step aside where Devin has Orunmila's own hooks, so a Devin turn is recorded once; elsewhere they record as before", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const fakeHome = tmpDir();
+  const base = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  const prompt = (env, sid) => run('src/capture/claude-code/user-prompt-submit.js', { input: JSON.stringify({ session_id: sid, transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }), env, cwd: work });
+  const sessions = () => readEvents(home).filter((e) => e.type === 'user_prompt').map((e) => e.session_id);
+  fs.mkdirSync(path.join(work, '.devin'));
+  fs.writeFileSync(path.join(work, '.devin', 'config.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node connector.js-like.js devin stop' }] }] } }));
+  assert.strictEqual(prompt({ ...base, DEVIN_PROJECT_DIR: work }, 'S1').status, 0);
+  assert.deepStrictEqual(sessions(), ['S1'], 'run by Devin, whose hooks file holds none of Orunmila\'s: recorded as before');
+  assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'devin'], env: base, cwd: work }).status, 0);
+  const r = prompt({ ...base, DEVIN_PROJECT_DIR: work }, 'S2');
+  assert.deepStrictEqual([r.status, r.stdout], [0, '']);
+  assert.deepStrictEqual(sessions(), ['S1'], "run by Devin, which has Orunmila's own hooks here: steps aside");
+  const own = run(CONNECTOR, { args: ['devin', 'prompt'], input: JSON.stringify({ session_id: 'D1', hook_event_name: 'UserPromptSubmit', prompt: 'hi' }), env: { ...base, DEVIN_PROJECT_DIR: work }, cwd: work });
+  assert.strictEqual(own.status, 0);
+  assert.deepStrictEqual(sessions(), ['S1', 'D1'], "Devin's own hook records the turn");
+  assert.strictEqual(prompt(base, 'S3').status, 0);
+  assert.deepStrictEqual(sessions(), ['S1', 'D1', 'S3'], 'run by Claude Code (no DEVIN_PROJECT_DIR): recorded');
+  assert.strictEqual(run('bin/orunmila.js', { args: ['uninstall', '--agent', 'devin'], env: base, cwd: work }).status, 0);
+  assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'devin', '--global'], env: base, cwd: work }).status, 0);
+  assert.strictEqual(prompt({ ...base, DEVIN_PROJECT_DIR: work }, 'S4').status, 0);
+  assert.deepStrictEqual(sessions(), ['S1', 'D1', 'S3'], "Orunmila's hooks in Devin's user file: steps aside too");
+  rmrf(home);
+  rmrf(work);
+  rmrf(fakeHome);
+});
+
 runAll('agents');

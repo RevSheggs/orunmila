@@ -826,6 +826,54 @@ const REGISTRY = {
     },
   }),
 
+  // Devin's command-line tool (Devin CLI; Windsurf's hooks page now points to it). N5 (agent adapters round, 2026-12-07):
+  // its hooks as documented (docs.devin.ai/cli/extensibility/hooks/overview.md and lifecycle-hooks.md, read 2026-12-07).
+  // Claude Code's group shape under "hooks" in .devin/config.json (its .devin/hooks.v1.json holds the same map with no
+  // wrapper; config.json keeps a user's other settings beside it), seconds, lowercase tool names (exec, write, edit,
+  // apply_patch, notebook_edit), and tool_response { success, output, error }: a failure is `success: false`, and no exit
+  // code is given, so none is invented and a passing run states no code: only a stated code passes (AD11). No payload
+  // carries a working folder, a transcript or the final text (Stop has stop_hook_active alone), so the claim is empty and
+  // unconfirmed. Devin also reads .claude/settings.json's hooks by default: a project with Orunmila's Claude Code hooks
+  // and Devin's both would record a Devin turn twice; the Claude Code hooks step aside when Devin runs them (C1).
+  devin: withDefaults({
+    id: 'devin',
+    label: 'Devin',
+    config: { dir: '.devin', file: 'config.json' },
+    globalConfig: { dir: '.config/devin', file: 'config.json' },
+    layout: 'groups',
+    timeout: 30,
+    silent: true,
+    exitNeverInvented: true,
+    passSignal: 'code',
+    // Set in every hook Devin runs (its docs): Orunmila's Claude Code hooks step aside when it is set and Devin has
+    // Orunmila's own hooks (core.js stepsAside).
+    senderEnv: 'DEVIN_PROJECT_DIR',
+    events: {
+      prompt: 'UserPromptSubmit',
+      preTool: 'PreToolUse',
+      postTool: 'PostToolUse',
+      stop: 'Stop',
+    },
+    // Anchored: Devin's matcher is an unanchored regular expression ("exec" matches any name holding it).
+    preToolMatcher: '^(write|edit|apply_patch|notebook_edit)$',
+    transcriptClaimUnconfirmed: true,
+    installNote: "Devin also runs the hooks in this project's .claude/settings.json. Where Orunmila's Claude Code hooks are there too, they step aside while Devin runs them, so a Devin turn is recorded once, as Devin's. Orunmila's Closeout Gate and intake hooks there are not told apart yet (not run under Devin).",
+    fields: {
+      toolFailed: (p) => Boolean(p && p.tool_response && typeof p.tool_response === 'object' && p.tool_response.success === false),
+      exitCode: (response) => (typeof response.exit_code === 'number' ? response.exit_code : null),
+      stderr: (response) => (response && response.error ? String(response.error) : ''),
+      filePaths: (input, payload) => {
+        if (payload && /^apply_patch$/i.test(String(payload.tool_name || ''))) {
+          const cwd = process.env.DEVIN_PROJECT_DIR || process.cwd();
+          return anyPatchPaths(input && (input.patch || input.input || input.command)).map((f) => path.resolve(cwd, f));
+        }
+        const one = defaultFields.filePath(input || {});
+        return one ? [one] : [];
+      },
+    },
+    classifyTool: (name, input) => (/^notebook_edit$/i.test(String(name || '')) ? 'write' : defaultClassifyTool(name, input)),
+  }),
+
   // Generic — a fallback for any agent that can be configured to run a command
   // per lifecycle event with a JSON payload on stdin. Uses the most permissive
   // field defaults. This is the "no extra work" path the project promises: an

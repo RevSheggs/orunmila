@@ -29,6 +29,7 @@ const { renderTurn } = require('../render/terminal');
 const { deriveVcsEvents } = require('./vcs-evidence');
 const defaultTranscript = require('./transcript');
 const { LISTING_TOOLS, readRange } = require('./agents'); // readRange: LD94, shared with the mark adapters (LD121)
+const os = require('os');
 
 // OFF BY DEFAULT: ORUNMILA_EXACT_CAPTURE=1 records a failed command's real exit
 // code and output (NF22) and how much of a file a read returned (LD94). Off,
@@ -625,6 +626,57 @@ function carrySession(phase, payload, adapter) {
   }
 }
 
+/**
+ * N5 (agent adapters round, 2026-12-07): an agent that reads another agent's hook files runs Orunmila's hooks for that
+ * agent too (Devin reads .claude/settings.json by default). Where it also has Orunmila's own hooks, the other agent's
+ * hook steps aside, so the turn is recorded once, by its own adapter. Told by the variable the agent sets in every hook,
+ * naming its project folder (an adapter's senderEnv: Devin's DEVIN_PROJECT_DIR), and by that agent's hooks file, in
+ * that folder or the user's own, holding a hook that runs Orunmila's connector for it. Never throws: on doubt, it records.
+ */
+function connectorFor(text, id) {
+  let found = false;
+  const walk = (v) => {
+    if (found || !v || typeof v !== 'object') return;
+    if (typeof v.command === 'string') {
+      const words = v.command.split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ''));
+      const at = words.findIndex((w) => path.basename(w) === 'connector.js');
+      if (at >= 0 && words[at + 1] === id) found = true;
+    }
+    for (const k of Object.keys(v)) walk(v[k]);
+  };
+  try {
+    walk(JSON.parse(text));
+  } catch {
+    return false;
+  }
+  return found;
+}
+function stepsAside(adapter) {
+  if (!adapter) return false;
+  try {
+    const { REGISTRY, configPath } = require('./agents');
+    for (const other of Object.values(REGISTRY)) {
+      if (other.id === adapter.id) continue; // an agent's own hooks always record
+      const dir = other.senderEnv ? process.env[other.senderEnv] : '';
+      if (!dir) continue;
+      const files = [configPath(other, { global: false, home: os.homedir(), cwd: dir })];
+      if (other.globalConfig) files.push(configPath(other, { global: true, home: os.homedir(), cwd: dir }));
+      for (const f of files) {
+        let text;
+        try {
+          text = fs.readFileSync(f, 'utf8');
+        } catch {
+          continue;
+        }
+        if (connectorFor(text, other.id)) return true;
+      }
+    }
+  } catch {
+    /* on any doubt, record */
+  }
+  return false;
+}
+
 const HANDLERS = {
   prompt: handlePrompt,
   preTool: handlePreTool,
@@ -646,6 +698,10 @@ function exitAfterOutput(code) {
 }
 
 function runHook(phase, adapter) {
+  if (stepsAside(adapter)) {
+    exitAfterOutput(0); // N5: the agent running this hook records the turn through its own
+    return;
+  }
   const raw = readStdin();
   let payload;
   try {
@@ -714,4 +770,5 @@ module.exports = {
   hostOf,
   isFailure,
   carrySession,
+  stepsAside,
 };

@@ -72,7 +72,8 @@ change in what one means is named in this file first, in its release's upgrading
   paths and counts; text that carries content is kept as its length only (docs/SCHEMA.md). A row has no `turn_id`, so
   no claim is judged on it, and recording never starts a turn. It prints nothing. A recorded event is not activity: a
   session holding only recorded rows (Claude Code opened and closed with no prompt) is never the "most recent session"
-  while one with work exists, and `orunmila prune` drops it before any session with work. `orunmila trail --json`
+  while one with work exists, `orunmila prune` drops it before any session with work, and the dashboard lists it after
+  them (each session with work ranked by its last row that is not a recorded event). `orunmila trail --json`
   lists a session's recorded events as `hook_events`, with their count in `totals`; the trail page has a "Hook events
   recorded" section after the complete trail, with how many of each, then each event's time, turn, subagent and kept
   fields (the first 500; a session with none says so, and why there may be none), and `orunmila status` says how many

@@ -6593,6 +6593,39 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F5-1 a recorded hook event counts as work",
+  "file": "bin/dashboard.js",
+  "test": "test/tools-34.js",
+  "from": "if (e.type !== 'hook_event') s.lastWork = e.ts;",
+  "to": "s.lastWork = e.ts;",
+  "fails": [
+    "F5: the dashboard lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F5-2 an idle session is not put after the sessions with work",
+  "file": "bin/dashboard.js",
+  "test": "test/tools-34.js",
+  "from": "(!a.lastWork !== !b.lastWork ? (a.lastWork ? -1 : 1) : (b.lastWork",
+  "to": "(false ? 0 : (b.lastWork",
+  "fails": [
+    "F5: the dashboard lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F5-3 sessions with work ranked by their last row of any kind",
+  "file": "bin/dashboard.js",
+  "test": "test/tools-34.js",
+  "from": "(b.lastWork || b.lastTs || '').localeCompare(a.lastWork || a.lastTs || '')",
+  "to": "(b.lastTs || '').localeCompare(a.lastTs || '')",
+  "fails": [
+    "F5: the dashboard lists"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

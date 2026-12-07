@@ -38,9 +38,10 @@ function loadSessions() {
       const e = JSON.parse(line);
       if (!e.session_id) continue;
       if (!sessionMap.has(e.session_id))
-        sessionMap.set(e.session_id, { id: e.session_id, firstTs: e.ts, lastTs: e.ts, events: 0, turns: new Set(), agent: e.agent || '?' });
+        sessionMap.set(e.session_id, { id: e.session_id, firstTs: e.ts, lastTs: e.ts, lastWork: null, events: 0, turns: new Set(), agent: e.agent || '?' });
       const s = sessionMap.get(e.session_id);
       s.events++; s.lastTs = e.ts;
+      if (e.type !== 'hook_event') s.lastWork = e.ts; // F5: a recorded hook event is not activity (as F1 ranks sessions)
       if (e.turn_id) s.turns.add(e.turn_id);
     } catch { /* skip */ }
   }
@@ -79,12 +80,14 @@ function loadSessions() {
     const sev = turnReports.length
       ? headerVerdict({ verified: totV, partial: totPa, unverifiable: totUnv, phantom: totPh, phantom_verification: totPhv, silently_dropped: totDr, undisclosed_changes: totUnd, untracked_writes: totWild }, facts.watch)
       : null;
-    sessions.push({ id, agent: s.agent, firstTs: s.firstTs, lastTs: s.lastTs,
+    sessions.push({ id, agent: s.agent, firstTs: s.firstTs, lastTs: s.lastTs, lastWork: s.lastWork,
       eventCount: s.events, turnCount: s.turns.size, reportedTurns: turnReports.length,
       turnReports, verified: totV, partial: totPa, phantom: totPh, phv: totPhv,
       dropped: totDr, wild: totWild, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
   }
-  return sessions.sort((a, b) => (b.lastTs || '').localeCompare(a.lastTs || ''));
+  // F5 (Fable's D1): sessions with work first, by their last row that is not a recorded hook event; a session holding
+  // only recorded hook events (Claude Code opened and closed, no prompt) after them, by its last row.
+  return sessions.sort((a, b) => (!a.lastWork !== !b.lastWork ? (a.lastWork ? -1 : 1) : (b.lastWork || b.lastTs || '').localeCompare(a.lastWork || a.lastTs || '')));
 }
 
 // ── verdict helpers ──

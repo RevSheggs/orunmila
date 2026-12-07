@@ -804,6 +804,40 @@ it('F4: the feedback drop names the repository package.json names', () => {
   assert.strictEqual(require('../src/feedback').REPO_URL, pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, ''));
 });
 
+// F5 (Fable's D1, the dashboard): a session holding only recorded hook events is listed after every session with work,
+// as `status` and `prune` rank it since F1; sessions with work are ranked by their last row that is not one.
+it('F5: the dashboard lists a session with work before a newer one holding only recorded hook events', async () => {
+  const http = require('http');
+  const { spawn } = require('child_process');
+  const { sleep } = require('./helpers');
+  const home = fs.realpathSync(tmpHome());
+  const row = (o) => JSON.stringify({ agent: 'claude-code', source: 'hook', ...o }) + '\n';
+  fs.writeFileSync(path.join(home, 'events.jsonl'), [
+    row({ session_id: 'aaaa0001', turn_id: 't1', type: 'user_prompt', ts: '2026-12-07T10:00:00.000Z', text: 'go' }),
+    row({ session_id: 'bbbb0002', turn_id: 't1', type: 'user_prompt', ts: '2026-12-07T09:00:00.000Z', text: 'go' }),
+    row({ session_id: 'bbbb0002', type: 'hook_event', hook: 'SessionEnd', ts: '2026-12-07T10:30:00.000Z', fields: {} }),
+    row({ session_id: 'cccc0003', type: 'hook_event', hook: 'SessionStart', ts: '2026-12-07T11:00:00.000Z', fields: {} }),
+    row({ session_id: 'cccc0003', type: 'hook_event', hook: 'SessionEnd', ts: '2026-12-07T11:01:00.000Z', fields: {} }),
+  ].join(''));
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: home, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:\d+/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const body = await new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: '/api/sessions' }, (res) => {
+      let b = '';
+      res.on('data', (d) => (b += d));
+      res.on('end', () => resolve(b));
+    }).on('error', reject));
+    assert.deepStrictEqual(JSON.parse(body).map((s) => s.id), ['aaaa0001', 'bbbb0002', 'cccc0003'], body.slice(0, 500));
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(home);
+  }
+});
+
 it('E4b: status says how many of the events captured are recorded hook events', () => {
   const home = tmpHome();
   try {

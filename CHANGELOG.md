@@ -216,6 +216,25 @@ change in what one means is named in this file first, in its release's upgrading
   are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
   `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
   session.
+- **GitHub Copilot** (C1, `--agent copilot`, its command-line tool and cloud coding agent): hooks on
+  `userPromptSubmitted`, `preToolUse`, `postToolUse`, `postToolUseFailure` and `agentStop` in Orunmila's own file,
+  `.github/hooks/orunmila.json` (`--global`: `~/.copilot/hooks/orunmila.json`), in Copilot's own layout: one entry per
+  hook with the same command for `bash` and `powershell`, `timeoutSec`, a matcher on `preToolUse` only. A user's
+  entries in that file are kept. No exit code is given: `postToolUseFailure`'s `error`, or a `toolResult` that is not
+  `success`, is a failure, and a run with no code proves no pass. `agentStop` has no final text (only a transcript path, in a
+  format not stated), so the claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable a hook could
+  tell it by: where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice (named, not fixed).
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Grok Build (terminal)** (C1, `--agent grok-build`, Grok Build's terminal UI): hooks on `UserPromptSubmit`,
+  `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure` in `.grok/hooks/orunmila.json`
+  (`--global`: `~/.grok/hooks/orunmila.json`), group layout, seconds, no tool matcher (Grok's own tool names are not
+  stated), no hook prints anything. Project hooks run once the folder is trusted (`/hooks-trust`). No exit code,
+  final text or transcript is stated: `PostToolUseFailure` is a failure, a run with no code proves no pass, the claim
+  is empty and unconfirmed, and a turn ended by `StopFailure` says so. Grok Build also runs `.claude/settings.json`'s
+  and `.cursor/hooks.json`'s hooks; it sets `GROK_WORKSPACE_ROOT` in every hook, so where it has Orunmila's own hooks,
+  Orunmila's Claude Code and Cursor hooks step aside while it runs them and a turn is recorded once. Its Agents
+  Window is not covered (its hook payload is not stated). Experimental: tested against a simulation of its
+  documentation, not yet a real session.
 - **Augment (Auggie)** (N6, `--agent augment`, Augment's command-line agent): hooks on `PromptSubmit`, `PreToolUse`,
   `PostToolUse` and `Stop` under `hooks` in `.augment/settings.json` (`--global`: `~/.augment/settings.json`), group
   layout, timeouts in milliseconds, an anchored write matcher, no hook prints anything. Install asks Stop's group for
@@ -266,7 +285,8 @@ change in what one means is named in this file first, in its release's upgrading
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
-  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment) is still experimental, not yet run on a real session.
+  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot, Grok
+  Build) is still experimental, not yet run on a real session.
 
 ## [1.1.1] — 2026-12-04
 

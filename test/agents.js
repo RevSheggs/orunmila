@@ -1522,4 +1522,140 @@ it("N6 connector: Auggie's conversation is the session, its write, edit and olde
   }
 });
 
+// --- GitHub Copilot and Grok Build's terminal UI (C1, 2026-12-07) ------------------------------------------------
+
+it("C1 cli: install --agent copilot writes .github/hooks/orunmila.json, version 1, one entry per event with the same command for bash and PowerShell, a timeoutSec and an edit matcher; keeps a user's entry; --global writes ~/.copilot/hooks; uninstall takes out only Orunmila's", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const fakeHome = tmpDir();
+  const env = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  const p = path.join(work, '.github', 'hooks', 'orunmila.json');
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const theirs = { type: 'command', bash: './audit.sh', powershell: './audit.ps1', timeoutSec: 5 };
+  fs.writeFileSync(p, JSON.stringify({ version: 1, hooks: { preToolUse: [theirs] } }));
+  for (let i = 0; i < 2; i++) {
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'copilot'], env, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+    assert.ok(/\.claude\/settings\.json/.test(r.stdout), r.stdout);
+  }
+  const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+  assert.strictEqual(cfg.version, 1);
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['agentStop', 'postToolUse', 'postToolUseFailure', 'preToolUse', 'userPromptSubmitted']);
+  assert.deepStrictEqual(cfg.hooks.preToolUse[0], theirs, "the user's entry kept, first");
+  assert.strictEqual(cfg.hooks.preToolUse.length, 2, 'not doubled');
+  const pre = cfg.hooks.preToolUse[1];
+  assert.deepStrictEqual([pre.type, pre.matcher, pre.timeoutSec, pre.bash === pre.powershell, /connector\.js copilot preTool$/.test(pre.bash)], ['command', 'edit|create', 30, true, true]);
+  assert.strictEqual(cfg.hooks.agentStop[0].matcher, undefined);
+  assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'copilot', '--global'], env, cwd: work }).status, 0);
+  const glob = JSON.parse(fs.readFileSync(path.join(fakeHome, '.copilot', 'hooks', 'orunmila.json'), 'utf8'));
+  assert.ok(glob.hooks.agentStop, 'the user folder');
+  assert.strictEqual(glob.version, 1, 'a new file says version 1 (Copilot rejects a file without it)');
+  const u = run('bin/orunmila.js', { args: ['uninstall', '--agent', 'copilot'], env, cwd: work });
+  assert.strictEqual(u.status, 0);
+  assert.ok(!/undefined/.test(u.stdout), u.stdout);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(p, 'utf8')), { version: 1, hooks: { preToolUse: [theirs] } });
+  rmrf(home);
+  rmrf(work);
+  rmrf(fakeHome);
+});
+
+it("C1 connector: Copilot's camelCase payloads: toolArgs as a JSON string or an object, edit and create are writes, view a read, bash's textResultForLlm its output, postToolUseFailure's error a failure with no code; agentStop's claim unconfirmed; no hook prints", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['copilot', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = () => ({ sessionId: 'CP1', timestamp: 1765100000000, cwd: work });
+  const a = path.join(work, 'a.js');
+  fs.writeFileSync(a, 'const a = 1;\n');
+  const outs = [];
+  outs.push(C('prompt', { ...common(), prompt: 'fix a.js' }));
+  const editArgs = JSON.stringify({ path: a, old_str: 'const a = 1;', new_str: 'const a = 2;' });
+  outs.push(C('preTool', { ...common(), toolName: 'edit', toolArgs: editArgs }));
+  fs.writeFileSync(a, 'const a = 2;\n');
+  outs.push(C('postTool', { ...common(), toolName: 'edit', toolArgs: editArgs, toolResult: { resultType: 'success', textResultForLlm: 'edited' } }));
+  outs.push(C('postTool', { ...common(), toolName: 'create', toolArgs: { path: path.join(work, 'new.js'), file_text: 'x\n' }, toolResult: { resultType: 'success', textResultForLlm: 'created' } }));
+  outs.push(C('postTool', { ...common(), toolName: 'view', toolArgs: { path: a }, toolResult: { resultType: 'success', textResultForLlm: 'const a = 2;' } }));
+  outs.push(C('postTool', { ...common(), toolName: 'bash', toolArgs: { command: 'npm test' }, toolResult: { resultType: 'success', textResultForLlm: '1 passed' } }));
+  outs.push(C('postTool', { ...common(), toolName: 'bash', toolArgs: { command: 'npm run lint' }, error: 'lint failed' }));
+  outs.push(C('stop', { ...common(), transcriptPath: path.join(work, 'none.jsonl'), stopReason: 'end_turn', stop_hook_active: false }));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Copilot hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  assert.ok(ev.every((e) => e.session_id === 'CP1'), 'sessionId is the session');
+  const w = ev.filter((e) => e.type === 'file_write');
+  assert.deepStrictEqual(w.map((e) => e.path), [a, path.join(work, 'new.js')]);
+  assert.ok(/-const a = 1;/.test(w[0].diff), `against its own before: ${w[0].diff}`);
+  assert.deepStrictEqual(ev.filter((e) => e.type === 'file_read').map((e) => e.path), [a]);
+  const cmds = ev.filter((e) => e.type === 'command_run');
+  assert.deepStrictEqual(cmds.map((c) => [c.command, c.exit_code, c.failed]), [['npm test', null, false], ['npm run lint', null, true]]);
+  assert.deepStrictEqual([cmds[0].stdout_excerpt, /lint failed/.test(cmds[1].stdout_excerpt || '')], ['1 passed', true]);
+  assert.strictEqual(agents.passSignalOf('copilot'), 'code');
+  const claim = ev.find((e) => e.type === 'turn_claim');
+  assert.strictEqual(claim.claim_unconfirmed, true);
+  rmrf(home);
+  rmrf(work);
+});
+
+it("C1 grok-build: install writes .grok/hooks/orunmila.json in groups with no tool matcher; camelCase payloads: Edit a write, PostToolUseFailure a failure with its error and no code, toolOutput the output; StopFailure ends the turn so; no hook prints", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home, GROK_WORKSPACE_ROOT: work };
+  const r = run('bin/orunmila.js', { args: ['install', '--agent', 'grok-build'], env: { ORUNMILA_HOME: home }, cwd: work });
+  assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+  assert.ok(/hooks-trust/.test(r.stdout), r.stdout);
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.grok', 'hooks', 'orunmila.json'), 'utf8'));
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'StopFailure', 'UserPromptSubmit']);
+  assert.strictEqual(cfg.hooks.PreToolUse[0].matcher, undefined, "Grok's own tool names are not stated: every tool");
+  const C = (phase, payload) => run(CONNECTOR, { args: ['grok-build', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev) => ({ hookEventName: ev, sessionId: 'GB1', cwd: work, workspaceRoot: work });
+  const a = path.join(work, 'a.js');
+  fs.writeFileSync(a, 'const a = 1;\n');
+  const outs = [];
+  outs.push(C('prompt', { ...common('UserPromptSubmit'), prompt: 'fix a.js' }));
+  outs.push(C('preTool', { ...common('PreToolUse'), toolName: 'Edit', toolInput: { file_path: a } }));
+  fs.writeFileSync(a, 'const a = 2;\n');
+  outs.push(C('postTool', { ...common('PostToolUse'), toolName: 'Edit', toolInput: { file_path: a }, toolOutput: 'ok' }));
+  outs.push(C('postTool', { ...common('PostToolUse'), toolName: 'Bash', toolInput: { command: 'npm test' }, toolOutput: '1 passed' }));
+  outs.push(C('postTool', { ...common('PostToolUseFailure'), toolName: 'Bash', toolInput: { command: 'npm run lint' }, error: 'exit status 1' }));
+  outs.push(C('postTool', { ...common('PostToolUseFailure'), toolName: 'Bash', toolInput: { command: 'npm run build' } }));
+  outs.push(C('stop', common('StopFailure')));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Grok Build hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  const w = ev.filter((e) => e.type === 'file_write');
+  assert.deepStrictEqual(w.map((e) => e.path), [a]);
+  assert.ok(/-const a = 1;/.test(w[0].diff));
+  const cmds = ev.filter((e) => e.type === 'command_run');
+  assert.deepStrictEqual(cmds.slice(0, 2).map((c) => [c.command, c.exit_code, c.failed, c.stdout_excerpt]), [['npm test', null, false, '1 passed'], ['npm run lint', null, true, '\nexit status 1']]);
+  assert.deepStrictEqual(cmds.slice(2).map((c) => [c.command, c.exit_code, c.failed]), [['npm run build', null, true]], 'PostToolUseFailure alone, with no error, is a failure');
+  const end = ev.filter((e) => e.type === 'turn_end');
+  assert.deepStrictEqual(end.map((e) => e.ended_by || null), ['stop_failure']);
+  for (const c of ev.filter((e) => e.type === 'turn_claim')) assert.strictEqual(c.claim_unconfirmed, true);
+  rmrf(home);
+  rmrf(work);
+});
+
+it("C1: Orunmila's Claude Code and Cursor hooks, run by Grok Build's terminal UI (it reads .claude/settings.json and .cursor/hooks.json), step aside where it has Orunmila's own hooks; Grok Build's own record", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const fakeHome = tmpDir();
+  const base = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  const grok = { ...base, GROK_WORKSPACE_ROOT: work, GROK_HOOK_EVENT: 'UserPromptSubmit' };
+  const claude = (env, sid) => run('src/capture/claude-code/user-prompt-submit.js', { input: JSON.stringify({ session_id: sid, transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }), env, cwd: work });
+  const cursor = (env, sid) => run(CONNECTOR, { args: ['cursor', 'prompt'], input: JSON.stringify({ conversation_id: sid, prompt: 'hi', hook_event_name: 'beforeSubmitPrompt', workspace_roots: [work] }), env, cwd: work });
+  const own = (sid) => run(CONNECTOR, { args: ['grok-build', 'prompt'], input: JSON.stringify({ hookEventName: 'UserPromptSubmit', sessionId: sid, cwd: work, workspaceRoot: work, prompt: 'hi' }), env: grok, cwd: work });
+  const sessions = () => readEvents(home).filter((e) => e.type === 'user_prompt').map((e) => e.session_id);
+  claude(grok, 'A1');
+  cursor(grok, 'A2');
+  assert.deepStrictEqual(sessions(), ['A1', 'A2'], 'no Grok Build hooks of Orunmila: recorded as before');
+  assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'grok-build'], env: base, cwd: work }).status, 0);
+  claude(grok, 'B1');
+  cursor(grok, 'B2');
+  own('B3');
+  assert.deepStrictEqual(sessions(), ['A1', 'A2', 'B3'], "run by Grok Build, which has Orunmila's own hooks: they step aside; its own records");
+  claude(base, 'C1');
+  assert.deepStrictEqual(sessions(), ['A1', 'A2', 'B3', 'C1'], 'run by Claude Code: recorded');
+  rmrf(home);
+  rmrf(work);
+  rmrf(fakeHome);
+});
+
 runAll('agents');

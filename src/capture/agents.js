@@ -946,6 +946,111 @@ const REGISTRY = {
     },
   }),
 
+  // GitHub Copilot: its command-line tool and cloud coding agent, which read a repository's .github/hooks/*.json (the
+  // cloud agent reads only those). C1 (agent adapters round, 2026-12-07): its hooks as documented
+  // (docs.github.com/en/copilot/reference/hooks-reference, read 2026-12-07). Orunmila's own file, .github/hooks/orunmila.json
+  // ({ version: 1, hooks: { <event>: [{ type, bash, powershell, timeoutSec, matcher }] } }: one entry per hook, no groups;
+  // the user folder ~/.copilot/hooks/ with --global). camelCase events, so camelCase payloads: sessionId, prompt, toolName,
+  // toolArgs (an object or a JSON string: not stated, both read), toolResult { resultType, textResultForLlm }, and
+  // postToolUseFailure's `error`. No exit code is given, and whether a command that exits non-zero is a failure is not
+  // stated: only a stated code signals a pass (AD11). agentStop has no final text, only transcriptPath: the claim is the
+  // transcript's, unconfirmed (its format is not stated). Copilot also reads .claude/settings.json; it names no variable a
+  // hook could tell it by, so Orunmila's Claude Code hooks cannot step aside for it (C1, named).
+  copilot: withDefaults({
+    id: 'copilot',
+    label: 'GitHub Copilot',
+    config: { dir: '.github/hooks', file: 'orunmila.json' },
+    globalConfig: { dir: '.copilot/hooks', file: 'orunmila.json' },
+    layout: 'entries',
+    timeout: 30, // timeoutSec (its default)
+    silent: true,
+    exitNeverInvented: true,
+    passSignal: 'code',
+    events: {
+      prompt: 'userPromptSubmitted',
+      preTool: 'preToolUse',
+      postTool: ['postToolUse', 'postToolUseFailure'],
+      stop: 'agentStop',
+    },
+    // Copilot anchors a matcher itself (^(?:PATTERN)$) and tests it against toolName.
+    preToolMatcher: 'edit|create',
+    transcriptClaimUnconfirmed: true,
+    installNote: "Copilot reads .github/hooks/orunmila.json in this repository (its cloud coding agent reads only .github/hooks/). Its command-line tool also runs the hooks in .claude/settings.json; Copilot names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's.",
+    fields: {
+      toolInput: (p) => {
+        const a = p && p.toolArgs !== undefined ? p.toolArgs : (p && p.tool_input) || {};
+        if (typeof a === 'string') {
+          try {
+            const v = JSON.parse(a);
+            return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+          } catch {
+            return {};
+          }
+        }
+        return a && typeof a === 'object' && !Array.isArray(a) ? a : {};
+      },
+      toolResponse: (p) => {
+        const r = p && p.toolResult && typeof p.toolResult === 'object' ? p.toolResult : {};
+        const out = {};
+        if (typeof r.textResultForLlm === 'string') out.output = r.textResultForLlm;
+        if (p && typeof p.error === 'string' && p.error) out.stderr = p.error;
+        return out;
+      },
+      toolFailed: (p) => Boolean(p && ((typeof p.error === 'string' && p.error) || (p.toolResult && typeof p.toolResult.resultType === 'string' && p.toolResult.resultType !== 'success'))),
+      exitCode: () => null,
+    },
+    classifyTool: (name, input) => {
+      const n = String(name || '');
+      if (/^create$/i.test(n)) return 'write';
+      if (/^view$/i.test(n)) return 'read';
+      return defaultClassifyTool(name, input);
+    },
+  }),
+
+  // Grok Build's terminal UI (Cursor is now named Grok Build; its editor's agent stays the `cursor` adapter). C1 (agent
+  // adapters round, 2026-12-07): its hooks as documented (docs.grok.com/build/features/hooks, read 2026-12-07). Claude
+  // Code's group shape under "hooks" in Orunmila's own file, .grok/hooks/orunmila.json (~/.grok/hooks/ with --global),
+  // seconds, camelCase payloads (hookEventName, sessionId, cwd, workspaceRoot, toolName, toolInput). Neither the final
+  // text, a transcript, nor an exit code is stated: the claim is empty and unconfirmed, and only a stated code signals a
+  // pass (AD11). It reads .claude/settings.json and .cursor/hooks.json as well and sets GROK_WORKSPACE_ROOT in every hook,
+  // so Orunmila's Claude Code and Cursor hooks step aside where it has Orunmila's own (core.js stepsAside). Project hooks
+  // run once trusted (/hooks-trust).
+  'grok-build': withDefaults({
+    id: 'grok-build',
+    label: 'Grok Build (terminal)',
+    config: { dir: '.grok/hooks', file: 'orunmila.json' },
+    globalConfig: { dir: '.grok/hooks', file: 'orunmila.json' },
+    layout: 'groups',
+    timeout: 30,
+    silent: true,
+    exitNeverInvented: true,
+    passSignal: 'code',
+    senderEnv: 'GROK_WORKSPACE_ROOT',
+    repeatEndingOnce: true,
+    events: {
+      prompt: 'UserPromptSubmit',
+      preTool: 'PreToolUse',
+      postTool: ['PostToolUse', 'PostToolUseFailure'],
+      stop: ['Stop', 'StopFailure'],
+    },
+    // No matcher: Grok's own tool names are not stated (Claude's are mapped for matchers), so every tool is snapshotted.
+    transcriptClaimUnconfirmed: true,
+    installNote: "Grok Build's terminal UI runs a project's hooks once you trust the folder (/hooks-trust, or --trust). It also runs the hooks in .claude/settings.json and .cursor/hooks.json; where Orunmila's are there too, they step aside while Grok Build runs them, so its turn is recorded once.",
+    fields: {
+      // Assumed: the result as `toolOutput` (text or an object) and a failure's `error` (neither is stated).
+      toolResponse: (p) => {
+        const o = p && p.toolOutput;
+        const out = typeof o === 'string' ? { output: o } : o && typeof o === 'object' && !Array.isArray(o) ? { ...o } : {};
+        if (p && typeof p.error === 'string' && p.error) out.stderr = p.error;
+        return out;
+      },
+      exitCode: (r) => (typeof r.exit_code === 'number' ? r.exit_code : typeof r.exitCode === 'number' ? r.exitCode : null),
+      toolFailed: (p) => Boolean(p && (p.hookEventName === 'PostToolUseFailure' || (typeof p.error === 'string' && p.error))),
+      turnEnding: (p) => (p && p.hookEventName === 'StopFailure' ? { fields: { ended_by: 'stop_failure' }, claimFromTranscript: false } : null),
+      cwd: (p) => (p && typeof p.cwd === 'string' && p.cwd ? p.cwd : (p && typeof p.workspaceRoot === 'string' && p.workspaceRoot) || null),
+    },
+  }),
+
   // Generic — a fallback for any agent that can be configured to run a command
   // per lifecycle event with a JSON payload on stdin. Uses the most permissive
   // field defaults. This is the "no extra work" path the project promises: an

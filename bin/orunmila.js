@@ -576,6 +576,37 @@ function sayShadowed(adapter, p) {
   process.exitCode = 1;
 }
 
+/**
+ * C1 (agent adapters round, 2026-12-07): an agent whose hooks are entries, not groups (GitHub Copilot): { version: 1,
+ * hooks: { <event>: [{ type: 'command', bash, powershell, timeoutSec, matcher }] } }. Orunmila's entries are taken out
+ * and the user's kept (removeOurHooks reads an entry's bash command too), then one per phase event is added, the same
+ * command for bash and PowerShell (it opens with a bare `node`, which both run), a matcher on the before-tool event only.
+ */
+function installEntries(adapter, root, p) {
+  const read = readAgentConfig(adapter, p);
+  if (!read) return false;
+  const settings = removeOurHooks(read).settings;
+  const hooks = settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
+  for (const [phase, eventNames] of Object.entries(adapter.events)) {
+    for (const ev of [].concat(eventNames)) {
+      const command = `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}`;
+      const entry = { type: 'command', bash: command, powershell: command };
+      if (adapter.timeout) entry.timeoutSec = adapter.timeout;
+      if (phase === 'preTool' && adapter.preToolMatcher) entry.matcher = adapter.preToolMatcher;
+      if (hooks[ev] !== undefined && !Array.isArray(hooks[ev])) {
+        console.log(`${adapter.label}: "${ev}" in ${p} holds something that is not a list of hooks, so it is left as it is and Orunmila's ${phase} hook is not written there. Make it a list and install again.`);
+        process.exitCode = 1;
+        continue;
+      }
+      hooks[ev] = (Array.isArray(hooks[ev]) ? hooks[ev] : []).concat([entry]);
+    }
+  }
+  settings.version = settings.version || 1;
+  settings.hooks = hooks;
+  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
+}
+
 // Generic agents: a flat { hooks: { <theirEventName>: "node connector.js <agent> <phase>" } }
 // JSON. Each adapter's `events` map declares which of its hook names maps to
 // which lifecycle phase; we expand array values (e.g. two postTool variants).
@@ -984,6 +1015,7 @@ function cmdInstall() {
     if (adapter.id === 'antigravity') wrote = installAntigravity(adapter, root, p);
     else if (adapter.id === 'cursor') wrote = installCursor(adapter, root, p);
     else if (adapter.layout === 'groups') wrote = installGroups(adapter, root, p);
+    else if (adapter.layout === 'entries') wrote = installEntries(adapter, root, p);
     else wrote = installGeneric(adapter, root, p);
     if (!wrote) return;
   }
@@ -1049,7 +1081,8 @@ function hookScript(h) {
 function ourHook(h) {
   if (!h || typeof h !== 'object') return false;
   if (h.type === 'http') return /^http:\/\/127\.0\.0\.1:[0-9]+\/hook$/.test(String(h.url || ''));
-  return typeof h.command === 'string' && ourCommand(h.command);
+  if (typeof h.command === 'string') return ourCommand(h.command);
+  return typeof h.bash === 'string' && ourCommand(h.bash); // C1: a Copilot entry's command is its bash and powershell
 }
 function removeOurHooks(settings) {
   const removed = [];
@@ -1078,7 +1111,7 @@ function removeOurHooks(settings) {
             return false;
           });
           if (left.length) kept.push({ ...entry, hooks: left });
-        } else if (ourHook(entry)) removed.push({ event: ev, command: entry.command });
+        } else if (ourHook(entry)) removed.push({ event: ev, command: entry.command || entry.bash });
         else kept.push(entry);
       }
       if (kept.length) hooks[ev] = kept;

@@ -88,6 +88,8 @@ function hostOf(rawUrl) {
 // fall back to the universal hook-name/error signals.
 function isFailure(payload, adapter, response) {
   const code = adapter.fields.exitCode(response || {});
+  // AS2b: an adapter that reads a failure from its tool's response (Gemini CLI's tool_response.error) says so here.
+  if (typeof adapter.fields.toolFailed === 'function' && adapter.fields.toolFailed(payload)) return true;
   const hookName = payload.hook_event_name || payload.event || '';
   if (/fail|error/i.test(String(hookName))) return true;
   if (payload.error) return true;
@@ -259,7 +261,11 @@ function handlePostTool(payload, adapter) {
   };
 
   if (kind === 'write') {
-    for (const filePath of writePaths(adapter, input, payload)) writeEvent(filePath);
+    const paths = writePaths(adapter, input, payload);
+    for (const filePath of paths) writeEvent(filePath);
+    // AS1b: an adapter that names a write's files, and names none here (Codex: a patch on a remote target, whose files
+    // are not this machine's to read), still has the call recorded, as a tool call: never dropped in silence.
+    if (!paths.length && typeof adapter.fields.filePaths === 'function') append(Object.assign({}, base, { type: TYPES.TOOL_CALL, tool_name: toolName, input }));
   } else if (kind === 'read' || kind === 'pattern_read') {
     const exact = exactCapture();
     const listing = exact && kind === 'read' && LISTING_TOOLS.test(String(toolName));
@@ -468,7 +474,8 @@ function handleStop(payload, adapter) {
       turn_id: turn,
       agent: adapter.id,
       type: TYPES.USER_PROMPT,
-      text: transcript.lastUserText(transcriptPath),
+      // AS2b: an adapter whose stop payload carries the turn's ask (Gemini CLI's AfterAgent `prompt`) gives it here.
+      text: (typeof adapter.fields.stopPrompt === 'function' && adapter.fields.stopPrompt(payload)) || transcript.lastUserText(transcriptPath),
     });
   }
 

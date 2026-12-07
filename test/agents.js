@@ -363,6 +363,46 @@ it('AS1 cli: install --agent codex writes .codex/hooks.json in Codex\'s group la
   rmrf(work);
 });
 
+it('AS1b connector: a Codex patch on a remote target is a tool call, not a local diff; a review-only call takes no snapshot; a rendered output states no code', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  fs.writeFileSync(path.join(work, 'a.js'), 'const a = 1;\n');
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['codex', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = { session_id: 'CX2', cwd: work, transcript_path: null, turn_id: 't-1', model: 'm', permission_mode: 'default' };
+  const patch = '*** Begin Patch\n*** Update File: a.js\n@@\n-const a = 1;\n+const a = 2;\n*** End Patch\n';
+  C('prompt', { ...common, hook_event_name: 'UserPromptSubmit', prompt: 'edit a.js' });
+  C('preTool', { ...common, hook_event_name: 'PreToolUse', tool_name: 'apply_patch', tool_use_id: 'r1', tool_input: { command: patch }, review_only: true, tool_target_is_remote: false });
+  // The session's cache folder also holds its turn state (turn.json); a write receipt is a `.before` snapshot.
+  assert.deepStrictEqual(fs.readdirSync(path.join(home, 'cache', 'CX2')).filter((f) => f.endsWith('.before')), [], 'review-only: no write receipt started');
+  C('preTool', { ...common, hook_event_name: 'PreToolUse', tool_name: 'apply_patch', tool_use_id: 'p1', tool_input: { command: patch }, tool_target_is_remote: true });
+  C('postTool', { ...common, hook_event_name: 'PostToolUse', tool_name: 'apply_patch', tool_use_id: 'p1', tool_input: { command: patch }, tool_response: 'Success.', tool_target_is_remote: true });
+  C('postTool', { ...common, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'b1', tool_input: { command: 'npm run lint' }, tool_response: 'error: 1 problem\n', tool_target_is_remote: false });
+  const ev = readEvents(home);
+  assert.strictEqual(ev.filter((e) => e.type === 'file_write').length, 0, 'the local a.js was never read for a remote patch');
+  const call = ev.find((e) => e.type === 'tool_call');
+  assert.ok(call && call.tool_name === 'apply_patch' && call.call_id === 'p1', JSON.stringify(call));
+  const cmd = ev.find((e) => e.type === 'command_run');
+  assert.deepStrictEqual([cmd.command, cmd.exit_code, cmd.stdout_excerpt], ['npm run lint', null, 'error: 1 problem\n'], 'the code is unknown, never invented');
+  rmrf(home);
+  rmrf(work);
+});
+
+it('AS1b cli: install --agent codex keeps a user\'s value that is not a list, writes no hook there, and says so', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  fs.mkdirSync(path.join(work, '.codex'), { recursive: true });
+  fs.writeFileSync(path.join(work, '.codex', 'hooks.json'), JSON.stringify({ hooks: { Stop: { command: 'echo mine' } } }));
+  const r = run('bin/orunmila.js', { args: ['install', '--agent', 'codex'], env: { ORUNMILA_HOME: home }, cwd: work });
+  assert.strictEqual(r.status, 1, 'not a clean install');
+  assert.ok(/"Stop" .* is not a list of hook groups/.test(r.stdout), r.stdout);
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.codex', 'hooks.json'), 'utf8'));
+  assert.deepStrictEqual(cfg.hooks.Stop, { command: 'echo mine' }, 'kept as it was');
+  assert.ok(Array.isArray(cfg.hooks.UserPromptSubmit), 'the other events are written');
+  rmrf(home);
+  rmrf(work);
+});
+
 // --- Gemini CLI adapter (AS2, agent adapters round, 2026-12-07) ----------------
 
 it('AS2 agents: geminiResponse reads an "Exit Code: N" line of llmContent, keeps error as stderr, and invents no code', () => {
@@ -377,7 +417,7 @@ it('AS2 agents: geminiResponse reads an "Exit Code: N" line of llmContent, keeps
   const gem = agents.getAdapter('gemini-cli');
   assert.strictEqual(gem.fields.finalText({ prompt_response: 'Done.' }), 'Done.');
   assert.strictEqual(gem.fields.finalText({ prompt: 'ask' }), null, 'no prompt_response: no final text');
-  for (const [name, kind] of [['replace', 'write'], ['write_file', 'write'], ['run_shell_command', 'command'], ['read_many_files', 'read'], ['list_directory', 'read'], ['search_file_content', 'pattern_read'], ['google_web_search', 'network'], ['web_fetch', 'network']]) {
+  for (const [name, kind] of [['replace', 'write'], ['write_file', 'write'], ['run_shell_command', 'command'], ['read_many_files', 'pattern_read'], ['list_directory', 'read'], ['search_file_content', 'pattern_read'], ['google_web_search', 'network'], ['web_fetch', 'network']]) {
     assert.strictEqual(gem.classifyTool(name, {}), kind, name);
   }
 });
@@ -404,6 +444,33 @@ it('AS2 cli: install --agent gemini-cli writes the group layout with millisecond
   rmrf(home);
   rmrf(work);
   rmrf(user);
+});
+
+it('AS2b connector: a Gemini tool that errs is failed; list_directory and read_many_files name what they read; web_fetch names its host; a retried AfterAgent takes its ask from the payload', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['gemini-cli', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev) => ({ session_id: 'GM2', transcript_path: path.join(work, 'none.json'), cwd: work, hook_event_name: ev, timestamp: '2026-12-07T10:00:00.000Z' });
+  const post = (name, input, response) => C('postTool', { ...common('AfterTool'), tool_name: name, tool_input: input, tool_response: response });
+  C('prompt', { ...common('BeforeAgent'), prompt: 'look around' });
+  post('run_shell_command', { command: 'sleep 99' }, { llmContent: 'Command: sleep 99\nExit Code: (none)\nSignal: 15', returnDisplay: '', error: { message: 'timed out' } });
+  post('list_directory', { dir_path: path.join(work, 'src') }, { llmContent: 'a.js', returnDisplay: 'a.js' });
+  post('read_many_files', { include: ['src/**/*.js', 'README.md'] }, { llmContent: '...', returnDisplay: '2 files' });
+  post('web_fetch', { prompt: 'Summarise https://example.com/docs/page and say what it means' }, { llmContent: 'ok', returnDisplay: 'ok' });
+  C('stop', { ...common('AfterAgent'), prompt: 'look around', prompt_response: 'First answer.', stop_hook_active: false });
+  C('stop', { ...common('AfterAgent'), prompt: 'look around', prompt_response: 'Second answer.', stop_hook_active: true });
+  const ev = readEvents(home);
+  const cmd = ev.find((e) => e.type === 'command_run');
+  assert.deepStrictEqual([cmd.failed, cmd.exit_code], [true, 1], 'a failure with no code stated is non-zero, as for every adapter');
+  const reads = ev.filter((e) => e.type === 'file_read');
+  assert.deepStrictEqual(reads.map((r) => [r.path, r.read_kind]), [[path.join(work, 'src'), 'full'], ['src/**/*.js README.md', 'pattern']]);
+  assert.strictEqual(ev.find((e) => e.type === 'network_call').host, 'example.com');
+  const prompts = ev.filter((e) => e.type === 'user_prompt');
+  assert.deepStrictEqual(prompts.map((p) => p.text), ['look around', 'look around'], 'the retry\'s turn takes its ask from AfterAgent\'s prompt');
+  assert.deepStrictEqual(ev.filter((e) => e.type === 'turn_claim').map((c) => c.text), ['First answer.', 'Second answer.']);
+  rmrf(home);
+  rmrf(work);
 });
 
 // --- Antigravity adapter, as its docs describe it (AS3, 2026-12-07) -----------

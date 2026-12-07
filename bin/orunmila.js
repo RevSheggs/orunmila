@@ -506,6 +506,13 @@ function installGroups(adapter, root, p) {
       if (adapter.hookName) hook.name = `orunmila-${phase}`; // AS2: Gemini CLI's /hooks names a hook by this
       if (adapter.timeout) hook.timeout = adapter.timeout;
       const group = phase === 'preTool' && adapter.preToolMatcher ? { matcher: adapter.preToolMatcher, hooks: [hook] } : { hooks: [hook] };
+      // AS1b (the cold verify's item 4): something of the user's under this event that is not a list is kept as it is,
+      // never replaced in silence; Orunmila's hook for the event is not written, and install says so.
+      if (hooks[ev] !== undefined && !Array.isArray(hooks[ev])) {
+        console.log(`${adapter.label}: "${ev}" in ${p} holds something that is not a list of hook groups, so it is left as it is and Orunmila's ${phase} hook is not written there. Make it a list and install again.`);
+        process.exitCode = 1;
+        continue;
+      }
       hooks[ev] = (Array.isArray(hooks[ev]) ? hooks[ev] : []).concat([group]);
     }
   }

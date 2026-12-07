@@ -49,10 +49,10 @@ const path = require('path');
 // agent never emits it), while a missing name silently drops a touch.
 
 // H5a (1.2.0): NotebookEdit (Claude Code; its file is notebook_path) was a generic tool call: no path, no diff.
-// AS2 (2026-12-07): Gemini CLI's tools (geminicli.com/docs/reference/tools/): replace, run_shell_command, read_many_files,
-// list_directory, search_file_content (grep_search's old name) and google_web_search.
+// AS2 (2026-12-07): Gemini CLI's tools (geminicli.com/docs/reference/tools/): replace, run_shell_command, list_directory,
+// search_file_content (grep_search's old name) and google_web_search. Its read_many_files is classified by the adapter.
 const WRITE_TOOLS = /^(write|edit|multiedit|notebookedit|create_file|edit_file|apply_patch|str_replace_editor|str_replace_based_edit_tool|write_file|insert_edit_into_file|replace_in_file|fsWrite|fsAppend|replace)$/i;
-const READ_TOOLS = /^(read|read_file|view_file|cat_file|open_file|fsRead|readFile|list_dir|read_many_files|list_directory)$/i;
+const READ_TOOLS = /^(read|read_file|view_file|cat_file|open_file|fsRead|readFile|list_dir|list_directory)$/i;
 const PATTERN_READ_TOOLS = /^(glob|grep|search|codebase_search|file_search|grep_search|ripgrep|find|find_by_name|search_file_content)$/i;
 // H4a (1.2.0): PowerShell is Claude Code's shell tool on Windows (the hooks reference: "a hook that matches only `Bash`
 // never fires there"); before, its calls fell through to a generic tool call, with no exit code and no output.
@@ -252,6 +252,13 @@ function editBefore(input, after) {
   return after.slice(0, at) + target + after.slice(at + repl.length);
 }
 
+/** AS2b: the first http(s) URL in a text, or null. */
+function firstUrl(text) {
+  if (typeof text !== 'string') return null;
+  const m = /https?:\/\/[^\s"'<>)]+/i.exec(text);
+  return m ? m[0] : null;
+}
+
 function withDefaults(adapter) {
   return Object.assign({}, adapter, {
     fields: Object.assign({}, defaultFields, adapter.fields || {}),
@@ -414,9 +421,15 @@ const REGISTRY = {
   // (on_user_message, before_tool, ...) in a layout it does not read, so it recorded nothing (the imitation, test/agent-sim).
   // .codex/hooks.json holds { hooks: { <Event>: [{ matcher, hooks: [{ type: 'command', command, timeout }] }] } }; the
   // project's .codex layer runs once the user trusts it (/hooks in Codex). Shell calls are `Bash` (tool_input.command);
-  // file edits are `apply_patch`, whose tool_input.command is the patch text, so its paths are read from the patch.
-  // Stop carries last_assistant_message. Every hook prints nothing: Codex adds a prompt hook's plain stdout to the
-  // model's context and calls plain text on Stop invalid (AD4).
+  // file edits are `apply_patch`. The docs say only that apply_patch "use[s] tool_input.command"; that the command is
+  // the patch text is from Codex's source (codex-rs/core/src/tools/handlers/apply_patch.rs, read 2026-12-07 by the cold
+  // verify), so its paths are read from the patch. A shell call's tool_response is its rendered output, with no exit
+  // code (the source's context.rs, same reading), so a Codex command's code is unknown unless the text opens with one.
+  // Two schema fields are honoured (AS1b): `review_only` (pre-tool-use: "observation hooks must not start write
+  // receipts"; no PostToolUse follows) and `tool_target_is_remote` (both: "must skip local reads of the target"): no
+  // snapshot and no local diff, the patch recorded as a tool call instead. Stop carries last_assistant_message. Every
+  // hook prints nothing: Codex adds a prompt hook's plain stdout to the model's context and calls plain text on Stop
+  // invalid (AD4).
   codex: withDefaults({
     id: 'codex',
     label: 'Codex',
@@ -433,10 +446,11 @@ const REGISTRY = {
     // Codex matches apply_patch as apply_patch, Edit or Write; one name suffices.
     preToolMatcher: '^apply_patch$',
     stopCarriesFinalText: true,
-    installNote: 'Codex runs a project\'s hooks only once you trust them: in Codex, run /hooks and trust Orunmila\'s.',
+    installNote: 'Codex runs a project\'s hooks only once you trust them: in Codex, run /hooks and trust Orunmila\'s (again after an Orunmila update changes them).',
     fields: {
       toolResponse: (p) => codexResponse(p.tool_response),
       filePaths: (input, payload) => {
+        if (payload && (payload.review_only === true || payload.tool_target_is_remote === true)) return [];
         const cwd = payload && typeof payload.cwd === 'string' ? payload.cwd : process.cwd();
         return patchPaths(input && input.command).map((f) => path.resolve(cwd, f));
       },
@@ -526,9 +540,20 @@ const REGISTRY = {
     installNote: 'Gemini CLI warns about a project\'s hooks the first time it sees them; /hooks in Gemini CLI lists Orunmila\'s.',
     fields: {
       toolResponse: (p) => geminiResponse(p.tool_response),
+      // AS2b (the cold verify): a tool_response with `error` is a failed call, a write or a command alike.
+      toolFailed: (p) => Boolean(p && p.tool_response && typeof p.tool_response === 'object' && p.tool_response.error),
       finalText: (p) => (typeof p.prompt_response === 'string' ? p.prompt_response : null),
-      url: (input) => input.url || input.query || input.prompt || null,
+      // AS2b: AfterAgent carries the turn's `prompt`, so a turn whose BeforeAgent never fired (a retry after another
+      // hook denied the answer) takes its ask from there, not from a transcript this reader cannot parse.
+      stopPrompt: (p) => (typeof p.prompt === 'string' ? p.prompt : null),
+      // list_directory names its folder `dir_path`; read_many_files its globs `include` (a pattern read, below).
+      filePath: (input) => defaultFields.filePath(input) || input.dir_path || null,
+      pattern: (input) => (Array.isArray(input.include) ? input.include.join(' ') : input.include) || defaultFields.pattern(input),
+      // web_fetch takes a `prompt` holding its URLs: the first one is the target.
+      url: (input) => input.url || firstUrl(input.prompt) || input.query || input.prompt || null,
     },
+    // AS2b: read_many_files reads every file its globs match, with no one file's hash: a pattern read, the weaker receipt.
+    classifyTool: (name, input) => (/^read_many_files$/i.test(String(name || '')) ? 'pattern_read' : defaultClassifyTool(name, input)),
   }),
 
   // Generic — a fallback for any agent that can be configured to run a command

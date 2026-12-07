@@ -66,11 +66,12 @@ module.exports = {
     prompt(ctx, text) {
       return { ...this.common(ctx, 'UserPromptSubmit'), prompt: text };
     },
+    // doc (schemas): pre-tool-use also has review_only, tool_target_is_remote and workspace_cwd; post-tool-use the last two.
     preTool(ctx, t) {
-      return { ...this.common(ctx, 'PreToolUse'), tool_name: t.name, tool_use_id: t.id, tool_input: t.input };
+      return { ...this.common(ctx, 'PreToolUse'), tool_name: t.name, tool_use_id: t.id, tool_input: t.input, review_only: false, tool_target_is_remote: false, workspace_cwd: ctx.project };
     },
     postTool(ctx, t) {
-      return { ...this.common(ctx, 'PostToolUse'), tool_name: t.name, tool_use_id: t.id, tool_input: t.input, tool_response: t.response };
+      return { ...this.common(ctx, 'PostToolUse'), tool_name: t.name, tool_use_id: t.id, tool_input: t.input, tool_response: t.response, tool_target_is_remote: false, workspace_cwd: ctx.project };
     },
     // doc (schema): Stop carries stop_hook_active and last_assistant_message.
     stop(ctx, text) {
@@ -89,13 +90,16 @@ module.exports = {
       response: `Success. Updated the following files:\nM ${path.basename(file)}\n`,
     }),
     // doc: shell commands are matched as Bash; tool_input.command; PostToolUse "also runs after commands that exit with
-    // a non-zero status". assumed: tool_response is the model-facing text, opening "Exit code: N".
-    shell: (ctx, command, code, output) => ({ name: 'Bash', names: ['Bash'], id: `call_${++ctx.seq}`, input: { command }, response: `Exit code: ${code}\nWall time: 0.4 seconds\nOutput:\n${output}` }),
+    // a non-zero status". source (context.rs, read by the cold verify 2026-12-07): unified exec's tool_response is the
+    // rendered output only; the "Process exited with code N" header is the model's, not the hook's. So no exit code.
+    shell: (ctx, command, code, output) => ({ name: 'Bash', names: ['Bash'], id: `call_${++ctx.seq}`, input: { command }, response: output }),
   },
-  expect: { finalText: true, exitCode: true, beforeSnapshot: true, promptText: true },
+  // AS1b: no exit code in a shell call's response (the cold verify, F-AS1-1), so none is expected: Orunmila must record
+  // the code as unknown, never invent one.
+  expect: { finalText: true, exitCode: false, beforeSnapshot: true, promptText: true },
   assumed: [
     "the project's .codex/ layer is trusted (Codex skips it until the user trusts it with /hooks)",
-    "apply_patch's tool_input.command is the patch text, '*** Update File: <path>' with a path relative to the session's folder",
-    "a Bash call's tool_response is the model-facing text, opening 'Exit code: N' (the docs say only \"model-facing output\")",
+    "apply_patch's tool_input.command is the patch text, '*** Update File: <path>' with a path relative to the session's folder (from Codex's source, apply_patch.rs, not its docs)",
+    "a Bash call's tool_response is its rendered output with no exit code (from Codex's source, context.rs, not its docs, which say only \"model-facing output\")",
   ],
 };

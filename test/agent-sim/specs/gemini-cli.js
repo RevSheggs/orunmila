@@ -96,7 +96,7 @@ module.exports = {
   },
   expect: { finalText: true, exitCode: true, beforeSnapshot: true, promptText: true },
   assumed: [
-    'BeforeAgent fires once per user prompt and AfterAgent once per turn (the docs name them "before/after the agent loop" without a count)',
+    'BeforeAgent fires once per user prompt and not again on a retry (the docs: "after a user submits a prompt"; AfterAgent "once per turn" is documented)',
     'an empty stdout is allowed and decides nothing (the docs say only that non-JSON is shown as a systemMessage)',
     "the tools reference's parameters are tool_input as hooks see it; file_path is absolute",
     "run_shell_command's llmContent holds an 'Exit Code: N' line (the docs do not say how the code is given)",

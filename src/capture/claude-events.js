@@ -67,6 +67,7 @@ const lacksEvent = (version, event) => Boolean(version && FLOORS[event] && !atLe
  *   RECORDED            the 26, in the reference page's order
  *   NOT_WIRED           event -> why Orunmila never hooks it
  *   recordedFor(v)      -> { known, wire, lacks }: those this version gets (at or past both floors), those it does not
+ *   recorderAddWords(v) how a plain install would add the recorder for v (none before ASYNC_FLOOR; a version needed)
  *   matcherFor(event)   '*', or null for FileChanged, whose matcher names files Claude Code starts watching (an omitted
  *                       one "adds nothing to the watch list")
  */
@@ -109,6 +110,19 @@ function recordedFor(version) {
   return { known: true, wire: RECORDED.filter(has), lacks: RECORDED.filter((e) => !has(e)) };
 }
 
+/**
+ * F9 (Fable's round 3, defect 1): how a plain install would add the recorder, for this version. "Adds it" is said only
+ * where it would: a plain install writes the recorder for a known version alone, and none before ASYNC_FLOOR (every
+ * version from it has the events no floor names, so `wire` is empty only before it).
+ */
+function recorderAddWords(version) {
+  const all = RECORDED.length;
+  if (!version) return 'orunmila install --claude-version X.Y.Z adds it (a plain install writes it only for a Claude Code version it knows)';
+  const n = recordedFor(version).wire.length;
+  if (!n) return `Claude Code ${version} can record none of them (the recorder needs ${ASYNC_FLOOR} or later): update Claude Code, then orunmila install adds it`;
+  return `orunmila install adds it (${n === all ? `all ${all}` : `${n} of the ${all}`} for Claude Code ${version})`;
+}
+
 const matcherFor = (event) => (event === 'FileChanged' ? null : '*');
 
 /** A stated version: x.y.z, or `unknown`; else null. */
@@ -146,4 +160,4 @@ function findClaudeVersion({ given, env = process.env, platform = process.platfo
   return v ? { version: v, from, words: `${v} (claude --version)` } : { version: null, from, reason: 'no-version', words: 'unknown (claude --version printed no version)' };
 }
 
-module.exports = { FLOORS, GATED, parseVersion, atLeast, gatedFor, lacksEvent, findClaudeVersion, EVENT_FIRST, ASYNC_FLOOR, RECORDED, NOT_WIRED, recordedFor, matcherFor };
+module.exports = { FLOORS, GATED, parseVersion, atLeast, gatedFor, lacksEvent, findClaudeVersion, EVENT_FIRST, ASYNC_FLOOR, RECORDED, NOT_WIRED, recordedFor, recorderAddWords, matcherFor };

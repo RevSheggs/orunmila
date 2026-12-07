@@ -42,7 +42,8 @@ change in what one means is named in this file first, in its release's upgrading
   use, what it lacks and the first version that ships it, where before it blamed a cleared package-runner cache.
 - **`orunmila status`'s `Events captured: N` line, and `orunmila stats`' `Events: N`, can end in ` (M of them recorded
   hook events)`** when the log holds any. N still counts every event. A script reading the number should read the digits after the colon, not the rest of
-  the line.
+  the line. `orunmila stats` with no reconciled turn now adds `Events captured: N`, with the same ending, after "No
+  reconciled sessions yet" when the log holds any event (F9).
 - **`orunmila install` run again changes the matcher of Orunmila's own PreToolUse hook** from `Write|Edit|MultiEdit` to
   `Write|Edit|MultiEdit|NotebookEdit`, and says so, so a NotebookEdit's notebook is snapshotted before it changes. Only an
   entry running Orunmila's `pre-tool-use.js` with exactly the old matcher is changed; one you edited is left as it is.
@@ -80,7 +81,8 @@ change in what one means is named in this file first, in its release's upgrading
   `orunmila stats` say how many of the events captured are recorded hook events (E4, F6). In `trail --json` an event
   keeps the payload's `prompt_id` and `permission_mode` where it gave them. `orunmila install` says where the rows
   show; `install --intake`, and `status` on a settings file holding only the intake's hooks, say the recorder is not
-  there and that a plain install adds it. `orunmila install` wires it (E3) to
+  there and how a plain install adds it for the Claude Code version found (F9): none before 2.1.64, and with no version
+  known, only with `--claude-version X.Y.Z`. `orunmila install` wires it (E3) to
   each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the agent; from Claude
   Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are never hooked: a hook
   there replaces Claude Code's own worktree handling. Limits (docs/GUIDE.md): FileChanged records only a file something

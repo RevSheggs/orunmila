@@ -339,7 +339,7 @@ function sayRecordedEvents(cv, recorded, cmd = 'orunmila install') {
       console.log(`The recorder takes ${share} (async: it never slows or steers the agent;`);
       console.log('it keeps names, ids, paths and counts, and text that carries content as its length only).');
       if (recorded.wire.includes('FileChanged')) console.log('FileChanged records only a file something else names for Claude Code to watch (another hook\'s matcher or watchPaths); the recorder names none.');
-      console.log('The rows show on the trail page ("Hook events recorded"), in orunmila trail --json (hook_events) and in orunmila status (their count).');
+      console.log('The rows show on the trail page ("Hook events recorded"), in orunmila trail --json (hook_events), and in orunmila status and orunmila stats (their count).');
     }
     if (recorded.lacks.length) {
       const why = ce.atLeast(cv.version, ce.ASYNC_FLOOR) ? 'does not have them' : `runs no hook in the background (from ${ce.ASYNC_FLOOR}), which the recorder needs`;
@@ -800,7 +800,9 @@ function cmdInstall() {
     fs.writeFileSync(p, JSON.stringify(settings, null, 2));
     if (cv) sayGatedEvents(cv, gated, 'orunmila install --intake'); // none with --gate-only, which skips the lookup
     // F6 (Fable's round 2, N3): the recorder is the plain install's alone; said here, so its absence is not a surprise.
-    console.log(`The recorder (Claude Code's other ${require('../src/capture/claude-events').RECORDED.length} hook events) is not part of the intake's hooks: a plain orunmila install adds it.`);
+    // F9 (Fable's round 3): how a plain install would add it, for the version found (none before 2.1.64).
+    const ce = require('../src/capture/claude-events');
+    console.log(`The recorder (Claude Code's other ${ce.RECORDED.length} hook events) is not part of the intake's hooks: ${ce.recorderAddWords(cv && cv.version)}.`);
     console.log(`The intake is registered in ${p}, beside any hooks already there:`);
     console.log(`  HTTP hooks to ${url} for ${INTAKE_HTTP_EVENTS.join(', ')} (every tool; each session pinned to the claude process)`);
     console.log(`  the command sender for ${sent.join(', ')}`);
@@ -1305,7 +1307,8 @@ function sayClaudeEvents(settings) {
   const sayRecorder = (v) => {
     if (!recOn.length && !routes.some((r) => r.test === stain)) {
       // F6 (Fable's round 2, N3): the intake's hooks alone carry none of the recorder's events; said, not left silent.
-      console.log(`  Recorder: not in this file (the intake's hooks carry none of the ${ce.RECORDED.length} events it records): orunmila install adds it`);
+      // F9 (Fable's round 3): with how a plain install would add it for this version, never "adds it" where it would not.
+      console.log(`  Recorder: not in this file (the intake's hooks carry none of the ${ce.RECORDED.length} events it records): ${ce.recorderAddWords(v)}`);
       return;
     }
     const words = `on ${recOn.length} event${recOn.length === 1 ? '' : 's'}`;

@@ -6868,6 +6868,107 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F9-1 a version below 2.1.64 is told install adds the recorder",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "if (!n) return `Claude Code ${version} can record none",
+  "to": "if (n < 0) return `Claude Code ${version} can record none",
+  "fails": [
+    "F9: status on a file with the intake alone",
+    "F9: install --intake says how a plain install"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-2 an unknown version is told a plain install adds the recorder",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "'orunmila install --claude-version X.Y.Z adds it (a plain install writes it only",
+  "to": "'orunmila install adds it (a plain install writes it only",
+  "fails": [
+    "F9: status on a file with the intake alone",
+    "F9: install --intake says how a plain install"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-3 some of the events counted as all",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "`${n} of the ${all}`} for Claude Code",
+  "to": "`${all} of the ${all}`} for Claude Code",
+  "fails": [
+    "F9: status on a file with the intake alone"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-4 install --intake's advice ignores the version found",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "${ce.recorderAddWords(cv && cv.version)}.",
+  "to": "${ce.recorderAddWords('2.1.336')}.",
+  "fails": [
+    "F9: install --intake says how a plain install"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-5 status's advice ignores the version found",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "${ce.recorderAddWords(v)}`);",
+  "to": "${ce.recorderAddWords('2.1.336')}`);",
+  "fails": [
+    "F9: status on a file with the intake alone"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-6 install's rows line leaves out stats",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "and in orunmila status and orunmila stats (their count).",
+  "to": "and in orunmila status (their count).",
+  "fails": [
+    "F6: install says the recorder takes all 26"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-7 stats with no reconciled turn says nothing of its events",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "if (stats.totalEvents) lines.push(",
+  "to": "if (false) lines.push(",
+  "fails": [
+    "F9: stats with no reconciled turn"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-8 stats with no reconciled turn drops the recorded count",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "${stats.recordedEvents ? ` (${stats.recordedEvents} of them recorded hook events)` : ''}`);",
+  "to": "`);",
+  "fails": [
+    "F9: stats with no reconciled turn"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-9 stats on an empty home counts zero events",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "if (stats.totalEvents) lines.push(",
+  "to": "if (true) lines.push(",
+  "fails": [
+    "F9: stats with no reconciled turn"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

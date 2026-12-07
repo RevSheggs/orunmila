@@ -161,6 +161,8 @@ function formatStats(stats) {
 
   if (!stats.agents.length) {
     lines.push('No reconciled sessions yet. Run an agent with orunmila hooks installed, then check back.');
+    // F9 (Fable's round 3): events held with no reconciled turn, recorded hook events among them, are still counted.
+    if (stats.totalEvents) lines.push(`Events captured: ${stats.totalEvents}${stats.recordedEvents ? ` (${stats.recordedEvents} of them recorded hook events)` : ''}`);
     return lines.join('\n');
   }
 

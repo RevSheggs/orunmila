@@ -218,8 +218,11 @@ function check(spec) {
       if (!/\+\s*if \(!user\) throw/.test(d)) failures.push('the edit\'s diff does not show the added line');
       if (expect.beforeSnapshot && /\+function login/.test(d)) failures.push('the diff shows the whole file as new: no before-snapshot');
     }
-    const cmds = of('command_run').map((e) => [e.command, e.exit_code]);
-    const wantCmds = [[PASSING.command, expect.exitCode ? 0 : null], [FAILING.command, expect.exitCode ? 1 : expect.failedCommand === 'flagged' ? 1 : null]];
+    // [command, exit code, failed]. An agent that states the code gives it; one that only flags a failure ('flagged')
+    // gives failed with the code unknown, never an invented 1 (AS3b); one that does neither gives neither.
+    const cmds = of('command_run').map((e) => [e.command, e.exit_code, e.failed === true]);
+    const flagged = expect.failedCommand === 'flagged';
+    const wantCmds = [[PASSING.command, expect.exitCode ? 0 : null, false], [FAILING.command, expect.exitCode ? 1 : null, Boolean(expect.exitCode) || flagged]];
     if (JSON.stringify(cmds) !== JSON.stringify(wantCmds)) failures.push(`commands recorded ${JSON.stringify(cmds)}, wanted ${JSON.stringify(wantCmds)}`);
     if (of('tool_call').length) failures.push(`fell through to generic tool calls: ${JSON.stringify(of('tool_call').map((e) => e.tool_name))}`);
     const claims = of('turn_claim');

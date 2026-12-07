@@ -263,10 +263,30 @@ The event log has no `schema_version` and is not yet fully specified here.
   interrupted turn's, whose payload carries no text. `text` is then the turn's
   own last text after its last prompt from a person (`''` when it has none,
   never an earlier turn's), and `claim_unconfirmed` is always `true`, as the
-  transcript can lag the turn.
+  transcript can lag the turn. Every Antigravity `turn_claim` carries both too
+  (`claim_source: "transcript"`, `claim_unconfirmed: true`): no Antigravity hook
+  payload carries the final message, so its claim is always the transcript's last
+  assistant text (`''` when none can be read).
 - **`tool_name`** (optional, on a `command_run`): `"PowerShell"` when Claude
   Code's PowerShell tool ran the command (Windows). Absent on a Bash command,
   which is written as before.
+- **`before_unknown`** (optional, on an Antigravity `file_write`): `true` when
+  capture could not tell the file's state before the tool ran. Antigravity has
+  no pre-tool hook Orunmila may take (its PreToolUse requires a decision), so the
+  before-state is rebuilt from an `edit_file`'s Target and Replacement; it cannot
+  be for a `write_file`, an edit that deletes text, an edit whose Replacement is
+  in the file more than once, or a failed call. The `diff` is then against an
+  empty before and shows the whole file, and the Stain Map does not take such a
+  write for a new file. Absent on every other event.
+- **`exit_code: null` with `failed: true`** (on a Codex, Gemini CLI or
+  Antigravity `command_run`): the command failed and its exit code was not
+  stated. These agents' commands never get the invented `1` described under
+  `ORUNMILA_EXACT_CAPTURE` below. A Codex command's code is known only when its
+  output opens with `Exit code: N` (Codex's hook payload gives the output, not
+  the code), so a Codex command with neither is recorded `failed: false`,
+  `exit_code: null`. The Stain Map takes such a command as having run without a
+  failure, as it does any command with no failure flagged; with
+  `ORUNMILA_STRICT_PROOF=1` its status is unknown and proves no pass.
 - **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the
   standalone Sentinel's own watch rows, written by `orunmila watch` and
   `watch-fs` unless `ORUNMILA_WATCH_ROWS=0`. `says` is `started`, `tick` (a

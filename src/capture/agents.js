@@ -431,6 +431,9 @@ const REGISTRY = {
     layout: 'groups',
     timeout: 30, // seconds (Codex's unit; its default is 600)
     silent: true,
+    // AS3b: no code is invented. Codex's payload states none (above), so a Codex command is marked failed only when its
+    // text opens with a non-zero code; otherwise its result is unknown, and the strict proof reads it so (facts.js).
+    exitNeverInvented: true,
     events: {
       prompt: 'UserPromptSubmit',
       preTool: 'PreToolUse',
@@ -471,8 +474,10 @@ const REGISTRY = {
   //   - PreInvocation, the only event before a model call, fires before EVERY model call, each carrying the turn's
   //     lastUserInput, so the ask is recorded once a turn (promptOncePerTurn).
   //   - PreToolUse requires a decision, which an observer must not give, so there is no pre-tool hook: an edit_file's
-  //     before-state is its after-state with Replacement put back to Target (beforeFromInput); a write_file's is unknown.
-  //   - PostToolUse carries no result, only `error` when the tool failed: no output and no exit code, only "failed".
+  //     before-state is its after-state with Replacement put back to Target (beforeFromInput), never for a failed call;
+  //     any other's (write_file, a deletion, a failed edit) is unknown, and the event says so (`before_unknown`, AS3b).
+  //   - PostToolUse carries no result, only `error` when the tool failed: no output and no exit code, only "failed"
+  //     (the code stays null, AS3b, even where `error` reads "exit status 1": its wording is not documented).
   //   - No payload carries the final message, so the claim is the transcript's and marked unconfirmed.
   // Answers are JSON (AD4 as Antigravity's docs ask): {} where nothing is decided, and on Stop, where a decision is
   // required, {"decision":"allow"}: only "continue" keeps the agent running.
@@ -489,6 +494,7 @@ const REGISTRY = {
     groupedEvents: ['PreToolUse', 'PostToolUse'],
     noPreTool: 'Antigravity\'s PreToolUse requires a decision, which an observer must not give',
     silent: true,
+    exitNeverInvented: true,
     answers: { prompt: '{}', postTool: '{}', stop: '{"decision":"allow"}' },
     promptOncePerTurn: true,
     transcriptClaimUnconfirmed: true,
@@ -520,6 +526,7 @@ const REGISTRY = {
     timeout: 30000, // milliseconds (Gemini's unit; its default is 60000)
     hookName: true, // Gemini's /hooks enables and disables a hook by its name
     silent: true,
+    exitNeverInvented: true, // AS3b: a failure with no Exit Code line (a timeout's "(none)") keeps its code unknown
     events: {
       prompt: 'BeforeAgent',
       preTool: 'BeforeTool',
@@ -537,9 +544,11 @@ const REGISTRY = {
       // AS2b: AfterAgent carries the turn's `prompt`, so a turn whose BeforeAgent never fired (a retry after another
       // hook denied the answer) takes its ask from there, not from a transcript this reader cannot parse.
       stopPrompt: (p) => (typeof p.prompt === 'string' ? p.prompt : null),
-      // list_directory names its folder `dir_path`; read_many_files its globs `include` (a pattern read, below).
-      filePath: (input) => defaultFields.filePath(input) || input.dir_path || null,
-      pattern: (input) => (Array.isArray(input.include) ? input.include.join(' ') : input.include) || defaultFields.pattern(input),
+      // list_directory names its folder `dir_path`; read_many_files its globs `include` (a pattern read, below). AS3b
+      // (Fable's check): grep_search and glob name a `dir_path` too, beside their `pattern`, so the folder is the path
+      // only for a tool with no pattern, and a pattern comes before any `include` (grep_search's file filter).
+      filePath: (input) => defaultFields.filePath(input) || (defaultFields.pattern(input) ? null : input.dir_path) || null,
+      pattern: (input) => defaultFields.pattern(input) || (Array.isArray(input.include) ? input.include.join(' ') : input.include) || null,
       // web_fetch takes a `prompt` holding its URLs: the first one is the target.
       url: (input) => input.url || firstUrl(input.prompt) || input.query || input.prompt || null,
     },

@@ -65,6 +65,9 @@ change in what one means is named in this file first, in its release's upgrading
   can use, and the hooks file an earlier install wrote was read by nothing. Install names the Sentinel
   (`orunmila watch-fs`) instead; `orunmila uninstall --agent <id>` takes an earlier install's entries out.
 - **`orunmila agents` adds each agent's support status**, and for Aider and Continue says they have no hooks.
+- **A failed Gemini CLI or Antigravity command with no stated code is recorded `exit_code: null`**, not `1` (AS3b):
+  `failed: true` still says it failed, and that is what the Stain Map and the laws read. A script that took
+  `exit_code: 1` as "failed" should read `failed` (docs/SCHEMA.md).
 
 ### Added
 
@@ -166,7 +169,14 @@ change in what one means is named in this file first, in its release's upgrading
   wrapped in groups, so they never ran). The ask is recorded once a turn, though `PreInvocation` fires before every
   model call. No `PreToolUse` hook, since it requires a decision: an `edit_file`'s before-state is rebuilt from the
   edit. A failed command is flagged (no exit code is given); the claim comes from the transcript, marked unconfirmed.
-  Each hook answers the JSON its docs give for deciding nothing.
+  Each hook answers the JSON its docs give for deciding nothing, Stop's even when its input cannot be read (AS3b).
+- **What the cold verify of AS3, AS1b and AS2b found** (AS3b): an Antigravity `edit_file` that failed is no longer
+  rebuilt into a diff of a change that never happened; a write whose before-state cannot be told (a `write_file`, a
+  deletion, a Replacement found twice, a failed call) says so (`before_unknown`) and is not graded as a stub in a new
+  file; a different ask arriving while an Antigravity turn is open is recorded (before, dropped), in that turn, as any
+  agent's mid-turn message is. Gemini CLI's `grep_search`, `glob` and `search_file_content` keep their pattern as the
+  read's path (AS2b had replaced it with their `dir_path`), and a pattern comes before a `read_many_files`-style
+  `include`.
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: these three adapters

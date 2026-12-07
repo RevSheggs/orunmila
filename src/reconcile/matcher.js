@@ -125,6 +125,8 @@ function isLikelyNewOrEmptyFile(e) {
   // to the diff shape: a unified diff against an empty `before` has no `-`
   // lines and the substance lives in the added body.
   if (e && e.is_new === true) return true;
+  // AS3b: a write whose before-state capture could not tell (Antigravity) has a diff against '', which only looks new.
+  if (e && e.before_unknown === true) return false;
   if (e && e.before === '') return true;
   if (!e || !e.diff) return false;
   const removed = e.diff

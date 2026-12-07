@@ -144,8 +144,13 @@ function writePaths(adapter, input, payload) {
 function handlePrompt(payload, adapter) {
   const sessionId = adapter.fields.sessionId(payload);
   // AS3: an agent whose only before-the-model event fires before every model call (Antigravity's PreInvocation) gives
-  // the turn's ask each time; it is recorded once, while the turn it opened is still open.
-  if (adapter.promptOncePerTurn && isTurnOpen(sessionId) && readTurn(sessionId, turnId(sessionId)).some((e) => e.type === TYPES.USER_PROMPT)) return;
+  // the turn's ask each time; it is recorded once, while the turn it opened is still open. AS3b (Fable's check): only the
+  // SAME ask is skipped; a different one while the turn is open is recorded, and stays with the turn it interrupted, as
+  // any agent's mid-turn message does (turnstate.js bumpTurn).
+  if (adapter.promptOncePerTurn && isTurnOpen(sessionId)) {
+    const text = adapter.fields.prompt(payload);
+    if (readTurn(sessionId, turnId(sessionId)).some((e) => e.type === TYPES.USER_PROMPT && e.text === text)) return;
+  }
   const promptTurn = `t${bumpTurn(sessionId, { countPrompt: adapter.fields.promptFromHuman(payload) })}`;
   const event = {
     session_id: sessionId,
@@ -228,14 +233,18 @@ function handlePostTool(payload, adapter) {
       after = ''; // file was deleted as part of this action
     }
     // AS3: no snapshot, and an adapter that can tell the before-state from the edit itself (Antigravity, which has no
-    // pre-tool hook Orunmila may take): that; otherwise '', as before.
-    if (before === null && typeof adapter.fields.beforeFromInput === 'function') {
+    // pre-tool hook Orunmila may take): that; otherwise '', as before. AS3b (Fable's check): never for a failed call,
+    // whose edit may not have happened, so rebuilding from it would show a change that was never made.
+    if (before === null && !failed && typeof adapter.fields.beforeFromInput === 'function') {
       try {
         before = adapter.fields.beforeFromInput(input, after);
       } catch {
         before = null;
       }
     }
+    // AS3b: an agent with no pre-tool snapshot whose before-state cannot be told (a write_file, a deletion, a Replacement
+    // found more than once, a failed call) has the event say so; its diff is against '' and shows the whole file.
+    const beforeUnknown = typeof before !== 'string' && Boolean(adapter.noPreTool);
     if (typeof before !== 'string') before = '';
     // Both sides are redacted before diffing. The snapshot already was, so a
     // raw `after` would show every untouched secret line as changed; and the
@@ -250,6 +259,7 @@ function handlePostTool(payload, adapter) {
     });
     const kinds = [...new Set(b.kinds.concat(a.kinds))];
     if (kinds.length) event.redactions = kinds;
+    if (beforeUnknown) event.before_unknown = true;
     const cwd = realCwd(payload, adapter);
     if (cwd) event.cwd = cwd; // W-D3
     append(event);
@@ -306,7 +316,10 @@ function handlePostTool(payload, adapter) {
     // payload gives that code, or null when it states none, and its output
     // (NF22): no code is invented.
     const code = adapter.fields.exitCode(response);
-    let exitCode = code === null && failed ? 1 : code;
+    // AS3b (Fable's check): an adapter marked `exitNeverInvented` keeps an unstated code null even on a failure; the
+    // event's `failed` still says it failed, which is what the reconciler and the facts line read (provenance.js,
+    // facts.js status).
+    let exitCode = code === null && failed && !adapter.exitNeverInvented ? 1 : code;
     if (code === null && failed && exactCapture()) {
       const stated = adapter.fields.failureExit(payload);
       if (stated) {
@@ -580,7 +593,14 @@ function runHook(phase, adapter) {
   try {
     payload = JSON.parse(raw);
   } catch {
-    process.exit(0); // never block the agent over a parse hiccup
+    // Never block the agent over a parse hiccup. AS3b (Fable's check): an agent that requires an answer (Antigravity's
+    // Stop) still gets the one that decides nothing.
+    if (adapter && adapter.answers && typeof adapter.answers[phase] === 'string') {
+      process.stdout.write(adapter.answers[phase] + '\n');
+      exitAfterOutput(0);
+      return;
+    }
+    process.exit(0);
   }
   try {
     const handler = HANDLERS[phase];

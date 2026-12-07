@@ -140,6 +140,11 @@ module.exports = {
     'a command that exits non-zero fires PostToolUse with error set (the docs\' example error is "exit status 1")',
     'edit_file replaces Target once, with Path absolute, so the file before is the file after with Replacement put back to Target',
     "Stop's decision may be any value but \"continue\" to let the stop happen (the docs name only \"continue\")",
+    'when several Stop hooks answer, another hook\'s "continue" still keeps the agent running whatever Orunmila answers (the docs do not say how their decisions combine)',
     'a hook runs in the project folder (the docs do not say)',
   ],
+  // On the page and not played (AS3b, Fable's check): a Stop with continuationActive true or executionNum above 0 (a
+  // continuation another hook asked for), and plugin hooks.json files. A continuation's PreInvocation repeats the ask, so
+  // it opens a turn with that ask again.
+  notPlayed: ['continuationActive and executionNum > 0 on Stop', 'plugin hooks.json locations'],
 };

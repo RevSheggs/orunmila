@@ -467,7 +467,7 @@ it('AS2b connector: a Gemini tool that errs is failed; list_directory and read_m
   C('stop', { ...common('AfterAgent'), prompt: 'look around', prompt_response: 'Second answer.', stop_hook_active: true });
   const ev = readEvents(home);
   const cmd = ev.find((e) => e.type === 'command_run');
-  assert.deepStrictEqual([cmd.failed, cmd.exit_code], [true, 1], 'a failure with no code stated is non-zero, as for every adapter');
+  assert.deepStrictEqual([cmd.failed, cmd.exit_code], [true, null], 'a failure with no code stated is failed, its code unknown, never invented (AS3b)');
   const reads = ev.filter((e) => e.type === 'file_read');
   assert.deepStrictEqual(reads.map((r) => [r.path, r.read_kind]), [[path.join(work, 'src'), 'full'], ['src/**/*.js README.md', 'pattern']]);
   assert.strictEqual(ev.find((e) => e.type === 'network_call').host, 'example.com');
@@ -536,7 +536,7 @@ it('AS3 connector: Antigravity records its ask once a turn though PreInvocation 
   const w = ev.find((e) => e.type === 'file_write');
   assert.ok(/-const x = 1;/.test(w.diff) && /\+const x = 2;/.test(w.diff) && !/module\.exports/.test(w.diff.split('\n').filter((l) => /^[+-][^+-]/.test(l)).join('\n')), w.diff);
   const cmd = ev.find((e) => e.type === 'command_run');
-  assert.deepStrictEqual([cmd.command, cmd.failed, cmd.exit_code], ['npm run lint', true, 1], 'a failure is flagged; no code is documented');
+  assert.deepStrictEqual([cmd.command, cmd.failed, cmd.exit_code], ['npm run lint', true, null], 'a failure is flagged; no code is documented, so none is invented (AS3b)');
   const claim = ev.find((e) => e.type === 'turn_claim');
   assert.strictEqual(claim.claim_unconfirmed, true);
   assert.strictEqual(claim.claim_source, 'transcript');
@@ -566,6 +566,79 @@ it('AS3 cli: install --agent antigravity writes its block as Antigravity reads i
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(work, '.agents', 'hooks.json'), 'utf8')), { 'safety-gate': theirs });
   rmrf(home);
   rmrf(work);
+});
+
+// --- what Fable's check of AS3, AS1b and AS2b found (AS3b, 2026-12-07) ----------
+
+it('AS3b connector: an Antigravity edit that failed is never rebuilt into a diff, and a before-state capture cannot tell is marked unknown; a Claude Code write is as before', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const file = path.join(work, 'app.js');
+  // The Replacement is already in the file once and the edit failed: rebuilding would show `-const x = 1;`, never there.
+  fs.writeFileSync(file, 'const x = 2;\n');
+  const env = { ORUNMILA_HOME: home };
+  const C = (agent, phase, payload) => run(CONNECTOR, { args: [agent, phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev) => ({ conversationId: 'AG3', transcriptPath: path.join(work, 'none.jsonl'), lastUserInput: 'edit', hookEventName: ev, cwd: work });
+  const post = (name, args, error) => C('antigravity', 'postTool', { ...common('PostToolUse'), toolCall: { id: name, name, args }, stepIdx: 1, error });
+  C('antigravity', 'prompt', { ...common('PreInvocation'), invocationNum: 0 });
+  post('edit_file', { Path: file, Target: 'const x = 1;', Replacement: 'const x = 2;' }, 'target not found');
+  post('write_file', { Path: path.join(work, 'new.js'), Content: 'a\n' }, '');
+  fs.writeFileSync(path.join(work, 'new.js'), 'a\n');
+  post('edit_file', { Path: file, Target: 'const x = 2;\n', Replacement: '' }, '');
+  const ag = readEvents(home).filter((e) => e.type === 'file_write');
+  assert.strictEqual(ag.length, 3);
+  assert.ok(ag[0].failed === true && ag[0].before_unknown === true && !/^-const x = 1;/m.test(ag[0].diff), JSON.stringify(ag[0]));
+  assert.ok(ag.every((e) => e.before_unknown === true), 'a failed edit, a write_file and a deletion: each before-state unknown');
+  // Claude Code with no snapshot: no marker (its events are as they were).
+  C('claude-code', 'postTool', { session_id: 'CC3', hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: file }, tool_response: {} });
+  const cc = readEvents(home).find((e) => e.type === 'file_write' && e.agent === 'claude-code');
+  assert.ok(cc && !('before_unknown' in cc), JSON.stringify(cc));
+  rmrf(home);
+  rmrf(work);
+});
+
+it('AS3b connector: a different Antigravity ask while a turn is open is recorded, in that turn; the same ask again is not; a Stop with no readable input still answers', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, input) => run(CONNECTOR, { args: ['antigravity', phase], input, env, cwd: work });
+  const pre = (ask, n) => JSON.stringify({ conversationId: 'AG4', transcriptPath: path.join(work, 'none.jsonl'), lastUserInput: ask, hookEventName: 'PreInvocation', cwd: work, invocationNum: n });
+  C('prompt', pre('first ask', 0));
+  C('prompt', pre('first ask', 1));
+  C('prompt', pre('second ask', 0));
+  const prompts = readEvents(home).filter((e) => e.type === 'user_prompt').map((e) => [e.turn_id, e.text]);
+  assert.deepStrictEqual(prompts, [['t1', 'first ask'], ['t1', 'second ask']], 'a mid-turn message stays with the work it interrupted (turnstate.js bumpTurn)');
+  for (const bad of ['', 'not json']) {
+    const o = C('stop', bad);
+    assert.strictEqual(o.status, 0);
+    assert.deepStrictEqual(JSON.parse(o.stdout), { decision: 'allow' }, `stdin ${JSON.stringify(bad)}: the Stop still gets its decision`);
+  }
+  assert.strictEqual(run(CONNECTOR, { args: ['claude-code', 'stop'], input: 'not json', env, cwd: work }).stdout, '', 'an adapter with no answers prints nothing, as before');
+  rmrf(home);
+  rmrf(work);
+});
+
+it('AS3b connector: Gemini CLI\'s grep_search and glob keep their pattern as the path, though they name a dir_path; list_directory keeps its folder', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const post = (name, input) => run(CONNECTOR, { args: ['gemini-cli', 'postTool'], input: JSON.stringify({ session_id: 'GM3', cwd: work, hook_event_name: 'AfterTool', tool_name: name, tool_input: input, tool_response: { llmContent: '', returnDisplay: '' } }), env, cwd: work });
+  post('grep_search', { pattern: 'needle', dir_path: path.join(work, 'src'), include: '*.js' });
+  post('glob', { pattern: '**/*.ts', dir_path: path.join(work, 'src') });
+  post('search_file_content', { pattern: 'TODO', dir_path: work });
+  post('list_directory', { dir_path: path.join(work, 'src') });
+  const reads = readEvents(home).filter((e) => e.type === 'file_read').map((e) => [e.path, e.read_kind]);
+  assert.deepStrictEqual(reads, [['needle', 'pattern'], ['**/*.ts', 'pattern'], ['TODO', 'pattern'], [path.join(work, 'src'), 'full']]);
+  rmrf(home);
+  rmrf(work);
+});
+
+it('AS3b matcher: a write whose before-state is unknown is not taken for a new file, so a small diff is not graded a stub', () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const write = { type: 'file_write', source: 'hook', path: '/w/util.js', diff: '--- a/util.js\n+++ b/util.js\n@@ -0,0 +1,1 @@\n+return null;\n' };
+  const grade = (e) => reconcileTurn({ promptText: '', claimText: 'I updated util.js.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims.map((c) => c.outcome);
+  assert.deepStrictEqual(grade(write), ['partial'], 'the old reading: a stub in a new file');
+  assert.deepStrictEqual(grade({ ...write, before_unknown: true }), ['verified'], 'before unknown: the file may be long, so no stub grade');
 });
 
 // --- Antigravity adapter -----------------------------------------------------

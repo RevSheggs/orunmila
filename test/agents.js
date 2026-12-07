@@ -754,6 +754,65 @@ it('N1 connector: Qwen Code pattern reads keep their pattern, read_many_files is
   rmrf(work);
 });
 
+// --- Qoder adapter (N2, 2026-12-07) ---------------------------------------------
+
+it("N2 cli: install --agent qoder writes .qoder/settings.json groups in seconds with no name key, Claude's write matcher, keeps other settings, and names folder trust", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  fs.mkdirSync(path.join(work, '.qoder'), { recursive: true });
+  fs.writeFileSync(path.join(work, '.qoder', 'settings.json'), JSON.stringify({ security: { folderTrust: { enabled: true } } }));
+  for (let i = 0; i < 2; i++) {
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'qoder'], env: { ORUNMILA_HOME: home }, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(/trusts/.test(r.stdout) && /QODER_CONFIG_DIR/.test(r.stdout), r.stdout);
+  }
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.qoder', 'settings.json'), 'utf8'));
+  assert.deepStrictEqual(cfg.security, { folderTrust: { enabled: true } });
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'UserPromptSubmit']);
+  assert.strictEqual(cfg.hooks.PreToolUse.length, 1, 'not doubled');
+  assert.strictEqual(cfg.hooks.PreToolUse[0].matcher, 'Write|Edit|MultiEdit|NotebookEdit');
+  const h = cfg.hooks.Stop[0].hooks[0];
+  assert.deepStrictEqual(Object.keys(h).sort(), ['command', 'timeout', 'type'], 'no key Qoder does not list');
+  assert.strictEqual(h.timeout, 30);
+  rmrf(home);
+  rmrf(work);
+});
+
+it("N2 connector: Qoder's failure text gives its code and another text none; the IDE's string response, search_replace and grep_code are read; no hook prints", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['qoder', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev) => ({ session_id: 'QD1', transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: ev });
+  const file = path.join(work, 'a.js');
+  fs.writeFileSync(file, 'const a = 1;\n');
+  const outs = [];
+  outs.push(C('prompt', { ...common('UserPromptSubmit'), prompt: 'fix a.js' }));
+  outs.push(C('preTool', { ...common('PreToolUse'), tool_name: 'search_replace', tool_input: { file_path: file }, tool_use_id: 'e1' }));
+  fs.writeFileSync(file, 'const a = 2;\n');
+  outs.push(C('postTool', { ...common('PostToolUse'), tool_name: 'search_replace', tool_input: { file_path: file }, tool_response: 'Edited a.js', tool_use_id: 'e1' }));
+  outs.push(C('postTool', { ...common('PostToolUse'), tool_name: 'grep_code', tool_input: { query: 'needle' }, tool_response: 'no match', tool_use_id: 'g1' }));
+  outs.push(C('postTool', { ...common('PostToolUse'), tool_name: 'run_in_terminal', tool_input: { command: 'npm test' }, tool_response: '1 passed\n', tool_use_id: 'c1' }));
+  outs.push(C('postTool', { ...common('PostToolUseFailure'), tool_name: 'Bash', tool_input: { command: 'npm run lint' }, error: 'Command exited with non-zero status code 3', error_type: 'execution_failed', is_interrupt: false, tool_use_id: 'c2' }));
+  outs.push(C('postTool', { ...common('PostToolUseFailure'), tool_name: 'Bash', tool_input: { command: 'npm run slow' }, error: 'Timed out after 120s. Command exited with non-zero status code 3', is_interrupt: false, tool_use_id: 'c3' }));
+  outs.push(C('stop', { ...common('Stop'), stop_hook_active: false, last_assistant_message: 'Fixed a.js.' }));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Qoder hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  const w = ev.filter((e) => e.type === 'file_write');
+  assert.strictEqual(w.length, 1);
+  assert.ok(/-const a = 1;/.test(w[0].diff) && /\+const a = 2;/.test(w[0].diff), w[0].diff);
+  assert.deepStrictEqual(ev.filter((e) => e.type === 'file_read').map((e) => [e.path, e.read_kind]), [['needle', 'pattern']]);
+  const cmds = ev.filter((e) => e.type === 'command_run').map((e) => [e.command, e.exit_code, e.failed, e.stdout_excerpt]);
+  assert.deepStrictEqual(cmds, [
+    ['npm test', null, false, '1 passed\n'],
+    ['npm run lint', 3, true, '\nCommand exited with non-zero status code 3'],
+    ['npm run slow', null, true, '\nTimed out after 120s. Command exited with non-zero status code 3'],
+  ]);
+  assert.strictEqual(ev.find((e) => e.type === 'turn_claim').text, 'Fixed a.js.');
+  rmrf(home);
+  rmrf(work);
+});
+
 // --- Antigravity adapter -----------------------------------------------------
 
 it('agents: antigravity field accessors read nested toolCall payloads', () => {

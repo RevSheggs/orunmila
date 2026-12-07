@@ -69,7 +69,7 @@ change in what one means is named in this file first, in its release's upgrading
   stamped `claude-code` (not yet run).
 - **`orunmila agents` adds each agent's support status**, is headed "Agents Orunmila knows", and for Aider and
   Continue says they have no hooks; `orunmila status` and `orunmila lenses` name no hooks file for them (AS4b).
-- **A failed Codex, Gemini CLI, Antigravity or Qwen Code command with no stated code is recorded `exit_code: null`**,
+- **A failed Codex, Gemini CLI, Antigravity, Qwen Code or Qoder command with no stated code is recorded `exit_code: null`**,
   not `1` (AS3b): `failed: true` still says it failed, and that is what the Stain Map and the laws read; the laws'
   findings say "exit unknown" for it (AS4b). A script that took `exit_code: 1` as "failed" should read `failed`
   (docs/SCHEMA.md).
@@ -191,10 +191,17 @@ change in what one means is named in this file first, in its release's upgrading
   claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code runs a project's hooks only once you
   approve them. Its docs state no exit code for a command, so none is recorded unless stated; a failed call is flagged.
   Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Qoder** (N2, `--agent qoder`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`
+  and `Stop` in `.qoder/settings.json`, which Qoder's command-line tool and its IDE both read, in the group layout,
+  timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. The IDE's own tool names
+  (`search_replace`, `grep_code`, `search_file`, `run_in_terminal`) and its text `tool_response` are read. A failed
+  command's code is read from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N", the form
+  in its docs' example); any other text leaves it unknown. Qoder runs a project's hooks only in a folder it trusts.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
-  marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: these three adapters
-  are still experimental, not yet run on a real session.
+  marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
+  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder) is still experimental, not yet run on a real session.
 
 ## [1.1.1] — 2026-12-04
 

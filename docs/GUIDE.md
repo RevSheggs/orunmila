@@ -898,7 +898,7 @@ How far each is supported, stated plainly:
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
 | Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
-| Codex, Gemini CLI, Antigravity, Qwen Code | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
 | Generic | Experimental: built, tested only with sample data; results may be wrong. |
 | Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
@@ -914,6 +914,7 @@ What each adapter writes and where:
 | Gemini CLI | `gemini-cli` | ✅ | — | `.gemini/settings.json` | A turn runs from BeforeAgent to AfterAgent; the final answer is AfterAgent's `prompt_response` |
 | Antigravity | `antigravity` | ✅ | — | `.agents/hooks.json` | Google's agent (App, CLI, IDE). No pre-tool hook, since its PreToolUse requires a decision: an `edit_file`'s before-state comes from the edit, and a write whose before-state cannot be told (a `write_file`, a deletion, a failed edit) is marked so and shows the whole file. A failed command is flagged, with no exit code; the claim comes from the transcript, marked unconfirmed |
 | Qwen Code | `qwen-code` | ✅ | — | `.qwen/settings.json` (approve it when Qwen Code asks) | Claude Code's hook shape; the final answer is Stop's `last_assistant_message`. No hook payload states a command's exit code, so a failure is flagged (`PostToolUseFailure`) with the code unknown |
+| Qoder | `qoder` | ✅ | — | `.qoder/settings.json` (its command-line tool and its IDE both read it; trust the folder when Qoder asks, and restart the IDE) | Claude Code's hook shape and tool names; the IDE's own tool names (`search_replace`, `grep_code`, `run_in_terminal`) are read too. A failed command's code comes from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N"); any other text leaves it unknown, and a passing command states none |
 | Aider | `aider` | sentinel only | — | none | No hooks: `orunmila watch-fs` records its file changes |
 | Continue | `continue` | sentinel only | — | none | No hooks in its docs (2026-12-07): `orunmila watch-fs` records its file changes. Its command-line tool (cn) has hooks in Claude Code's shape in its source and reads Claude Code's hook files, so `orunmila install` (for Claude Code) may record cn sessions, stamped `claude-code`; not yet run |
 | Generic | `generic` | ✅ | — | `.orunmila/agent-hooks.json` | Any agent that can run a command per event with JSON on stdin |

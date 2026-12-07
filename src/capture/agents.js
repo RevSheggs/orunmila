@@ -603,6 +603,52 @@ const REGISTRY = {
     classifyTool: (name, input) => (/^read_many_files$/i.test(String(name || '')) ? 'pattern_read' : defaultClassifyTool(name, input)),
   }),
 
+  // Qoder (qoder.com): its command-line tool and its IDE read the same files. N2 (agent adapters round, 2026-12-07): its
+  // hooks as documented (docs.qoder.com/cli/hooks, /cli/hooks-reference, /cli/settings and /extensions/hooks, read
+  // 2026-12-07). Claude Code's shape: { hooks: { <Event>: [{ matcher, hooks: [{ type: 'command', command, timeout }] }] } }
+  // in .qoder/settings.json, timeouts in seconds, Claude's tool names (Write, Edit, Bash) and Stop's
+  // last_assistant_message. A failed tool fires PostToolUseFailure with an `error` text, the one place a command's code is
+  // given ("Command exited with non-zero status code 1" in the docs' example; reading it is assumed, so a text in another
+  // form leaves the code unknown, never invented). The IDE sends tool_response as a string and its own tool names, each
+  // matched by a Claude-style one (search_replace is Edit, grep_code Grep, search_file Glob). A plain line a prompt hook
+  // prints joins the conversation, so every hook prints nothing (AD4). Project hooks run only in a trusted folder.
+  qoder: withDefaults({
+    id: 'qoder',
+    label: 'Qoder',
+    config: { dir: '.qoder', file: 'settings.json' },
+    layout: 'groups',
+    timeout: 30, // seconds (Qoder's unit; the CLI's default is 600, the IDE's 30)
+    silent: true,
+    exitNeverInvented: true,
+    events: {
+      prompt: 'UserPromptSubmit',
+      preTool: 'PreToolUse',
+      postTool: ['PostToolUse', 'PostToolUseFailure'],
+      stop: 'Stop',
+    },
+    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit',
+    stopCarriesFinalText: true,
+    installNote: "Qoder runs a project's hooks only in a folder it trusts (it asks; security.folderTrust.enabled is on by default). Its IDE reads the same file and loads it at its next start. With QODER_CONFIG_DIR set, Qoder reads its user settings there, so --global (~/.qoder) would not reach it.",
+    fields: {
+      toolResponse: (p) => {
+        const r = p.tool_response;
+        const out = r && typeof r === 'object' ? Object.assign({}, r) : (typeof r === 'string' ? { output: r } : {});
+        if (typeof p.error === 'string' && p.error) {
+          const m = /^Command exited with non-zero status code (\d{1,9})\s*$/.exec(p.error);
+          if (m) out.exit_code = Number(m[1]);
+          if (!out.stderr) out.stderr = p.error;
+        }
+        return out;
+      },
+    },
+    classifyTool: (name, input) => {
+      const n = String(name || '');
+      if (/^search_replace$/i.test(n)) return 'write';
+      if (/^(grep_code|search_file)$/i.test(n)) return 'pattern_read';
+      return defaultClassifyTool(name, input);
+    },
+  }),
+
   // Generic — a fallback for any agent that can be configured to run a command
   // per lifecycle event with a JSON payload on stdin. Uses the most permissive
   // field defaults. This is the "no extra work" path the project promises: an

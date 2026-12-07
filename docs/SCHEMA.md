@@ -280,10 +280,13 @@ The event log has no `schema_version` and is not yet fully specified here.
   the Stain Map does not take such a write for a new file. `orunmila trail --json`
   carries it on the write's trail entry, and the trail page says "before unknown"
   there. Absent on every other event.
-- **`exit_code: null` with `failed: true`** (on a Codex, Gemini CLI or
-  Antigravity `command_run`): the command failed and its exit code was not
-  stated. These agents' commands never get the invented `1` described under
-  `ORUNMILA_EXACT_CAPTURE` below. A Codex command's code is known only when its
+- **`exit_code: null` with `failed: true`** (on a Codex, Gemini CLI,
+  Antigravity, Qwen Code or Qoder `command_run`): the command failed and its exit
+  code was not stated. These agents' commands never get the invented `1`
+  described under `ORUNMILA_EXACT_CAPTURE` below. A Qoder command's code is read
+  from its `PostToolUseFailure` error when that reads "Command exited with
+  non-zero status code N" (the form in Qoder's docs); a passing Qoder command
+  states none, so it is `exit_code: null`, `failed: false`. A Codex command's code is known only when its
   output opens with `Exit code: N` (Codex's hook payload gives the output, not
   the code), so a Codex command with neither is recorded `failed: false`,
   `exit_code: null`. The Stain Map takes such a command as having run without a

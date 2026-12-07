@@ -198,21 +198,30 @@ function latestSessionId() {
   // continuously those null-session events routinely sit at the tail of the
   // log, so taking the literal last line would report "no session" even
   // though real sessions exist. Skip null-session events — same rule
-  // sessionsByRecency() already applies.
-  const all = readAll();
-  for (let i = all.length - 1; i >= 0; i--) {
-    if (all[i].session_id) return all[i].session_id;
-  }
-  return null;
+  // sessionsByRecency() already applies. F1 (1.2.0): and rank by work, as
+  // sessionsByRecency() does, so a session that only opened and closed is not it.
+  const order = sessionsByRecency();
+  return order.length ? order[order.length - 1] : null;
 }
 
-/** Sessions ordered by when each was last active (oldest first, newest last). */
+/**
+ * Sessions ordered by when each was last active (oldest first, newest last). F1 (1.2.0, Fable's D1): a recorded hook
+ * event (`hook_event`: a session starting or ending, instructions loading, a notification) is not activity, so a session
+ * is ranked by its last other row; one with nothing but recorded rows (Claude Code opened and closed with no prompt)
+ * ranks before every session with work, by its last row, so it is never "the latest" while one with work exists, and
+ * `prune` drops it first. A kept session keeps all its rows, its recorded ones too.
+ */
 function sessionsByRecency() {
-  const lastSeen = new Map(); // session_id -> index of its last event
+  const lastWork = new Map(); // session_id -> index of its last row that is not a recorded hook event
+  const lastAny = new Map();
   readAll().forEach((e, i) => {
-    if (e.session_id) lastSeen.set(e.session_id, i);
+    if (!e.session_id) return;
+    lastAny.set(e.session_id, i);
+    if (e.type !== TYPES.HOOK_EVENT) lastWork.set(e.session_id, i);
   });
-  return [...lastSeen.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  const byIndex = (m) => [...m.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  const idle = byIndex(new Map([...lastAny].filter(([id]) => !lastWork.has(id))));
+  return [...idle, ...byIndex(lastWork)];
 }
 
 /**

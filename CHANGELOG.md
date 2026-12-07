@@ -57,7 +57,9 @@ change in what one means is named in this file first, in its release's upgrading
   `hook_event` row per event (session start and end, setup, permission requests and denials, subagents, tasks,
   compaction, config and folder changes, model switches, MCP elicitations and the rest), with the event's names, ids,
   paths and counts; text that carries content is kept as its length only (docs/SCHEMA.md). A row has no `turn_id`, so
-  no claim is judged on it, and recording never starts a turn. It prints nothing. `orunmila install` wires it (E3) to
+  no claim is judged on it, and recording never starts a turn. It prints nothing. A recorded event is not activity: a
+  session holding only recorded rows (Claude Code opened and closed with no prompt) is never the "most recent session"
+  while one with work exists, and `orunmila prune` drops it before any session with work. `orunmila install` wires it (E3) to
   each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the agent; from Claude
   Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are never hooked: a hook
   there replaces Claude Code's own worktree handling.

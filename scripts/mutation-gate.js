@@ -6179,6 +6179,42 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F1-1 a recorded event counts as activity",
+  "file": "src/store/eventlog.js",
+  "test": "test/tools-34.js",
+  "from": "if (e.type !== TYPES.HOOK_EVENT) lastWork.set(e.session_id, i);",
+  "to": "lastWork.set(e.session_id, i);",
+  "fails": [
+    "F1: a session with only recorded",
+    "F1: prune --keep 1"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F1-2 idle sessions ranked newest",
+  "file": "src/store/eventlog.js",
+  "test": "test/tools-34.js",
+  "from": "return [...idle, ...byIndex(lastWork)];",
+  "to": "return [...byIndex(lastWork), ...idle];",
+  "fails": [
+    "F1: a session with only recorded",
+    "F1: prune --keep 1"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F1-3 idle sessions left out of the order",
+  "file": "src/store/eventlog.js",
+  "test": "test/tools-34.js",
+  "from": "return [...idle, ...byIndex(lastWork)];",
+  "to": "return [...byIndex(lastWork)];",
+  "fails": [
+    "F1: a session with only recorded",
+    "F1: prune --keep 1"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

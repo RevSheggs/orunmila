@@ -546,4 +546,51 @@ it('E3b: the recorder on events the found version cannot record is named, with i
   }
 });
 
+// F1 (Fable's D1, 2026-12-07): a session holding only recorded hook events (Claude Code opened and closed, no prompt) is
+// not the latest session, and prune drops it before a session with work; a kept session keeps its own recorded rows.
+function cli(home, args) {
+  return spawnSync(process.execPath, [BIN, ...args], { cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, ORUNMILA_HOME: home } });
+}
+function workThenIdle(home) {
+  const env = { ORUNMILA_HOME: home };
+  const W = { ...B, session_id: 'WORK' };
+  run(HOOK('user-prompt-submit.js'), { env, input: JSON.stringify({ ...W, hook_event_name: 'UserPromptSubmit', prompt: 'do it' }) });
+  run(HOOK('stop.js'), { env, input: JSON.stringify({ ...W, hook_event_name: 'Stop', last_assistant_message: 'done' }) });
+  run(RECORD, { env, input: JSON.stringify({ ...W, hook_event_name: 'SessionEnd', reason: 'other' }) });
+  for (const ev of ['SessionStart', 'InstructionsLoaded', 'SessionEnd']) run(RECORD, { env, input: JSON.stringify({ ...B, session_id: 'IDLE', hook_event_name: ev }) });
+}
+
+it('F1: a session with only recorded hook events is not the most recent session; one with work is', () => {
+  const home = tmpHome();
+  try {
+    workThenIdle(home);
+    const r = cli(home, ['status']);
+    assert.ok(/Most recent session: WORK\n/.test(r.stdout), r.stdout);
+    const only = tmpHome();
+    try {
+      run(RECORD, { env: { ORUNMILA_HOME: only }, input: JSON.stringify({ ...B, session_id: 'IDLE', hook_event_name: 'SessionStart' }) });
+      assert.ok(/Most recent session: IDLE\n/.test(cli(only, ['status']).stdout), 'with nothing else, it is still named');
+    } finally {
+      rmrf(only);
+    }
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('F1: prune --keep 1 keeps the session with work, with its own recorded rows, and drops the one with only recorded rows', () => {
+  const home = tmpHome();
+  try {
+    workThenIdle(home);
+    const r = cli(home, ['prune', '--keep', '1']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const rows = readEvents(home);
+    assert.deepStrictEqual([...new Set(rows.map((e) => e.session_id))], ['WORK'], r.stdout);
+    assert.ok(rows.some((e) => e.type === 'hook_event' && e.hook === 'SessionEnd'), 'its own recorded row kept');
+    assert.ok(rows.some((e) => e.type === 'turn_claim'), 'its work kept');
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll();

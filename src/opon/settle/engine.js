@@ -201,12 +201,15 @@
  * `silent_change`: `turns`, `claim_seqs` (the claims read), and `agent_claim`
  * among its sources, having said nothing of it. No claim read: no verdict.
  *
- * A stall (SG2; config.stall_hold, which the intake writes from 1.2.0): a record
- * that moves event time on by more than the lag grace, while the session has
- * not ended, after a record other than the intake's closing note and itself no
- * gap, ends a hole in which the intake's own thread did not run (it ticks every
- * 500 ms of silence; router.js heartbeatGaps marks the same hole at the
- * closeout). Marks queued meanwhile arrive after it, stamped late. So the
+ * A stall (SG2; config.stall_hold, which the intake writes from 1.2.0): the
+ * intake's own tick (source process, no target) that moves event time on by
+ * more than the lag grace, while the session has not ended and not after the
+ * intake's closing note, ends a hole in which the intake's own thread did not
+ * run: it owed this session a tick every 500 ms of silence and wrote none
+ * (router.js heartbeatGaps marks the same hole at the closeout). A hole ended
+ * by any other record is no stall (SG2b: a session the intake does not tick,
+ * such as one resumed after its closeout with the judge off, has no owed tick).
+ * Marks queued meanwhile arrive after it, stamped late. So the
  * stalled time after a group's last moment does not count toward its quiet
  * window, its ceiling or its grace: each deadline moves out by it, on the real
  * clock, and a late mark of the same event joins its group. A header without
@@ -868,7 +871,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   function push(m) {
     const t = BigInt(m.mono_ns);
     // SG2: a hole the intake's thread did not run in, found before time moves across it.
-    if (stallHold && now !== null && t - now > grace && sessionOver === null && m.says !== 'gap' && !lastClosing) stalls.push({ from: now, to: t });
+    if (stallHold && now !== null && t - now > grace && sessionOver === null && m.source === 'process' && m.says === 'tick' && !m.target && !lastClosing) stalls.push({ from: now, to: t });
     lastClosing = m.says === 'exited' && m.source === 'process' && Boolean(m.target) && m.target.kind === 'process' && m.target.name === 'intake';
     now = now === null || t > now ? t : now;
     if (m.says === 'gap') registerGap(m); // before time moves on: a group it covers knows before it seals

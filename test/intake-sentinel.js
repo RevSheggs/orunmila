@@ -435,4 +435,82 @@ it("SG2: a write whose Sentinel mark the intake could only deliver after a 5 s s
   }
 });
 
+// SG1b, SG2b (Fable's cold check of e7105d7, 2026-12-07): a session's release flushes too, a change that cannot be
+// recorded at the stop is named and the stop goes on, two stops share one, and the stall rule needs the intake's own tick.
+it("SG1b: a session's release records a change still in its debounce in that session's log, before its watch row exits and its release note", async () => {
+  const t = setup({ releaseMs: 2000, sentinelDebounceMs: 30000, watchRows: true });
+  try {
+    open(t, 'sg1r');
+    assert.ok(await awaitWatching(t.root, () => t.router.watchHealth(t.root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    // the probes wait out the long debounce too: write the change, then let the release come
+    fs.writeFileSync(path.join(t.root, 'last.txt'), 'last\n');
+    assert.ok(await until(() => t.router.watchHealth(t.root).pending > 0, 15000), 'the change is waiting out its debounce');
+    await sleep(2100);
+    t.router.poll(); // quiet past releaseMs: released
+    const ms = t.marks('sg1r');
+    const at = ms.findIndex((m) => m.source === 'sentinel' && m.target.path === 'last.txt');
+    const exited = ms.findIndex((m) => m.target && m.target.kind === 'process' && m.target.name === 'sentinel' && m.says === 'exited');
+    const note = ms.findIndex((m) => m.target && m.target.kind === 'process' && m.target.name === 'intake' && m.says === 'exited');
+    assert.ok(at >= 0, 'recorded: ' + JSON.stringify(ms.map((m) => [m.source, m.says, m.target && (m.target.path || m.target.name)])));
+    assert.ok(exited > at && note > exited, `before the watch exited and the release note (${at}, ${exited}, ${note})`);
+    assert.deepStrictEqual(t.router.watching(), [], 'and the watch closed');
+  } finally {
+    t.done();
+  }
+});
+
+it('SG1b: a change that cannot be recorded at the stop is named in a gap, and every other waiting change is still recorded', async () => {
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const { unifiedDiff } = require('../src/reconcile/difftool');
+  const root = fs.realpathSync(tmpDir());
+  const out = [];
+  const diffOf = (a, b, rel) => {
+    if (rel === 'bad.txt') throw new Error('made-up failure');
+    return unifiedDiff(a, b, rel);
+  };
+  const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: KEY, diffOf, emit: (r, m) => out.push(m), debounceMs: 30000 });
+  try {
+    fs.writeFileSync(path.join(root, 'bad.txt'), 'one\n');
+    fs.writeFileSync(path.join(root, 'good.txt'), 'one\n');
+    s.watch(root, 1 << 20);
+    assert.ok(await awaitWatching(root, () => s.health(root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    s.stop(); // the probes, recorded
+    out.length = 0;
+    s.watch(root, 1 << 20);
+    fs.writeFileSync(path.join(root, 'bad.txt'), 'two\n');
+    fs.writeFileSync(path.join(root, 'good.txt'), 'two\n');
+    assert.ok(await until(() => s.health(root).pending >= 2, 15000), 'both wait out their debounce');
+    s.stop();
+    const gap = out.find((m) => m.says === 'gap');
+    assert.ok(gap && gap.detail.lost.startsWith('a change to bad.txt still waiting when the watch ended: it could not be recorded (made-up failure)'), JSON.stringify(out));
+    assert.ok(out.some((m) => m.source === 'sentinel' && m.target.path === 'good.txt' && m.says === 'modified'), 'the other change is recorded: ' + JSON.stringify(out));
+    assert.deepStrictEqual(s.roots(), [], 'and the watch closed');
+  } finally {
+    s.stop();
+    rmrf(root);
+  }
+});
+
+it("SG1b: a second stop while the first waits out its settle shares it: one closing note, the same answer; the heartbeat goes on through the wait", async () => {
+  const { createServer } = require('../src/opon/intake/server');
+  const t = setup({});
+  const server = createServer({ home: t.home, router: t.router, stopSettleMs: 1200, pollMs: 10 });
+  try {
+    assert.strictEqual((await server.start()).ok, true);
+    open(t, 'sg1d');
+    t.router.payload({ session_id: 'sg1d', hook_event_name: 'UserPromptSubmit', prompt: 'hold me', cwd: t.root }, { channel: 'command' }); // a mark written: the session is held
+    const [a, b] = await Promise.all([server.stop('first'), server.stop('second')]);
+    assert.ok(a && a === b, 'the same answer: ' + JSON.stringify([a, b]));
+    const notes = t.marks('sg1d').filter((m) => m.target && m.target.kind === 'process' && m.target.name === 'intake' && m.says === 'exited');
+    assert.deepStrictEqual(notes.map((m) => m.detail.reason), ['first'], 'one closing note, the first stop\'s reason');
+    const ticks = t.marks('sg1d').filter((m) => m.source === 'process' && m.says === 'tick' && !m.target);
+    assert.ok(ticks.length >= 1, 'the session ticked while the stop waited (its prompt was the last mark before it)');
+    assert.strictEqual(await server.stop('third'), null, 'once stopped, a stop finds nothing to stop');
+  } finally {
+    await server.stop('test over');
+    rmrf(t.home);
+    rmrf(t.root);
+  }
+});
+
 runAll('intake-sentinel');

@@ -7571,8 +7571,8 @@ MUTANTS.push({
   "id": "SG1-4 a flush records nothing, only clears",
   "file": "src/opon/intake/sentinel.js",
   "test": "test/intake-sentinel.js",
-  "from": "      change(root, w, abs, p.at);\n    }\n    w.dropping = false;",
-  "to": "    }\n    w.dropping = false;",
+  "from": "        change(root, w, abs, p.at);\n      } catch (e) {",
+  "to": "      } catch (e) {",
   "fails": [
     "SG1: a Sentinel stopped with a change still in its debounce",
     "SG1: the router's stop records a pending change"
@@ -7605,7 +7605,7 @@ MUTANTS.push({
   "id": "SG2-3 a restart's gap counts as a stall",
   "file": "src/opon/settle/engine.js",
   "test": "test/settle.js",
-  "from": "sessionOver === null && m.says !== 'gap' && !lastClosing)",
+  "from": "sessionOver === null && m.source === 'process' && m.says === 'tick' && !m.target && !lastClosing)",
   "to": "sessionOver === null && !lastClosing)",
   "fails": [
     "SG2: a restart's gap, the session's end, or the intake's closing note"
@@ -7616,8 +7616,8 @@ MUTANTS.push({
   "id": "SG2-4 the jump after the intake's closing note counts as a stall",
   "file": "src/opon/settle/engine.js",
   "test": "test/settle.js",
-  "from": "sessionOver === null && m.says !== 'gap' && !lastClosing)",
-  "to": "sessionOver === null && m.says !== 'gap')",
+  "from": "&& !m.target && !lastClosing)",
+  "to": "&& !m.target)",
   "fails": [
     "SG2: a restart's gap, the session's end, or the intake's closing note"
   ]
@@ -7653,6 +7653,72 @@ MUTANTS.push({
   "to": "(s.from < at ? d + (s.to - s.from) : d), 0n);",
   "fails": [
     "SG2: with stall_hold, a write and its Sentinel mark"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1b-1 a session's release flushes nothing before its watch ends",
+  "file": "src/opon/intake/router.js",
+  "test": "test/intake-sentinel.js",
+  "from": "      if (sentinels && s.watched) sentinels.flush(watchedRoots(s).map(([r]) => r));\n",
+  "to": "",
+  "fails": [
+    "SG1b: a session's release records a change"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1b-2 a change that cannot be recorded aborts the flush",
+  "file": "src/opon/intake/sentinel.js",
+  "test": "test/intake-sentinel.js",
+  "from": "        const rel = path.relative(root, abs).split(path.sep).join('/');\n        try {\n          gap(",
+  "to": "        throw e;\n        const rel = path.relative(root, abs).split(path.sep).join('/');\n        try {\n          gap(",
+  "fails": [
+    "SG1b: a change that cannot be recorded at the stop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1b-3 a second stop during the settle stops the router again",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    if (stopping) return stopping; // SG1:",
+  "to": "    if (false) return stopping; // SG1:",
+  "fails": [
+    "SG1b: a second stop while the first waits out its settle"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1b-4 the heartbeat stops before the settle wait",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    if (stopSettleMs > 0) await wait(stopSettleMs);\n    clearInterval(timer);\n",
+  "to": "    clearInterval(timer);\n    if (stopSettleMs > 0) await wait(stopSettleMs);\n",
+  "fails": [
+    "SG1b: a second stop while the first waits out its settle"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2b-1 any record but a gap ends a stall again",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "&& m.source === 'process' && m.says === 'tick' && !m.target && !lastClosing)",
+  "to": "&& m.says !== 'gap' && !lastClosing)",
+  "fails": [
+    "SG2b: only the intake's own tick ends a stall"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2b-2 the watch row's heartbeat ends a stall",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "m.says === 'tick' && !m.target && !lastClosing)",
+  "to": "m.says === 'tick' && !lastClosing)",
+  "fails": [
+    "SG2b: only the intake's own tick ends a stall"
   ]
 });
 

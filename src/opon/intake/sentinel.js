@@ -32,8 +32,9 @@
  *                           (.git, node_modules, .hg, .svn, the build folders, the user's own) has one shallow watch of
  *                           its own, its changes counted, never hashed or diffed; for .git, what HEAD names now and
  *                           the refs under refs/heads (and packed-refs) that changed, at most 20 named
- *     .flush()              SG1: record every change still waiting out its debounce now, each stamped at its last
- *                           raw event, as its timer would have; the watches stay open
+ *     .flush(roots?)        SG1: record every change still waiting out its debounce now (in `roots` only, when given:
+ *                           SG1b), each stamped at its last raw event, as its timer would have; one that cannot be
+ *                           recorded is named in a gap (SG1b); the watches stay open
  *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
  * Each content change becomes one `sentinel` mark (created, modified or
@@ -255,12 +256,25 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return { skipped, git };
   }
 
-  /** SG1: each path still waiting out its debounce is read and recorded now, as its timer would have done. */
+  /**
+   * SG1: each path still waiting out its debounce is read and recorded now, as its timer would have done. SG1b: one that
+   * cannot be read or recorded is named in a gap, and the rest are still recorded; if the gap cannot be written either,
+   * nothing more is said of it, and the stop goes on.
+   */
   function flushRoot(root, w) {
     for (const [abs, p] of [...w.pending]) {
       clearTimeout(p.timer);
       w.pending.delete(abs);
-      change(root, w, abs, p.at);
+      try {
+        change(root, w, abs, p.at);
+      } catch (e) {
+        const rel = path.relative(root, abs).split(path.sep).join('/');
+        try {
+          gap(root, `a change to ${rel} still waiting when the watch ended: it could not be recorded (${e.message})`, p.at);
+        } catch {
+          /* the gap could not be written either: the stop goes on */
+        }
+      }
     }
     w.dropping = false;
   }
@@ -295,8 +309,9 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return { watchers: w.walker.watcherCount(), pending: w.pending.size, dropping: Boolean(w.dropping), raw: w.raw };
   }
 
-  function flush() {
-    for (const [root, w] of [...watched]) flushRoot(root, w);
+  /** SG1; SG1b: `only`, the roots to flush (a session's own, at its release); every root without it. */
+  function flush(only = null) {
+    for (const [root, w] of [...watched]) if (!only || only.includes(root)) flushRoot(root, w);
   }
 
   function stop() {

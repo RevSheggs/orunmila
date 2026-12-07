@@ -125,7 +125,7 @@
           "items": { "type": "string", "pattern": "^(/|[A-Za-z]:/)" }
         },
         "stall_hold": {
-          "description": "True when replay applies the stall rule to this session: a record that moves the session's time on by more than the lag grace, while the session has not ended, after a record other than the intake's closing note and itself no gap, ends a stall (the intake ticks every 500 ms of silence, so its own thread did not run); the stalled time after a group's last moment does not count toward its quiet window, ceiling or lag grace, so a mark queued during the stall joins its event's group. Absent in a header from before the field existed, which replays as it did then.",
+          "description": "True when replay applies the stall rule to this session: the intake's own tick that moves the session's time on by more than the lag grace, while the session has not ended and not after the intake's closing note, ends a stall (the intake owed the session a tick every 500 ms of silence and wrote none, so its own thread did not run; a hole any other record ends is no stall); the stalled time after a group's last moment does not count toward its quiet window, ceiling or lag grace, so a mark queued during the stall joins its event's group. Absent in a header from before the field existed, which replays as it did then.",
           "$comment": "agent's slice SG2 (2026-12-07; O: the late Sentinel record should join the original write); written by the intake for every session it starts from 1.2.0",
           "const": true
         }

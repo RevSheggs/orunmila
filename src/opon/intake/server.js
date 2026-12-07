@@ -591,7 +591,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   let stopping = null;
   async function stop(reason, opts = {}) {
     if (!server) return null;
-    if (stopping) return stopping; // SG1: a second stop while the first settles waits for it, never stops the router twice
+    if (stopping) return stopping; // SG1: a second stop while the first settles shares it (its own reason and signal unused), never stops the router twice
     stopping = settleThenStop(reason, opts);
     try {
       return await stopping;
@@ -601,12 +601,13 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   }
 
   async function settleThenStop(reason, opts) {
-    clearInterval(timer);
-    clearTimeout(httpTimer);
     // SG1: one debounce's wait, so a file event the system has queued but not yet delivered reaches the Sentinel; the
     // router's stop then records every change still waiting (sentinel.js flush). A write after this wait, or an event the
     // system holds longer, is not recorded: the next start's downtime gap covers the time the intake was not running.
+    // SG1b: the heartbeat goes on through the wait, so ticks, the log guard and closeouts are not paused by it.
     if (stopSettleMs > 0) await wait(stopSettleMs);
+    clearInterval(timer);
+    clearTimeout(httpTimer);
     const out = router.stop(reason, opts); // opts.signal: a stop no one asked for (TE2)
     const s = server;
     server = null;

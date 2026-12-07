@@ -323,4 +323,22 @@ it(
   }),
 );
 
+it(
+  "SG2b: only the intake's own tick ends a stall: a hole ended by an agent's mark or the watch row's heartbeat (a session the intake does not tick) is no stall, so writes 13 s apart stay two",
+  withBase((base) => {
+    // Fable's cold check of e7105d7: a session resumed after its closeout with the judge off gets no ticks, so every hole
+    // over the grace was a stall and separate writes merged (and nothing settled, not even at the ceiling).
+    const a = makeLog(base + '/agent', { stall_hold: true });
+    a.append(M.started(1000, 'c1', { kind: 'file', path: 'x.txt' }, 'Write'));
+    a.append(M.edited(1016, 'c1', 'x.txt', 'modified'));
+    a.append(M.started(14000, 'c2', { kind: 'file', path: 'x.txt' }, 'Write'));
+    a.append(M.edited(14016, 'c2', 'x.txt', 'modified'));
+    for (let ms = 14500; ms <= 40000; ms += 500) a.append(M.tick(ms));
+    assert.strictEqual(xGroups(a.dir).length, 2);
+    const w = makeLog(base + '/row', { stall_hold: true });
+    stalled(w, { after: { ...M.tick(6022), target: { kind: 'process', name: 'sentinel' }, detail: { root: '/r', watchers: 1 } } });
+    assert.strictEqual(xGroups(w.dir).length, 2);
+  }),
+);
+
 runAll('settle');

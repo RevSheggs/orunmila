@@ -613,7 +613,8 @@ function createRouter(o) {
       lawPacks: lawPacksFor(root),
       hookSettings: hookSettingsFor(root),
       // SEC5c (R3-4): with the laws lock on, the header says so, and the judge reads the repo's rules file under it.
-      // SG2: the stall rule (settle/engine.js) applies to this session's replay; a header without it replays as before.
+      // SG2: the stall rule (settle/engine.js: a hole ended by the intake's own tick) applies to this session's replay; a
+      // header without it replays as before.
       config: { ...(sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config || {}), ...(o.lawsLock === true ? { laws_lock: true } : {}), stall_hold: true },
       observedAt: now.wall,
       monoNs: now.mono,
@@ -921,6 +922,9 @@ function createRouter(o) {
     for (const [id, s] of states) {
       if (s.sweeping) continue; // SN2: released only once its sweep has ended
       if (now - s.last < releaseNs) continue;
+      // SG1b (Fable's cold check): a change still in its debounce reaches this session's log before its watch row ends
+      // and it is unwatched; unwatchFor marks it unwatched first, so the Sentinel's own close would record it to no one.
+      if (sentinels && s.watched) sentinels.flush(watchedRoots(s).map(([r]) => r));
       if (held.has(id)) {
         // LD286 (LD249's open point), with the judge's flag (Leopard rule 2): a session not swept since its last prompt
         // (it never ended, or resumed after its closeout and never ended again) is closed out before it is released, so

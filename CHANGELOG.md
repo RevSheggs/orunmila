@@ -120,19 +120,22 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Fixed
 
-- **A stop of the intake records a change still waiting in the Sentinel** (SG1; found by the Sentinel stop-gap
-  experiment, 2026-12-07). Before, the Sentinel dropped unread every change still in its 150 ms debounce when the intake
-  stopped, so a write in the stop's last moment had the Glove's record only. Now the stop waits one debounce, so file
-  events already queued reach the Sentinel, and records each change still waiting before each session's watch row says
-  the watch exited. A write after that wait, or an event the operating system holds longer, is still not recorded; the
-  next start's downtime gap covers the time the intake was not running.
+- **A stop of the intake, or a session's release, records a change still waiting in the Sentinel** (SG1; found by the
+  Sentinel stop-gap experiment, 2026-12-07). Before, the Sentinel dropped unread every change still in its 150 ms
+  debounce when it stopped watching, so a write in the last moment before an intake stop or a session's release (30
+  quiet minutes) had the Glove's record only. Now the stop waits one debounce, so file events already queued reach the
+  Sentinel, and the stop and the release record each change still waiting before the session's watch row says the watch
+  exited; one that cannot be read is named in a gap, and the stop goes on. A write after that wait, or an event the
+  operating system holds longer, is still not recorded; the next start's downtime gap covers the time the intake was not
+  running.
 - **A write the intake could only see after its own thread stalled is one odù, not two** (SG2; the same experiment).
-  When the intake could not run for longer than the lag grace (3 s), the first record after the stall moved the
+  When the intake could not run for longer than the lag grace (3 s), its first heartbeat after the stall moved the
   session's time across all of it, so the write's odù sealed before its Sentinel mark arrived: one write read as two
   flags (R11 on the write, R6 on an unexplained change). A session the intake starts now has `config.stall_hold: true`
   in its header (spec/session-header.schema.json), and replay does not count stalled time toward a group's quiet window,
-  ceiling or lag grace, so the late mark joins its write. The stall is still named at the closeout (R9, with the judge
-  on). A session recorded before replays as it did.
+  ceiling or lag grace, so the late mark joins its write. Only the intake's own heartbeat ends a stall: a hole any other
+  record ends is not one, so a session the intake does not tick is grouped as before. The stall is still named in a gap
+  at the closeout (with the judge on). A session recorded before replays as it did.
 - **`orunmila <command> --help` runs nothing** (HP1; found while measuring what the hooks see). A command followed by
   `--help` or `-h` ran as if the flag were not there: `orunmila install --help` performed a real install into
   `~/.orunmila` and the current project, `orunmila update --help` asked the registry, `orunmila watch --help` started

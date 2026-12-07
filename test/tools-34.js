@@ -780,6 +780,30 @@ it('F3: status names a home whose copy lacks a hook\'s script as moved by anothe
   }
 });
 
+// F4 (Fable's D10): Claude Code warns about an event it does not have and skips that entry (the settings docs, "Fix a
+// broken settings file"); it does not refuse the file. The feedback drop names the repository package.json names.
+it('F4: install and status say Claude Code warns about an event it lacks and skips it, never that it refuses the file', () => {
+  const t = scratch();
+  try {
+    const u = installIn(t.proj, t.home, ['--claude-version', 'unknown']);
+    assert.ok(u.stdout.includes('a Claude Code without them warns about each and skips it') && !u.stdout.includes('may refuse'), u.stdout);
+    rmrf(path.join(t.proj, '.claude'));
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0);
+    const r = statusIn(t, '2.1.100');
+    assert.strictEqual(r.status, 1, r.stdout);
+    assert.ok(r.stdout.includes('it does not have them, and warns about each in this settings file'), r.stdout);
+    assert.ok(r.stdout.includes('which Claude Code 2.1.100 does not have\x1b[0m: it warns about each in this settings file and skips it.'), r.stdout);
+    assert.ok(!r.stdout.includes('may refuse'), r.stdout);
+  } finally {
+    done(t);
+  }
+});
+
+it('F4: the feedback drop names the repository package.json names', () => {
+  const pkg = require('../package.json');
+  assert.strictEqual(require('../src/feedback').REPO_URL, pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, ''));
+});
+
 it('E4b: status says how many of the events captured are recorded hook events', () => {
   const home = tmpHome();
   try {

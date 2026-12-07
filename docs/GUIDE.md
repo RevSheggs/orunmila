@@ -965,8 +965,8 @@ again. `orunmila status` names the hooks and the copy, and exits 1.
 
 Which of Claude Code's hook events `orunmila install` writes depends on the
 Claude Code version it finds (`claude --version`, or `--claude-version
-X.Y.Z`), since Claude Code may refuse a settings file naming an event it does
-not have. Every install writes the five capture events (UserPromptSubmit,
+X.Y.Z`), since Claude Code warns about a settings file naming an event it does
+not have (a settings warning) and skips that entry. Every install writes the five capture events (UserPromptSubmit,
 PreToolUse, PostToolUse, PostToolUseFailure, Stop). With the version known it
 adds StopFailure (from 2.1.78) and Interrupt (from 2.1.335), and the recorder
 on each of the other 26 events of the hooks reference the version has (from
@@ -981,6 +981,21 @@ under "Hook events recorded", `orunmila trail --json` as `hook_events`, and
 claim is checked against them. WorktreeCreate and
 WorktreeRemove are never hooked: a hook there replaces Claude Code's own
 worktree handling. With the version unknown, install writes only the five.
+
+Four limits of the recorder. FileChanged fires only for a file something
+names for Claude Code to watch (another hook's matcher or `watchPaths`); the
+recorder's own entry has no matcher, so it adds none, and with nothing else
+watching it records nothing. MessageDisplay runs once per batch of streamed
+lines in an interactive session (once per message in `-p` and the SDK): the
+recorder starts for each batch, in the background, and writes a row only for
+the message's last one. In `claude -p`, Claude Code stops a background hook
+still running when the session ends, so a SessionEnd row can be lost there.
+And the recorder comes with a plain `orunmila install` only: `--intake` sends
+none of the 26 to the intake, and `--with-gate` over an existing install
+leaves that install exactly as it is, so run a plain `orunmila install` to
+add it. The events written follow the Claude Code version on the machine that
+ran install; a teammate who shares a committed `.claude/settings.json` from an
+older Claude Code gets a settings warning for each event that version lacks.
 
 ## What it cannot see
 

@@ -5,8 +5,9 @@
 /**
  * src/capture/claude-events.js — which Claude Code hook events a version has, and how `install` and `status` learn the
  * version (hook round 1.2.0, S4; D-INST, D-VER). Claude Code checks a settings file's hook map against its own list of
- * events, and a name outside the list is an error (its SDK validates the map as a record over that list), so an event
- * is written only for a version known to have it. No hook payload carries the version.
+ * events: a name outside the list is a settings warning, that entry skipped and the rest of the file kept (the settings
+ * docs, "Fix a broken settings file"; F4, Fable's D10), and its SDK types the map as a record over that list. So an
+ * event is written only for a version known to have it. No hook payload carries the version.
  *
  *   FLOORS                  the first Claude Code with each event Orunmila writes that not every version has, from its
  *                           SDK packages (each package's own HOOK_EVENTS list and the Claude Code version it carries)

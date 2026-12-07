@@ -30,7 +30,9 @@ change in what one means is named in this file first, in its release's upgrading
   finds has (from 2.1.64), each entry `async: true`. Run again, it adds the recorder where the version now has an event
   and takes only the recorder's own entries out where it lacks one; your own hooks and Orunmila's capture hooks are not
   touched. With no version known it writes none and changes none, and says how to give one. To get them on an existing
-  install: update, then run `orunmila install`. `orunmila uninstall` takes them out with the rest.
+  install: update, then run `orunmila install`. `orunmila uninstall` takes them out with the rest. Only a plain
+  `orunmila install` writes them: `--intake` sends none of the 26 to the intake, and `--with-gate` over an existing
+  install leaves that install exactly as it is.
 - **`orunmila install` refuses to move an Orunmila home back to an older version** (F3, Fable's D3): every project on
   one home runs the one copy `runtime/current` names, so an older copy leaves the hooks a newer one wrote naming
   scripts it lacks, each failing at every event. Over a home that runs a newer Orunmila, install now writes nothing and
@@ -50,7 +52,8 @@ change in what one means is named in this file first, in its release's upgrading
   version is refused before anything is written. To get the two events on an existing intake: run
   `orunmila install --intake` again.
 - **`orunmila status` can exit 1 for a new reason:** an Orunmila hook on an event the Claude Code version it finds does
-  not have (Claude Code checks a settings file's events against its own list, and may refuse the file). It reads a
+  not have (Claude Code checks a settings file's events against its own list, and warns about each event it lacks and
+  skips it: a settings warning). It reads a
   settings file holding only the intake's hooks too, and names the install that fixes each route.
 
 ### Added
@@ -76,7 +79,10 @@ change in what one means is named in this file first, in its release's upgrading
   of the events captured are recorded hook events (E4). `orunmila install` wires it (E3) to
   each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the agent; from Claude
   Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are never hooked: a hook
-  there replaces Claude Code's own worktree handling.
+  there replaces Claude Code's own worktree handling. Limits (docs/GUIDE.md): FileChanged records only a file something
+  else names for Claude Code to watch (the recorder's entry, with no matcher, adds none); MessageDisplay starts the
+  recorder for each batch of streamed lines and keeps only the message's last; in `claude -p` a SessionEnd row can be
+  lost when Claude Code stops background hooks at the session's end.
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
   (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
 - **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook

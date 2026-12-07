@@ -413,7 +413,7 @@ function sayGatedEvents(cv, gated, cmd = 'orunmila install') {
   if (!gated.known) {
     console.log(`Claude Code's version: ${cv.words}.`);
     console.log('StopFailure and Interrupt, which close a turn that ends on an API error or an interrupt, are not written:');
-    console.log('a Claude Code without them may refuse the settings file. To add them, give your Claude Code\'s version');
+    console.log('a Claude Code without them warns about each and skips it. To add them, give your Claude Code\'s version');
     console.log(`(claude --version prints it): ${cmd} --claude-version X.Y.Z\n`);
     return;
   }
@@ -1288,7 +1288,8 @@ function sayClaudeEvents(settings) {
   const wiredWords = wired.length ? `${wired.join(' and ')} wired` : 'StopFailure and Interrupt not wired';
   // E3b (1.2.0; LD438): the recorder's events, against the version: those it has that the recorder is not on (install
   // adds them), and those the recorder is on that it cannot record (install takes the recorder out; exit 1, since
-  // Claude Code may refuse a settings file naming an event it lacks). Said with the Stain Map's route, or any recorder.
+  // Claude Code warns about an event it lacks, a settings warning, and skips it: F4, Fable's D10). Said with the Stain
+  // Map's route, or any recorder.
   const recOn = Object.keys(hooks).filter((ev) => on(ev, (h) => hookScript(h) === RECORDER));
   const sayRecorder = (v) => {
     if (!recOn.length && !routes.some((r) => r.test === stain)) return;
@@ -1302,7 +1303,7 @@ function sayClaudeEvents(settings) {
       if (unwired.length) console.log(`  This version has ${unwired.join(', ')}, which the recorder is not on here: orunmila install adds them.`);
       const off = has.lacks.filter((ev) => recOn.includes(ev));
       if (off.length) {
-        const why = ce.atLeast(v, ce.ASYNC_FLOOR) ? 'it does not have them, and may refuse this settings file' : `before ${ce.ASYNC_FLOOR} it runs no hook in the background, and it lacks some of them`;
+        const why = ce.atLeast(v, ce.ASYNC_FLOOR) ? 'it does not have them, and warns about each in this settings file' : `before ${ce.ASYNC_FLOOR} it runs no hook in the background, and it lacks some of them`;
         console.log(`  \x1b[31mThe recorder is on ${off.join(', ')}, which Claude Code ${v} cannot record\x1b[0m (${why}): orunmila install takes the recorder out of them.`);
         process.exitCode = 1;
       }
@@ -1328,7 +1329,7 @@ function sayClaudeEvents(settings) {
       gatedOut.length ? `${routes[0].cmd} takes ${gatedOut.length === lacking.length ? (gatedOut.length === 1 ? 'it' : 'them') : gatedOut.join(' and ')} out.` : '',
       kept.length ? `${kept.join(' and ')} ${kept.length === 1 ? 'is' : 'are'} written at every install: update Claude Code to ${kept.map((ev) => ce.FLOORS[ev]).join(' and ')} or later.` : '',
     ].filter(Boolean).join(' ');
-    console.log(`  \x1b[31mOrunmila hooks ${lacking.join(' and ')}, which Claude Code ${cv.version} does not have\x1b[0m: it may refuse this settings file. ${fix}`);
+    console.log(`  \x1b[31mOrunmila hooks ${lacking.join(' and ')}, which Claude Code ${cv.version} does not have\x1b[0m: it warns about each in this settings file and skips it. ${fix}`);
     process.exitCode = 1;
   }
 }

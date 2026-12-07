@@ -6549,6 +6549,50 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F4-1 install says Claude Code may refuse the file",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "a Claude Code without them warns about each and skips it.",
+  "to": "a Claude Code without them may refuse the settings file.",
+  "fails": [
+    "F4: install and status say"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F4-2 status says the recorder's lacking version may refuse the file",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "'it does not have them, and warns about each in this settings file'",
+  "to": "'it does not have them, and may refuse this settings file'",
+  "fails": [
+    "F4: install and status say"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F4-3 status says an event the version lacks may make it refuse the file",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "does not have\\x1b[0m: it warns about each in this settings file and skips it. ${fix}",
+  "to": "does not have\\x1b[0m: it may refuse this settings file. ${fix}",
+  "fails": [
+    "F4: install and status say"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F4-4 the feedback drop names the old repository",
+  "file": "src/feedback/index.js",
+  "test": "test/tools-34.js",
+  "from": "const REPO_URL = 'https://github.com/RevSheggs/orunmila';",
+  "to": "const REPO_URL = 'https://github.com/kalkudiary-ai/orunmila';",
+  "fails": [
+    "F4: the feedback drop"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

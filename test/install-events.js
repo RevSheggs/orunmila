@@ -345,9 +345,10 @@ it('S5b (status, fixes S4c): for 2.0.55, install is named for the two events it 
     assert.strictEqual(install(m, { version: '2.1.336' }).status, 0);
     const r = status(m, '2.0.55');
     assert.strictEqual(r.status, 1, r.stdout + r.stderr);
-    assert.ok(r.stdout.includes(': it may refuse this settings file. orunmila install takes StopFailure and Interrupt out. PostToolUseFailure is written at every install: update Claude Code to 2.0.56 or later.\n'), r.stdout);
+    // F4 (Fable's D10): Claude Code warns about an event it lacks and skips it; it does not refuse the file.
+    assert.ok(r.stdout.includes(': it warns about each in this settings file and skips it. orunmila install takes StopFailure and Interrupt out. PostToolUseFailure is written at every install: update Claude Code to 2.0.56 or later.\n'), r.stdout);
     const one = status(m, '2.1.100');
-    assert.ok(one.stdout.includes(': it may refuse this settings file. orunmila install takes it out.\n'), one.stdout);
+    assert.ok(one.stdout.includes(': it warns about each in this settings file and skips it. orunmila install takes it out.\n'), one.stdout);
   } finally {
     rmrf(m.base);
   }

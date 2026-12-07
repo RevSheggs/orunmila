@@ -44,7 +44,7 @@ const { buildJsonPayload, KNOWN_INCLUDE_FIELDS, deriveClaimType,
   deriveClassificationFeatures, deriveLastEventTs } = require('../render/json');
 const { buildRedactor } = require('../render/redact');
 
-const REPO_URL = 'https://github.com/kalkudiary-ai/orunmila';
+const REPO_URL = 'https://github.com/RevSheggs/orunmila'; // F4 (Fable's D10): the repository moved here on 2026-11-30
 const REPO_PRECISION_DIR = 'test/cases/precision/';
 
 // --- Pure shapers (no fs) --------------------------------------------------

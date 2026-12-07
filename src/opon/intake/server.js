@@ -600,10 +600,19 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   }
 
   let stopping = null;
+  let stopOpts = null;
   async function stop(reason, opts = {}) {
     if (!server) return null;
-    if (stopping) return stopping; // SG1: a second stop while the first settles shares it (its own reason and signal unused), never stops the router twice
-    stopping = settleThenStop(reason, opts);
+    if (stopping) {
+      // SG1: a second stop while the first settles shares it (its own reason unused), never stops the router twice.
+      // SG1c: a stop no one asked for (a signal), or one asked over the socket, still reaches the record (TE2, SEC1): the
+      // shared stop takes it when it has none of its own; a signal outranks an asking.
+      if (opts.signal && !stopOpts.signal) stopOpts.signal = opts.signal;
+      else if (opts.socket && !stopOpts.signal && !stopOpts.socket) stopOpts.socket = opts.socket;
+      return stopping;
+    }
+    stopOpts = { ...opts };
+    stopping = settleThenStop(reason, stopOpts);
     try {
       return await stopping;
     } finally {

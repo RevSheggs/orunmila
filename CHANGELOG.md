@@ -136,7 +136,8 @@ change in what one means is named in this file first, in its release's upgrading
   quiet minutes) had the Glove's record only. Now the stop waits one debounce, so file events already queued reach the
   Sentinel, and the stop and the release record each change still waiting before the session's watch row says the watch
   exited; one that cannot be read is named in a gap, and the stop goes on. The heartbeat goes on through the wait, and a
-  second stop asked during it shares the first: one closing note, with the first stop's reason. A write after that wait,
+  second stop asked during it shares the first: one closing note, with the first stop's reason; a signal it came with
+  is still recorded as a stop no one asked for (SG1c). A write after that wait,
   or an event the operating system holds longer, is still not recorded; the next start's downtime gap covers the time the
   intake was not running.
 - **A write the intake could only see after its own thread stalled is one odù, not two** (SG2; the same experiment).

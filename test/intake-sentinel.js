@@ -556,4 +556,29 @@ it("SG1b: a second stop while the first waits out its settle shares it: one clos
   }
 });
 
+// SG1c (the close-out cold verify of 61122f6): a second stop during the settle wait was shared, its signal dropped, so a
+// stop no one asked for (TE2) that came while an asked stop settled left no intake_stop tampered mark.
+it("SG1c: a stop by a signal that comes while an asked stop waits out its settle is still recorded: the tampered mark names the signal, before the one closing note", async () => {
+  const { createServer } = require('../src/opon/intake/server');
+  const t = setup({});
+  const server = createServer({ home: t.home, router: t.router, stopSettleMs: 800, pollMs: 10 });
+  try {
+    assert.strictEqual((await server.start()).ok, true);
+    open(t, 'sg1c');
+    t.router.payload({ session_id: 'sg1c', hook_event_name: 'UserPromptSubmit', prompt: 'hold me', cwd: t.root }, { channel: 'command' });
+    await Promise.all([server.stop('asked'), server.stop('stopped by SIGTERM', { signal: 'SIGTERM' })]);
+    const ms = t.marks('sg1c');
+    const stop = ms.findIndex((m) => m.says === 'tampered' && m.detail.what === 'intake_stop');
+    const note = ms.findIndex((m) => m.target && m.target.kind === 'process' && m.target.name === 'intake' && m.says === 'exited');
+    assert.ok(stop >= 0, 'the signal is recorded: ' + JSON.stringify(ms.map((m) => [m.says, m.detail && m.detail.what])));
+    assert.strictEqual(ms[stop].detail.signal, 'SIGTERM');
+    assert.ok(note > stop, 'before the closing note');
+    assert.deepStrictEqual(ms.filter((m) => m.says === 'exited' && m.target && m.target.name === 'intake').map((m) => m.detail.reason), ['asked'], 'one closing note, the first stop\'s reason');
+  } finally {
+    await server.stop('test over');
+    rmrf(t.home);
+    rmrf(t.root);
+  }
+});
+
 runAll('intake-sentinel');

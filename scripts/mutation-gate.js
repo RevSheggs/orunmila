@@ -7682,8 +7682,8 @@ MUTANTS.push({
   "id": "SG1b-3 a second stop during the settle stops the router again",
   "file": "src/opon/intake/server.js",
   "test": "test/intake-sentinel.js",
-  "from": "    if (stopping) return stopping; // SG1:",
-  "to": "    if (false) return stopping; // SG1:",
+  "from": "    if (stopping) {\n      // SG1: a second stop",
+  "to": "    if (false) {\n      // SG1: a second stop",
   "fails": [
     "SG1b: a second stop while the first waits out its settle"
   ]
@@ -7976,6 +7976,28 @@ MUTANTS.push({
   "to": "if (pids.get(sock) === mine)",
   "fails": [
     "FV1c: a lookup that named no process is not kept"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1c-1 a second stop's signal is dropped again",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "      if (opts.signal && !stopOpts.signal) stopOpts.signal = opts.signal;\n      else if",
+  "to": "      if (false) stopOpts.signal = opts.signal;\n      else if",
+  "fails": [
+    "SG1c: a stop by a signal that comes while an asked stop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1c-2 the shared stop is given the first stop's options, not the shared copy",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "stopping = settleThenStop(reason, stopOpts);",
+  "to": "stopping = settleThenStop(reason, { ...stopOpts });",
+  "fails": [
+    "SG1c: a stop by a signal that comes while an asked stop"
   ]
 });
 

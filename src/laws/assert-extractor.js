@@ -72,11 +72,16 @@ const NEGATIVE_UNIVERSAL_RE = /\b(?:no other|nothing else|nowhere else|none of|n
  * you happened to write. So a claim carrying one of these needs a receipt that
  * could have enumerated the set, not one that merely found a member of it.
  */
-// LN1: what may stand before a numeral that names a place or a time (see ABSOLUTE_RE).
+// LN1: what may stand before a numeral that names a place or a time (see ABSOLUTE_RE). LN1b (Fable's cold check): only
+// a plural locator carries a list on ("lines 330 and 794"); after a singular one, `#`, `§` or LD, only the numeral right
+// after it is a name ("After PR 31, 16 call sites" is a count). Of numerals joined to another, only a version's or a
+// time's last part (`1.2.0`, `18:26`) and a date's day (`2026-12-07`) are names: a ratio or a range ("10/12", "3-5")
+// is a count.
 const LIST_SO_FAR = String.raw`(?:\d+\s*(?:[-–,]|and|or|to)\s*)*`;
 const NOT_A_NAME =
-  String.raw`(?<!(?<!\w)(?:lines?|ll?\.|sections?|pages?|pp?\.|chapters?|items?|steps?|issues?|PRs?|versions?|v|LD)\s*${LIST_SO_FAR})` +
-  String.raw`(?<![#§]\s*${LIST_SO_FAR})(?<!\d[-/.:–])`;
+  String.raw`(?<!(?<!\w)(?:lines|ll\.|sections|pages|pp\.|chapters|items|steps|issues|PRs|versions)\s*${LIST_SO_FAR})` +
+  String.raw`(?<!(?<!\w)(?:line|l\.|section|page|p\.|chapter|item|step|issue|PR|version|v|LD)\s*)` +
+  String.raw`(?<![#§]\s*)(?<!\d[.:])(?<!\d{4}-\d{1,2}-)`;
 const ABSOLUTE_RE = new RegExp(
   [
     String.raw`\b(?:all|every|each|any|none|neither|both|only|always|never|entire|whole|complete|exhaustive|everywhere|nowhere)\b`,

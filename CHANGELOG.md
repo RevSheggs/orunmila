@@ -137,9 +137,11 @@ change in what one means is named in this file first, in its release's upgrading
   "all and none need an enumeration" law (`no-absolute-without-enumeration`) took any number followed by a word for a
   count, so "checked against `spec/odu.schema.json` lines 330 and 794" read "330 and" as a count and drew the
   advisory. A number after line, section, chapter, page, item, step, issue, PR, `#`, `§`, version or LD (or their short
-  forms: `l.`, `ll.`, `p.`, `pp.`, `v`), the rest of its list or range included, and one joined to
-  another number (`2026-12-07`, `1.2.0`, `18:26`), is now read as a name. A count beside one still is one ("3 enum
-  values at lines 330 and 794"). The law still only advises.
+  forms: `l.`, `ll.`, `p.`, `pp.`, `v`), after a plural one the rest of its list or range too ("lines 330 and
+  794"), and a date's day or a version's or a time's last part (`2026-12-07`, `1.2.0`, `18:26`) is now read as a name.
+  A count is still one: beside a locator ("3 enum values at lines 330 and 794"), after a singular one's number ("After
+  PR 31, 16 call sites"), or as a ratio or a range ("10/12 tests", "3-5 places"). Not caught: a locator word used as a
+  plain noun before a count ("has lines 3 callers reach"). The law still only advises.
 - **The note of variables the starter did not use no longer grows without end, and `orunmila log delete` lists it**
   (ENV12). With the laws lock on, a project that keeps setting a refused variable added a line to
   `runtime/env-refused.jsonl` at every hook. At 256 KB the file now moves to `runtime/env-refused.1.jsonl`, replacing

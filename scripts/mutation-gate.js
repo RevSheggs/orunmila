@@ -8595,14 +8595,20 @@ MUTANTS.push(
 MUTANTS.push(
   {"id":"LN1-1 a number after a locator is read as a count again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"String.raw`${NOT_A_NAME}\\b\\d+\\s+\\w+`,","to":"String.raw`\\b\\d+\\s+\\w+`,","fails":["LN1: a number that names"]},
   {"id":"LN1-2 the rest of a list of line numbers is read as a count","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"const LIST_SO_FAR = String.raw`(?:\\d+\\s*(?:[-–,]|and|or|to)\\s*)*`;","to":"const LIST_SO_FAR = String.raw``;","fails":["LN1: a number that names"]},
-  {"id":"LN1-3 a date's or a version's last part is read as a count","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[-/.:–])`;","to":"`;","fails":["LN1: a number that names"]},
-  {"id":"LN1-4 every number after a space is taken for a name, so real counts go quiet","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[-/.:–])`;","to":"(?<!\\s)`;","fails":["LN1: a number that names"]},
+  {"id":"LN1-3 a date's or a version's last part is read as a count","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[.:])(?<!\\d{4}-\\d{1,2}-)`;","to":"`;","fails":["LN1: a number that names"]},
+  {"id":"LN1-4 every number after a space is taken for a name, so real counts go quiet","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[.:])(?<!\\d{4}-\\d{1,2}-)`;","to":"(?<!\\s)`;","fails":["LN1: a number that names"]},
 );
 
 // ENV12-DOCS (LD492): the documents name the note's older file and that log delete removes both
 MUTANTS.push(
   {"id":"ENV12-DOCS-1 SECURITY.md names only the current note file","file":"SECURITY.md","test":"test/docs-surfaces.js","from":"  `~/.orunmila/runtime/env-refused.jsonl` (at 256 KB it moves to\n  `env-refused.1.jsonl`, replacing the older one, so at most 512 KB is kept), on\n  the hook's error output","to":"  `~/.orunmila/runtime/env-refused.jsonl`, on\n  the hook's error output","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
   {"id":"ENV12-DOCS-2 the guide does not say log delete removes both","file":"docs/GUIDE.md","test":"test/docs-surfaces.js","from":"counts both files; `orunmila log delete` removes both.","to":"counts both files.","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
+);
+
+// LN1b (LD493): a singular locator names one numeral; a ratio or a range is a count
+MUTANTS.push(
+  {"id":"LN1-5 a singular locator carries a list on again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"|v|LD)\\s*)`","to":"|v|LD)\\s*${LIST_SO_FAR})`","fails":["LN1b: a count after a singular locator"]},
+  {"id":"LN1-6 a ratio's or a range's last part is a name again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[.:])","to":"(?<!\\d[-/.:–])","fails":["LN1b: a count after a singular locator"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

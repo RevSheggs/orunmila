@@ -406,6 +406,27 @@ it('LN1: a number that names a line, an issue, a date or a version is not read a
   assert.deepStrictEqual(fires('The fix in `src/laws/evaluate.js` is one additive field.'), ['one additive']);
 });
 
+// LN1b (Fable's cold check of LN1, 2026-12-07): LN1 silenced real counts. A list continues only after a plural locator
+// ("lines 330 and 794"), never after a singular one ("After PR 31, 16 call sites"), and a ratio or a range ("10/12",
+// "3-5") is a count: only a date's day, a version's or a time's last part is a name.
+it('LN1b: a count after a singular locator, or written as a ratio or a range, is still a count', () => {
+  const laws = CANON().filter((l) => l.id === 'no-absolute-without-enumeration');
+  const fires = (claimText) => evaluateTurn({ claimText, turnEvents: [], laws }).findings.map((f) => f.evidence.absolute_marker);
+  const cases = [
+    ['After PR 31, 16 call sites are left in `src/laws/evaluate.js`.', '16 call'],
+    ['Since #22, 4 callers are in `src/opon/intake/router.js`.', '4 callers'],
+    ['As of version 2, 16 call sites are in `src/laws/evaluate.js`.', '16 call'],
+    ['At line 404, 3 callers are in `src/laws/evaluate.js`.', '3 callers'],
+    ['The fix for #22 and 4 other defects is in `src/opon/intake/router.js`.', '4 other'],
+    ['`test/laws.js` is at 10/12 tests green.', '12 tests'],
+    ['`src/laws/evaluate.js` is changed in 3-5 places.', '5 places'],
+  ];
+  for (const [s, marker] of cases) {
+    assert.strictEqual(require('../src/laws/assert-extractor').extractAssertions(s).length, 1, `read as an assertion: ${s}`);
+    assert.deepStrictEqual(fires(s), [marker], s);
+  }
+});
+
 /**
  * REGRESSION — a real miss, caught by dogfooding this layer while building it.
  *

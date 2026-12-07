@@ -451,6 +451,21 @@ function listAgents() {
   return Object.values(REGISTRY).map((a) => ({ id: a.id, label: a.label }));
 }
 
+/**
+ * F10 (Fable's round 3, item 3e): the agent a session's record names. Rows carry `agent` (never `agent_id`), and a
+ * Sentinel row names the Sentinel (`fs-sentinel`), not the agent. So: the last of `events` (one session's rows) whose
+ * `agent` is an adapter's id; else the session header's `agent.name` (the intake's log); else null.
+ */
+function agentOf(events, header = null) {
+  const rows = Array.isArray(events) ? events : [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const a = rows[i] && rows[i].agent;
+    if (typeof a === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, a)) return a;
+  }
+  const named = header && header.agent && header.agent.name;
+  return typeof named === 'string' && named ? named : null;
+}
+
 /** Resolve where `install` should write this agent's hook config. */
 function configPath(adapter, { global, home, cwd }) {
   if (global && adapter.globalConfig) {
@@ -464,6 +479,7 @@ module.exports = {
   REGISTRY,
   getAdapter,
   listAgents,
+  agentOf,
   configPath,
   defaultFields,
   defaultClassifyTool,

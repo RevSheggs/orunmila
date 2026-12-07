@@ -65,6 +65,16 @@ it('BB9: with no verdict log the odù log is judged for this answer only, and it
   }
 });
 
+// F10 (Fable's round 3, item 3e): a session only in its session log names its agent from the log's header.
+it("F10: the verdicts' feedback names the agent the session header names, when the old log has no row of it", () => {
+  const base = tmpDir();
+  try {
+    assert.strictEqual(json({ ...home(base, { verdictLog: true }), ORUNMILA_FEEDBACK_FROM_VERDICTS: '1' }).agent, 'claude-code');
+  } finally {
+    rmrf(base);
+  }
+});
+
 it('BB9: without the flag the old path answers, unchanged, for a session the old event log has (Ship item 5)', () => {
   const base = tmpDir();
   try {

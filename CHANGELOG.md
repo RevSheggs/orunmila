@@ -117,6 +117,11 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Fixed
 
+- **`orunmila json` and `orunmila feedback` name the session's agent** (F10, from Fable's round 3). Their `agent` was
+  `null` for every session: it was looked for as `agent_id` on any row of the whole log, and rows carry `agent`. It is
+  now the agent the session's own rows name (never the Sentinel's `fs-sentinel`), else the session header's when the
+  session is only in the intake's log. `orunmila stats` no longer counts a session whose record opens on a Sentinel row
+  under `fs-sentinel`.
 - Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list later readable events separately as unverified.
 - Apply the claims-block switch to `laws --check`, matching the live gate.
 - Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn.

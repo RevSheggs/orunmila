@@ -6969,6 +6969,106 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F10-1 a Sentinel row is taken for the agent",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "if (typeof a === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, a)) return a;",
+  "to": "if (typeof a === 'string') return a;",
+  "fails": [
+    "F10: a session's agent",
+    "F10: json and the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-2 the first row naming an adapter, not the last",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "for (let i = rows.length - 1; i >= 0; i--) {",
+  "to": "for (let i = 0; i < rows.length; i++) {",
+  "fails": [
+    "F10: a session's agent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-3 the session header is never read",
+  "file": "src/capture/agents.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "return typeof named === 'string' && named ? named : null;",
+  "to": "return null;",
+  "fails": [
+    "F10: the verdicts' feedback"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-4 detectAgent reads the whole log, not the session's rows",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "rows = eventlog.readSession(sessionId);",
+  "to": "rows = eventlog.readAll();",
+  "fails": [
+    "F10: json and the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-5 the verdicts' feedback passes no header",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "detectAgent(sessionId, recs[0])",
+  "to": "detectAgent(sessionId)",
+  "fails": [
+    "F10: the verdicts' feedback"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-6 the feedback drop names no session",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    agent: detectAgent(sessionId),\n    reports,",
+  "to": "    agent: detectAgent(),\n    reports,",
+  "fails": [
+    "F10: json and the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-7 json's old path names no agent",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "agent: detectAgent(sessionId), reports, events",
+  "to": "agent: null, reports, events",
+  "fails": [
+    "F10: json and the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-8 stats takes the session's first row with any agent",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "return agentOf(eventsBySession.get(sessionId)) || 'unknown';",
+  "to": "return ((eventsBySession.get(sessionId) || []).find((e) => e.agent) || {}).agent || 'unknown';",
+  "fails": [
+    "F10: stats counts a session"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-9 an empty header name is taken for an agent",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "typeof named === 'string' && named ? named",
+  "to": "typeof named === 'string' ? named",
+  "fails": [
+    "F10: a session's agent"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

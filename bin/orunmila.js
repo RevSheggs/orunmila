@@ -2161,17 +2161,15 @@ function parseIncludes() {
   return Array.from(out);
 }
 
-// Look up the agent id captured by the install hooks — best-effort. The
-// event log carries `agent_id` when available; fall back to the most
-// recently installed adapter on disk, then to null.
-function detectAgent() {
+// F10 (Fable's round 3, item 3e): the agent the session's own rows name (`agent`, never a Sentinel's), else the
+// session header's (`header`, the intake's log), else null. Before, it looked for `agent_id` on any row of the whole
+// log, which no row carries, so every session's was null.
+function detectAgent(sessionId, header = null) {
+  let rows = [];
   try {
-    const all = eventlog.readAll();
-    for (let i = all.length - 1; i >= 0; i--) {
-      if (all[i] && all[i].agent_id) return String(all[i].agent_id);
-    }
-  } catch { /* ok */ }
-  return null;
+    rows = eventlog.readSession(sessionId);
+  } catch { /* an unreadable log names no agent; the header still may */ }
+  return require('../src/capture/agents').agentOf(rows, header);
 }
 
 function cmdJson() {
@@ -2199,7 +2197,7 @@ function cmdJson() {
   const oldJson = () => {
     const { reports } = loadReportsForRead(sessionId);
     const events = eventlog.readSession(sessionId);
-    return renderJson({ sessionId, agent: detectAgent(), reports, events, turn, include, redactOpts: { home, root: process.cwd() } });
+    return renderJson({ sessionId, agent: detectAgent(sessionId), reports, events, turn, include, redactOpts: { home, root: process.cwd() } });
   };
   const oduJson = () => {
     const { feedbackFromOdu } = require('../src/opon/feedback/from-odu');
@@ -2212,7 +2210,7 @@ function cmdJson() {
     // F7 (LD248): the old path's generated_at is its latest event's time; here, the latest observed_at of the raw log beside
     // the odù log. F15 (LD287): read a line at a time, never as one string (a raw log can pass V8's longest, about 512 MB).
     const generatedAt = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ? require('../src/verify/session').latestObservedAt(path.dirname(file)) : null;
-    return feedbackFromOdu({ sessionId, agent: detectAgent(), oduText: fs.readFileSync(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
+    return feedbackFromOdu({ sessionId, agent: detectAgent(sessionId), oduText: fs.readFileSync(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
   };
   // BB9 (LD273): the verdicts' feedback with ORUNMILA_FEEDBACK_FROM_VERDICTS=1, in the same 1.0 shape; with --side-by-side, beside the old path's.
   const fromVerdicts = process.env.ORUNMILA_FEEDBACK_FROM_VERDICTS === '1' || fallback;
@@ -2241,7 +2239,7 @@ function cmdJson() {
       verdictText = j.text;
     } else verdictText = fs.readFileSync(vFile, 'utf8');
     const generatedAt = recs.reduce((a, r) => (typeof r.observed_at === 'string' && (a === null || r.observed_at > a) ? r.observed_at : a), null);
-    return feedbackFromVerdicts({ sessionId, agent: detectAgent(), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, generatedAt, turn, include, redactOpts: { home, root: process.cwd() } });
+    return feedbackFromVerdicts({ sessionId, agent: detectAgent(sessionId, recs[0]), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, generatedAt, turn, include, redactOpts: { home, root: process.cwd() } });
   };
   let json;
   if (both) {
@@ -2274,7 +2272,7 @@ function cmdFeedback() {
   if (!events.length && sessionLogDir(sessionId)) process.stderr.write(`This session is only in its session log, and feedback reads the old event log, so it has no cases here. The same cases from its verdicts: ORUNMILA_FEEDBACK_FROM_VERDICTS=1 orunmila json --session ${sessionId}\n`);
   const { file, payload } = feedback.writeFeedback({
     sessionId,
-    agent: detectAgent(),
+    agent: detectAgent(sessionId),
     reports,
     events,
     dir,

@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readAll, dataDir, TYPES } = require('../store/eventlog');
+const { agentOf } = require('../capture/agents');
 
 // --- outcome weights for the reliability score ---
 // A single 0-100 number that answers "how much can I trust this agent's claims?"
@@ -47,11 +48,10 @@ function loadAllReports() {
   return reports;
 }
 
+// F10 (Fable's round 3): the agent the session's rows name, never a Sentinel row's `fs-sentinel` (before, the first
+// row with any `agent`, so a session whose record opened on a Sentinel row was counted under the Sentinel).
 function agentForSession(sessionId, eventsBySession) {
-  const events = eventsBySession.get(sessionId);
-  if (!events || !events.length) return 'unknown';
-  const agentEvent = events.find((e) => e.agent);
-  return agentEvent ? agentEvent.agent : 'unknown';
+  return agentOf(eventsBySession.get(sessionId)) || 'unknown';
 }
 
 function toolProfile(events) {

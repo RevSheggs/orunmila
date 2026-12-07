@@ -1011,4 +1011,51 @@ it('F9: stats with no reconciled turn still says how many events it holds, and h
   }
 });
 
+// F10 (Fable's round 3, item 3e): `json` and `feedback` named the agent from `agent_id` on any row of the whole log;
+// rows carry `agent` (87,877 of 87,877 on one user's machine, none with agent_id), so it was null for every session.
+// A Sentinel row names the Sentinel, never the agent; stats took a session's first row with `agent`, so a session
+// whose record opened on a Sentinel row was counted under fs-sentinel.
+const sentinelRow = (sid, ts) => JSON.stringify({ ts, session_id: sid, turn_id: 't1', agent: 'fs-sentinel', source: 'fs-sentinel', type: 'sentinel_watch', says: 'started' }) + '\n';
+
+it("F10: a session's agent is its last row naming an adapter, never the Sentinel or another session's; else the header's", () => {
+  assert.strictEqual(agents.agentOf([{ agent: 'claude-code' }, { agent: 'fs-sentinel' }]), 'claude-code');
+  assert.strictEqual(agents.agentOf([{ agent: 'cursor' }, { agent: 'claude-code' }, {}]), 'claude-code', 'the last one');
+  assert.strictEqual(agents.agentOf([{ agent: 'fs-sentinel' }, { agent: 'acme' }, { agent_id: 'claude-code' }]), null);
+  assert.strictEqual(agents.agentOf([], { agent: { name: 'claude-code', version: null } }), 'claude-code', 'the header');
+  assert.strictEqual(agents.agentOf([{ agent: 'cursor' }], { agent: { name: 'claude-code' } }), 'cursor', 'rows first');
+  for (const h of [null, {}, { agent: null }, { agent: { name: '' } }]) assert.strictEqual(agents.agentOf(undefined, h), null, JSON.stringify(h));
+});
+
+it('F10: json and the feedback drop name the session\'s agent, from its own rows, past a Sentinel row and another session', () => {
+  const home = fs.realpathSync(tmpHome());
+  try {
+    workThenIdle(home);
+    fs.appendFileSync(path.join(home, 'events.jsonl'), sentinelRow('WORK', '2026-12-07T12:00:00.000Z') + JSON.stringify({ ts: '2026-12-07T12:00:01.000Z', session_id: 'OTHER', turn_id: 't1', agent: 'cursor', source: 'hook', type: 'user_prompt', text: 'x' }) + '\n');
+    const j = cli(home, ['json', '--session', 'WORK']);
+    assert.strictEqual(j.status, 0, j.stdout + j.stderr);
+    assert.strictEqual(JSON.parse(j.stdout).agent, 'claude-code', j.stdout.slice(0, 300));
+    const dir = path.join(home, 'drop');
+    const f = cli(home, ['feedback', '--session', 'WORK', '--dir', dir]);
+    assert.strictEqual(f.status, 0, f.stdout + f.stderr);
+    const wrote = f.stdout.split('\n')[0];
+    assert.ok(wrote.startsWith('Wrote '), f.stdout);
+    assert.strictEqual(JSON.parse(fs.readFileSync(wrote.slice('Wrote '.length), 'utf8')).agent, 'claude-code');
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('F10: stats counts a session whose record opens on a Sentinel row under its agent, not under fs-sentinel', () => {
+  const home = tmpHome();
+  try {
+    fs.writeFileSync(path.join(home, 'events.jsonl'), sentinelRow('WORK', '2026-12-07T09:00:00.000Z'));
+    workThenIdle(home);
+    const r = cli(home, ['stats']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('--- claude-code (1 session, 1 turn) ---') && !r.stdout.includes('--- fs-sentinel'), r.stdout);
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll();

@@ -674,4 +674,66 @@ it('E4a: a path in a recorded hook event is redacted in trail --json, as the tra
   }
 });
 
+// E4b (Fable's D2): the trail page shows the recorded hook events, escaped; a session with none says why there may be
+// none; status says how many of the events captured are recorded hook events.
+function pageOf(home, session) {
+  const out = path.join(home, `${session}.html`);
+  const r = cli(home, ['trail', '--session', session, '--out', out]);
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  return fs.readFileSync(out, 'utf8');
+}
+
+it('E4b: the trail page lists the recorded hook events by name and count, each value escaped', () => {
+  const home = fs.realpathSync(tmpHome());
+  try {
+    workThenIdle(home);
+    run(RECORD, { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ ...B, session_id: 'WORK', hook_event_name: 'ConfigChange', source: 'project_settings', file_path: '<b>x</b>.json' }) });
+    const html = pageOf(home, 'WORK');
+    assert.ok(html.includes('Hook events recorded (2)'), html.slice(-3000));
+    assert.ok(html.includes('SessionEnd') && html.includes('ConfigChange') && html.includes('project_settings'));
+    assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;.json') && !html.includes('<b>x</b>'), 'escaped');
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('E4b: a page whose session has no recorded hook event says none were recorded and why there may be none', () => {
+  const home = fs.realpathSync(tmpHome());
+  try {
+    const env = { ORUNMILA_HOME: home };
+    run(HOOK('user-prompt-submit.js'), { env, input: JSON.stringify({ ...B, session_id: 'P', hook_event_name: 'UserPromptSubmit', prompt: 'x' }) });
+    run(HOOK('stop.js'), { env, input: JSON.stringify({ ...B, session_id: 'P', hook_event_name: 'Stop', last_assistant_message: 'ok' }) });
+    const html = pageOf(home, 'P');
+    assert.ok(html.includes('No hook events recorded for this session'), html.slice(-3000));
+    assert.ok(html.includes('2.1.64'));
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('E4b: the page counts each hook, names a row\'s subagent and turn, and shows at most 500 rows, saying so', () => {
+  const { renderSessionHtml } = require('../src/render/html');
+  const sub = { ts: 't0', hook: 'SubagentStop', at_turn: 't3', sub_agent_id: 'a1', sub_agent_type: 'Explore', fields: { tools: ['Read', 'Bash'] } };
+  const many = Array.from({ length: 500 }, (_, i) => ({ ts: `t${i + 1}`, hook: 'FileChanged', at_turn: null, fields: { event: 'change' } }));
+  const html = renderSessionHtml('S', [], { turns: [], hook_events: [sub, ...many], totals: {} });
+  assert.ok(html.includes('Hook events recorded (501)'), html.slice(-3000));
+  assert.ok(html.includes('SubagentStop 1 &middot; FileChanged 500'), 'count by hook');
+  assert.ok(html.includes('Explore a1') && html.includes('after or in t3') && html.includes('tools=<code>Read, Bash</code>'), 'row');
+  assert.ok(html.includes('before the first turn'), 'no turn yet');
+  assert.strictEqual(html.split('<span class="trail-channel">').length - 1, 500, 'rows shown');
+  assert.ok(html.includes('The first 500 of 501 are shown'), 'says so');
+});
+
+it('E4b: status says how many of the events captured are recorded hook events', () => {
+  const home = tmpHome();
+  try {
+    workThenIdle(home);
+    const r = cli(home, ['status']);
+    const n = readEvents(home).length;
+    assert.ok(r.stdout.includes(`Events captured: ${n} (4 of them recorded hook events)\n`), r.stdout);
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll();

@@ -226,6 +226,40 @@ function renderTrailSection(trail) {
   `;
 }
 
+/**
+ * E4b (1.2.0, Fable's D2): the session's recorded hook events (the recorder's rows; trail.hook_events): how many of each,
+ * then each one's time, the turn it fell in or after, its subagent, and its kept fields, every value escaped. None says
+ * so, with why there may be none, never a blank that reads as checked.
+ */
+const HOOK_ROWS_SHOWN = 500;
+function hookValue(v) {
+  if (Array.isArray(v)) return v.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
+  return v && typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+function renderHookEvents(trail) {
+  if (!trail) return '';
+  const list = Array.isArray(trail.hook_events) ? trail.hook_events : [];
+  if (!list.length) {
+    return `<h2 class="trail-h">Hook events recorded</h2>
+  <p class="dim">No hook events recorded for this session. The recorder runs only where <code>orunmila install</code> wired it (Claude Code 2.1.64 and later, with the version known), and a trail read from the intake's log does not carry them.</p>`;
+  }
+  const counts = new Map();
+  for (const h of list) counts.set(h.hook, (counts.get(h.hook) || 0) + 1);
+  const byName = [...counts].map(([k, n]) => `${esc(k)} ${n}`).join(' &middot; ');
+  const rows = list.slice(0, HOOK_ROWS_SHOWN).map((h) => {
+    const fields = Object.entries(h.fields || {}).map(([k, v]) => `${esc(k)}=<code>${esc(hookValue(v))}</code>`).join(' ');
+    const who = h.sub_agent_id ? ` <span class="sub-agent">${esc(h.sub_agent_type || 'subagent')} ${esc(h.sub_agent_id)}</span>` : '';
+    return `<div class="trail-row"><span class="trail-channel">${esc(h.hook)}</span><span class="dim">${esc(h.ts || '')} &middot; ${h.at_turn ? `after or in ${esc(h.at_turn)}` : 'before the first turn'}</span>${who} <span class="trail-label">${fields}</span></div>`;
+  }).join('\n');
+  const more = list.length > HOOK_ROWS_SHOWN ? `<p class="dim">The first ${HOOK_ROWS_SHOWN} of ${list.length} are shown; <code>orunmila trail --json</code> holds them all.</p>` : '';
+  return `<h2 class="trail-h">Hook events recorded (${list.length})</h2>
+  <p class="dim">Claude Code's other hook events, as the recorder kept them: names, ids, paths and counts; text that carries content as its length only. Recorded, not judged: no claim is checked against them. ${byName}</p>
+  <details class="turn trail-turn"><summary>Every recorded event, in order</summary>
+  ${rows}
+  ${more}
+  </details>`;
+}
+
 function renderClaim(c) {
   const color = COLORS[c.outcome] || '#999';
   const hints = (c.causeHints || []).length
@@ -526,6 +560,8 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
   ${visualBlock}
 
   ${renderTrailSection(trail)}
+
+  ${renderHookEvents(trail)}
 
   <h2 class="trail-h">Claim vs. record</h2>
   <p class="dim">Each turn's claims set beside what the record shows. A finding means &ldquo;recheck this&rdquo;, not &ldquo;the agent lied&rdquo;: the evidence may sit outside what Orunmila sees.</p>

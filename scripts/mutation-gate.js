@@ -6326,6 +6326,130 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-E4b-1 the page leaves the recorded events out",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "  ${renderHookEvents(trail)}\n",
+  "to": "",
+  "fails": [
+    "E4b: the trail page lists",
+    "E4b: a page whose session",
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-2 a recorded value is not escaped",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "=<code>${esc(hookValue(v))}</code>",
+  "to": "=<code>${hookValue(v)}</code>",
+  "fails": [
+    "E4b: the trail page lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-3 the heading drops the count",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "<h2 class=\"trail-h\">Hook events recorded (${list.length})</h2>",
+  "to": "<h2 class=\"trail-h\">Hook events recorded</h2>",
+  "fails": [
+    "E4b: the trail page lists",
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-4 a session with none shows a blank",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "  if (!list.length) {\n    return `",
+  "to": "  if (!list.length) {\n    return '' + `<!-- -->`; `",
+  "fails": [
+    "E4b: a page whose session"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-5 no count by hook",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "Recorded, not judged: no claim is checked against them. ${byName}",
+  "to": "Recorded, not judged: no claim is checked against them.",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-6 every row is shown, no cap",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "const rows = list.slice(0, HOOK_ROWS_SHOWN).map(",
+  "to": "const rows = list.map(",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-7 the cap is not said",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "const more = list.length > HOOK_ROWS_SHOWN ?",
+  "to": "const more = false ?",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-8 the subagent is not named",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "const who = h.sub_agent_id ?",
+  "to": "const who = false ?",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-9 the turn is not named",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "${h.at_turn ? `after or in ${esc(h.at_turn)}` : 'before the first turn'}",
+  "to": "${'before the first turn'}",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-10 status counts every row as a recorded event",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "all.filter((e) => e.type === eventlog.TYPES.HOOK_EVENT).length",
+  "to": "all.filter(() => true).length",
+  "fails": [
+    "E4b: status says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-11 status leaves the count out",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "${recordedRows ? ` (${recordedRows} of them recorded hook events)` : ''}",
+  "to": "",
+  "fails": [
+    "E4b: status says"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

@@ -1181,7 +1181,9 @@ function cmdStatus() {
   }
 
   console.log(`Event log: ${eventlog.logPath()}`);
-  console.log(`Events captured: ${all.length}`);
+  // E4b (Fable's D2): the recorder's rows are captured too, but are not a turn's evidence; say how many.
+  const recordedRows = all.filter((e) => e.type === eventlog.TYPES.HOOK_EVENT).length;
+  console.log(`Events captured: ${all.length}${recordedRows ? ` (${recordedRows} of them recorded hook events)` : ''}`);
   console.log(`Log size: ${logSizeKB()} KB`);
   console.log(`Sessions seen: ${sessions.size}`);
   if (sessions.size) console.log(`Most recent session: ${eventlog.latestSessionId()}`);

@@ -31,6 +31,9 @@ change in what one means is named in this file first, in its release's upgrading
   and takes only the recorder's own entries out where it lacks one; your own hooks and Orunmila's capture hooks are not
   touched. With no version known it writes none and changes none, and says how to give one. To get them on an existing
   install: update, then run `orunmila install`. `orunmila uninstall` takes them out with the rest.
+- **`orunmila status`'s `Events captured: N` line can end in ` (M of them recorded hook events)`** when the log holds
+  any. N still counts every event. A script reading the number should read the digits after the colon, not the rest of
+  the line.
 - **`orunmila install` run again changes the matcher of Orunmila's own PreToolUse hook** from `Write|Edit|MultiEdit` to
   `Write|Edit|MultiEdit|NotebookEdit`, and says so, so a NotebookEdit's notebook is snapshotted before it changes. Only an
   entry running Orunmila's `pre-tool-use.js` with exactly the old matcher is changed; one you edited is left as it is.
@@ -60,7 +63,10 @@ change in what one means is named in this file first, in its release's upgrading
   no claim is judged on it, and recording never starts a turn. It prints nothing. A recorded event is not activity: a
   session holding only recorded rows (Claude Code opened and closed with no prompt) is never the "most recent session"
   while one with work exists, and `orunmila prune` drops it before any session with work. `orunmila trail --json`
-  lists a session's recorded events as `hook_events`, with their count in `totals`. `orunmila install` wires it (E3) to
+  lists a session's recorded events as `hook_events`, with their count in `totals`; the trail page has a "Hook events
+  recorded" section after the complete trail, with how many of each, then each event's time, turn, subagent and kept
+  fields (the first 500; a session with none says so, and why there may be none), and `orunmila status` says how many
+  of the events captured are recorded hook events (E4). `orunmila install` wires it (E3) to
   each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the agent; from Claude
   Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are never hooked: a hook
   there replaces Claude Code's own worktree handling.

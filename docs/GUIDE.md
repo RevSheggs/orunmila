@@ -964,7 +964,10 @@ subagents, tasks, compaction, config, folder and file changes, model switches,
 MCP elicitations and the rest. The recorder runs in the background
 (`async: true`), so it never slows or steers the agent, and keeps one
 `hook_event` row per event: names, ids, paths and counts, and text that
-carries content as its length only (SCHEMA.md). WorktreeCreate and
+carries content as its length only (SCHEMA.md). The trail page lists them
+under "Hook events recorded", `orunmila trail --json` as `hook_events`, and
+`orunmila status` says how many there are. They are recorded, not judged: no
+claim is checked against them. WorktreeCreate and
 WorktreeRemove are never hooked: a hook there replaces Claude Code's own
 worktree handling. With the version unknown, install writes only the five.
 

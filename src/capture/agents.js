@@ -556,6 +556,48 @@ const REGISTRY = {
     classifyTool: (name, input) => (/^read_many_files$/i.test(String(name || '')) ? 'pattern_read' : defaultClassifyTool(name, input)),
   }),
 
+  // Qwen Code (QwenLM/qwen-code). N1 (agent adapters round, 2026-12-07): its hooks as documented
+  // (qwenlm.github.io/qwen-code-docs/en/users/features/hooks/ and its tools pages, each last updated 2026-11-13, read
+  // 2026-12-07). Claude Code's shape: { hooks: { <Event>: [{ matcher, hooks: [{ type: 'command', command, name, timeout }]
+  // }] } } in .qwen/settings.json, timeouts in seconds, `name` so /hooks can turn one off, Stop's last_assistant_message.
+  // Tools are Gemini CLI's lineage with their own parameters: write_file and edit (file_path), run_shell_command,
+  // grep_search and glob (pattern, path), list_directory (path), read_many_files (paths, include). No hook payload states
+  // a command's exit code, so none is invented. A plain line a prompt hook prints is added to the model's context, so
+  // every hook prints nothing (AD4). Project hooks run once approved in Qwen Code (installNote).
+  'qwen-code': withDefaults({
+    id: 'qwen-code',
+    label: 'Qwen Code',
+    config: { dir: '.qwen', file: 'settings.json' },
+    layout: 'groups',
+    timeout: 30, // seconds (Qwen's unit; its default is 60; 1000 or more would be read as milliseconds)
+    hookName: true,
+    silent: true,
+    exitNeverInvented: true,
+    events: {
+      prompt: 'UserPromptSubmit',
+      preTool: 'PreToolUse',
+      postTool: ['PostToolUse', 'PostToolUseFailure'],
+      stop: 'Stop',
+    },
+    // Anchored, since an unanchored "edit" also matches any tool whose name holds it (Qwen's matcher rules).
+    preToolMatcher: '^(write_file|edit)$',
+    stopCarriesFinalText: true,
+    installNote: 'Qwen Code runs a project\'s hooks only once you approve them when it asks (a run with -p or --acp never asks, and loads none); /hooks in Qwen Code lists Orunmila\'s.',
+    fields: {
+      // The response's keys are not documented: its text is read as Gemini CLI's is, with no code unless the text
+      // states one on a line of its own.
+      toolResponse: (p) => {
+        const r = p.tool_response;
+        if (r && typeof r === 'object' && (typeof r.llmContent === 'string' || typeof r.returnDisplay === 'string')) return geminiResponse(r);
+        return r && typeof r === 'object' ? r : (typeof r === 'string' ? { output: r } : {});
+      },
+      // grep_search and glob name a folder `path` beside their `pattern`: the pattern is what they read by.
+      filePath: (input) => (defaultFields.pattern(input) ? null : defaultFields.filePath(input)),
+      pattern: (input) => defaultFields.pattern(input) || [].concat(input.paths || [], input.include || []).join(' ') || null,
+    },
+    classifyTool: (name, input) => (/^read_many_files$/i.test(String(name || '')) ? 'pattern_read' : defaultClassifyTool(name, input)),
+  }),
+
   // Generic — a fallback for any agent that can be configured to run a command
   // per lifecycle event with a JSON payload on stdin. Uses the most permissive
   // field defaults. This is the "no extra work" path the project promises: an

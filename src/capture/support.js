@@ -32,6 +32,7 @@ const SUPPORT = {
   'gemini-cli': { status: 'experimental', words: SIMULATED },
   codex: { status: 'experimental', words: SIMULATED },
   antigravity: { status: 'experimental', words: SIMULATED },
+  'qwen-code': { status: 'experimental', words: SIMULATED },
   generic: { status: 'experimental', words: SAMPLE },
   continue: { status: 'experimental', words: SENTINEL_ONLY('Continue') },
   aider: { status: 'experimental', words: SENTINEL_ONLY('Aider') },

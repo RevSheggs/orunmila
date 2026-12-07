@@ -213,7 +213,7 @@ your `.env` values and names where each one is, never the value.
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
 | Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
-| Codex, Gemini CLI, Antigravity | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Codex, Gemini CLI, Antigravity, Qwen Code | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
 | Generic | Experimental: built, tested only with sample data; results may be wrong. |
 | Aider, Continue | Experimental, sentinel only: neither has hooks Orunmila can use, so `orunmila install` writes nothing for them and `orunmila watch-fs` records their file changes. |
 | Windsurf | No adapter exists. |

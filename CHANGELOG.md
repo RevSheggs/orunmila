@@ -177,6 +177,11 @@ change in what one means is named in this file first, in its release's upgrading
   agent's mid-turn message is. Gemini CLI's `grep_search`, `glob` and `search_file_content` keep their pattern as the
   read's path (AS2b had replaced it with their `dir_path`), and a pattern comes before a `read_many_files`-style
   `include`.
+- **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `PostToolUseFailure` and `Stop` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
+  claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code runs a project's hooks only once you
+  approve them. Its docs state no exit code for a command, so none is recorded unless stated; a failed call is flagged.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: these three adapters

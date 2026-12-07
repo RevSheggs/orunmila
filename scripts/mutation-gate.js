@@ -3157,6 +3157,13 @@ const MUTANTS = [
   { id: 'AS3b-8 an exit code invented for a new adapter', file: 'src/capture/core.js', test: 'test/agents.js',
     from: 'code === null && failed && !adapter.exitNeverInvented ? 1 : code;', to: 'code === null && failed ? 1 : code;',
     fails: ['AS3 connector: Antigravity records its ask once a turn though PreInvocation fires before every model call, answers JSON, and marks its transcript claim unconfirmed'] },
+  // N1: Qwen Code.
+  { id: "ASN1-1 a Qwen grep_search's path replaces its pattern", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'filePath: (input) => (defaultFields.pattern(input) ? null : defaultFields.filePath(input)),', to: 'filePath: (input) => defaultFields.filePath(input),',
+    fails: ['N1 connector: Qwen Code pattern reads keep their pattern, read_many_files is a pattern read, a PostToolUseFailure is failed with no invented code, and no hook prints'] },
+  { id: 'ASN1-2 no Qwen hook on PostToolUseFailure', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "postTool: ['PostToolUse', 'PostToolUseFailure'],\n      stop: 'Stop',\n    },\n    // Anchored", to: "postTool: 'PostToolUse',\n      stop: 'Stop',\n    },\n    // Anchored",
+    fails: ['N1 cli: install --agent qwen-code writes .qwen/settings.json groups, named, in seconds, an anchored write matcher, keeps other settings, and says hooks need approval'] },
   { id: 'AS3b-9 an unknown before-state graded as a new file', file: 'src/reconcile/matcher.js', test: 'test/agents.js',
     from: '  if (e && e.before_unknown === true) return false;\n', to: '',
     fails: ['AS3b matcher: a write whose before-state is unknown is not taken for a new file, so a small diff is not graded a stub'] },

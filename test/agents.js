@@ -641,6 +641,52 @@ it('AS3b matcher: a write whose before-state is unknown is not taken for a new f
   assert.deepStrictEqual(grade({ ...write, before_unknown: true }), ['verified'], 'before unknown: the file may be long, so no stub grade');
 });
 
+// --- Qwen Code adapter (N1, 2026-12-07) ----------------------------------------
+
+it('N1 cli: install --agent qwen-code writes .qwen/settings.json groups, named, in seconds, an anchored write matcher, keeps other settings, and says hooks need approval', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  fs.mkdirSync(path.join(work, '.qwen'), { recursive: true });
+  fs.writeFileSync(path.join(work, '.qwen', 'settings.json'), JSON.stringify({ model: { name: 'qwen3-coder' } }));
+  for (let i = 0; i < 2; i++) {
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'qwen-code'], env: { ORUNMILA_HOME: home }, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(/approve/.test(r.stdout), r.stdout);
+  }
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.qwen', 'settings.json'), 'utf8'));
+  assert.deepStrictEqual(cfg.model, { name: 'qwen3-coder' });
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'UserPromptSubmit']);
+  assert.strictEqual(cfg.hooks.PreToolUse.length, 1, 'not doubled');
+  assert.strictEqual(cfg.hooks.PreToolUse[0].matcher, '^(write_file|edit)$');
+  const h = cfg.hooks.Stop[0].hooks[0];
+  assert.deepStrictEqual([h.type, h.name, h.timeout], ['command', 'orunmila-stop', 30]);
+  rmrf(home);
+  rmrf(work);
+});
+
+it('N1 connector: Qwen Code pattern reads keep their pattern, read_many_files is a pattern read, a PostToolUseFailure is failed with no invented code, and no hook prints', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['qwen-code', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev) => ({ session_id: 'QW1', transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: ev, permission_mode: 'default' });
+  const outs = [];
+  outs.push(C('prompt', { ...common('UserPromptSubmit'), prompt: 'look for needles' }));
+  outs.push(C('postTool', { ...common('PostToolUse'), tool_name: 'grep_search', tool_input: { pattern: 'needle', path: path.join(work, 'src'), glob: '*.js' }, tool_response: {} }));
+  outs.push(C('postTool', { ...common('PostToolUse'), tool_name: 'read_many_files', tool_input: { paths: ['src/a.js', 'README.md'] }, tool_response: {} }));
+  outs.push(C('postTool', { ...common('PostToolUse'), tool_name: 'list_directory', tool_input: { path: path.join(work, 'src') }, tool_response: {} }));
+  outs.push(C('postTool', { ...common('PostToolUseFailure'), tool_name: 'run_shell_command', tool_input: { command: 'npm test' }, error: 'Command failed', tool_use_id: 'c9' }));
+  outs.push(C('stop', { ...common('Stop'), stop_hook_active: false, last_assistant_message: 'Found two needles.' }));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Qwen hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  assert.deepStrictEqual(ev.filter((e) => e.type === 'file_read').map((e) => [e.path, e.read_kind]), [['needle', 'pattern'], ['src/a.js README.md', 'pattern'], [path.join(work, 'src'), 'full']]);
+  const cmd = ev.find((e) => e.type === 'command_run');
+  assert.deepStrictEqual([cmd.command, cmd.failed, cmd.exit_code], ['npm test', true, null]);
+  assert.strictEqual(ev.find((e) => e.type === 'turn_claim').text, 'Found two needles.');
+  rmrf(home);
+  rmrf(work);
+});
+
 // --- Antigravity adapter -----------------------------------------------------
 
 it('agents: antigravity field accessors read nested toolCall payloads', () => {

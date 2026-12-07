@@ -150,8 +150,9 @@ it("DOC6: docs/START.md has each part the brief asks for, the README's first tab
 
 it("DOC6 (lines 727-732): the support table is the same in START.md, the README and the guide, and says what src/capture/support.js says", () => {
   const { supportOf } = require('../src/capture/support');
-  // AD3, AS4 (2026-12-07): the rows as the agent adapters round left them.
-  const rows = (text) => text.split('\n').filter((l) => /^\| (Claude Code|Cursor|Codex, Gemini CLI, Antigravity|Generic|Aider, Continue|Windsurf) \| [A-Z]/.test(l));
+  // AD3, AS4 (2026-12-07): the rows as the agent adapters round left them; the simulated agents' row grows with the
+  // round (N1 on), and DOC7 below holds it to the registry.
+  const rows = (text) => text.split('\n').filter((l) => /^\| (Claude Code|Cursor|Codex, [^|]+|Generic|Aider, Continue|Windsurf) \| [A-Z]/.test(l));
   const start = rows(read('docs/START.md'));
   assert.strictEqual(start.length, 6);
   assert.deepStrictEqual(rows(read('README.md')), start);
@@ -161,6 +162,27 @@ it("DOC6 (lines 727-732): the support table is the same in START.md, the README 
   for (const w of ['tested on real sessions', "Cursor's command-line agent", 'test 49', 'the Closeout Gate, whose block arrives as an automatic follow-up message', 'not yet run there']) assert.ok(start[1].includes(w) && supportOf('cursor').words.includes(w), `Cursor row: ${w}`);
   assert.ok(start[2].includes('tested against a simulation built from each one\'s hook documentation') && start[2].includes('not yet run on a real session'));
   assert.ok(start[4].includes('sentinel only') && start[5].includes('No adapter exists'));
+});
+
+// DOC7 (agent adapters round, N1, 2026-12-07): adding Qwen Code passed every suite before any document named it. One
+// copy of the list of agents (the registry), and the docs held to it: each adapter is in START's support table under its
+// label, and in the guide's per-agent table under its id, each table's status words matching support.js.
+it('DOC7 (N1): every adapter in the registry is in the support table by its label and in the guide\'s per-agent table by its id', () => {
+  const { listAgents } = require('../src/capture/agents');
+  const { supportOf } = require('../src/capture/support');
+  const support = read('docs/START.md').split('\n').filter((l) => /^\| [A-Z][^|]* \| [A-Z]/.test(l));
+  const labelsIn = (row) => row.split('|')[1].trim().split(', ');
+  const guide = read('docs/GUIDE.md').split('\n');
+  const missing = [];
+  for (const { id, label } of listAgents()) {
+    const name = id === 'generic' ? 'Generic' : label;
+    const row = support.find((r) => labelsIn(r).includes(name));
+    if (!row) missing.push(`START support table: ${name}`);
+    else if (supportOf(id).status === 'experimental' && !/Experimental/.test(row)) missing.push(`START: ${name} is experimental in support.js`);
+    // The id cell opens with the id in backticks ("`claude-code` (default)").
+    if (!guide.some((l) => l.startsWith('| ') && l.split('|')[2] && l.split('|')[2].trim().startsWith(`\`${id}\``))) missing.push(`guide per-agent table: \`${id}\``);
+  }
+  assert.deepStrictEqual(missing, []);
 });
 
 it("SW4 (the close-out's sweep): the help names both agents the Closeout Gate runs for", () => {

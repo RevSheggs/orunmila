@@ -368,8 +368,8 @@ agent's own description of the change was accurate, whether a claimed test
 run actually happened and passed, or whether something got changed that was
 never mentioned at all.
 
-That gap is what orunmila fills. It's the layer on top of activity logging,
-not a replacement for it.
+Orunmila checks those three things. It sits on top of activity logging, not
+in place of it.
 
 Other tools now check an agent's claims too, mostly "tests pass" against the
 commands its hooks or transcript recorded. That record is the agent's own
@@ -1321,12 +1321,11 @@ proven plumbing this project builds on rather than reinvents.
 Checking the agent's claims is no longer rare. Several small tools stop a
 Claude Code turn that says "tests pass" with no test run behind it, and some
 re-run the checks or ask a second agent to. They read the agent's own record.
-What Orunmila adds is a second witness the agent does not control, set beside
-the first event by event, with fixed rules instead of a model, a tamper-evident
-log, and a verifier anyone can run. Container and kernel tools (StrongDM's
-Leash, Perplexity's numbat) see more than the Sentinel does, including which
-process wrote a file; they do not, as far as we know, check what the agent
-said it did.
+Orunmila's way is a second witness the agent does not control, set beside the
+first event by event, at user level on Windows, Linux and macOS, with fixed
+rules instead of a model, a tamper-evident log, and a verifier anyone can run.
+Container and kernel tools (StrongDM's Leash, Perplexity's numbat) see more
+than the Sentinel does, including which process wrote a file.
 
 ## Further reading
 

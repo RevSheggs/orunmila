@@ -13,7 +13,8 @@
 > optional LLM judge of §4, §10 and M9 is not part of it. The free tool stays
 > free; later outputs are paid products beside it (the Ọ̀pẹ̀lẹ̀ harness, then team
 > and compliance features), never a paid record format or verifier. Windsurf has no adapter. The tool can now
-> refuse a turn (the Closeout Gate), which §4 ruled out for v1.
+> refuse a turn (the Closeout Gate), which §4 ruled out for v1. Its sentences about other tools date from its writing
+> and were not re-checked.
 
 # PRD: Orunmila — Claim-vs-Reality Verification for AI Coding Agents
 

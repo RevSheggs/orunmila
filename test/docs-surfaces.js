@@ -277,4 +277,23 @@ it("GATE5 (LD416): the guide, the changelog's 1.1.0 section and SKILL.md name th
   assert.ok(section.includes('--include-sub-agents'), "the changelog names the checker's flag");
 });
 
+// CR1 (O, 2026-12-06: "'First' narrows again - remove across board, add it to the claim-reality slice"): no shipped
+// sentence ranks Orunmila against other tools or calls it first or only; each says what it does instead.
+it('CR1: the guide, the gate skill, gate.js and the PRD say what Orunmila does, never that it is first, only or alone', () => {
+  // One line of prose per file: line breaks, a comment's leading `*` and a blockquote's leading `>` read as a space.
+  const flat = (f) => read(f).replace(/\n[ \t]*>[ \t]?/g, '\n').replace(/[ \t]*\n[ \t]*/g, ' ').replace(/\s*\*\s*/g, ' ');
+  const gone = {
+    'docs/GUIDE.md': ['That gap is what orunmila fills', 'they do not, as far as we know, check what the agent said it did', 'What Orunmila adds is'],
+    'skills/closeout-gate-setup/SKILL.md': ['Most verification tooling tells you afterwards', 'No other agent exposes a hook'],
+    'src/laws/gate.js': ['first and only path'],
+  };
+  const there = {
+    'docs/GUIDE.md': ['Orunmila checks those three things. It sits on top of activity logging, not in place of it.', "Orunmila's way is a second witness the agent does not control"],
+    'skills/closeout-gate-setup/SKILL.md': ['The gate runs for these two agents only; for the others Orunmila installs the Stain Map'],
+    'docs/PRD.md': ['Its sentences about other tools date from its writing and were not re-checked.'],
+  };
+  for (const [f, list] of Object.entries(gone)) assert.deepStrictEqual(list.filter((s) => flat(f).includes(s)), [], `${f} still says it`);
+  for (const [f, list] of Object.entries(there)) assert.deepStrictEqual(list.filter((s) => !flat(f).includes(s)), [], `${f} lacks it`);
+});
+
 runAll('docs-surfaces');

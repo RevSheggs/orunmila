@@ -180,6 +180,14 @@ change in what one means is named in this file first, in its release's upgrading
   later hook-recorded write in the same turn makes it stale for closeout.
   The gate names the write and the Stain Map shows both pieces of evidence.
 
+### Changed
+
+- **No shipped sentence ranks Orunmila against other tools any more** (CR1). The guide's "That gap is what orunmila
+  fills" and its prior-art line that container and kernel tools "do not, as far as we know, check what the agent said
+  it did", and the gate skill's "Most verification tooling tells you afterwards" and "No other agent exposes a hook
+  that can answer a turn's end", now say what Orunmila does and for which agents. The PRD's header says its sentences
+  about other tools were not re-checked. `npm test` holds each of them (docs-surfaces, CR1).
+
 ## [1.1.1] — 2026-12-04
 
 A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.

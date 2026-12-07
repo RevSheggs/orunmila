@@ -7,7 +7,8 @@
  *
  * Everything else in src/laws/ reads history. This is the part that speaks
  * while the agent is still working, on the Stop hook, before a turn is allowed
- * to end. It is orunmila's first and only path that can refuse anything, and it
+ * to end, and it decides whether a turn is refused (Claude Code's Stop hook here;
+ * Cursor's stop hook through src/capture/cursor/law-gate.js, which calls it). It
  * is deliberately built OUTSIDE src/capture/, which remains observe-only and
  * exits zero forever. Nothing here changes what the capture layer does.
  *

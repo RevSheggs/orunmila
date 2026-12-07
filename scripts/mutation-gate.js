@@ -8001,6 +8001,72 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "CLR1-1 the guide says Orunmila fills the gap",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "Orunmila checks those three things. It sits",
+  "to": "That gap is what orunmila fills. It sits",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-2 the prior art says what Orunmila adds",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "Orunmila's way is a second witness",
+  "to": "What Orunmila adds is a second witness",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-3 the gate skill says no other agent has the hook",
+  "file": "skills/closeout-gate-setup/SKILL.md",
+  "test": "test/docs-surfaces.js",
+  "from": "is not shown. The gate runs for these two agents only;",
+  "to": "is not shown. No other agent exposes a hook that can answer a turn's end;",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-4 gate.js calls itself the first and only path",
+  "file": "src/laws/gate.js",
+  "test": "test/docs-surfaces.js",
+  "from": " * to end, and it decides whether a turn is refused",
+  "to": " * to end. It is orunmila's first and only path that can refuse anything, and it decides whether a turn is refused",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-5 the PRD does not say its comparisons are unchecked",
+  "file": "docs/PRD.md",
+  "test": "test/docs-surfaces.js",
+  "from": "Its sentences about other tools date from its writing",
+  "to": "Its notes date from its writing",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-6 the gate skill says verification tooling tells you afterwards",
+  "file": "skills/closeout-gate-setup/SKILL.md",
+  "test": "test/docs-surfaces.js",
+  "from": "The Closeout Gate runs on the Stop hook, **before a turn is allowed to end**,",
+  "to": "Most verification tooling tells you afterwards. The Closeout Gate runs on the Stop hook, **before a turn is allowed to end**,",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

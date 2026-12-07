@@ -8591,6 +8591,14 @@ MUTANTS.push(
   {"id":"ENV12-4 log delete removes the runtime folder with the installed copy","file":"src/store/legacy.js","test":"test/starter.js","from":", path.join('runtime', 'env-refused.jsonl'), path.join('runtime', 'env-refused.1.jsonl')];","to":", 'runtime'];","fails":["#12: the refused-variable log moves aside at its cap"]},
 );
 
+// LN1 (LD490): a numeral that names a line, an issue, a date or a version is not a count
+MUTANTS.push(
+  {"id":"LN1-1 a number after a locator is read as a count again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"String.raw`${NOT_A_NAME}\\b\\d+\\s+\\w+`,","to":"String.raw`\\b\\d+\\s+\\w+`,","fails":["LN1: a number that names"]},
+  {"id":"LN1-2 the rest of a list of line numbers is read as a count","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"const LIST_SO_FAR = String.raw`(?:\\d+\\s*(?:[-–,]|and|or|to)\\s*)*`;","to":"const LIST_SO_FAR = String.raw``;","fails":["LN1: a number that names"]},
+  {"id":"LN1-3 a date's or a version's last part is read as a count","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[-/.:–])`;","to":"`;","fails":["LN1: a number that names"]},
+  {"id":"LN1-4 every number after a space is taken for a name, so real counts go quiet","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[-/.:–])`;","to":"(?<!\\s)`;","fails":["LN1: a number that names"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

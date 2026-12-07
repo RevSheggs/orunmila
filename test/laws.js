@@ -383,6 +383,29 @@ it('absolutes law: a grep can never license "all" — the claim is refused', () 
   assert.strictEqual(res.findings.length > 0, true, 'an absolute on a grep is unlicensed');
 });
 
+// LN1 (the 2026-12-06 reply session): "checked against spec/odu.schema.json lines 330 and 794" was read as a count
+// ("330 and"). A number that names a place (after line, §, page, item, step, issue, PR, #, version, LD, with the rest
+// of its list or range) or is part of a date, version or time is not a count. A count beside one still is.
+it('LN1: a number that names a line, an issue, a date or a version is not read as a count; a count beside one still is', () => {
+  const laws = CANON().filter((l) => l.id === 'no-absolute-without-enumeration');
+  const fires = (claimText) => evaluateTurn({ claimText, turnEvents: [], laws }).findings.map((f) => f.evidence.absolute_marker);
+  for (const s of [
+    'The field is checked against `spec/odu.schema.json` lines 330 and 794.',
+    'The check sits in `src/laws/evaluate.js` lines 404-417 and 178, 179 or 184 of it.',
+    'The fix for #22 lives in `src/opon/intake/router.js`.',
+    '`src/opon/intake/router.js` has the fix for #22 and PR 31 since issue 22 was filed.',
+    '`src/opon/intake/router.js` is from 2026-12-07 evening.',
+    '`src/opon/intake/router.js` is in the 1.2.0 release.',
+  ]) {
+    // Each is read as an assertion, so the law could fire on it: a sentence the reader skips would prove nothing here.
+    assert.strictEqual(require('../src/laws/assert-extractor').extractAssertions(s).length, 1, `read as an assertion: ${s}`);
+    assert.deepStrictEqual(fires(s), [], s);
+  }
+  assert.deepStrictEqual(fires('`spec/odu.schema.json` has 3 enum values at lines 330 and 794.'), ['3 enum']);
+  assert.deepStrictEqual(fires('`src/laws/evaluate.js` has 16 call sites.'), ['16 call']);
+  assert.deepStrictEqual(fires('The fix in `src/laws/evaluate.js` is one additive field.'), ['one additive']);
+});
+
 /**
  * REGRESSION — a real miss, caught by dogfooding this layer while building it.
  *

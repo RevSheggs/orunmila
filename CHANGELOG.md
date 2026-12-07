@@ -130,6 +130,12 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Fixed
 
+- **The Closeout Gate no longer reads a line number, an issue number, a date or a version as a count** (LN1). The
+  "all and none need an enumeration" law took any number followed by a word for a count, so "checked against
+  `spec/odu.schema.json` lines 330 and 794" read as "330 things" and drew the advisory. A number after line, section,
+  page, item, step, issue, PR, `#`, `§`, version or LD, the rest of its list or range included, and one joined to
+  another number (`2026-12-07`, `1.2.0`, `18:26`), is now read as a name. A count beside one still is one ("3 enum
+  values at lines 330 and 794"). The law still only advises.
 - **The note of variables the starter did not use no longer grows without end, and `orunmila log delete` lists it**
   (#12). With the laws lock on, a project that keeps setting a refused variable added a line to
   `runtime/env-refused.jsonl` at every hook. At 256 KB the file now moves to `runtime/env-refused.1.jsonl`, replacing

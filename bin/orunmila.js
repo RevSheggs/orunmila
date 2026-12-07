@@ -1259,10 +1259,35 @@ function sayClaudeEvents(settings) {
   const ours = Object.keys(hooks).filter((ev) => on(ev, () => true));
   const wired = ce.GATED.filter((ev) => ours.includes(ev));
   const wiredWords = wired.length ? `${wired.join(' and ')} wired` : 'StopFailure and Interrupt not wired';
+  // E3b (1.2.0; LD438): the recorder's events, against the version: those it has that the recorder is not on (install
+  // adds them), and those the recorder is on that it cannot record (install takes the recorder out; exit 1, since
+  // Claude Code may refuse a settings file naming an event it lacks). Said with the Stain Map's route, or any recorder.
+  const recOn = Object.keys(hooks).filter((ev) => on(ev, (h) => hookScript(h) === RECORDER));
+  const sayRecorder = (v) => {
+    if (!recOn.length && !routes.some((r) => r.test === stain)) return;
+    const words = `on ${recOn.length} event${recOn.length === 1 ? '' : 's'}`;
+    const all = ce.RECORDED.length;
+    if (!v) console.log(`  Recorder: ${words}, not checked against a version`);
+    else {
+      const has = ce.recordedFor(v);
+      console.log(`  Recorder: ${words}; this Claude Code has ${has.wire.length === all ? `all ${all}` : `${has.wire.length} of the ${all}`} it records`);
+      const unwired = has.wire.filter((ev) => !recOn.includes(ev));
+      if (unwired.length) console.log(`  This version has ${unwired.join(', ')}, which the recorder is not on here: orunmila install adds them.`);
+      const off = has.lacks.filter((ev) => recOn.includes(ev));
+      if (off.length) {
+        const why = ce.atLeast(v, ce.ASYNC_FLOOR) ? 'it does not have them, and may refuse this settings file' : `before ${ce.ASYNC_FLOOR} it runs no hook in the background, and it lacks some of them`;
+        console.log(`  \x1b[31mThe recorder is on ${off.join(', ')}, which Claude Code ${v} cannot record\x1b[0m (${why}): orunmila install takes the recorder out of them.`);
+        process.exitCode = 1;
+      }
+    }
+    console.log(`  ${Object.keys(ce.NOT_WIRED).join(' and ')}: never hooked (a hook there replaces Claude Code's own worktree handling)`);
+  };
   if (!cv.version) {
     console.log(`  Claude Code: ${cv.words}; ${wiredWords}, not checked against a version (${routes[0].cmd} --claude-version X.Y.Z)`);
+    sayRecorder(null);
     return;
   }
+  sayRecorder(cv.version);
   console.log(`  Claude Code: ${cv.words}; ${wiredWords}`);
   for (const r of routes) {
     const unwired = ce.gatedFor(cv.version).wire.filter((ev) => !on(ev, r.test));

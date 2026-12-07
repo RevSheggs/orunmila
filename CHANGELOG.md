@@ -83,7 +83,9 @@ change in what one means is named in this file first, in its release's upgrading
 - `orunmila install --claude-version X.Y.Z | unknown`: the Claude Code version, where `claude` is not on your PATH.
 - `orunmila status` names the Claude Code version, where it came from, and whether StopFailure and Interrupt are
   wired; it names PostToolUseFailure too for a Claude Code before 2.0.56, which does not have it, and says to update
-  Claude Code for that one (every install writes it).
+  Claude Code for that one (every install writes it). It names the recorder's events too (E3): how many it is on, those
+  the version has that it is not on (install adds them), and those it is on that the version cannot record (install
+  takes it out; exit 1), and says WorktreeCreate and WorktreeRemove are never hooked.
 
 ### Fixed
 

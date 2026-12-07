@@ -6124,6 +6124,61 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-E3b-1 the recorder on a lacked event passes status",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "orunmila install takes the recorder out of them.`);\n        process.exitCode = 1;",
+  "to": "orunmila install takes the recorder out of them.`);",
+  "fails": [
+    "E3b: the recorder on events the found version"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-2 events the recorder is not on go unnamed",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const unwired = has.wire.filter((ev) => !recOn.includes(ev));",
+  "to": "const unwired = [];",
+  "fails": [
+    "E3b: an install made for 2.1.100"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-3 an unknown version says nothing of the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    sayRecorder(null);\n    return;",
+  "to": "    return;",
+  "fails": [
+    "E3b: status for the version installed"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-4 the async reason given for every version",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const why = ce.atLeast(v, ce.ASYNC_FLOOR) ? 'it does not have them",
+  "to": "const why = false ? 'it does not have them",
+  "fails": [
+    "E3b: the recorder on events the found version"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-5 any Orunmila hook counted as the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const recOn = Object.keys(hooks).filter((ev) => on(ev, (h) => hookScript(h) === RECORDER));",
+  "to": "const recOn = Object.keys(hooks).filter((ev) => on(ev, () => true));",
+  "fails": [
+    "E3b: status for the version installed"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

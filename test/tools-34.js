@@ -494,4 +494,56 @@ it("E3a: the recorder sits beside the intake's SessionStart sender, and going be
   }
 });
 
+// E3b (LD438): status names the recorder's events against the version, as it does StopFailure and Interrupt.
+function statusIn(t, version) {
+  return spawnSync(process.execPath, [BIN, 'status'], { cwd: t.proj, encoding: 'utf8', env: { ...process.env, HOME: t.home, USERPROFILE: t.home, ORUNMILA_HOME: path.join(t.home, '.orunmila'), ORUNMILA_CLAUDE_VERSION: version } });
+}
+
+it('E3b: status for the version installed says the recorder is on all it has, and names the two never hooked; exit 0', () => {
+  const t = scratch();
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0);
+    const r = statusIn(t, '2.1.336');
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('  Recorder: on 26 events; this Claude Code has all 26 it records\n'), r.stdout);
+    assert.ok(r.stdout.includes('  WorktreeCreate and WorktreeRemove: never hooked'), r.stdout);
+    const u = statusIn(t, 'unknown');
+    assert.strictEqual(u.status, 0, u.stdout + u.stderr);
+    assert.ok(u.stdout.includes('  Recorder: on 26 events, not checked against a version\n'), u.stdout);
+  } finally {
+    done(t);
+  }
+});
+
+it('E3b: an install made for 2.1.100, read for 2.1.336, names the events the recorder is not on, with install to add them; exit 0', () => {
+  const t = scratch();
+  try {
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.100']).status, 0);
+    const r = statusIn(t, '2.1.336');
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const missing = ce.recordedFor('2.1.100').lacks;
+    assert.ok(r.stdout.includes(`  This version has ${missing.join(', ')}, which the recorder is not on here: orunmila install adds them.\n`), r.stdout);
+  } finally {
+    done(t);
+  }
+});
+
+it('E3b: the recorder on events the found version cannot record is named, with install to take it out; exit 1', () => {
+  // 2.1.334 to 2.1.331: only the recorder is off (PreSkillShellCommand, 2.1.332), so the exit is the recorder's alone.
+  for (const [from, v, why] of [['2.1.336', '2.1.100', 'lacks'], ['2.1.336', '2.1.63', 'background'], ['2.1.334', '2.1.331', 'lacks']]) {
+    const t = scratch();
+    try {
+      assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', from]).status, 0);
+      const r = statusIn(t, v);
+      assert.strictEqual(r.status, 1, v + r.stdout + r.stderr);
+      const off = ce.recordedFor(v).lacks.filter((ev) => ce.recordedFor(from).wire.includes(ev));
+      assert.ok(r.stdout.includes(`The recorder is on ${off.join(', ')}, which Claude Code ${v} cannot record`), r.stdout);
+      assert.ok(r.stdout.includes('orunmila install takes the recorder out of them'), r.stdout);
+      assert.ok(why === 'lacks' ? !/2\.1\.64/.test(r.stdout.split('The recorder is on')[1].split('\n')[0]) : /2\.1\.64/.test(r.stdout), r.stdout);
+    } finally {
+      done(t);
+    }
+  }
+});
+
 runAll();

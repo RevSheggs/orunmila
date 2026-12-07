@@ -599,7 +599,8 @@ it('F2: inside a subagent a row says which (sub_agent_id, sub_agent_type, never 
   try {
     run(RECORD, { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ ...B, hook_event_name: 'PermissionDenied', agent_id: 'ag-2', agent_type: 'Explore', tool_name: 'mcp__db__query', tool_input: {}, tool_use_id: 't', reason: 'r', mcp_server: { name: 'db', source: 'project' }, permission_suggestions: [{}, {}] }) });
     const row = readEvents(home)[0];
-    assert.deepStrictEqual([row.sub_agent_id, row.sub_agent_type, row.agent, row.cwd], ['ag-2', 'Explore', 'claude-code', '/p']);
+    // cwd as realCwd gives it (W-D3): '/p' does not exist, so path.resolve's, which on Windows carries the drive (CI, 3970bb7).
+    assert.deepStrictEqual([row.sub_agent_id, row.sub_agent_type, row.agent, row.cwd], ['ag-2', 'Explore', 'claude-code', path.resolve('/p')]);
     assert.ok(!('agent_id' in row), 'no top-level agent_id');
     assert.deepStrictEqual(row.fields, { tool_name: 'mcp__db__query', tool_use_id: 't', reason: 'r', mcp_server_name: 'db', mcp_server_source: 'project', permission_suggestions: 2 });
   } finally {
@@ -719,7 +720,7 @@ it('E4b: the page counts each hook, names a row\'s subagent and turn, and shows 
   assert.ok(html.includes('Hook events recorded (501)'), html.slice(-3000));
   assert.ok(html.includes('SubagentStop 1 &middot; FileChanged 500'), 'count by hook');
   assert.ok(html.includes('Explore a1') && html.includes('after or in t3') && html.includes('tools=<code>Read, Bash</code>'), 'row');
-  assert.ok(html.includes('before the first turn'), 'no turn yet');
+  assert.ok(html.includes('no turn on record when recorded') && !html.includes('before the first turn'), 'no turn record (F6: as the data says)');
   assert.strictEqual(html.split('<span class="trail-channel">').length - 1, 500, 'rows shown');
   assert.ok(html.includes('The first 500 of 501 are shown'), 'says so');
 });
@@ -845,6 +846,77 @@ it('E4b: status says how many of the events captured are recorded hook events', 
     const r = cli(home, ['status']);
     const n = readEvents(home).length;
     assert.ok(r.stdout.includes(`Events captured: ${n} (4 of them recorded hook events)\n`), r.stdout);
+  } finally {
+    rmrf(home);
+  }
+});
+
+// F6 (Fable's round 2: N2, N3, D4, D5; the surface sweep's S-3, S-4): the words the commands print about the recorder.
+it('F6: stats says how many of its events are recorded hook events, and adds nothing when there are none', () => {
+  const home = tmpHome();
+  const none = tmpHome();
+  try {
+    workThenIdle(home);
+    const r = cli(home, ['stats']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes(`Events: ${readEvents(home).length} (4 of them recorded hook events)\n`), r.stdout);
+    const env = { ORUNMILA_HOME: none };
+    run(HOOK('user-prompt-submit.js'), { env, input: JSON.stringify({ ...B, session_id: 'P', hook_event_name: 'UserPromptSubmit', prompt: 'x' }) });
+    run(HOOK('stop.js'), { env, input: JSON.stringify({ ...B, session_id: 'P', hook_event_name: 'Stop', last_assistant_message: 'ok' }) });
+    const p = cli(none, ['stats']);
+    assert.ok(p.stdout.includes(`Events: ${readEvents(none).length}\n`), p.stdout);
+  } finally {
+    rmrf(home);
+    rmrf(none);
+  }
+});
+
+it('F6: install says the recorder takes all 26 (or how many), that FileChanged records only a watched file, and where the rows show', () => {
+  const t = scratch();
+  try {
+    const r = installIn(t.proj, t.home, ['--claude-version', '2.1.336']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes(`The recorder takes all ${ce.RECORDED.length} of Claude Code's other hook events (async`), r.stdout);
+    assert.ok(r.stdout.includes('FileChanged records only a file something else names for Claude Code to watch'), r.stdout);
+    assert.ok(r.stdout.includes('The rows show on the trail page ("Hook events recorded"), in orunmila trail --json (hook_events) and in orunmila status (their count).'), r.stdout);
+    rmrf(path.join(t.proj, '.claude'));
+    const older = ce.recordedFor('2.1.64');
+    const o = installIn(t.proj, t.home, ['--claude-version', '2.1.64']);
+    assert.strictEqual(o.status, 0, o.stdout + o.stderr);
+    assert.ok(o.stdout.includes(`The recorder takes ${older.wire.length} of Claude Code's other ${ce.RECORDED.length} hook events (async`), o.stdout);
+    assert.strictEqual(o.stdout.includes('FileChanged records only'), older.wire.includes('FileChanged'), o.stdout);
+  } finally {
+    done(t);
+  }
+});
+
+it('F6: install --intake, and status on a file with the intake alone, say the recorder is not there and that install adds it', () => {
+  const t = scratch();
+  try {
+    const r = installIn(t.proj, t.home, ['--intake', '--claude-version', '2.1.336']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes(`The recorder (Claude Code's other ${ce.RECORDED.length} hook events) is not part of the intake's hooks: a plain orunmila install adds it.`), r.stdout);
+    const s = statusIn(t, '2.1.336');
+    assert.ok(s.stdout.includes(`  Recorder: not in this file (the intake's hooks carry none of the ${ce.RECORDED.length} events it records): orunmila install adds it\n`), s.stdout);
+    assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0, 'the advice holds');
+    assert.deepStrictEqual(recEvents(settingsOf(t.proj)), [...ce.RECORDED].sort());
+  } finally {
+    done(t);
+  }
+});
+
+it('F6: trail --json keeps a recorded event\'s prompt_id and permission_mode, and has neither key when the row has none', () => {
+  const home = fs.realpathSync(tmpHome());
+  try {
+    const env = { ORUNMILA_HOME: home };
+    run(RECORD, { env, input: JSON.stringify({ ...B, session_id: 'R', hook_event_name: 'Notification', notification_type: 'idle_prompt', message: 'hi', prompt_id: 'pr-1', permission_mode: 'plan' }) });
+    const { prompt_id: _p, permission_mode: _m, ...bare } = B;
+    run(RECORD, { env, input: JSON.stringify({ ...bare, session_id: 'R', hook_event_name: 'SessionEnd', reason: 'other' }) });
+    const r = cli(home, ['trail', '--json', '--session', 'R']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const [a, b] = JSON.parse(r.stdout).hook_events;
+    assert.deepStrictEqual([a.prompt_id, a.permission_mode], ['pr-1', 'plan']);
+    assert.ok(!('prompt_id' in b) && !('permission_mode' in b), JSON.stringify(b));
   } finally {
     rmrf(home);
   }

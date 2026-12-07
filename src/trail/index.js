@@ -126,7 +126,7 @@ function buildTrail(sessionId, events, sentinelFor) {
   // above holds them), in log order, each with the turn it fell in or after. A recording, so --facts-only keeps them.
   const hookEvents = events.filter((e) => e.type === TYPES.HOOK_EVENT).map((e) => {
     const h = { ts: e.ts || null, hook: e.hook || null, at_turn: e.at_turn || null };
-    for (const k of ['sub_agent_id', 'sub_agent_type', 'cwd']) if (e[k] != null) h[k] = e[k];
+    for (const k of ['prompt_id', 'permission_mode', 'sub_agent_id', 'sub_agent_type', 'cwd']) if (e[k] != null) h[k] = e[k]; // F6: D4
     h.fields = e.fields && typeof e.fields === 'object' ? e.fields : {};
     return h;
   });

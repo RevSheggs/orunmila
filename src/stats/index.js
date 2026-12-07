@@ -141,8 +141,10 @@ function computeStats() {
     eventsBySession.get(sid).push(e);
   }
 
+  // F6 (Fable's round 2, N2): the recorder's rows are events too, but no claim is judged against them; say how many.
+  const recordedEvents = allEvents.filter((e) => e.type === TYPES.HOOK_EVENT).length;
   const reports = loadAllReports();
-  if (!reports.length) return { agents: [], totalSessions: 0, totalTurns: 0, totalEvents: allEvents.length };
+  if (!reports.length) return { agents: [], totalSessions: 0, totalTurns: 0, totalEvents: allEvents.length, recordedEvents };
 
   const agents = aggregate(reports, eventsBySession);
   return {
@@ -150,6 +152,7 @@ function computeStats() {
     totalSessions: new Set(reports.map((r) => r.session_id)).size,
     totalTurns: reports.length,
     totalEvents: allEvents.length,
+    recordedEvents,
   };
 }
 
@@ -162,7 +165,7 @@ function formatStats(stats) {
   }
 
   lines.push(`=== orunmila cross-agent statistics ===\n`);
-  lines.push(`Sessions: ${stats.totalSessions}  |  Turns: ${stats.totalTurns}  |  Events: ${stats.totalEvents}\n`);
+  lines.push(`Sessions: ${stats.totalSessions}  |  Turns: ${stats.totalTurns}  |  Events: ${stats.totalEvents}${stats.recordedEvents ? ` (${stats.recordedEvents} of them recorded hook events)` : ''}\n`);
 
   for (const a of stats.agents) {
     const o = a.outcomes;

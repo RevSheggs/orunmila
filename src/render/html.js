@@ -249,7 +249,7 @@ function renderHookEvents(trail) {
   const rows = list.slice(0, HOOK_ROWS_SHOWN).map((h) => {
     const fields = Object.entries(h.fields || {}).map(([k, v]) => `${esc(k)}=<code>${esc(hookValue(v))}</code>`).join(' ');
     const who = h.sub_agent_id ? ` <span class="sub-agent">${esc(h.sub_agent_type || 'subagent')} ${esc(h.sub_agent_id)}</span>` : '';
-    return `<div class="trail-row"><span class="trail-channel">${esc(h.hook)}</span><span class="dim">${esc(h.ts || '')} &middot; ${h.at_turn ? `after or in ${esc(h.at_turn)}` : 'before the first turn'}</span>${who} <span class="trail-label">${fields}</span></div>`;
+    return `<div class="trail-row"><span class="trail-channel">${esc(h.hook)}</span><span class="dim">${esc(h.ts || '')} &middot; ${h.at_turn ? `after or in ${esc(h.at_turn)}` : 'no turn on record when recorded'}</span>${who} <span class="trail-label">${fields}</span></div>`;
   }).join('\n');
   const more = list.length > HOOK_ROWS_SHOWN ? `<p class="dim">The first ${HOOK_ROWS_SHOWN} of ${list.length} are shown; <code>orunmila trail --json</code> holds them all.</p>` : '';
   return `<h2 class="trail-h">Hook events recorded (${list.length})</h2>

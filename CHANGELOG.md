@@ -40,8 +40,8 @@ change in what one means is named in this file first, in its release's upgrading
   stopped (its own code does not check): one by 1.1.1 or earlier on a home 1.2.0 wired leaves the recorder's 26 hooks
   failing until `orunmila install` of 1.2.0 or later runs again. `orunmila status` now names that cause, the copy in
   use and what it lacks, where before it blamed a cleared package-runner cache.
-- **`orunmila status`'s `Events captured: N` line can end in ` (M of them recorded hook events)`** when the log holds
-  any. N still counts every event. A script reading the number should read the digits after the colon, not the rest of
+- **`orunmila status`'s `Events captured: N` line, and `orunmila stats`' `Events: N`, can end in ` (M of them recorded
+  hook events)`** when the log holds any. N still counts every event. A script reading the number should read the digits after the colon, not the rest of
   the line.
 - **`orunmila install` run again changes the matcher of Orunmila's own PreToolUse hook** from `Write|Edit|MultiEdit` to
   `Write|Edit|MultiEdit|NotebookEdit`, and says so, so a NotebookEdit's notebook is snapshotted before it changes. Only an
@@ -76,8 +76,11 @@ change in what one means is named in this file first, in its release's upgrading
   them (each session with work ranked by its last row that is not a recorded event). `orunmila trail --json`
   lists a session's recorded events as `hook_events`, with their count in `totals`; the trail page has a "Hook events
   recorded" section after the complete trail, with how many of each, then each event's time, turn, subagent and kept
-  fields (the first 500; a session with none says so, and why there may be none), and `orunmila status` says how many
-  of the events captured are recorded hook events (E4). `orunmila install` wires it (E3) to
+  fields (the first 500; a session with none says so, and why there may be none), and `orunmila status` and
+  `orunmila stats` say how many of the events captured are recorded hook events (E4, F6). In `trail --json` an event
+  keeps the payload's `prompt_id` and `permission_mode` where it gave them. `orunmila install` says where the rows
+  show; `install --intake`, and `status` on a settings file holding only the intake's hooks, say the recorder is not
+  there and that a plain install adds it. `orunmila install` wires it (E3) to
   each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the agent; from Claude
   Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are never hooked: a hook
   there replaces Claude Code's own worktree handling. Limits (docs/GUIDE.md): FileChanged records only a file something

@@ -334,8 +334,12 @@ function sayRecordedEvents(cv, recorded, cmd = 'orunmila install') {
     console.log(`The recorder for Claude Code's other ${all} hook events is not written either, for the same reason. To add it: ${cmd} --claude-version X.Y.Z`);
   } else {
     if (recorded.wire.length) {
-      console.log(`The recorder takes ${recorded.wire.length} of Claude Code's other ${all} hook events (async: it never slows or steers the agent;`);
+      // F6 (D5, S-4): all of them said so; FileChanged's limit and where the rows show, said where they are written.
+      const share = recorded.wire.length === all ? `all ${all} of Claude Code's other hook events` : `${recorded.wire.length} of Claude Code's other ${all} hook events`;
+      console.log(`The recorder takes ${share} (async: it never slows or steers the agent;`);
       console.log('it keeps names, ids, paths and counts, and text that carries content as its length only).');
+      if (recorded.wire.includes('FileChanged')) console.log('FileChanged records only a file something else names for Claude Code to watch (another hook\'s matcher or watchPaths); the recorder names none.');
+      console.log('The rows show on the trail page ("Hook events recorded"), in orunmila trail --json (hook_events) and in orunmila status (their count).');
     }
     if (recorded.lacks.length) {
       const why = ce.atLeast(cv.version, ce.ASYNC_FLOOR) ? 'does not have them' : `runs no hook in the background (from ${ce.ASYNC_FLOOR}), which the recorder needs`;
@@ -795,6 +799,8 @@ function cmdInstall() {
     }
     fs.writeFileSync(p, JSON.stringify(settings, null, 2));
     if (cv) sayGatedEvents(cv, gated, 'orunmila install --intake'); // none with --gate-only, which skips the lookup
+    // F6 (Fable's round 2, N3): the recorder is the plain install's alone; said here, so its absence is not a surprise.
+    console.log(`The recorder (Claude Code's other ${require('../src/capture/claude-events').RECORDED.length} hook events) is not part of the intake's hooks: a plain orunmila install adds it.`);
     console.log(`The intake is registered in ${p}, beside any hooks already there:`);
     console.log(`  HTTP hooks to ${url} for ${INTAKE_HTTP_EVENTS.join(', ')} (every tool; each session pinned to the claude process)`);
     console.log(`  the command sender for ${sent.join(', ')}`);
@@ -1292,7 +1298,11 @@ function sayClaudeEvents(settings) {
   // Map's route, or any recorder.
   const recOn = Object.keys(hooks).filter((ev) => on(ev, (h) => hookScript(h) === RECORDER));
   const sayRecorder = (v) => {
-    if (!recOn.length && !routes.some((r) => r.test === stain)) return;
+    if (!recOn.length && !routes.some((r) => r.test === stain)) {
+      // F6 (Fable's round 2, N3): the intake's hooks alone carry none of the recorder's events; said, not left silent.
+      console.log(`  Recorder: not in this file (the intake's hooks carry none of the ${ce.RECORDED.length} events it records): orunmila install adds it`);
+      return;
+    }
     const words = `on ${recOn.length} event${recOn.length === 1 ? '' : 's'}`;
     const all = ce.RECORDED.length;
     if (!v) console.log(`  Recorder: ${words}, not checked against a version`);

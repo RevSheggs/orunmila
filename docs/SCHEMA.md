@@ -276,8 +276,9 @@ The event log has no `schema_version` and is not yet fully specified here.
   `source: "hook"`): one Claude Code hook event the recorder
   (`src/capture/claude-code/record-event.js`) keeps, for the 26 events the six
   capture hooks do not take. `hook` is the event's name as Claude Code gives it;
-  `at_turn` the turn it happened in or after (`"t3"`), or `null` before the
-  session's first turn: an event between a Stop and the next prompt (a
+  `at_turn` the turn it happened in or after (`"t3"`), or `null` when no turn
+  record for the session could be read as it was recorded (before its first
+  prompt, or with that record missing): an event between a Stop and the next prompt (a
   UserPromptExpansion, a SessionEnd) names the turn that just closed, and
   nothing marks which; `prompt_id` and `permission_mode` as the payload gives
   them, absent when it does not; `cwd`, the working folder as a `user_prompt`'s
@@ -301,7 +302,8 @@ The event log has no `schema_version` and is not yet fully specified here.
   string kept is redacted, as in every event. Which fields each event keeps:
   `src/capture/hook-event.js`. `orunmila trail --json` (and `--facts-only`)
   lists a session's as `hook_events`, in log order, each
-  `{ ts, hook, at_turn, sub_agent_id?, sub_agent_type?, cwd?, fields }` with
+  `{ ts, hook, at_turn, prompt_id?, permission_mode?, sub_agent_id?,
+  sub_agent_type?, cwd?, fields }` with
   its strings redacted as the trail's are, and counts them in
   `totals.hook_events`. A trail read from the intake's session log has none.
 

@@ -6421,7 +6421,7 @@ MUTANTS.push({
   "id": "HK34-E4b-9 the turn is not named",
   "file": "src/render/html.js",
   "test": "test/tools-34.js",
-  "from": "${h.at_turn ? `after or in ${esc(h.at_turn)}` : 'before the first turn'}",
+  "from": "${h.at_turn ? `after or in ${esc(h.at_turn)}` : 'no turn on record when recorded'}",
   "to": "${'before the first turn'}",
   "fails": [
     "E4b: the page counts"
@@ -6645,6 +6645,105 @@ MUTANTS.push({
   "to": "void runHook;",
   "fails": [
     "E3c (1.2.0)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-1 stats counts no recorded event",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "const recordedEvents = allEvents.filter((e) => e.type === TYPES.HOOK_EVENT).length;",
+  "to": "const recordedEvents = 0;",
+  "fails": [
+    "F6: stats says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-2 install never says all 26",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "recorded.wire.length === all ? `all ${all} of",
+  "to": "false ? `all ${all} of",
+  "fails": [
+    "F6: install says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-3 install never names FileChanged's limit",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "if (recorded.wire.includes('FileChanged')) console.log('FileChanged records only",
+  "to": "if (false) console.log('FileChanged records only",
+  "fails": [
+    "F6: install says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-4 install names FileChanged's limit where it is not written",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "if (recorded.wire.includes('FileChanged')) console.log('FileChanged records only",
+  "to": "if (true) console.log('FileChanged records only",
+  "fails": [
+    "F6: install says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-5 install does not say where the rows show",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "console.log('The rows show on the trail page",
+  "to": "void ('The rows show on the trail page",
+  "fails": [
+    "F6: install says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-6 install --intake silent on the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "console.log(`The recorder (Claude Code's other",
+  "to": "void (`The recorder (Claude Code's other",
+  "fails": [
+    "F6: install --intake"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-7 status silent on an intake-only file",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "console.log(`  Recorder: not in this file",
+  "to": "void (`  Recorder: not in this file",
+  "fails": [
+    "F6: install --intake"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-8 trail --json drops prompt_id and permission_mode",
+  "file": "src/trail/index.js",
+  "test": "test/tools-34.js",
+  "from": "for (const k of ['prompt_id', 'permission_mode', 'sub_agent_id'",
+  "to": "for (const k of ['sub_agent_id'",
+  "fails": [
+    "F6: trail --json keeps"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-9 the page says before the first turn",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": ": 'no turn on record when recorded'}",
+  "to": ": 'before the first turn'}",
+  "fails": [
+    "E4b: the page counts"
   ]
 });
 

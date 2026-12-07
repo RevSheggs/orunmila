@@ -2226,7 +2226,7 @@ function cmdJson() {
     const { sessionFolderName } = require('../src/opon/intake/paths');
     const file = path.join(eventlog.dataDir(), 'sessions', sessionFolderName(sessionId), 'odu.jsonl');
     if (!fs.existsSync(file)) {
-      console.error(`No odù log for session ${sessionId} (${file}): the intake writes one only with ORUNMILA_OPON_LIVE=1.`);
+      console.error(`No odù log for session ${sessionId} (${file}): the intake writes one with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1.`);
       process.exit(1);
     }
     // F7 (LD248): the old path's generated_at is its latest event's time; here, the latest observed_at of the raw log beside
@@ -2247,7 +2247,7 @@ function cmdJson() {
     const raw = checkLog(dir, 'raw');
     const oduFile = path.join(dir, 'odu.jsonl');
     if (!raw.ok || !fs.existsSync(oduFile)) {
-      console.error(`No verified raw log and odù log for session ${sessionId} in ${dir}: the verdicts' feedback needs both (ORUNMILA_OPON_LIVE=1).`);
+      console.error(`No verified raw log and odù log for session ${sessionId} in ${dir}: the verdicts' feedback needs both, and the intake writes the odù log with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1.`);
       process.exit(1);
     }
     const recs = raw.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec);

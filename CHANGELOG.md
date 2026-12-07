@@ -187,6 +187,12 @@ change in what one means is named in this file first, in its release's upgrading
   it did", and the gate skill's "Most verification tooling tells you afterwards" and "No other agent exposes a hook
   that can answer a turn's end", now say what Orunmila does and for which agents. The PRD's header says its sentences
   about other tools were not re-checked. `npm test` holds each of them (docs-surfaces, CR1).
+- **The trail page and two messages say what the record shows** (CR2a). The complete trail is "every contact the
+  agent's hooks recorded", not "everything the agent touched"; a phantom is "nothing in the record shows it", not
+  "nothing in the session actually did it"; the Glossary compares a claim with "the record", not with what "actually
+  happened". The page's note when a session has no odù log, and `orunmila json`'s errors with
+  `ORUNMILA_FEEDBACK_FROM_ODU=1` or `ORUNMILA_FEEDBACK_FROM_VERDICTS=1`, name `orunmila install --with-judge` beside
+  `ORUNMILA_OPON_LIVE=1`: with the variable unset, the judge's switch turns the odù log on.
 
 ## [1.1.1] — 2026-12-04
 

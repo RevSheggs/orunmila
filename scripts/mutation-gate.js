@@ -8067,6 +8067,72 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "CLR2a-1 the trail is everything the agent touched",
+  "file": "src/render/html.js",
+  "test": "test/claim-reality.js",
+  "from": "Every contact the agent's hooks recorded, stained on contact:",
+  "to": "Everything the agent touched, stained on contact:",
+  "fails": [
+    "CR2a: the trail page says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-2 a phantom is what nothing actually did",
+  "file": "src/render/trail-visual.js",
+  "test": "test/claim-reality.js",
+  "from": "phantom: 'Claimed, but nothing in the record shows it.',",
+  "to": "phantom: 'Claimed, but nothing in the session actually did it.',",
+  "fails": [
+    "CR2a: the trail page says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-3 the glossary compares with what actually happened",
+  "file": "src/render/trail-visual.js",
+  "test": "test/claim-reality.js",
+  "from": "against what <em>the record shows</em>, each claim",
+  "to": "against what <em>actually happened</em>, each claim",
+  "fails": [
+    "CR2a: the trail page says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-4 the page's gap note names only the variable",
+  "file": "src/render/html.js",
+  "test": "test/claim-reality.js",
+  "from": "(the intake writes one with the judge on, orunmila install --with-judge, or with ORUNMILA_OPON_LIVE=1)",
+  "to": "(the intake writes one with ORUNMILA_OPON_LIVE=1)",
+  "fails": [
+    "CR2a: the page and both"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-5 the odù path's error names only the variable",
+  "file": "bin/orunmila.js",
+  "test": "test/claim-reality.js",
+  "from": "the intake writes one with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1.`);",
+  "to": "the intake writes one only with ORUNMILA_OPON_LIVE=1.`);",
+  "fails": [
+    "CR2a: the page and both"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-6 the verdicts path's error names only the variable",
+  "file": "bin/orunmila.js",
+  "test": "test/claim-reality.js",
+  "from": "needs both, and the intake writes the odù log with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1.`);",
+  "to": "needs both (ORUNMILA_OPON_LIVE=1).`);",
+  "fails": [
+    "CR2a: the page and both"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

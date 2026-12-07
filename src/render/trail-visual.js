@@ -36,7 +36,7 @@ const CHANNEL_GLYPH = { read: '○', write: '✎', disk: '▣', command: '$', ne
 const EXPLAIN = {
   verified: 'The agent said it did this, and the evidence backs it up.',
   partial: 'Touched, but the change looks like scaffolding only.',
-  phantom: 'Claimed, but nothing in the session actually did it.',
+  phantom: 'Claimed, but nothing in the record shows it.',
   phantom_verification: 'Claimed it was tested/works, but no passing check ran.',
   unverifiable: 'The claim was too vague to check.',
   undisclosed: 'This file changed but no claim or request mentioned it.',
@@ -786,7 +786,7 @@ ${graph3d.source()}
 
     var html = '<div style="max-width:760px;margin:0 auto;">';
     html += '<h4 style="color:#e7edf3;font-size:1rem;margin:0 0 6px;">Outcome types</h4>';
-    html += '<p style="color:#7d8694;font-size:.82rem;margin:0 0 18px;">When Orunmila compares what an agent <em>claimed</em> against what <em>actually happened</em>, each claim gets one of these labels.</p>';
+    html += '<p style="color:#7d8694;font-size:.82rem;margin:0 0 18px;">When Orunmila compares what an agent <em>claimed</em> against what <em>the record shows</em>, each claim gets one of these labels.</p>';
     for (var i = 0; i < outcomes.length; i++) {
       var o = outcomes[i];
       var c = P.stain[o.key] || '#888';

@@ -222,7 +222,7 @@ function renderTrailSection(trail) {
   const t = trail.totals || {};
   return `
   <h2 class="trail-h">The glove &mdash; complete trail</h2>
-  <p class="dim">Everything the agent touched, stained on contact: ${esc(t.touches || 0)} touches across ${esc(t.artifacts || 0)} artifacts in ${esc(t.turns || 0)} turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
+  <p class="dim">Every contact the agent's hooks recorded, stained on contact: ${esc(t.touches || 0)} touches across ${esc(t.artifacts || 0)} artifacts in ${esc(t.turns || 0)} turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
   ${trail.turns.map(renderTrailTurn).join('\n')}
   `;
 }
@@ -431,7 +431,7 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
  */
 function renderGap(witnesses) {
   if (witnesses === undefined) return '';
-  if (witnesses === null) return '<p class="gap gap-none">What changed on disk is not shown: this session has no odù log to read both witnesses from (the intake writes one with ORUNMILA_OPON_LIVE=1).</p>';
+  if (witnesses === null) return '<p class="gap gap-none">What changed on disk is not shown: this session has no odù log to read both witnesses from (the intake writes one with the judge on, orunmila install --with-judge, or with ORUNMILA_OPON_LIVE=1).</p>';
   return `<p class="gap">${esc(witnesses.sentence)}</p>`;
 }
 

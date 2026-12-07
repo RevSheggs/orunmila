@@ -623,7 +623,7 @@ it('AS3b connector: Gemini CLI\'s grep_search and glob keep their pattern as the
   const work = tmpDir();
   const env = { ORUNMILA_HOME: home };
   const post = (name, input) => run(CONNECTOR, { args: ['gemini-cli', 'postTool'], input: JSON.stringify({ session_id: 'GM3', cwd: work, hook_event_name: 'AfterTool', tool_name: name, tool_input: input, tool_response: { llmContent: '', returnDisplay: '' } }), env, cwd: work });
-  post('grep_search', { pattern: 'needle', dir_path: path.join(work, 'src'), include: '*.js' });
+  post('grep_search', { pattern: 'needle', dir_path: path.join(work, 'src'), include_pattern: '*.js' });
   post('glob', { pattern: '**/*.ts', dir_path: path.join(work, 'src') });
   post('search_file_content', { pattern: 'TODO', dir_path: work });
   post('list_directory', { dir_path: path.join(work, 'src') });
@@ -639,6 +639,73 @@ it('AS3b matcher: a write whose before-state is unknown is not taken for a new f
   const grade = (e) => reconcileTurn({ promptText: '', claimText: 'I updated util.js.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims.map((c) => c.outcome);
   assert.deepStrictEqual(grade(write), ['partial'], 'the old reading: a stub in a new file');
   assert.deepStrictEqual(grade({ ...write, before_unknown: true }), ['verified'], 'before unknown: the file may be long, so no stub grade');
+});
+
+// --- what Fable's check of AS4 and AS3b found (AS4b, 2026-12-07) ---------------
+
+it('AS4b connector: an Antigravity ask holding a secret is recorded once a turn; a failed write whose before-state is unknown shows no change', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const file = path.join(work, 'app.js');
+  fs.writeFileSync(file, 'const x = 2;\n');
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['antigravity', phase], input: JSON.stringify(payload), env, cwd: work });
+  const ask = `use the token ghp_${'a1B2c3D4e5'.repeat(4).slice(0, 36)} to push`;
+  const pre = (n) => ({ conversationId: 'AG5', transcriptPath: path.join(work, 'none.jsonl'), lastUserInput: ask, hookEventName: 'PreInvocation', cwd: work, invocationNum: n });
+  for (let n = 0; n < 4; n++) C('prompt', pre(n));
+  C('postTool', { conversationId: 'AG5', lastUserInput: ask, hookEventName: 'PostToolUse', cwd: work, toolCall: { id: 'w1', name: 'write_file', args: { Path: file, Content: 'x' } }, error: 'permission denied' });
+  const ev = readEvents(home);
+  const prompts = ev.filter((e) => e.type === 'user_prompt');
+  assert.strictEqual(prompts.length, 1, 'one ask, though PreInvocation fired four times');
+  assert.ok(!prompts[0].text.includes('ghp_'), 'stored redacted');
+  const w = ev.find((e) => e.type === 'file_write');
+  assert.ok(w.failed === true && w.before_unknown === true, JSON.stringify(w));
+  assert.ok(!/^\+const x = 2;/m.test(w.diff || ''), `a failed write shows no change: ${w.diff}`);
+  rmrf(home);
+  rmrf(work);
+});
+
+it('AS4b trail: a write whose before-state is unknown says so on its trail entry and on the trail page row; the laws say "exit unknown"', () => {
+  const { lineageForTurn } = require('../src/trail/lineage');
+  const ev = { type: 'file_write', source: 'hook', path: '/w/a.js', turn_id: 't1', diff: '--- a/a.js\n+++ b/a.js\n@@ -0,0 +1,1 @@\n+x\n', before_unknown: true, ts: '2026-12-07T10:00:00.000Z' };
+  const entry = lineageForTurn([ev]).trail.find((t) => t.type === 'file_write');
+  assert.strictEqual(entry.before_unknown, true);
+  assert.ok(!('before_unknown' in lineageForTurn([{ ...ev, before_unknown: undefined }]).trail.find((t) => t.type === 'file_write')), 'absent otherwise');
+  const { renderTrailEntry } = require('../src/render/html');
+  assert.ok(renderTrailEntry(entry).includes('before unknown: the whole file shown'), 'the trail page row');
+  assert.ok(!renderTrailEntry({ ...entry, before_unknown: undefined }).includes('before unknown'), 'absent otherwise');
+  const { exitLabel } = require('../src/laws/evaluate');
+  assert.deepStrictEqual([exitLabel(1), exitLabel(0), exitLabel(null), exitLabel(undefined)], ['exit 1', 'exit 0', 'exit unknown', 'exit unknown']);
+});
+
+it('AS4b connector: a Codex call that fails with no code stated is failed, its code unknown, never 1', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const r = run(CONNECTOR, { args: ['codex', 'postTool'], input: JSON.stringify({ session_id: 'CX5', cwd: work, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'b1', tool_input: { command: 'npm test' }, tool_response: 'killed', error: 'sandbox denied' }), env: { ORUNMILA_HOME: home }, cwd: work });
+  assert.strictEqual(r.status, 0);
+  const cmd = readEvents(home).find((e) => e.type === 'command_run');
+  assert.deepStrictEqual([cmd.failed, cmd.exit_code], [true, null]);
+  rmrf(home);
+  rmrf(work);
+});
+
+it('AS4b cli: agents, lenses and status name no hooks file for a hookless agent; install names the cn note, and the uninstall hint only while Orunmila hooks remain', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home, ORUNMILA_UPDATES: '0' };
+  const agentsOut = run('bin/orunmila.js', { args: ['agents'], env, cwd: work }).stdout;
+  assert.ok(agentsOut.startsWith('Agents Orunmila knows'), agentsOut.slice(0, 80));
+  const lenses = run('bin/orunmila.js', { args: ['lenses', '--agent', 'continue'], env, cwd: work }).stdout;
+  assert.ok(lenses.includes('none: Continue') && !lenses.includes('no config file at that path'), lenses);
+  const status = run('bin/orunmila.js', { args: ['status', '--agent', 'aider'], env, cwd: work }).stdout;
+  assert.ok(status.includes('config: none (Aider has no hook system') && !status.includes('.aider'), status);
+  const inst = run('bin/orunmila.js', { args: ['install', '--agent', 'continue'], env, cwd: work }).stdout;
+  assert.ok(inst.includes('command-line tool (cn) reads Claude Code') && !inst.includes('orunmila uninstall'), inst);
+  fs.mkdirSync(path.join(work, '.continue'));
+  fs.writeFileSync(path.join(work, '.continue', 'hooks.json'), JSON.stringify({ hooks: {} }));
+  assert.ok(!run('bin/orunmila.js', { args: ['install', '--agent', 'continue'], env, cwd: work }).stdout.includes('orunmila uninstall'), 'an emptied file: no hint');
+  rmrf(home);
+  rmrf(work);
 });
 
 // --- Qwen Code adapter (N1, 2026-12-07) ----------------------------------------

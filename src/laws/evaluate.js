@@ -70,6 +70,11 @@ const { basename } = require('../reconcile/task-extractor');
 const { proofOfPass } = require('./proof');
 const HOME_DIR = require('os').homedir().toLowerCase();
 
+/** AS4b (Fable's check): a failed command's code as a finding names it; "exit unknown" where none was stated, never "exit null". */
+function exitLabel(code) {
+  return typeof code === 'number' ? `exit ${code}` : 'exit unknown';
+}
+
 // Shell invocations that are pattern matches wearing a command's clothes. H4b (1.2.0): PowerShell's own, Select-String
 // and its alias sls, and Windows' findstr, now that a PowerShell command is recorded as a command (H4a).
 const SHELL_PATTERN_RE = /(^|[|;&]\s*)(grep|egrep|fgrep|rg|ag|ack|ripgrep|select-string|sls|findstr)\b/i;
@@ -430,7 +435,7 @@ const RULES = {
       if (ctx.proof.proven) return null;
       return {
         passing_commands: receipts.passingCommands.length,
-        failed_commands: receipts.failedCommands.map((c) => `exit ${c.exit_code}: ${c.command}`),
+        failed_commands: receipts.failedCommands.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
         test_runs: ctx.proof.runs.filter((r) => r.verdict !== 'proof').map((r) => `${r.verdict}: ${r.command}`),
         ...(ctx.proof.stale && { stale_test_pass: {
@@ -442,7 +447,7 @@ const RULES = {
     if (receipts.passingCommands.length) return null;
     return {
       passing_commands: 0,
-      failed_commands: receipts.failedCommands.map((c) => `exit ${c.exit_code}: ${c.command}`),
+      failed_commands: receipts.failedCommands.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
       // Named explicitly so the remedy is obvious: the run may well have been
       // green, but this pipeline cannot say so.
       exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
@@ -567,7 +572,7 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
       finding(green, { text: `proved: ${cmd}`, targets: [] }, {
         declared_command: cmd,
         passing_commands: receipts.passingCommands.length,
-        failed_commands: receipts.failedCommands.filter(named).map((c) => `exit ${c.exit_code}: ${c.command}`),
+        failed_commands: receipts.failedCommands.filter(named).map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.filter(named).map((c) => c.command),
         exit_code_laundered_by_or: receipts.passingCommands.filter((c) => named(c) && String(c.command).includes('||')).map((c) => c.command),
       }),
@@ -588,4 +593,4 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
   };
 }
 
-module.exports = { evaluateTurn, buildReceipts, receiptStrength, readStrength, covers, hasUnguardedPipe, classifyShellLine, RULES, SHELL_PATTERN_RE };
+module.exports = { evaluateTurn, buildReceipts, receiptStrength, readStrength, covers, hasUnguardedPipe, classifyShellLine, exitLabel, RULES, SHELL_PATTERN_RE };

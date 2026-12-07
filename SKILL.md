@@ -68,8 +68,12 @@ observable from the outside.
    ```
    Add `--global` to install into `~/.claude/settings.json` instead, covering
    every project. Add `--agent <id>` for a non-Claude agent
-   (`npx orunmila agents` lists them); `--agent cursor --with-gate` gives Cursor
-   both lenses.
+   (`npx orunmila agents` lists them, each with how far it is supported);
+   `--agent cursor --with-gate` gives Cursor both lenses. Codex, Gemini CLI,
+   Antigravity and Qwen Code were built from their hook docs and tested against a
+   simulation of them, not yet a real session: say so. Aider and Continue have
+   no hooks Orunmila installs into; `npx orunmila watch-fs` records their file
+   changes.
 3. **Tell the user to start a new session.** Hooks are read at session start, so
    an already-running session will not pick this up. This step is skipped
    constantly and it is the usual reason someone reports "it isn't working".
@@ -201,7 +205,9 @@ engine stops enforcing, it never stops the agent.
 ## Honest limits - say these if asked
 
 - The gate runs for **`claude-code` and `cursor`**; in Cursor a block arrives as a
-  follow-up message and advice is not shown. Other agents get the Stain Map.
+  follow-up message and advice is not shown. Other agents with hooks get the
+  Stain Map, as far as their hooks report; Aider and Continue get the Sentinel
+  alone.
 - **`no-green-without-command` reads phrasing, not meaning.** It catches "Tests
   pass.", "All tests pass." and "It works.". It no longer blocks an honest
   negative such as "I tested none of it." or "Nothing was tested.", but a
@@ -260,4 +266,6 @@ Every capture script writes the same flat event shape (see
 `src/store/eventlog.js`) regardless of which agent produced it. Adding an agent
 is a registry entry in `src/capture/agents.js` (id, config path, its event names
 per lifecycle phase), not a code fork - everything downstream (reconciliation,
-rendering, the laws) is agent-agnostic.
+rendering, the laws) is agent-agnostic. Write a spec of the agent first, from its
+hook docs, in `test/agent-sim/specs/`; `node test/agent-sim.js` plays a turn as
+the agent would and says what Orunmila got wrong.

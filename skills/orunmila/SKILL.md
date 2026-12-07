@@ -41,7 +41,8 @@ mentioning — the more common and harder-to-spot failure).
    how far it is supported. Cursor is tested on real sessions; Codex, Gemini CLI,
    Antigravity and Qwen Code were built from their hook docs and tested against a
    simulation of them, not yet a real session, so say so; Aider and Continue have
-   no hooks, and `npx orunmila watch-fs` records their file changes.
+   no hooks Orunmila installs into, and `npx orunmila watch-fs` records their file
+   changes.
 3. **Tell the user to start a new session.** Hooks load at session start, so a
    running session will not pick this up. Skipping this is the single most
    common reason someone reports "it isn't working".

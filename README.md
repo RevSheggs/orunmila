@@ -126,7 +126,7 @@ Claude Code is fully supported. Cursor is supported. Other agents are experiment
 | Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
 | Codex, Gemini CLI, Antigravity, Qwen Code | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
 | Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider, Continue | Experimental, sentinel only: neither has hooks Orunmila can use, so `orunmila install` writes nothing for them and `orunmila watch-fs` records their file changes. |
+| Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
 Other routes (pnpm, a project-only install, a git clone) and what an install
@@ -189,7 +189,8 @@ checks out, not that the code is correct. It narrows where you need to look; it
 does not replace the look. The edges to know first:
 
 - The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as
-  a follow-up message and advice is not shown. Other agents get the Stain Map.
+  a follow-up message and advice is not shown. Other agents with hooks get the
+  Stain Map, as far as their hooks report; Aider and Continue get the Sentinel alone.
 - Claims are read by fixed rules over the agent's words, not by a model, so an
   agent can word a claim the rules miss.
 - The Glove is the agent's own tools reporting on themselves. The Sentinel sees

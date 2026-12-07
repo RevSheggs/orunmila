@@ -180,6 +180,7 @@ function renderTrailEntry(t) {
   const meta = [];
   if (typeof t.exit_code === 'number') meta.push(`exit ${t.exit_code}`);
   if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} lines`);
+  if (t.before_unknown) meta.push(typeof t.diff_volume === 'number' ? 'before unknown: the whole file shown' : 'before unknown');
   if (typeof t.bytes === 'number') meta.push(`${t.bytes} B`);
   if (t.source === 'fs-sentinel') meta.push('disk-observed');
   if (t.output_path) meta.push('full output saved');
@@ -572,4 +573,4 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
 </html>`;
 }
 
-module.exports = { renderSessionHtml, COLORS, headerVerdict, PROVEN_ROUTE };
+module.exports = { renderSessionHtml, renderTrailEntry, COLORS, headerVerdict, PROVEN_ROUTE };

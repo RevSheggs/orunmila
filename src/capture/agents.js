@@ -454,14 +454,18 @@ const REGISTRY = {
     },
   }),
 
-  // Continue (VS Code, JetBrains, CLI). AS4: no hooks found in its docs (the round's research of 2026-12-07, one search,
-  // marked so); the earlier entry's events (onUserInput, beforeToolCall, ...) were not Continue's. Like Aider: install
-  // writes nothing and names the Sentinel; `config` stays for uninstall.
+  // Continue (VS Code, JetBrains, CLI). AS4: no hooks in its docs; the earlier entry's events (onUserInput,
+  // beforeToolCall, ...) were not Continue's. AS4b (Fable's check, 2026-12-07): its command-line tool `cn` has hooks in
+  // Claude Code's shape in its source (continuedev/continue PR #11029, merged 2026-03-04; extensions/cli/src/hooks/
+  // hookConfig.ts reads ~/.continue/settings.json, .continue/settings.json, .continue/settings.local.json and the three
+  // .claude files), which docs.continue.dev does not describe. Not built on: an undocumented surface, and not yet run.
+  // Install still writes nothing for `continue` and names the Sentinel; `config` stays for uninstall.
   continue: withDefaults({
     id: 'continue',
     label: 'Continue',
     config: { dir: '.continue', file: 'hooks.json' },
-    hookless: 'Continue documents no hooks (none found on 2026-12-07)',
+    hookless: 'Continue\'s editor extensions have no hooks, and the hooks in its command-line tool (cn) are not in its docs',
+    hooklessNote: 'Continue\'s command-line tool (cn) reads Claude Code\'s hook files too (its source, not its docs), so a plain `orunmila install` (Claude Code\'s hooks) may record cn sessions, stamped claude-code. Not yet run on a cn session.',
     events: {},
   }),
 
@@ -546,7 +550,8 @@ const REGISTRY = {
       stopPrompt: (p) => (typeof p.prompt === 'string' ? p.prompt : null),
       // list_directory names its folder `dir_path`; read_many_files its globs `include` (a pattern read, below). AS3b
       // (Fable's check): grep_search and glob name a `dir_path` too, beside their `pattern`, so the folder is the path
-      // only for a tool with no pattern, and a pattern comes before any `include` (grep_search's file filter).
+      // only for a tool with no pattern; a pattern comes before read_many_files' `include` (no tool has both; grep_search's
+      // file filter is `include_pattern`, which neither reads).
       filePath: (input) => defaultFields.filePath(input) || (defaultFields.pattern(input) ? null : input.dir_path) || null,
       pattern: (input) => defaultFields.pattern(input) || (Array.isArray(input.include) ? input.include.join(' ') : input.include) || null,
       // web_fetch takes a `prompt` holding its URLs: the first one is the target.

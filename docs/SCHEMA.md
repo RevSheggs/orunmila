@@ -276,8 +276,10 @@ The event log has no `schema_version` and is not yet fully specified here.
   before-state is rebuilt from an `edit_file`'s Target and Replacement; it cannot
   be for a `write_file`, an edit that deletes text, an edit whose Replacement is
   in the file more than once, or a failed call. The `diff` is then against an
-  empty before and shows the whole file, and the Stain Map does not take such a
-  write for a new file. Absent on every other event.
+  empty before and shows the whole file (a failed call's shows no change), and
+  the Stain Map does not take such a write for a new file. `orunmila trail --json`
+  carries it on the write's trail entry, and the trail page says "before unknown"
+  there. Absent on every other event.
 - **`exit_code: null` with `failed: true`** (on a Codex, Gemini CLI or
   Antigravity `command_run`): the command failed and its exit code was not
   stated. These agents' commands never get the invented `1` described under

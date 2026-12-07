@@ -140,6 +140,7 @@ module.exports = {
     'a command that exits non-zero fires PostToolUse with error set (the docs\' example error is "exit status 1")',
     'edit_file replaces Target once, with Path absolute, so the file before is the file after with Replacement put back to Target',
     "Stop's decision may be any value but \"continue\" to let the stop happen (the docs name only \"continue\")",
+    'a different lastUserInput while a turn is open is a message sent mid-turn, which stays with that turn (the docs call lastUserInput "the most recent user prompt" and say nothing of mid-turn messages or when invocationNum resets)',
     'when several Stop hooks answer, another hook\'s "continue" still keeps the agent running whatever Orunmila answers (the docs do not say how their decisions combine)',
     'a hook runs in the project folder (the docs do not say)',
   ],

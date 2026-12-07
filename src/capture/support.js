@@ -34,7 +34,8 @@ const SUPPORT = {
   antigravity: { status: 'experimental', words: SIMULATED },
   'qwen-code': { status: 'experimental', words: SIMULATED },
   generic: { status: 'experimental', words: SAMPLE },
-  continue: { status: 'experimental', words: SENTINEL_ONLY('Continue') },
+  // AS4b (Fable's check): Continue's command-line tool has hooks in Claude Code's shape in its source, not its docs.
+  continue: { status: 'experimental', words: "experimental, sentinel only (Continue's editor extensions have no hooks, and the hooks in its command-line tool, cn, are not in its docs: cn reads Claude Code's hook files, so Claude Code's install may record it, not yet run; orunmila watch-fs records its file changes); results may be wrong" },
   aider: { status: 'experimental', words: SENTINEL_ONLY('Aider') },
 };
 

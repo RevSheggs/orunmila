@@ -696,7 +696,16 @@ function cmdInstall() {
     console.log(`project folder while ${adapter.label} works:`);
     console.log('  orunmila watch-fs');
     console.log(`It records what changed, not what ${adapter.label} asked or said, so there is no claim to check against the changes.`);
-    if (fs.existsSync(p)) console.log(`An earlier Orunmila wrote ${p}; take its entries out with: orunmila uninstall --agent ${adapter.id}${global ? ' --global' : ''}`);
+    // AS4b (Fable's check): an agent-specific note (Continue's command-line tool), and the uninstall hint only while the
+    // file still holds an Orunmila hook (the connector), not after uninstall has emptied it.
+    if (adapter.hooklessNote) console.log(adapter.hooklessNote);
+    let holdsOurs;
+    try {
+      holdsOurs = JSON.stringify(JSON.parse(fs.readFileSync(p, 'utf8'))).includes('connector.js');
+    } catch {
+      holdsOurs = false;
+    }
+    if (holdsOurs) console.log(`An earlier Orunmila wrote hooks into ${p}, which nothing reads; take them out with: orunmila uninstall --agent ${adapter.id}${global ? ' --global' : ''}`);
     return;
   }
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -1175,6 +1184,13 @@ function cmdLenses() {
 
   for (const st of states) {
     const who = st.adapter.id === 'claude-code' ? '' : ` for ${st.adapter.label}`;
+    // AS4b (Fable's check): an agent with no hooks has no hooks file to wait for; it says so, and names the Sentinel.
+    if (st.adapter.hookless) {
+      console.log(`\n${bold(`Installed right now${who}`)}`);
+      console.log(`  none: ${st.adapter.hookless}; orunmila watch-fs records its file changes.`);
+      if (st.exists && st.stainMap.length) console.log(dim(`  An earlier Orunmila left hooks in ${st.configPath} that nothing reads: orunmila uninstall --agent ${st.adapter.id}`));
+      continue;
+    }
     console.log(`\n${bold(`Installed right now${who}`)} ${dim(`(${st.configPath})`)}`);
     if (!st.exists) {
       console.log('  neither — no config file at that path yet.');
@@ -1239,7 +1255,8 @@ function cmdStatus() {
     if (String(process.env.ORUNMILA_LAWS || '').toLowerCase() === 'off') {
       console.log('  \x1b[33mORUNMILA_LAWS=off is set in this shell — the gate is disabled regardless of install.\x1b[0m');
     }
-    console.log(`  config: ${ls.configPath}`);
+    // AS4b: an agent with no hooks has no config Orunmila writes.
+    console.log(ls.adapter.hookless ? `  config: none (${ls.adapter.hookless}; orunmila watch-fs records its file changes)` : `  config: ${ls.configPath}`);
     // PM3 (LD291): a hook whose script is gone runs nothing; name each one, and exit 1 so a self-check can rely on it.
     const missing = ls.exists ? missingHookScripts(readJson(ls.configPath, {})) : [];
     if (missing.length) {
@@ -2188,7 +2205,8 @@ function cmdLaws() {
 }
 
 function cmdAgents() {
-  console.log('Supported agents (use with: orunmila install --agent <id>):\n');
+  // AS4b: not every agent listed is supported (two have no hooks); each line says how far.
+  console.log('Agents Orunmila knows (use with: orunmila install --agent <id>):\n');
   const { supportOf } = require('../src/capture/support');
   for (const a of listAgents()) {
     const adapter = getAdapter(a.id);

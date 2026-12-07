@@ -61,13 +61,18 @@ change in what one means is named in this file first, in its release's upgrading
   sessions recorded nothing, or one prompt a session (Gemini CLI). Install again rewrites Orunmila's own entries and
   keeps yours. Codex: trust the new hooks with `/hooks`. Gemini CLI with `--global`: the user file is now
   `~/.gemini/settings.json`; an earlier `~/.gemini/config/settings.json` is not read by Gemini CLI and can be deleted.
-- **`orunmila install --agent aider` and `--agent continue` write nothing** (AS4): neither agent has hooks Orunmila
-  can use, and the hooks file an earlier install wrote was read by nothing. Install names the Sentinel
-  (`orunmila watch-fs`) instead; `orunmila uninstall --agent <id>` takes an earlier install's entries out.
-- **`orunmila agents` adds each agent's support status**, and for Aider and Continue says they have no hooks.
-- **A failed Gemini CLI or Antigravity command with no stated code is recorded `exit_code: null`**, not `1` (AS3b):
-  `failed: true` still says it failed, and that is what the Stain Map and the laws read. A script that took
-  `exit_code: 1` as "failed" should read `failed` (docs/SCHEMA.md).
+- **`orunmila install --agent aider` and `--agent continue` write nothing** (AS4): Aider has no hooks; Continue's
+  editor extensions have none, and its command-line tool's hooks are in its source but not its docs (AS4b). The hooks
+  file an earlier install wrote was read by nothing. Install names the Sentinel (`orunmila watch-fs`) instead, and
+  says when an earlier install's hooks are still there to take out with `orunmila uninstall --agent <id>`. Continue's
+  command-line tool (cn) reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions,
+  stamped `claude-code` (not yet run).
+- **`orunmila agents` adds each agent's support status**, is headed "Agents Orunmila knows", and for Aider and
+  Continue says they have no hooks; `orunmila status` and `orunmila lenses` name no hooks file for them (AS4b).
+- **A failed Codex, Gemini CLI, Antigravity or Qwen Code command with no stated code is recorded `exit_code: null`**,
+  not `1` (AS3b): `failed: true` still says it failed, and that is what the Stain Map and the laws read; the laws'
+  findings say "exit unknown" for it (AS4b). A script that took `exit_code: 1` as "failed" should read `failed`
+  (docs/SCHEMA.md).
 
 ### Added
 
@@ -177,6 +182,10 @@ change in what one means is named in this file first, in its release's upgrading
   agent's mid-turn message is. Gemini CLI's `grep_search`, `glob` and `search_file_content` keep their pattern as the
   read's path (AS2b had replaced it with their `dir_path`), and a pattern comes before a `read_many_files`-style
   `include`.
+- **What the cold verify of AS4 and AS3b found** (AS4b): an Antigravity ask holding a secret was recorded again at
+  every model call (it was compared before redaction with the log's redacted copy); it is recorded once. A failed
+  Antigravity write whose before-state is unknown now shows no change, not the whole file as added. `before_unknown`
+  reaches `orunmila trail --json` and the trail page's complete-trail rows ("before unknown").
 - **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
   `PostToolUseFailure` and `Stop` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
   claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code runs a project's hooks only once you

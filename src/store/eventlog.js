@@ -52,6 +52,10 @@ const TYPES = Object.freeze({
   // { says: started|tick|exited, root, watched_as, watchers, beat_ms, exclusions, reason, pid }, session_id null.
   // src/opon/watch/from-events.js reads them for a session with no intake log.
   SENTINEL_WATCH: 'sentinel_watch',
+  // E2 (1.2.0, all 34 hooks): one Claude Code hook event the recorder keeps (src/capture/hook-event.js says which
+  // fields): { hook, at_turn, prompt_id?, permission_mode?, fields }. It carries no turn_id, so no per-turn reader
+  // counts it as a turn's evidence; at_turn names the turn it happened in or after, or null.
+  HOOK_EVENT: 'hook_event',
 });
 
 /**

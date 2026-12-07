@@ -5883,6 +5883,118 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-E2-1 content text kept whole, not its length",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "if (chars(p[k]) !== null) fields[`${k}_chars`] = chars(p[k]);",
+  "to": "if (chars(p[k]) !== null) fields[k] = p[k];",
+  "fails": [
+    "E2: each of the 26",
+    "E2: no text that carries content"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-2 the recorder advances a closed turn",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "at_turn: peekTurnId(sessionId) };",
+  "to": "at_turn: writeTurnId(sessionId) };",
+  "fails": [
+    "E2: the recorder never moves"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-3 every MessageDisplay flush is written",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "if (event === 'MessageDisplay' && p.final !== true) return null;",
+  "to": "if (false) return null;",
+  "fails": [
+    "E2: a non-final MessageDisplay"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-4 the row is typed as a tool call",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "type: TYPES.HOOK_EVENT, hook,",
+  "to": "type: TYPES.TOOL_CALL, hook,",
+  "fails": [
+    "E2: each of the 26"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-5 core loads the field module for every hook",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "const { reconcileAndPersist } = require('../reconcile');",
+  "to": "const { reconcileAndPersist } = require('../reconcile'); require('./hook-event');",
+  "fails": [
+    "E2: the capture hooks do not load"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-6 no turn state reads as t1",
+  "file": "src/capture/turnstate.js",
+  "test": "test/tools-34.js",
+  "from": "    return null;\n  }\n}\n\nmodule.exports",
+  "to": "    return 't1';\n  }\n}\n\nmodule.exports",
+  "fails": [
+    "E2: the recorder never moves"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-7 the row carries a turn_id",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "type: TYPES.HOOK_EVENT, hook,",
+  "to": "type: TYPES.HOOK_EVENT, turn_id: peekTurnId(sessionId), hook,",
+  "fails": [
+    "E2: each of the 26"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-8 an unknown event keeps its values",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "unknown_event_keys: Object.keys(p).sort() } };",
+  "to": "unknown_event_keys: Object.keys(p).sort(), ...p } };",
+  "fails": [
+    "E2: a non-final MessageDisplay"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-9 an elicitation URL kept whole",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "{ url_host: hostOnly(p.url) }",
+  "to": "{ url_host: p.url }",
+  "fails": [
+    "E2: each of the 26",
+    "E2: no text that carries content"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-10 an object under a kept name is written whole",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "if (k in p && plain(p[k])) fields[k] = p[k];",
+  "to": "if (k in p) fields[k] = p[k];",
+  "fails": [
+    "E2: a kept name whose value is an object"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

@@ -48,6 +48,12 @@ change in what one means is named in this file first, in its release's upgrading
   rights, as `sudo` is (the intake's `elevated`).
 - **A NotebookEdit is recorded as a file write of the notebook** (H5), with its diff, on both routes; before, it was a
   generic tool call with no path and no diff. Its file is the tool's `notebook_path`.
+- **A recorder for the other 26 Claude Code hook events** (E2): `src/capture/claude-code/record-event.js` writes one
+  `hook_event` row per event (session start and end, setup, permission requests and denials, subagents, tasks,
+  compaction, config and folder changes, model switches, MCP elicitations and the rest), with the event's names, ids,
+  paths and counts; text that carries content is kept as its length only (docs/SCHEMA.md). A row has no `turn_id`, so
+  no claim is judged on it, and recording never starts a turn. It prints nothing. `orunmila install` does not wire it
+  yet.
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
   (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
 - **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook

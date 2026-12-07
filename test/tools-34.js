@@ -213,4 +213,132 @@ it('E1: FileChanged is written with no matcher (it would name files for Claude C
   for (const e of ce.RECORDED.filter((x) => x !== 'FileChanged')) assert.strictEqual(ce.matcherFor(e), '*', e);
 });
 
+// E2 (LD438): the recorder. One hook_event row per event, no turn_id (so no per-turn reader sees it), at_turn read
+// without moving the turn counter, only each event's allow-listed fields, text that carries content as its length.
+const RECORD = HOOK('record-event.js');
+const B = { session_id: 'S', transcript_path: '/tmp/t.jsonl', cwd: '/p', prompt_id: 'pr-1', permission_mode: 'default' };
+const SAMPLES = {
+  SessionStart: { source: 'resume', model: 'claude-x', session_title: 'my secret title', seconds_since_last_response: 40 },
+  Setup: { trigger: 'init' },
+  UserPromptExpansion: { expansion_type: 'slash_command', command_name: 'review', command_args: 'all the args', prompt: 'expanded secret text' },
+  PreSkillShellCommand: { tool_name: 'Bash', tool_input: { command: 'git status' }, tool_use_id: 'skill-1', command_name: 'security-review', invoked_by: 'user' },
+  PermissionRequest: { tool_name: 'Write', tool_input: { file_path: '/p/a.ts', content: 'secret body' } },
+  PermissionDenied: { tool_name: 'Bash', tool_input: { command: 'rm -rf build' }, tool_use_id: 'toolu_d', reason: 'classifier' },
+  PostToolBatch: { tool_calls: [{ tool_name: 'Read', tool_input: { file_path: '/p/a' }, tool_use_id: 't1', tool_response: 'secret file text' }, { tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 't2' }] },
+  Notification: { message: 'secret note', title: 'Title', notification_type: 'idle_prompt' },
+  MessageDisplay: { turn_id: 'ct-1', message_id: 'm-1', index: 3, final: true, delta: 'secret displayed text' },
+  SubagentStart: { agent_id: 'ag-1', agent_type: 'Explore' },
+  SubagentStop: { stop_hook_active: false, agent_id: 'ag-1', agent_type: 'Explore', agent_transcript_path: '/tmp/ag.jsonl', last_assistant_message: 'secret subagent words', background_tasks: [{}, {}], session_crons: [] },
+  TaskCreated: { task_id: 'k1', task_subject: 'secret subject', task_description: 'secret description' },
+  TaskCompleted: { task_id: 'k1', task_subject: 'secret subject', teammate_name: 'ana' },
+  TeammateIdle: { teammate_name: 'ana', team_name: 'x' },
+  InstructionsLoaded: { file_path: '/p/CLAUDE.md', memory_type: 'Project', load_reason: 'session_start', globs: ['src/**'] },
+  ConfigChange: { source: 'project_settings', file_path: '/p/.claude/settings.json' },
+  CwdChanged: { old_cwd: '/p', new_cwd: '/p/sub' },
+  DirectoryAdded: { directory: '/q', source: 'slash_command' },
+  FileChanged: { file_path: '/p/.env', event: 'change' },
+  PreCompact: { trigger: 'auto', custom_instructions: 'secret instructions' },
+  PostCompact: { trigger: 'auto', compact_summary: 'secret summary of the conversation' },
+  PreModelSwitch: { from_model: 'a', to_model: 'b', requested_model: 'opus', source: 'command', context_tokens: 10, prompt_cache_warm: true, cache_ttl: '5m', estimated_cache_write_usd: 0.1, pricing: 'catalog' },
+  PostModelSwitch: { from_model: 'a', to_model: 'b', requested_model: null, source: 'auto', context_tokens: 10, prompt_cache_warm: false, cache_ttl: '1h', estimated_cache_write_usd: 0.2, pricing: 'default' },
+  Elicitation: { mcp_server_name: 'db', message: 'secret question', mode: 'url', url: 'https://auth.example.com/x?token=secret', elicitation_id: 'e1', requested_schema: { a: 1 } },
+  ElicitationResult: { mcp_server_name: 'db', elicitation_id: 'e1', mode: 'form', action: 'accept', content: { password: 'secret answer' } },
+  SessionEnd: { reason: 'prompt_input_exit' },
+};
+
+function recordAll(home, extraEnv = {}) {
+  for (const [ev, p] of Object.entries(SAMPLES)) {
+    const r = run(RECORD, { env: { ORUNMILA_HOME: home, ...extraEnv }, input: JSON.stringify({ ...B, hook_event_name: ev, ...p }) });
+    assert.strictEqual(r.status, 0, ev + r.stderr);
+    assert.strictEqual(r.stdout, '', `${ev} prints nothing`);
+  }
+}
+
+it('E2: each of the 26 events gives one hook_event row with no turn_id, the payload prompt_id, and its own fields', () => {
+  assert.deepStrictEqual(Object.keys(SAMPLES).sort(), [...ce.RECORDED].sort(), 'a sample per recorded event');
+  const home = tmpHome();
+  recordAll(home);
+  const rows = readEvents(home);
+  assert.ok(rows.every((e) => e.type === 'hook_event'), JSON.stringify(rows.map((e) => e.type)));
+  assert.deepStrictEqual(rows.map((e) => e.hook).sort(), [...ce.RECORDED].sort());
+  for (const e of rows) {
+    assert.ok(!('turn_id' in e), `${e.hook}: no turn_id`);
+    assert.deepStrictEqual([e.session_id, e.agent, e.source, e.prompt_id, e.permission_mode], ['S', 'claude-code', 'hook', 'pr-1', 'default'], e.hook);
+  }
+  const f = (h) => rows.find((e) => e.hook === h).fields;
+  assert.deepStrictEqual(f('SessionStart'), { source: 'resume', model: 'claude-x', session_title_chars: 15, seconds_since_last_response: 40 });
+  assert.deepStrictEqual(f('PreSkillShellCommand'), { tool_name: 'Bash', tool_use_id: 'skill-1', command_name: 'security-review', invoked_by: 'user', command: 'git status' });
+  assert.deepStrictEqual(f('PermissionRequest'), { tool_name: 'Write', path: '/p/a.ts' });
+  assert.deepStrictEqual(f('PermissionDenied'), { tool_name: 'Bash', tool_use_id: 'toolu_d', reason: 'classifier', command: 'rm -rf build' });
+  assert.deepStrictEqual(f('PostToolBatch'), { tool_count: 2, tool_calls: [{ tool_name: 'Read', tool_use_id: 't1' }, { tool_name: 'Bash', tool_use_id: 't2' }] });
+  assert.deepStrictEqual(f('MessageDisplay'), { claude_turn_id: 'ct-1', message_id: 'm-1', index: 3, final: true, delta_chars: 21 });
+  assert.deepStrictEqual(f('SubagentStop'), { stop_hook_active: false, agent_id: 'ag-1', agent_type: 'Explore', agent_transcript_path: '/tmp/ag.jsonl', last_assistant_message_chars: 21, background_tasks: 2, session_crons: 0 });
+  assert.deepStrictEqual(f('InstructionsLoaded'), { file_path: '/p/CLAUDE.md', memory_type: 'Project', load_reason: 'session_start', globs: ['src/**'] });
+  assert.deepStrictEqual(f('CwdChanged'), { old_cwd: '/p', new_cwd: '/p/sub' });
+  assert.deepStrictEqual(f('Elicitation'), { mcp_server_name: 'db', mode: 'url', elicitation_id: 'e1', message_chars: 15, url_host: 'auth.example.com' });
+  assert.deepStrictEqual(f('ElicitationResult'), { mcp_server_name: 'db', elicitation_id: 'e1', mode: 'form', action: 'accept', has_content: true });
+  assert.deepStrictEqual(f('PostModelSwitch'), { from_model: 'a', to_model: 'b', requested_model: null, source: 'auto', context_tokens: 10, prompt_cache_warm: false, cache_ttl: '1h', estimated_cache_write_usd: 0.2, pricing: 'default' });
+  rmrf(home);
+});
+
+it('E2: no text that carries content reaches the log, only its length', () => {
+  const home = tmpHome();
+  recordAll(home);
+  const raw = fs.readFileSync(path.join(home, 'events.jsonl'), 'utf8');
+  assert.ok(!/secret/.test(raw), raw.split('\n').filter((l) => /secret/.test(l)).join('\n'));
+  rmrf(home);
+});
+
+it('E2: the recorder never moves the turn counter: after a Stop closes t1, a SessionEnd row says at_turn t1 and t1 stays closed', () => {
+  const home = tmpHome();
+  const env = { ORUNMILA_HOME: home };
+  run(HOOK('user-prompt-submit.js'), { env, input: JSON.stringify({ ...B, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }) });
+  run(HOOK('stop.js'), { env, input: JSON.stringify({ ...B, hook_event_name: 'Stop', last_assistant_message: 'done' }) });
+  const state = path.join(home, 'cache', 'S', 'turn.json');
+  const before = fs.readFileSync(state, 'utf8');
+  run(RECORD, { env, input: JSON.stringify({ ...B, hook_event_name: 'SessionEnd', reason: 'other' }) });
+  assert.strictEqual(fs.readFileSync(state, 'utf8'), before, 'turn.json unchanged');
+  assert.strictEqual(readEvents(home).find((e) => e.type === 'hook_event').at_turn, 't1');
+  const fresh = tmpHome();
+  run(RECORD, { env: { ORUNMILA_HOME: fresh }, input: JSON.stringify({ ...B, session_id: 'NEW', hook_event_name: 'SessionStart', source: 'startup' }) });
+  const row = readEvents(fresh)[0];
+  assert.strictEqual(row.at_turn, null, 'no turn yet: null, not an invented t1');
+  assert.ok(!fs.existsSync(path.join(fresh, 'cache', 'NEW', 'turn.json')), 'no turn state written');
+  rmrf(home);
+  rmrf(fresh);
+});
+
+it('E2: a non-final MessageDisplay flush writes nothing; bad JSON writes nothing; an event it does not know keeps only its key names', () => {
+  const home = tmpHome();
+  const env = { ORUNMILA_HOME: home };
+  assert.strictEqual(run(RECORD, { env, input: JSON.stringify({ ...B, hook_event_name: 'MessageDisplay', message_id: 'm', index: 0, final: false, delta: 'x' }) }).status, 0);
+  assert.strictEqual(run(RECORD, { env, input: 'not json' }).status, 0);
+  assert.strictEqual(readEvents(home).length, 0);
+  run(RECORD, { env, input: JSON.stringify({ ...B, hook_event_name: 'BrandNewEvent', secret_field: 'secret value' }) });
+  const row = readEvents(home)[0];
+  assert.deepStrictEqual([row.hook, row.fields], ['BrandNewEvent', { unknown_event_keys: ['agent_id', 'cwd', 'hook_event_name', 'permission_mode', 'prompt_id', 'secret_field', 'session_id', 'transcript_path'].filter((k) => k !== 'agent_id') }]);
+  rmrf(home);
+});
+
+it('E2: a secret in a kept string is redacted, as every event is', () => {
+  const home = tmpHome();
+  const token = 'ghp_' + 'a'.repeat(36);
+  run(RECORD, { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ ...B, hook_event_name: 'PreSkillShellCommand', tool_name: 'Bash', tool_input: { command: `curl -H "Authorization: token ${token}" https://api.github.com` }, tool_use_id: 's', command_name: 'x', invoked_by: 'claude' }) });
+  const raw = fs.readFileSync(path.join(home, 'events.jsonl'), 'utf8');
+  assert.ok(!raw.includes(token), raw);
+  rmrf(home);
+});
+
+it('E2: a kept name whose value is an object, or a list of objects, is left out, not written whole', () => {
+  const home = tmpHome();
+  run(RECORD, { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ ...B, hook_event_name: 'SessionStart', source: { secret: 'secret' }, model: 'm', agent_type: [{ secret: 1 }] }) });
+  assert.deepStrictEqual(readEvents(home)[0].fields, { model: 'm' });
+  rmrf(home);
+});
+
+it('E2: the capture hooks do not load the recorder\'s field module: loading core alone leaves it out', () => {
+  const r = spawnSync(process.execPath, ['-e', "require('./src/capture/core'); process.stdout.write(String(Object.keys(require.cache).some((k) => k.endsWith('hook-event.js'))))"], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+  assert.strictEqual(r.stdout, 'false', r.stderr);
+});
+
 runAll();

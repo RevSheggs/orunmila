@@ -184,4 +184,19 @@ function isTurnOpen(sessionId) {
   return !readState(sessionId).closed;
 }
 
-module.exports = { currentTurn, bumpTurn, turnId, promptId, writeTurnId, closeTurn, advanceIfClosed, stopKey, stopTurnId, isTurnOpen };
+/**
+ * E2 (1.2.0): the turn a hook event happened in or after, for the recorder: 't3', or null when the session has no turn
+ * record yet. It reads only. It never advances a closed turn (writeTurnId would, and a recorded event is not evidence
+ * that a new turn began), and it makes no folder or file, so a session that only ever fired recorded events has no turn
+ * state, as before.
+ */
+function peekTurnId(sessionId) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(dataDir(), 'cache', sessionId || 'unknown', 'turn.json'), 'utf8'));
+    return `t${raw.turn || 1}`;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { currentTurn, bumpTurn, turnId, promptId, writeTurnId, closeTurn, advanceIfClosed, stopKey, stopTurnId, isTurnOpen, peekTurnId };

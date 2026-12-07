@@ -23,7 +23,7 @@ const { unifiedDiff } = require('../reconcile/difftool');
 const { sha256 } = require('./fs-sentinel/hasher');
 const { redactString } = require('../store/secrets');
 const legacy = require('../store/legacy');
-const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, turnId } = require('./turnstate');
+const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, turnId, peekTurnId } = require('./turnstate');
 const { reconcileAndPersist } = require('../reconcile');
 const { renderTurn } = require('../render/terminal');
 const { deriveVcsEvents } = require('./vcs-evidence');
@@ -462,6 +462,25 @@ function handleSessionEnd(payload, adapter) {
   return handleStop(p, adapter);
 }
 
+/**
+ * record phase (E2, 1.2.0; LD438): any of the 26 Claude Code events the recorder is wired to. One `hook_event` row with
+ * the event's kept fields (src/capture/hook-event.js), loaded here only, so no other hook loads it. Observe-only and
+ * installed async: it prints nothing, decides nothing, and never moves the turn counter (peekTurnId reads only).
+ */
+function handleRecord(payload, adapter) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const hook = typeof p.hook_event_name === 'string' ? p.hook_event_name : null;
+  const kept = require('./hook-event').fieldsFor(hook, p);
+  if (!kept) return null;
+  const sessionId = adapter.fields.sessionId(p);
+  const row = { session_id: sessionId, agent: adapter.id, source: 'hook', type: TYPES.HOOK_EVENT, hook, at_turn: peekTurnId(sessionId) };
+  if (typeof p.prompt_id === 'string') row.prompt_id = p.prompt_id;
+  if (typeof p.permission_mode === 'string') row.permission_mode = p.permission_mode;
+  row.fields = kept.fields;
+  append(row);
+  return null;
+}
+
 // --- generic stdin runner ---------------------------------------------------
 // Each per-agent hook script is one line: `runHook('postTool', adapter)`. This
 // reads stdin, parses JSON, dispatches to the handler, and ALWAYS exits 0. The
@@ -485,6 +504,7 @@ const HANDLERS = {
   postTool: handlePostTool,
   stop: handleStop,
   sessionEnd: handleSessionEnd,
+  record: handleRecord,
 };
 
 // R3e-2 (CI on macOS, run 47121080354): end only once stdout has taken what was written. On macOS a pipe takes stdout
@@ -545,6 +565,7 @@ module.exports = {
   handlePostTool,
   handleStop,
   handleSessionEnd,
+  handleRecord,
   runHook,
   // exported for tests / reuse
   cacheSlot,

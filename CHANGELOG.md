@@ -28,12 +28,12 @@ change in what one means is named in this file first, in its release's upgrading
   and says how to give one. To get the two new events on an existing install: update, then run `orunmila install`.
 - **`orunmila install` writes up to 26 more hook events** (E3): the recorder, on each Claude Code event the version it
   finds has (from 2.1.64), each entry `async: true` but PostCompact's, which runs in the foreground: a print-mode
-  `/compact` exits right after it, before a background hook writes its row (HR7). Run again, it adds the recorder where the version now has an event
-  and takes only the recorder's own entries out where it lacks one; your own hooks and Orunmila's capture hooks are not
-  touched. With no version known it writes none and changes none, and says how to give one. To get them on an existing
-  install: update, then run `orunmila install`. `orunmila uninstall` takes them out with the rest. Only a plain
-  `orunmila install` writes them: `--intake` sends none of the 26 to the intake, and `--with-gate` over an existing
-  install leaves that install exactly as it is.
+  `/compact` exits right after it, before a background hook writes its row (HR7). Run again, it adds the recorder where
+  the version now has an event and takes only the recorder's own entries out where it lacks one; your own hooks and
+  Orunmila's capture hooks are not touched. With no version known it writes none and changes none, and says how to give
+  one. To get them on an existing install: update, then run `orunmila install`. `orunmila uninstall` takes them out with
+  the rest. Only a plain `orunmila install` writes them: `--intake` sends none of the 26 to the intake, and
+  `--with-gate` over an existing install leaves that install exactly as it is.
 - **`orunmila install` refuses to move an Orunmila home back to an older version** (F3, Fable's D3): every project on
   one home runs the one copy `runtime/current` names, so an older copy leaves the hooks a newer one wrote naming
   scripts it lacks, each failing at every event. Over a home that runs a newer Orunmila, install now writes nothing and
@@ -71,26 +71,26 @@ change in what one means is named in this file first, in its release's upgrading
 - **A recorder for the other 26 Claude Code hook events** (E2): `src/capture/claude-code/record-event.js` writes one
   `hook_event` row per event (session start and end, setup, permission requests and denials, subagents, tasks,
   compaction, config and folder changes, model switches, MCP elicitations and the rest), with the event's names, ids,
-  paths and counts; text that carries content is kept as its length only (docs/SCHEMA.md). A row has no `turn_id`, so
-  no claim is judged on it, and recording never starts a turn. It prints nothing. A recorded event is not activity: a
+  paths and counts; text that carries content is kept as its length only (docs/SCHEMA.md). A row has no `turn_id`, so no
+  claim is judged on it, and recording never starts a turn. It prints nothing. A recorded event is not activity: a
   session holding only recorded rows (Claude Code opened and closed with no prompt) is never the "most recent session"
   while one with work exists, `orunmila prune` drops it before any session with work, and the dashboard lists it after
-  them (each session with work ranked by its last row that is not a recorded event). `orunmila trail --json`
-  lists a session's recorded events as `hook_events`, with their count in `totals`; the trail page has a "Hook events
-  recorded" section after the complete trail, with how many of each, then each event's time, turn, subagent and kept
-  fields (the first 500; a session with none says so, and why there may be none), and its Glossary tab defines the
-  section and names the recorder in its Glove (F14), and `orunmila status` and
-  `orunmila stats` say how many of the events captured are recorded hook events (E4, F6). In `trail --json` an event
-  keeps the payload's `prompt_id` and `permission_mode` where it gave them. `orunmila install` says where the rows
-  show; `install --intake`, and `status` on a settings file holding only the intake's hooks, say the recorder is not
-  there and how a plain install adds it for the Claude Code version found (F9): none before 2.1.64, and with no version
-  known, only with `--claude-version X.Y.Z`. `orunmila install` wires it (E3) to
-  each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the agent; from Claude
-  Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are never hooked: a hook
-  there replaces Claude Code's own worktree handling. Limits (docs/GUIDE.md): FileChanged records only a file something
-  else names for Claude Code to watch (the recorder's entry, with no matcher, adds none); MessageDisplay starts the
-  recorder for each batch of streamed lines and keeps only the message's last; in `claude -p` a SessionEnd row can be
-  lost when Claude Code stops background hooks at the session's end.
+  them (each session with work ranked by its last row that is not a recorded event). `orunmila trail --json` lists a
+  session's recorded events as `hook_events`, with their count in `totals`; the trail page has a "Hook events recorded"
+  section after the complete trail, with how many of each, then each event's time, turn, subagent and kept fields (the
+  first 500; a session with none says so, and why there may be none), and its Glossary tab defines the section and names
+  the recorder in its Glove (F14), and `orunmila status` and `orunmila stats` say how many of the events captured are
+  recorded hook events (E4, F6). In `trail --json` an event keeps the payload's `prompt_id` and `permission_mode` where
+  it gave them. `orunmila install` says where the rows show; `install --intake`, and `status` on a settings file holding
+  only the intake's hooks, say the recorder is not there and how a plain install adds it for the Claude Code version
+  found (F9): none before 2.1.64, and with no version known, only with `--claude-version X.Y.Z`. `orunmila install`
+  wires it (E3) to each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the
+  agent (but PostCompact's, in the foreground so a print-mode `/compact` keeps its row; it cannot steer the agent either
+  way, HR7); from Claude Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are
+  never hooked: a hook there replaces Claude Code's own worktree handling. Limits (docs/GUIDE.md): FileChanged records
+  only a file something else names for Claude Code to watch (the recorder's entry, with no matcher, adds none);
+  MessageDisplay starts the recorder for each batch of streamed lines and keeps only the message's last; in `claude -p`
+  a SessionEnd row can be lost when Claude Code stops background hooks at the session's end.
 - `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
   (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
 - **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook
@@ -119,11 +119,11 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Fixed
 
-- **`orunmila <command> --help` runs nothing** (HP1; found while measuring what the hooks see). A command followed by `--help` or `-h` ran as if the
-  flag were not there: `orunmila install --help` performed a real install into `~/.orunmila` and the current project,
-  `orunmila update --help` asked the registry, `orunmila watch --help` started watching. Each now prints its own lines
-  of `orunmila --help` and exits 0, writing nothing; `orunmila glove --help` shows `trail`'s. `orunmila --help` names
-  it. No command read either flag before, so nothing else changes.
+- **`orunmila <command> --help` runs nothing** (HP1; found while measuring what the hooks see). A command followed by
+  `--help` or `-h` ran as if the flag were not there: `orunmila install --help` performed a real install into
+  `~/.orunmila` and the current project, `orunmila update --help` asked the registry, `orunmila watch --help` started
+  watching. Each now prints its own lines of `orunmila --help` and exits 0, writing nothing; `orunmila glove --help`
+  shows `trail`'s. `orunmila --help` names it. No command read either flag before, so nothing else changes.
 - **`orunmila json` and `orunmila feedback` name the session's agent** (F10, from Fable's round 3). Their `agent` was
   `null` for every session: it was looked for as `agent_id` on any row of the whole log, and rows carry `agent`. It is
   now the agent the session's own rows name (never the Sentinel's `fs-sentinel`), else the session header's when no row of

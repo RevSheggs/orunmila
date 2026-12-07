@@ -127,7 +127,9 @@ change in what one means is named in this file first, in its release's upgrading
   show. Now the tampered mark says why the lookup named no process (`detail.sender_lookup`: `timed_out`, `failed`,
   `no_row`, `no_tool` or `not_loopback`; spec/mark.schema.json), and the report says the payload came from a process the
   intake could not name, with that reason, and that the record cannot show whether it was the pinned process. The
-  verdict is unchanged: an unnamed sender stays tampered.
+  verdict is unchanged: an unnamed sender stays tampered. A lookup that names no process is no longer kept for the
+  connection, so one that timed out no longer makes every later payload on the same keep-alive connection tampered: the
+  next is looked up again (FV1c). A lookup stopped by a signal other than its own timeout now reads `failed` (FV1b).
 - **A stop of the intake, or a session's release, records a change still waiting in the Sentinel** (SG1; found by the
   Sentinel stop-gap experiment, 2026-12-07). Before, the Sentinel dropped unread every change still in its 150 ms
   debounce when it stopped watching, so a write in the last moment before an intake stop or a session's release (30

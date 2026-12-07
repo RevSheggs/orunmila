@@ -276,8 +276,9 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   let lockHeld = false;
   const conns = new Set();
   // The HTTP channel (slice H1, LD139): Claude Code's own HTTP hooks post to
-  // 127.0.0.1:<httpPort>. Each connection's client pid is looked up once (lsof);
-  // the router pins the session to it (NF49). `squat`: false, or the pid (null if
+  // 127.0.0.1:<httpPort>. Each connection's client pid is looked up (lsof), and
+  // kept for the connection once a lookup names it (FV1c: a lookup that named no
+  // process is tried again at the next request); the router pins the session to it (NF49). `squat`: false, or the pid (null if
   // not known) of the process that held the port when the intake wanted it.
   let httpServer = null;
   let httpTimer = null;
@@ -296,7 +297,15 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
     }
     const sock = req.socket;
     // FV1: the lookup's answer and, with no pid, why (a caller's lookups with peerPid alone give no why)
-    if (!pids.has(sock)) pids.set(sock, lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null }))); // while the connection is open
+    let lookup = pids.get(sock);
+    if (!lookup) {
+      lookup = lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null }));
+      pids.set(sock, lookup); // while the connection is open, and (FV1c) only while it names a process
+      const mine = lookup;
+      mine.then((w) => {
+        if (w.pid === null && pids.get(sock) === mine) pids.delete(sock);
+      });
+    }
     const chunks = [];
     let size = 0;
     let over = false;
@@ -328,7 +337,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
         answer(400);
         return;
       }
-      const who = await pids.get(sock);
+      const who = await lookup;
       try {
         const out = router.payload(payload, { channel: 'http', pid: who.pid, ...(who.pid === null && who.why ? { lookup: who.why } : {}) });
         for (const r of (out && out.results) || []) {

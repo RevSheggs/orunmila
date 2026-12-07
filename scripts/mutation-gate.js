@@ -1201,7 +1201,7 @@ const MUTANTS = [
     from: "router.payload(payload, { channel: 'http', pid: who.pid,", to: "router.payload(payload, { channel: 'command', pid: who.pid,",
     fails: ['H1: a POST to the HTTP port', 'test 82 (over HTTP)'] },
   { id: 'H1-2 the posting pid is never looked up', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
-    from: 'if (!pids.has(sock)) pids.set(sock, lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null })));', to: 'if (!pids.has(sock)) pids.set(sock, Promise.resolve({ pid: null, why: null }));',
+    from: 'lookup = lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null }));', to: 'lookup = Promise.resolve({ pid: null, why: null });',
     fails: ['H1: a POST to the HTTP port'] },
   { id: 'H1-3 an unnamed HTTP sender passes a pinned session', file: 'src/opon/intake/engine.js', test: 'test/intake-server.js',
     from: "} else if (glove && from.channel === 'http' && pid === null && s.pin !== null) {", to: '} else if (false) {',
@@ -7954,6 +7954,28 @@ MUTANTS.push({
   "to": "if (pid !== null && !err) return { pid, why: null };",
   "fails": [
     "FV1b: a lookup's answer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1c-1 a lookup that named no process is kept for the connection again",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-server.js",
+  "from": "if (w.pid === null && pids.get(sock) === mine) pids.delete(sock);",
+  "to": "void 0;",
+  "fails": [
+    "FV1c: a lookup that named no process is not kept"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1c-2 a lookup that named the process is not kept either",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-server.js",
+  "from": "if (w.pid === null && pids.get(sock) === mine)",
+  "to": "if (pids.get(sock) === mine)",
+  "fails": [
+    "FV1c: a lookup that named no process is not kept"
   ]
 });
 

@@ -675,6 +675,41 @@ it(
   }),
 );
 
+// FV1c (the same verify): the server kept each connection's lookup for the connection's life, a failed one too, so one
+// timeout on a keep-alive connection made every later payload on it tampered. Only an answer that named a process is kept.
+it(
+  "FV1c: a lookup that named no process is not kept for the connection: the next payload on the same keep-alive connection is looked up again, and one that named the process is kept",
+  withHome(async ({ home, project, serve }) => {
+    const peer = require('../src/opon/intake/peer');
+    const lookups = { peerLookup: peer.peerLookup, peerPid: peer.peerPid, holderPid: peer.holderPid };
+    const r = await serve({ httpPort: 0, routerOpts: mine, lookups }).start();
+    await post(r.http.port, cc(project).prompt('pinned')); // its own connection
+    const ports = [];
+    lookups.peerLookup = async (sock) => (ports.push(sock.remotePort), ports.length === 1 ? { pid: null, why: 'timed_out' } : { pid: process.pid, why: null });
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    const keep = (body) =>
+      new Promise((resolve, reject) => {
+        const data = JSON.stringify(body);
+        const q = http.request({ host: '127.0.0.1', port: r.http.port, path: '/hook', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) }, agent }, (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        });
+        q.on('error', reject);
+        q.end(data);
+      });
+    try {
+      for (const prompt of ['one', 'two', 'three']) assert.strictEqual(await keep(cc(project).prompt(prompt)), 200);
+    } finally {
+      agent.destroy();
+    }
+    assert.ok(await until(() => raw(home, 'ses_s1').some((m) => m.says === 'prompted' && m.detail.prompt === 'three')));
+    assert.strictEqual(new Set(ports).size, 1, 'one connection: ' + JSON.stringify(ports));
+    assert.strictEqual(ports.length, 2, 'looked up again after the failed lookup, then kept once it named the process');
+    const said = raw(home, 'ses_s1').filter((m) => m.says === 'prompted' || m.says === 'tampered').map((m) => (m.says === 'tampered' ? 'tampered' : m.detail.prompt));
+    assert.deepStrictEqual(said, ['pinned', 'tampered', 'two', 'three']);
+  }),
+);
+
 // FV1b (the close-out cold verify of 61122f6): a run killed by a signal it did not get from its timeout read no_row, and
 // failed, no_tool and a row from a timed-out run had no test.
 it("FV1b: a lookup's answer: a row found counts even from a run that timed out or exited 1; with none, killed at its timeout is timed_out, killed by any other signal or unable to start is failed, anything else no_row; with no lookup tool, no_tool", async () => {

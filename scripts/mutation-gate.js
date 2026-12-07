@@ -8530,6 +8530,28 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "CREDIT-1 a merged pull request's credit is dropped",
+  "file": "CHANGELOG.md",
+  "test": "test/docs-surfaces.js",
+  "from": "matching the live gate (#24, by Artur Onysko, `resonance-null`).",
+  "to": "matching the live gate.",
+  "fails": [
+    "CREDIT: the [Unreleased] CHANGELOG names Artur Onysko"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CREDIT-2 the stale pass's finder is not named",
+  "file": "CHANGELOG.md",
+  "test": "test/docs-surfaces.js",
+  "from": "Found and fixed by Artur Onysko, `resonance-null` (issue #21,\n  #22).",
+  "to": "(#21, #22).",
+  "fails": [
+    "CREDIT: the [Unreleased] CHANGELOG names Artur Onysko"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

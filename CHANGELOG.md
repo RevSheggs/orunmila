@@ -167,18 +167,23 @@ change in what one means is named in this file first, in its release's upgrading
   corpus's** (F11, from Fable's round 3). They gave 1.1.1's (38 of 38 assertions over 17 turns, 94.7% hooks only,
   +5.3 points, 21/21 in the trail) after the labelled set grew to 41 assertions over 20 turns (95.1% hooks only, +4.9
   points, 28/28). `npm test` now fails when any of them differs from what `npm run accuracy` measures (RS6).
-- Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list later readable events separately as unverified.
-- Apply the claims-block switch to `laws --check`, matching the live gate.
-- Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn.
-- Keep distinct full file paths in compound claims even when their basenames match.
-- Preserve standalone Sentinel disk writes needed by sessions retained by `prune`.
-- Separate a torn flat-log tail from the next appended record without rewriting the existing fragment.
+- Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list
+  later readable events separately as unverified (#23, by Artur Onysko, `resonance-null`).
+- Apply the claims-block switch to `laws --check`, matching the live gate (#24, by Artur Onysko, `resonance-null`).
+- Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn (#25, by
+  Artur Onysko, `resonance-null`).
+- Keep distinct full file paths in compound claims even when their basenames match (#27, by Artur Onysko, `resonance-null`).
+- Preserve standalone Sentinel disk writes needed by sessions retained by `prune` (#31, by Artur Onysko, `resonance-null`).
+- Separate a torn flat-log tail from the next appended record without rewriting the existing fragment (#32, by
+  Artur Onysko, `resonance-null`).
 - A compound file-change and PR-delivery claim requires evidence for both
-  parts. An OPEN or CLOSED PR contradicts delivery even after a local edit.
-- Match qualified pull-request claims to the captured host and repository, while retaining number-only legacy receipts for bare claims.
+  parts. An OPEN or CLOSED PR contradicts delivery even after a local edit (#28, by Artur Onysko, `resonance-null`).
+- Match qualified pull-request claims to the captured host and repository, while retaining number-only legacy receipts
+  for bare claims (#28, by Artur Onysko, `resonance-null`).
 - With strict proof enabled, a passing test run remains in the record, but a
   later hook-recorded write in the same turn makes it stale for closeout.
-  The gate names the write and the Stain Map shows both pieces of evidence.
+  The gate names the write and the Stain Map shows both pieces of evidence. Found and fixed by Artur Onysko, `resonance-null` (issue #21,
+  #22).
 
 ### Changed
 

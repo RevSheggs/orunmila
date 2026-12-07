@@ -6215,6 +6215,72 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-F2-1 a subagent's id goes top-level as agent_id",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "    row.sub_agent_id = p.agent_id;",
+  "to": "    row.agent_id = p.agent_id;",
+  "fails": [
+    "F2: inside a subagent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-2 the working folder is dropped",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "  const cwd = realCwd(p, adapter);\n  if (cwd) row.cwd = cwd;\n  row.fields",
+  "to": "  row.fields",
+  "fails": [
+    "F2: inside a subagent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-3 the MCP server and suggestions are dropped",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "  PermissionDenied: { keep: ['tool_name', 'tool_use_id', 'reason'], more: permission },",
+  "to": "  PermissionDenied: { keep: ['tool_name', 'tool_use_id', 'reason'], more: (p) => target(p.tool_input) },",
+  "fails": [
+    "F2: inside a subagent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-4 a nested pricing object kept",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "more: (p) => (flat(p.pricing) ? { pricing: p.pricing } : {}) };",
+  "to": "more: (p) => (p.pricing ? { pricing: p.pricing } : {}) };",
+  "fails": [
+    "F2: command_source"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-5 a batch call's name kept whatever its type",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "tool_name: str(c && c.tool_name),",
+  "to": "tool_name: c && c.tool_name,",
+  "fails": [
+    "F2: PostToolBatch keeps"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-6 command_source dropped from an expansion",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "keep: ['expansion_type', 'command_name', 'command_source'],",
+  "to": "keep: ['expansion_type', 'command_name'],",
+  "fails": [
+    "F2: command_source"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

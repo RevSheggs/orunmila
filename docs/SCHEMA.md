@@ -277,16 +277,26 @@ The event log has no `schema_version` and is not yet fully specified here.
   (`src/capture/claude-code/record-event.js`) keeps, for the 26 events the six
   capture hooks do not take. `hook` is the event's name as Claude Code gives it;
   `at_turn` the turn it happened in or after (`"t3"`), or `null` before the
-  session's first turn; `prompt_id` and `permission_mode` as the payload gives
-  them, absent when it does not. It has **no `turn_id`**, so no per-turn reader
+  session's first turn: an event between a Stop and the next prompt (a
+  UserPromptExpansion, a SessionEnd) names the turn that just closed, and
+  nothing marks which; `prompt_id` and `permission_mode` as the payload gives
+  them, absent when it does not; `cwd`, the working folder as a `user_prompt`'s
+  is; inside a subagent, `sub_agent_id` and `sub_agent_type`, as a tool row's
+  are. It has **no `turn_id`**, so no per-turn reader
   counts it as a turn's evidence, and recording it never starts a turn.
   `fields` holds the event's names, ids, paths, choices and counts; text that
   carries content (a prompt, a message, a summary, a title, an answer) is kept
   as its length only (`<name>_chars`, as `last_assistant_message_chars`), an
   Elicitation's URL as its host only (`url_host`), an ElicitationResult's answer
   as `has_content`, a tool call as `tool_name`, `tool_use_id` and its `command`
-  or `path`. A MessageDisplay is written once, at its final flush, as
-  `{ claude_turn_id, message_id, index, final, delta_chars }`. An event the
+  or `path`, and a permission's MCP server as `mcp_server_name` and
+  `mcp_server_source`, with how many `permission_suggestions` came. A
+  MessageDisplay is written once, at its final flush, as
+  `{ claude_turn_id, message_id, index, final, delta_chars }`: `delta_chars` is
+  that last flush's length (in `claude -p`, the whole message's), not the
+  message's. A SubagentStop also comes from Claude Code's own internal agents
+  (prompt suggestions, `/btw`). FileChanged records only the files something
+  else asks Claude Code to watch: Orunmila's entry names none. An event the
   recorder does not know keeps only its key names (`unknown_event_keys`). Every
   string kept is redacted, as in every event. Which fields each event keeps:
   `src/capture/hook-event.js`.

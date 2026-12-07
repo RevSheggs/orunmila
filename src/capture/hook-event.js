@@ -34,20 +34,33 @@ function hostOnly(url) {
   }
 }
 
-const TOOL = { keep: ['tool_name', 'tool_use_id'], more: (p) => target(p.tool_input) };
+/** F2 (Fable's D4): the MCP server a permission is for, by name and source, and how many suggestions came with it. */
+function permission(p) {
+  const out = target(p.tool_input);
+  const s = p.mcp_server && typeof p.mcp_server === 'object' ? p.mcp_server : null;
+  if (s && typeof s.name === 'string') out.mcp_server_name = s.name;
+  if (s && typeof s.source === 'string') out.mcp_server_source = s.source;
+  if (Array.isArray(p.permission_suggestions)) out.permission_suggestions = p.permission_suggestions.length;
+  return out;
+}
+/** A flat object of plain values (a model switch's pricing), kept as it is; anything deeper is left out. */
+const flat = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => x === null || ['string', 'number', 'boolean'].includes(typeof x));
+const str = (v) => (typeof v === 'string' ? v : null);
+
+const TOOL = { keep: ['tool_name', 'tool_use_id'], more: permission };
 const TASK = { keep: ['task_id', 'teammate_name', 'team_name'], chars: ['task_subject', 'task_description'] };
-const SWITCH = { keep: ['from_model', 'to_model', 'requested_model', 'source', 'context_tokens', 'prompt_cache_warm', 'cache_ttl', 'estimated_cache_write_usd', 'pricing'] };
+const SWITCH = { keep: ['from_model', 'to_model', 'requested_model', 'source', 'context_tokens', 'prompt_cache_warm', 'cache_ttl', 'estimated_cache_write_usd', 'pricing'], more: (p) => (flat(p.pricing) ? { pricing: p.pricing } : {}) };
 
 const SPECS = {
-  SessionStart: { keep: ['source', 'model', 'agent_type', 'seconds_since_last_response'], chars: ['session_title'] },
+  SessionStart: { keep: ['source', 'model', 'agent_type', 'seconds_since_last_response', 'context_tokens', 'prompt_cache_likely_expired', 'estimated_cache_write_usd'], chars: ['session_title'] },
   Setup: { keep: ['trigger'] },
-  UserPromptExpansion: { keep: ['expansion_type', 'command_name'], chars: ['command_args', 'prompt'] },
-  PreSkillShellCommand: { keep: ['tool_name', 'tool_use_id', 'command_name', 'invoked_by'], more: TOOL.more },
+  UserPromptExpansion: { keep: ['expansion_type', 'command_name', 'command_source'], chars: ['command_args', 'prompt'] },
+  PreSkillShellCommand: { keep: ['tool_name', 'tool_use_id', 'command_name', 'command_source', 'invoked_by'], more: (p) => target(p.tool_input) },
   PermissionRequest: TOOL,
-  PermissionDenied: { keep: ['tool_name', 'tool_use_id', 'reason'], more: TOOL.more },
+  PermissionDenied: { keep: ['tool_name', 'tool_use_id', 'reason'], more: permission },
   PostToolBatch: {
     more: (p) => (Array.isArray(p.tool_calls)
-      ? { tool_count: p.tool_calls.length, tool_calls: p.tool_calls.map((c) => ({ tool_name: c && c.tool_name, tool_use_id: c && c.tool_use_id })) }
+      ? { tool_count: p.tool_calls.length, tool_calls: p.tool_calls.map((c) => ({ tool_name: str(c && c.tool_name), tool_use_id: str(c && c.tool_use_id) })) }
       : {}),
   },
   Notification: { keep: ['notification_type'], chars: ['message', 'title'] },

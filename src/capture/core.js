@@ -476,6 +476,14 @@ function handleRecord(payload, adapter) {
   const row = { session_id: sessionId, agent: adapter.id, source: 'hook', type: TYPES.HOOK_EVENT, hook, at_turn: peekTurnId(sessionId) };
   if (typeof p.prompt_id === 'string') row.prompt_id = p.prompt_id;
   if (typeof p.permission_mode === 'string') row.permission_mode = p.permission_mode;
+  // F2 (Fable's D4): which subagent, as a tool row says it (never a top-level agent_id, which names the agent itself),
+  // and the working folder, as W-D3 gives it.
+  if (typeof p.agent_id === 'string' && p.agent_id) {
+    row.sub_agent_id = p.agent_id;
+    if (typeof p.agent_type === 'string') row.sub_agent_type = p.agent_type;
+  }
+  const cwd = realCwd(p, adapter);
+  if (cwd) row.cwd = cwd;
   row.fields = kept.fields;
   append(row);
   return null;

@@ -593,4 +593,48 @@ it('F1: prune --keep 1 keeps the session with work, with its own recorded rows, 
   }
 });
 
+// F2 (Fable's D4, D7): the fields the hooks reference gives that the recorder dropped, and a check it lacked.
+it('F2: inside a subagent a row says which (sub_agent_id, sub_agent_type, never a top-level agent_id); every row keeps cwd', () => {
+  const home = tmpHome();
+  try {
+    run(RECORD, { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ ...B, hook_event_name: 'PermissionDenied', agent_id: 'ag-2', agent_type: 'Explore', tool_name: 'mcp__db__query', tool_input: {}, tool_use_id: 't', reason: 'r', mcp_server: { name: 'db', source: 'project' }, permission_suggestions: [{}, {}] }) });
+    const row = readEvents(home)[0];
+    assert.deepStrictEqual([row.sub_agent_id, row.sub_agent_type, row.agent, row.cwd], ['ag-2', 'Explore', 'claude-code', '/p']);
+    assert.ok(!('agent_id' in row), 'no top-level agent_id');
+    assert.deepStrictEqual(row.fields, { tool_name: 'mcp__db__query', tool_use_id: 't', reason: 'r', mcp_server_name: 'db', mcp_server_source: 'project', permission_suggestions: 2 });
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('F2: command_source, SessionStart\'s context and cache fields, and a flat pricing object are kept; a nested one is not', () => {
+  const home = tmpHome();
+  const env = { ORUNMILA_HOME: home };
+  try {
+    run(RECORD, { env, input: JSON.stringify({ ...B, hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name: 'x', command_source: 'plugin' }) });
+    run(RECORD, { env, input: JSON.stringify({ ...B, hook_event_name: 'PreSkillShellCommand', tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 's', command_name: 'x', command_source: 'skill', invoked_by: 'user' }) });
+    run(RECORD, { env, input: JSON.stringify({ ...B, hook_event_name: 'SessionStart', source: 'resume', context_tokens: 900, prompt_cache_likely_expired: true, estimated_cache_write_usd: 0.4 }) });
+    run(RECORD, { env, input: JSON.stringify({ ...B, hook_event_name: 'PostModelSwitch', from_model: 'a', to_model: 'b', pricing: { input_per_mtok: 3, source: 'catalog' } }) });
+    run(RECORD, { env, input: JSON.stringify({ ...B, hook_event_name: 'PreModelSwitch', from_model: 'a', to_model: 'b', pricing: { tiers: { secret: 'secret' } } }) });
+    const f = (h) => readEvents(home).find((e) => e.hook === h).fields;
+    assert.strictEqual(f('UserPromptExpansion').command_source, 'plugin');
+    assert.strictEqual(f('PreSkillShellCommand').command_source, 'skill');
+    assert.deepStrictEqual(f('SessionStart'), { source: 'resume', context_tokens: 900, prompt_cache_likely_expired: true, estimated_cache_write_usd: 0.4 });
+    assert.deepStrictEqual(f('PostModelSwitch').pricing, { input_per_mtok: 3, source: 'catalog' });
+    assert.ok(!('pricing' in f('PreModelSwitch')), 'a nested pricing object is left out');
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('F2: PostToolBatch keeps a call\'s tool name and id only when each is a string', () => {
+  const home = tmpHome();
+  try {
+    run(RECORD, { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ ...B, hook_event_name: 'PostToolBatch', tool_calls: [{ tool_name: { text: 'secret body' }, tool_use_id: ['secret'] }, { tool_name: 'Read', tool_use_id: 't1' }] }) });
+    assert.deepStrictEqual(readEvents(home)[0].fields, { tool_count: 2, tool_calls: [{ tool_name: null, tool_use_id: null }, { tool_name: 'Read', tool_use_id: 't1' }] });
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll();

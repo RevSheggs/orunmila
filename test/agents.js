@@ -1266,4 +1266,81 @@ it('spec: read_range says what its line counts count (LD125)', () => {
   }
 });
 
+// --- Factory's Droid (N4, 2026-12-07) -------------------------------------------
+
+it("N4 cli: install --agent factory writes .factory/settings.json's hooks in groups in seconds with Droid's exact write names, keeps the user's settings and hooks, and names the hooks.json events that would switch Orunmila's off", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  fs.mkdirSync(path.join(work, '.factory'), { recursive: true });
+  const theirs = { matcher: 'Execute', hooks: [{ type: 'command', command: 'echo audit', timeout: 5 }] };
+  fs.writeFileSync(path.join(work, '.factory', 'settings.json'), JSON.stringify({ model: 'x', hooks: { PreToolUse: [theirs] } }));
+  for (let i = 0; i < 2; i++) {
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'factory'], env, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+    assert.ok(/trust the folder/.test(r.stdout) && /hooks\.json/.test(r.stdout), r.stdout);
+  }
+  assert.ok(!fs.existsSync(path.join(work, '.factory', 'hooks.json')), 'hooks.json, whose events would replace a user\'s own in settings.json, is not written');
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.factory', 'settings.json'), 'utf8'));
+  assert.strictEqual(cfg.model, 'x');
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PreToolUse', 'Stop', 'UserPromptSubmit']);
+  assert.deepStrictEqual(cfg.hooks.PreToolUse[0], theirs, "the user's own hook kept, first");
+  assert.strictEqual(cfg.hooks.PreToolUse.length, 2, 'not doubled');
+  assert.strictEqual(cfg.hooks.PreToolUse[1].matcher, 'Create|Edit|ApplyPatch');
+  const h = cfg.hooks.Stop[0].hooks[0];
+  assert.deepStrictEqual([h.type, h.timeout], ['command', 30]);
+  // A hooks.json that defines one of Orunmila's events switches Orunmila's off there: said, exit 1, both files kept.
+  fs.writeFileSync(path.join(work, '.factory', 'hooks.json'), JSON.stringify({ Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }], SessionStart: [] }));
+  const r = run('bin/orunmila.js', { args: ['install', '--agent', 'factory'], env, cwd: work });
+  assert.strictEqual(r.status, 1, r.stdout);
+  assert.ok(/hooks\.json defines Stop, which replaces/.test(r.stdout) && !/SessionStart/.test(r.stdout), r.stdout);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(work, '.factory', 'hooks.json'), 'utf8')).Stop[0].hooks[0].command, 'echo mine', 'hooks.json untouched');
+  assert.strictEqual(run('bin/orunmila.js', { args: ['uninstall', '--agent', 'factory'], env, cwd: work }).status, 0);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(work, '.factory', 'settings.json'), 'utf8')).hooks, { PreToolUse: [theirs] });
+  rmrf(home);
+  rmrf(work);
+});
+
+it("N4 connector: Droid's Create, Edit and ApplyPatch are writes, Execute a command whose code-less run passed, LS a read and FetchUrl a network call; Stop's claim is the transcript's, unconfirmed; no hook prints", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['factory', phase], input: JSON.stringify(payload), env, cwd: work });
+  const common = (ev) => ({ session_id: 'FD1', transcript_path: path.join(work, 'none.jsonl'), cwd: work, permission_mode: 'auto-low', hook_event_name: ev });
+  const a = path.join(work, 'a.js');
+  const b = path.join(work, 'b.js');
+  fs.writeFileSync(a, 'const a = 1;\n');
+  fs.writeFileSync(b, 'const b = 1;\n');
+  const tool = (ev, name, input, response) => C(ev === 'PreToolUse' ? 'preTool' : 'postTool', { ...common(ev), tool_name: name, tool_input: input, ...(response === undefined ? {} : { tool_response: response }) });
+  const outs = [];
+  outs.push(C('prompt', { ...common('UserPromptSubmit'), prompt: 'fix a.js and b.js', has_images: false }));
+  outs.push(tool('PreToolUse', 'Edit', { file_path: a, old_str: 'const a = 1;', new_str: 'const a = 2;' }));
+  fs.writeFileSync(a, 'const a = 2;\n');
+  outs.push(tool('PostToolUse', 'Edit', { file_path: a, old_str: 'const a = 1;', new_str: 'const a = 2;' }, { success: true }));
+  const patch = '*** Begin Patch\n*** Update File: b.js\n@@\n-const b = 1;\n+const b = 2;\n*** End Patch\n';
+  outs.push(tool('PreToolUse', 'ApplyPatch', { input: patch }));
+  fs.writeFileSync(b, 'const b = 2;\n');
+  outs.push(tool('PostToolUse', 'ApplyPatch', { input: patch }, 'ok'));
+  outs.push(tool('PostToolUse', 'Create', { file_path: path.join(work, 'new.js'), content: 'x\n' }, { success: true }));
+  outs.push(tool('PostToolUse', 'Execute', { command: 'npm test' }, '1 passed\n'));
+  outs.push(tool('PostToolUse', 'LS', { path: work }, 'a.js b.js'));
+  outs.push(tool('PostToolUse', 'FetchUrl', { url: 'https://example.com/x' }, 'page'));
+  outs.push(C('stop', { ...common('Stop'), stop_hook_active: false, tool_execution_count: 6, elapsed_time: 1200 }));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Droid hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  const w = ev.filter((e) => e.type === 'file_write');
+  assert.deepStrictEqual(w.map((e) => path.basename(e.path)), ['a.js', 'b.js', 'new.js']);
+  assert.ok(/-const a = 1;/.test(w[0].diff) && /-const b = 1;/.test(w[1].diff), 'each against its own before');
+  const cmd = ev.find((e) => e.type === 'command_run');
+  assert.deepStrictEqual([cmd.command, cmd.exit_code, cmd.failed, cmd.stdout_excerpt], ['npm test', null, false, '1 passed\n']);
+  assert.strictEqual(agents.passSignalOf('factory'), 'hook', 'a call that ends in an error fires no PostToolUse, so one that fired passed');
+  assert.deepStrictEqual(ev.filter((e) => e.type === 'file_read').map((e) => e.read_kind), ['full']);
+  assert.strictEqual(ev.find((e) => e.type === 'network_call').host, 'example.com');
+  assert.strictEqual(ev.filter((e) => e.type === 'tool_call').length, 0);
+  const claim = ev.find((e) => e.type === 'turn_claim');
+  assert.deepStrictEqual([claim.claim_unconfirmed, claim.claim_source], [true, 'transcript']);
+  rmrf(home);
+  rmrf(work);
+});
+
 runAll('agents');

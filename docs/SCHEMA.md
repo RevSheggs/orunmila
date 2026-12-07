@@ -271,7 +271,8 @@ The event log has no `schema_version` and is not yet fully specified here.
   transcript can lag the turn. Every Antigravity `turn_claim` carries both too
   (`claim_source: "transcript"`, `claim_unconfirmed: true`): no Antigravity hook
   payload carries the final message, so its claim is always the transcript's last
-  assistant text (`''` when none can be read). A Qwen Code turn that StopFailure
+  assistant text (`''` when none can be read). A Factory Droid `turn_claim` carries both for the
+  same reason: its Stop payload has no final text. A Qwen Code turn that StopFailure
   ended carries both too: that payload's `last_assistant_message` is the
   formatted error, so the claim is the turn's own text in the transcript. (A
   Junie turn that StopFailure ended has no final text at all: `text: ''` with
@@ -307,8 +308,9 @@ The event log has no `schema_version` and is not yet fully specified here.
   `exit_code: null`. A Junie command states its real code; one that timed out or
   ran in the background states none (Junie's docs), so it too is recorded
   `failed: false`, `exit_code: null`. What such a command proves depends on how
-  the agent signals a pass (its adapter's pass signal). Claude Code's and
-  Qoder's success hooks fire only for a call that did not fail, so a command
+  the agent signals a pass (its adapter's pass signal). Claude Code's,
+  Qoder's and Factory Droid's success hooks fire only for a call that did not
+  fail (Droid fires none for a call that ends in an error), so a command
   with no code and no failure flagged passed. Codex, Gemini CLI, Antigravity,
   Qwen Code and Junie signal a pass only by a stated code, so their command with
   none proves nothing: a "tests pass" claim resting on it is `unverifiable`

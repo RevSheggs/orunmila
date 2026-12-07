@@ -536,6 +536,8 @@ function installGroups(adapter, root, p) {
       if (adapter.hookName) hook.name = `orunmila-${phase}`; // AS2: Gemini CLI's /hooks names a hook by this
       if (adapter.timeout) hook.timeout = adapter.timeout;
       const group = phase === 'preTool' && adapter.preToolMatcher ? { matcher: adapter.preToolMatcher, hooks: [hook] } : { hooks: [hook] };
+      // N4: a group field an agent reads beside the hooks (Augment's metadata, which asks for the Stop's final text).
+      if (adapter.groupExtra && adapter.groupExtra[phase]) Object.assign(group, JSON.parse(JSON.stringify(adapter.groupExtra[phase])));
       // AS1b (the cold verify's item 4): something of the user's under this event that is not a list is kept as it is,
       // never replaced in silence; Orunmila's hook for the event is not written, and install says so.
       if (hooks[ev] !== undefined && !Array.isArray(hooks[ev])) {
@@ -548,7 +550,30 @@ function installGroups(adapter, root, p) {
   }
   settings.hooks = hooks;
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  sayShadowed(adapter, p);
   return true;
+}
+
+/**
+ * N4 (agent adapters round, 2026-12-07; AD16): a file beside the hooks file whose events replace the same events in it
+ * (Factory's hooks.json over its settings.json). Each of Orunmila's events defined there is named, with exit 1: those
+ * hooks of Orunmila's do not run. The file itself is never written (it may hold the user's own hooks for those events).
+ */
+function sayShadowed(adapter, p) {
+  if (!adapter.shadowedBy) return;
+  const sib = path.join(path.dirname(p), adapter.shadowedBy);
+  let read;
+  try {
+    read = JSON.parse(fs.readFileSync(sib, 'utf8'));
+  } catch {
+    return; // none, or not JSON the agent would read either
+  }
+  if (!read || typeof read !== 'object' || Array.isArray(read)) return;
+  const defined = new Set(Object.keys(read).concat(read.hooks && typeof read.hooks === 'object' && !Array.isArray(read.hooks) ? Object.keys(read.hooks) : []));
+  const ours = [...new Set([].concat(...Object.values(adapter.events)))].filter((ev) => defined.has(ev));
+  if (!ours.length) return;
+  console.log(`${adapter.label}: ${sib} defines ${ours.join(', ')}, which replaces the same ${ours.length === 1 ? 'event' : 'events'} in ${p}, so Orunmila's ${ours.length === 1 ? 'hook' : 'hooks'} there will not run. Add Orunmila's entries to ${sib} as well (the same groups), or move your own into ${p}.`);
+  process.exitCode = 1;
 }
 
 // Generic agents: a flat { hooks: { <theirEventName>: "node connector.js <agent> <phase>" } }

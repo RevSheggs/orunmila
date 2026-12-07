@@ -216,6 +216,15 @@ change in what one means is named in this file first, in its release's upgrading
   are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
   `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
   session.
+- **Factory Droid** (N4, `--agent factory`, Factory's command-line agent): hooks on `UserPromptSubmit`, `PreToolUse`,
+  `PostToolUse` and `Stop` under `hooks` in `.factory/settings.json`, group layout, timeouts in seconds, no hook prints
+  anything. Not in `.factory/hooks.json`, where Droid's `/hooks` saves: an event defined there replaces the same event
+  in `settings.json`, so Orunmila's would switch a user's own off. The other way round, install names each of Orunmila's
+  events that `hooks.json` defines and exits 1. Droid's tool names (`Create`, `Edit`, `ApplyPatch`, `Execute`, `LS`,
+  `FetchUrl`) are read. A call that ends in an error fires no `PostToolUse`, so a failing command is not seen by the
+  hooks, and a command that is seen passed. Stop carries no final text: the claim is the transcript's, unconfirmed.
+  Droid runs a project's hooks once the folder is trusted. Experimental: tested against a simulation of its
+  documentation, not yet a real session.
 - **`orunmila install --agent <id>` no longer writes over a hooks file it cannot read** (N3). A Codex, Gemini CLI,
   Qwen Code, Qoder, Junie, Cursor, Antigravity or generic hooks file holding a comment or a trailing comma was replaced
   whole by Orunmila's hooks, the user's settings lost. Install now leaves such a file exactly as it is, says so, and
@@ -240,7 +249,7 @@ change in what one means is named in this file first, in its release's upgrading
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
-  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie) is still experimental, not yet run on a real session.
+  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid) is still experimental, not yet run on a real session.
 
 ## [1.1.1] — 2026-12-04
 

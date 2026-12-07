@@ -772,6 +772,60 @@ const REGISTRY = {
     },
   }),
 
+  // Factory's Droid (its command-line agent). N4 (agent adapters round, 2026-12-07): its hooks as documented
+  // (docs.factory.com/reference/hooks-reference.md, read 2026-12-07). Claude Code's group shape under "hooks" in
+  // .factory/settings.json, seconds, snake_case payloads, and Droid's own tool names: Execute (Claude's Bash), Create
+  // (Write), Edit, ApplyPatch. Not .factory/hooks.json, though /hooks saves there: "An event defined in hooks.json
+  // replaces the same event in that directory's settings.json", so Orunmila's hooks there would silently switch off a
+  // user's own in settings.json (AD16). The other way round is said at install instead (shadowedBy). Two differences:
+  //   - PostToolUse "does not fire" for a call "that ends in an error instead of a result" (`ls` on a missing folder is
+  //     the docs' example), so a failing command is never seen by the hooks, and a command that is seen passed: a success
+  //     hook is the pass signal (AD11). Assumed: a command that exits non-zero ends in an error (the docs' example).
+  //   - Stop carries no final text, only transcript_path, whose format is not stated: the claim is the transcript's last
+  //     assistant text, unconfirmed.
+  // A plain line a prompt hook prints is added to the model's context: every hook prints nothing (AD4). Project hooks run
+  // once the folder is trusted (the TUI asks; droid exec does not).
+  factory: withDefaults({
+    id: 'factory',
+    label: 'Factory Droid',
+    config: { dir: '.factory', file: 'settings.json' },
+    shadowedBy: 'hooks.json',
+    layout: 'groups',
+    timeout: 30, // seconds (Factory's unit; its default is 60)
+    silent: true,
+    exitNeverInvented: true,
+    passSignal: 'hook',
+    events: {
+      prompt: 'UserPromptSubmit',
+      preTool: 'PreToolUse',
+      postTool: 'PostToolUse',
+      stop: 'Stop',
+    },
+    // A matcher of names only is a list of exact names (Factory's rules), so this is exact.
+    preToolMatcher: 'Create|Edit|ApplyPatch',
+    transcriptClaimUnconfirmed: true,
+    installNote: "Factory's Droid runs a project's hooks once you trust the folder (it asks in the terminal UI). A hook you add with /hooks goes in .factory/hooks.json, whose events replace the same events here: one for UserPromptSubmit, PreToolUse, PostToolUse or Stop there switches Orunmila's off, so add Orunmila's entries there too.",
+    fields: {
+      // tool_response's shape "depends on the tool" (not stated): a plain text is the output itself.
+      stdout: (response) => (typeof response === 'string' ? response : defaultFields.stdout(response || {})),
+      filePaths: (input, payload) => {
+        if (payload && /^ApplyPatch$/i.test(String(payload.tool_name || ''))) {
+          const cwd = payload && typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
+          return anyPatchPaths(input && (input.patch || input.input || input.command)).map((f) => path.resolve(cwd, f));
+        }
+        const one = defaultFields.filePath(input || {});
+        return one ? [one] : [];
+      },
+    },
+    classifyTool: (name, input) => {
+      const n = String(name || '');
+      if (/^(create|applypatch)$/i.test(n)) return 'write';
+      if (/^(execute)$/i.test(n)) return 'command';
+      if (/^(ls)$/i.test(n)) return 'read';
+      return defaultClassifyTool(name, input);
+    },
+  }),
+
   // Generic — a fallback for any agent that can be configured to run a command
   // per lifecycle event with a JSON payload on stdin. Uses the most permissive
   // field defaults. This is the "no extra work" path the project promises: an

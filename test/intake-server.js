@@ -667,13 +667,38 @@ it(
     const intake = createIntake({ openLog: () => ({ append: (m) => (written.push(m), { ok: true, seq: written.length }) }), clock, checkSender: () => true });
     intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: 100 });
     const got = intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: null, lookup: 'no_row' });
-    assert.strictEqual(got.reason, "a payload for session s came from a process the intake could not name (its lookup found no open connection from it; the session is pinned to pid 100): recorded as tampered, not as the session's mark");
+    assert.strictEqual(got.reason, "a payload for session s came from a process the intake could not name (its lookup named no open connection from it; the session is pinned to pid 100): recorded as tampered, not as the session's mark");
     assert.strictEqual(written[1].detail.sender_lookup, 'no_row');
     const bare = intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: null, lookup: 'made up' });
     assert.strictEqual(bare.reason, "a payload for session s came from a process the intake could not name (the session is pinned to pid 100): recorded as tampered, not as the session's mark");
     assert.ok(!('sender_lookup' in written[2].detail), 'a reason the intake does not know is not written');
   }),
 );
+
+// FV1b (the close-out cold verify of 61122f6): a run killed by a signal it did not get from its timeout read no_row, and
+// failed, no_tool and a row from a timed-out run had no test.
+it("FV1b: a lookup's answer: a row found counts even from a run that timed out or exited 1; with none, killed at its timeout is timed_out, killed by any other signal or unable to start is failed, anything else no_row; with no lookup tool, no_tool", async () => {
+  const { answer } = require('../src/opon/intake/peer');
+  assert.deepStrictEqual(answer({ killed: true, signal: 'SIGTERM', code: null }, 4242), { pid: 4242, why: null }, 'a row from a run that timed out counts');
+  assert.deepStrictEqual(answer({ code: 1 }, 4242), { pid: 4242, why: null }, 'a row from a run that exited 1 counts');
+  assert.deepStrictEqual(answer({ killed: true, signal: 'SIGTERM', code: null }, null), { pid: null, why: 'timed_out' });
+  assert.deepStrictEqual(answer({ killed: false, signal: 'SIGKILL', code: null }, null), { pid: null, why: 'failed' }, 'killed from outside');
+  assert.deepStrictEqual(answer({ code: 'ENOENT' }, null), { pid: null, why: 'failed' }, 'could not start');
+  assert.deepStrictEqual(answer({ code: 1, signal: null }, null), { pid: null, why: 'no_row' });
+  assert.deepStrictEqual(answer(null, null), { pid: null, why: 'no_row' });
+  const id = require.resolve('../src/opon/intake/peer');
+  const real = fs.existsSync;
+  let bare;
+  delete require.cache[id];
+  fs.existsSync = () => false; // peer.js looks for lsof (netstat on Windows) when it loads
+  try {
+    bare = require('../src/opon/intake/peer');
+  } finally {
+    fs.existsSync = real;
+    delete require.cache[id];
+  }
+  assert.deepStrictEqual(await bare.peerLookup({ remoteAddress: '127.0.0.1', remotePort: 1, localAddress: '127.0.0.1', localPort: 2 }), { pid: null, why: 'no_tool' });
+});
 
 it('FV1: R17\'s sentence says "another process" only when the record names the sender; an unnamed one is "a process the intake could not name", with why when recorded', () => {
   const { buildReport } = require('../src/babalawo/report');

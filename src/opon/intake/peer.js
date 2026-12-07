@@ -15,8 +15,9 @@
  *                            pid, `why` says which (FV1, the false Violation of
  *                            2026-12-07): `not_loopback`, `no_tool` (no lsof, or
  *                            no netstat on Windows), `timed_out` (no answer in
- *                            timeoutMs), `failed` (it could not run), or `no_row`
- *                            (it ran and named no such connection); else null
+ *                            timeoutMs), `failed` (it could not run, or a signal
+ *                            other than its timeout stopped it), or `no_row` (it
+ *                            ran and named no such connection); else null
  *   peerPid(socket)       -> Promise<pid | null>: peerLookup's pid alone
  *   LOOKUP_WORDS          each `why` in plain words, for the mark's reason and the report
  *   holderPid(port)       -> pid | null: the process listening on 127.0.0.1:<port>
@@ -87,18 +88,20 @@ const LOOKUP_WORDS = {
   not_loopback: 'it did not come from 127.0.0.1',
   no_tool: 'this system has no lookup tool (lsof, or netstat on Windows)',
   timed_out: 'its lookup did not answer in time',
-  failed: 'its lookup could not run',
-  no_row: 'its lookup found no open connection from it',
+  failed: 'its lookup could not run or was stopped',
+  no_row: 'its lookup named no open connection from it',
 };
 
 /**
  * FV1: a lookup's answer. A row found counts even from a run that timed out or exited non-zero (lsof exits 1 when one
- * of its selections matched nothing; its rows still count). With no row: killed at its timeout is `timed_out`, an error
- * with a system code (it could not start) is `failed`, anything else `no_row`.
+ * of its selections matched nothing; its rows still count). With no row: killed at its timeout is `timed_out`; an error
+ * with a system code (it could not start), or a signal from anywhere else (FV1b), is `failed`; anything else `no_row`.
+ * Limit, stated: lsof exits 1 both when nothing matched and on some errors of its own, so an lsof that failed that way
+ * reads `no_row`, whose words say only that it named no connection.
  */
 function answer(err, pid) {
   if (pid !== null) return { pid, why: null };
-  return { pid: null, why: err && err.killed ? 'timed_out' : err && typeof err.code === 'string' ? 'failed' : 'no_row' };
+  return { pid: null, why: err && err.killed ? 'timed_out' : err && (typeof err.code === 'string' || err.signal) ? 'failed' : 'no_row' };
 }
 
 function peerLookup(socket, { timeoutMs = LOOKUP_MS } = {}) {
@@ -166,4 +169,4 @@ function isAgentProgram(pid) {
   return AGENT_PROGRAMS.has(path.basename(comm));
 }
 
-module.exports = { peerLookup, peerPid, holderPid, isAgentProgram, lsofRows, netstatRows, tasklistName, LOOKUP_WORDS };
+module.exports = { peerLookup, peerPid, holderPid, isAgentProgram, lsofRows, netstatRows, tasklistName, LOOKUP_WORDS, answer };

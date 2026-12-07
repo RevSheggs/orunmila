@@ -7737,7 +7737,7 @@ MUTANTS.push({
   "id": "FV1-2 a lookup that ran and found nothing reads as failed",
   "file": "src/opon/intake/peer.js",
   "test": "test/intake-server.js",
-  "from": "err && typeof err.code === 'string' ? 'failed' : 'no_row' };",
+  "from": "err && (typeof err.code === 'string' || err.signal) ? 'failed' : 'no_row' };",
   "to": "err ? 'failed' : 'no_row' };",
   "fails": [
     "FV1: the sender lookup says why it named no pid"
@@ -7906,6 +7906,54 @@ MUTANTS.push({
   "to": "resumes = false, owedMs = 1 }) {",
   "fails": [
     "SG2c: no owed tick at or under owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1b-1 a lookup killed by a signal from outside reads as no connection found again",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "(typeof err.code === 'string' || err.signal) ?",
+  "to": "typeof err.code === 'string' ?",
+  "fails": [
+    "FV1b: a lookup's answer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1b-2 a sender not on loopback is looked up anyway",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "    if (socket.remoteAddress !== '127.0.0.1') return resolve({ pid: null, why: 'not_loopback' });\n",
+  "to": "",
+  "fails": [
+    "FV1: the sender lookup says why"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1b-3 no lsof reads as a lookup that failed",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "if (!LSOF) return resolve({ pid: null, why: 'no_tool' });",
+  "to": "if (!LSOF) return resolve({ pid: null, why: 'failed' });",
+  "fails": [
+    "FV1b: a lookup's answer"
+  ],
+  "platforms": [
+    "darwin",
+    "linux"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1b-5 a row found by a run that timed out or exited 1 is dropped",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "if (pid !== null) return { pid, why: null };",
+  "to": "if (pid !== null && !err) return { pid, why: null };",
+  "fails": [
+    "FV1b: a lookup's answer"
   ]
 });
 

@@ -815,7 +815,7 @@
           "minimum": 0
         },
         "sender_lookup": {
-          "description": "On a tampered mark for a foreign sender with no sender_pid: why the lookup of the sending process named none. `not_loopback`: it did not come from 127.0.0.1; `no_tool`: the system has no lookup tool (lsof, or netstat on Windows); `timed_out`: the lookup did not answer in time (5 s); `failed`: it could not run; `no_row`: it ran and named no open connection from the sender. Absent when the cause was not recorded (a mark from before the field existed). Only intake writes it.",
+          "description": "On a tampered mark for a foreign sender with no sender_pid: why the lookup of the sending process named none. `not_loopback`: it did not come from 127.0.0.1; `no_tool`: the system has no lookup tool (lsof, or netstat on Windows); `timed_out`: the lookup did not answer in time (5 s); `failed`: it could not run, or a signal other than its timeout stopped it; `no_row`: it ran and named no open connection from the sender (lsof exits the same way on some errors of its own). Absent when the cause was not recorded (a mark from before the field existed). Only intake writes it.",
           "$comment": "agent's slice FV1 (2026-12-07): the false Violation found by session 4df40313's close-out; LD139 keeps an unnamed sender tampered",
           "enum": ["not_loopback", "no_tool", "timed_out", "failed", "no_row"]
         },

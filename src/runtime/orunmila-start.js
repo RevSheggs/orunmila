@@ -228,12 +228,22 @@ function starterEnv(home, env) {
   return { env: out, refused };
 }
 
+// #12: a project that keeps setting a refused variable adds a line at every hook; at this many bytes the file moves to
+// env-refused.1.jsonl (replacing an older one), so at most twice this is kept. `orunmila status` counts both files.
+const REFUSED_CAP = 256 * 1024;
+
 function markRefused(home, rel, refused) {
   if (!refused.length) return;
   const line = { at: new Date().toISOString(), script: rel, folder: process.cwd(), refused };
   try {
     fs.mkdirSync(path.join(home, 'runtime'), { recursive: true, mode: 0o700 });
-    fs.appendFileSync(path.join(home, 'runtime', 'env-refused.jsonl'), JSON.stringify(line) + '\n', { mode: 0o600 });
+    const file = path.join(home, 'runtime', 'env-refused.jsonl');
+    try {
+      if (fs.statSync(file).size >= REFUSED_CAP) fs.renameSync(file, path.join(home, 'runtime', 'env-refused.1.jsonl'));
+    } catch {
+      /* no file yet, or another hook moved it first: append below either way */
+    }
+    fs.appendFileSync(file, JSON.stringify(line) + '\n', { mode: 0o600 });
   } catch {
     /* the stderr line below still says it */
   }
@@ -278,4 +288,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { SCRIPTS, fingerprintOf, starterEnv, markRefused, STARTER_ENV }; // the one list: install.js and the updater's self-check read it from here; SEC4's fingerprint, for the test that holds it equal to install.js's
+module.exports = { SCRIPTS, fingerprintOf, starterEnv, markRefused, REFUSED_CAP, STARTER_ENV }; // the one list: install.js and the updater's self-check read it from here; SEC4's fingerprint, for the test that holds it equal to install.js's

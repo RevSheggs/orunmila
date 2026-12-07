@@ -1267,13 +1267,18 @@ function cmdStatus() {
     }
   }
   // R3-9 (Q1): each time the starter did not use a variable a project's .claude settings may have set (laws lock on).
+  // #12: the starter moves a full file to env-refused.1.jsonl (one older file kept), so both are counted and named.
   const refusedFile = path.join(orunmilaHome(), 'runtime', 'env-refused.jsonl');
-  let refusedLines;
-  try {
-    refusedLines = fs.readFileSync(refusedFile, 'utf8').split('\n').filter(Boolean);
-  } catch {
-    refusedLines = []; // none written: the starter never refused one
-  }
+  const olderFile = path.join(orunmilaHome(), 'runtime', 'env-refused.1.jsonl');
+  const linesOf = (f) => {
+    try {
+      return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean);
+    } catch {
+      return []; // none written: the starter never refused one, or never filled a file
+    }
+  };
+  const olderLines = linesOf(olderFile);
+  const refusedLines = [...olderLines, ...linesOf(refusedFile)];
   if (refusedLines.length) {
     let last;
     try {
@@ -1282,7 +1287,7 @@ function cmdStatus() {
       last = null;
     }
     const names = last && Array.isArray(last.refused) ? last.refused.map((r) => r.name).join(', ') : 'unreadable';
-    console.log(`\x1b[33mThe starter did not use a variable a project's .claude settings may have set, ${refusedLines.length} ${refusedLines.length === 1 ? 'time' : 'times'}\x1b[0m (last: ${last && last.at ? last.at : 'unknown'}, ${names}); each is named in ${refusedFile}.`);
+    console.log(`\x1b[33mThe starter did not use a variable a project's .claude settings may have set, ${refusedLines.length} ${refusedLines.length === 1 ? 'time' : 'times'}\x1b[0m (last: ${last && last.at ? last.at : 'unknown'}, ${names}); each is named in ${olderLines.length ? `${olderFile} (the older ones) and ` : ''}${refusedFile}.`);
   }
   if (sessions.size > 50) {
     console.log(`\nThe log holds ${sessions.size} sessions. To cap it: orunmila prune [--keep N] (default 20).`);

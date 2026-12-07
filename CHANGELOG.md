@@ -130,6 +130,13 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Fixed
 
+- **The note of variables the starter did not use no longer grows without end, and `orunmila log delete` lists it**
+  (#12). With the laws lock on, a project that keeps setting a refused variable added a line to
+  `runtime/env-refused.jsonl` at every hook. At 256 KB the file now moves to `runtime/env-refused.1.jsonl`, replacing
+  an older one, so at most twice that is kept; `orunmila status` counts the lines in both and names both files. `orunmila
+  log delete` now lists and removes both, and still keeps the rest of `runtime/`, which holds the installed copy. The
+  starter is a copy in Orunmila's home (`bin/orunmila-start.js`), which `orunmila update` does not replace: an
+  existing home gets the cap at its next `orunmila install`.
 - **A Violation for a sender the intake could not name now says so, and why** (FV1; found by a session's own close-out,
   2026-12-07). When the lookup of the process behind an HTTP hook payload names none, a session already pinned to its
   first sender records the payload as tampered, never as its own (LD139), and the judge gives R17, a Violation. The

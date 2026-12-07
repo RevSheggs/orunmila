@@ -167,7 +167,7 @@ const MUTANTS = [
   { id: 'M42 log redact skips the last-turn report', file: 'src/store/legacy.js',
     from: 'if (fs.existsSync(lastTurn)) scrub(lastTurn);', to: 'void 0;', fails: [T.redact] },
   { id: 'M43 log delete skips the last-turn report', file: 'src/store/legacy.js',
-    from: "const CONTENT_FILES = ['events.jsonl', 'last-turn-report.txt'];", to: "const CONTENT_FILES = ['events.jsonl'];", fails: [T.remove] },
+    from: "const CONTENT_FILES = ['events.jsonl', 'last-turn-report.txt', ", to: "const CONTENT_FILES = ['events.jsonl', ", fails: [T.remove] },
   { id: 'M44 log redact and log delete skip laws-state/', file: 'src/store/legacy.js',
     from: CONTENT_DIRS, to: CONTENT_DIRS.replace(", 'laws-state'", ''), fails: [T.redact, T.remove] },
   { id: 'M45 secret_assignment drops the PRIVATE_KEY name', file: 'src/store/secrets.js',
@@ -8581,6 +8581,14 @@ MUTANTS.push(
 MUTANTS.push(
   {"id":"CASE22-1 the router asks without the session's case rule","file":"src/opon/intake/router.js","test":"test/follow.js","from":", caseInsensitive: s.ci })) follow(","to":" })) follow(","fails":["#22: the router asks with the session's own case rule"]},
   {"id":"CASE22-2 a folded comparison keeps the case","file":"src/opon/intake/router.js","test":"test/follow.js","from":"(caseInsensitive ? path.resolve(p).toLowerCase() : path.resolve(p))","to":"path.resolve(p)","fails":["#22: on a file system that ignores case","#22: the router asks with the session's own case rule"]},
+);
+
+// #12 (LD489): the refused-variable log's cap, status's count of both files, and log delete's list
+MUTANTS.push(
+  {"id":"ENV12-1 the refused-variable log never moves aside","file":"src/runtime/orunmila-start.js","test":"test/starter.js","from":"if (fs.statSync(file).size >= REFUSED_CAP) fs.renameSync(","to":"if (fs.statSync(file).size < 0) fs.renameSync(","fails":["#12: the refused-variable log moves aside at its cap"]},
+  {"id":"ENV12-2 status counts only the current file","file":"bin/orunmila.js","test":"test/starter.js","from":"const refusedLines = [...olderLines, ...linesOf(refusedFile)];","to":"const refusedLines = [...linesOf(refusedFile)];","fails":["#12: the refused-variable log moves aside at its cap"]},
+  {"id":"ENV12-3 log delete leaves the refused-variable files","file":"src/store/legacy.js","test":"test/starter.js","from":", path.join('runtime', 'env-refused.jsonl'), path.join('runtime', 'env-refused.1.jsonl')];","to":"];","fails":["#12: the refused-variable log moves aside at its cap"]},
+  {"id":"ENV12-4 log delete removes the runtime folder with the installed copy","file":"src/store/legacy.js","test":"test/starter.js","from":", path.join('runtime', 'env-refused.jsonl'), path.join('runtime', 'env-refused.1.jsonl')];","to":", 'runtime'];","fails":["#12: the refused-variable log moves aside at its cap"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

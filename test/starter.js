@@ -455,6 +455,51 @@ it('R3-9 (Q1), R3c-2, in process: starterEnv reads both settings files in the wo
   }
 });
 
+// #12: a project that keeps setting a refused variable adds a line at every hook. The file is kept small: at REFUSED_CAP
+// bytes it moves to env-refused.1.jsonl (replacing an older one), so at most twice the cap is kept; status counts both
+// files; `orunmila log delete` lists and removes both, and never the runtime folder that holds the installed copy.
+it('#12: the refused-variable log moves aside at its cap, status counts both files, and log delete lists and removes both, keeping the installed copy', () => {
+  const base = realTmp();
+  try {
+    const { markRefused, REFUSED_CAP } = require('../src/runtime/orunmila-start');
+    assert.strictEqual(REFUSED_CAP, 256 * 1024);
+    const home = path.join(base, 'h');
+    const rt = path.join(home, 'runtime');
+    fs.mkdirSync(rt, { recursive: true });
+    fs.writeFileSync(path.join(rt, 'current'), 'kept');
+    const cur = path.join(rt, 'env-refused.jsonl');
+    const old = path.join(rt, 'env-refused.1.jsonl');
+    const line = (at, pad = '') => JSON.stringify({ at, script: 's', folder: 'f', refused: [{ name: 'ORUNMILA_HOME', value: 'v', why: 'w' + pad }] }) + '\n';
+    fs.writeFileSync(old, line('older'));
+    fs.writeFileSync(cur, line('full', 'x'.repeat(REFUSED_CAP)));
+    const refused = [{ name: 'ORUNMILA_HOME', value: 'v', why: 'w' }];
+    const write = process.stderr.write;
+    process.stderr.write = () => true;
+    try {
+      markRefused(home, 'src/capture/connector.js', refused);
+      assert.deepStrictEqual(refusedLines(home).length, 1, 'at the cap the file moved aside and a new one began');
+      assert.strictEqual(fs.readFileSync(old, 'utf8').startsWith('{"at":"full"'), true, 'the full file is now the older one, replacing what was there');
+      markRefused(home, 'src/capture/connector.js', refused);
+      assert.strictEqual(refusedLines(home).length, 2, 'under the cap: appended');
+    } finally {
+      process.stderr.write = write;
+    }
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    const cli = (...a) => spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), ...a], { cwd: plain, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, CLAUDE_PROJECT_DIR: '' } });
+    const st = cli('status');
+    assert.ok(st.stdout.includes('3 times') && st.stdout.includes(old) && st.stdout.includes(cur), st.stdout);
+    const dry = cli('log', 'delete');
+    assert.strictEqual(dry.status, 1, dry.stdout + dry.stderr);
+    assert.ok(dry.stdout.includes(cur) && dry.stdout.includes(old), dry.stdout);
+    const gone = cli('log', 'delete', '--yes');
+    assert.strictEqual(gone.status, 0, gone.stdout + gone.stderr);
+    assert.deepStrictEqual([fs.existsSync(cur), fs.existsSync(old), fs.readFileSync(path.join(rt, 'current'), 'utf8')], [false, false, 'kept']);
+  } finally {
+    rmrf(base);
+  }
+});
+
 it("R3c-3 (F8): with the laws lock on, a project's settings that set ORUNMILA_UPDATES=0 cannot stop the daily update check the user switched on; the value is named; the user's own 0, or the lock off in the user's shell, still stops it", () => {
   const base = realTmp();
   try {

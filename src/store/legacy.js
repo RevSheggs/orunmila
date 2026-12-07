@@ -33,7 +33,9 @@ const WARNING =
 // Everything that can hold captured content. laws.json (user config) and
 // log-state.json are never touched.
 const CONTENT_DIRS = ['output', 'cache', 'reports', 'archive', 'laws-state'];
-const CONTENT_FILES = ['events.jsonl', 'last-turn-report.txt'];
+// #12: the starter's notes of variables it did not use (folders and values a project set) are content too; the runtime
+// folder around them holds the installed copy, which is kept.
+const CONTENT_FILES = ['events.jsonl', 'last-turn-report.txt', path.join('runtime', 'env-refused.jsonl'), path.join('runtime', 'env-refused.1.jsonl')];
 
 function statePath(dir) {
   return path.join(dir, 'log-state.json');

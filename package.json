@@ -76,6 +76,6 @@
     "demo": "node bin/orunmila.js demo",
     "watch": "node bin/orunmila.js watch",
     "watch-fs": "node bin/orunmila.js watch-fs",
-    "prepublishOnly": "npm run lint && npm run accuracy:gate && npm run coverage && npm run mutation:gate"
+    "prepublishOnly": "node scripts/version-floor.js && npm run lint && npm run accuracy:gate && npm run coverage && npm run mutation:gate"
   }
 }

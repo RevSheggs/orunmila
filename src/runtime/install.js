@@ -125,5 +125,11 @@ function starterTarget(starter, rel) {
 const fingerprintFolder = (from, files) => fingerprintOf(from, files).slice(0, 12);
 /** Every script the starter runs, from the starter itself (PM2c1's self-check). */
 const STARTER_SCRIPTS = [...require('./orunmila-start').SCRIPTS];
+/**
+ * F7 (Fable's round 2, N1): the first version to ship each hook script added after 1.1.1. `status` names it as the version
+ * to install when a home's copy lacks the script, and `scripts/version-floor.js` (first in prepublishOnly) refuses to
+ * publish while package.json is below any of them. A hook script added later is added here.
+ */
+const SCRIPT_SINCE = Object.freeze({ 'src/capture/claude-code/record-event.js': '1.2.0' });
 
-module.exports = { shippedFiles, installRuntime, hookCommand, starterTarget, fingerprintFolder, STARTER, STARTER_SCRIPTS };
+module.exports = { shippedFiles, installRuntime, hookCommand, starterTarget, fingerprintFolder, STARTER, STARTER_SCRIPTS, SCRIPT_SINCE };

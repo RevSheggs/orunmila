@@ -771,7 +771,9 @@ it('F3: status names a home whose copy lacks a hook\'s script as moved by anothe
     assert.strictEqual(r.status, 1, r.stdout);
     assert.ok(r.stdout.includes('26 hooks name a script that is not there'), r.stdout);
     assert.ok(r.stdout.includes("This home's copy of Orunmila is 1.0.0") && r.stdout.includes('has no src/capture/claude-code/record-event.js'), r.stdout);
-    assert.ok(r.stdout.includes(`Run orunmila install with Orunmila ${require('../package.json').version} or later`), r.stdout);
+    // F7 (Fable's round 2, N1): the version that first ships the script, never the reader's own.
+    assert.strictEqual(require('../src/runtime/install').SCRIPT_SINCE['src/capture/claude-code/record-event.js'], '1.2.0');
+    assert.ok(r.stdout.includes('Run orunmila install with Orunmila 1.2.0 or later'), r.stdout);
     assert.ok(!r.stdout.includes("a package runner's cache"), 'not the cache');
     fs.rmSync(path.join(t.home, '.orunmila', 'runtime', '1.0.0_cccccccccccc'), { recursive: true });
     const gone = statusIn(t, '2.1.336');
@@ -919,6 +921,28 @@ it('F6: trail --json keeps a recorded event\'s prompt_id and permission_mode, an
     assert.ok(!('prompt_id' in b) && !('permission_mode' in b), JSON.stringify(b));
   } finally {
     rmrf(home);
+  }
+});
+
+// F7 (Fable's round 2, N1): a hook script a version first ships cannot be published under an older version number, or
+// F3's refusal could not tell the two apart. prepublishOnly runs the check first.
+it('F7: the version check refuses a package.json below a script\'s first version, and passes one at or above it', () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'f7-'));
+  try {
+    const at = (version) => {
+      const p = path.join(dir, 'package.json');
+      fs.writeFileSync(p, JSON.stringify({ name: 'orunmila', version }));
+      return spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'version-floor.js'), '--package', p], { encoding: 'utf8' });
+    };
+    const low = at('1.1.1');
+    assert.strictEqual(low.status, 1, low.stdout + low.stderr);
+    assert.ok((low.stdout + low.stderr).includes('package.json says 1.1.1, below 1.2.0, the first version to ship src/capture/claude-code/record-event.js'), low.stdout + low.stderr);
+    for (const v of ['1.2.0', '1.10.0', '2.0.0']) assert.strictEqual(at(v).status, 0, v);
+    const odd = at('not-a-version');
+    assert.ok(odd.status === 1 && odd.stderr.includes('is not a version this check reads'), 'a version it cannot read is refused, saying so: ' + odd.stderr);
+    assert.ok(require('../package.json').scripts.prepublishOnly.startsWith('node scripts/version-floor.js && '), 'runs first at publish');
+  } finally {
+    rmrf(dir);
   }
 });
 

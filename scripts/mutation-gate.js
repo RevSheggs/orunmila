@@ -6531,8 +6531,8 @@ MUTANTS.push({
   "id": "HK34-F3-8 status names the absolute path, not the script",
   "file": "bin/orunmila.js",
   "test": "test/tools-34.js",
-  "from": "${[...new Set(of.map((m) => m.rel))].join(', ')}",
-  "to": "${of[0].script}",
+  "from": "and it has no ${rels.join(', ')}:",
+  "to": "and it has no ${of[0].script}:",
   "fails": [
     "F3: status names"
   ]
@@ -6542,7 +6542,7 @@ MUTANTS.push({
   "id": "HK34-F3-9 status names no version to install",
   "file": "bin/orunmila.js",
   "test": "test/tools-34.js",
-  "from": "Run orunmila install with Orunmila ${require('../package.json').version} or later",
+  "from": "Run orunmila install with Orunmila ${since} or later",
   "to": "Run orunmila install with Orunmila 0 or later",
   "fails": [
     "F3: status names"
@@ -6744,6 +6744,61 @@ MUTANTS.push({
   "to": ": 'before the first turn'}",
   "fails": [
     "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-1 status names the reader's own version",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "rels.map((r) => SCRIPT_SINCE[r]).filter(Boolean).sort(compareVersions).pop() || require('../package.json').version",
+  "to": "require('../package.json').version",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-2 the floor check never refuses",
+  "file": "scripts/version-floor.js",
+  "test": "test/tools-34.js",
+  "from": "compareVersions(version, since) < 0)",
+  "to": "false)",
+  "fails": [
+    "F7: the version check"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-3 the floor check compares versions as text",
+  "file": "scripts/version-floor.js",
+  "test": "test/tools-34.js",
+  "from": "compareVersions(version, since) < 0)",
+  "to": "version < since)",
+  "fails": [
+    "F7: the version check"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-4 an unreadable version is not named",
+  "file": "scripts/version-floor.js",
+  "test": "test/tools-34.js",
+  "from": "if (typeof version !== 'string' || !SEMVER.test(version)) {",
+  "to": "if (false) {",
+  "fails": [
+    "F7: the version check"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-5 publish does not run the check",
+  "file": "package.json",
+  "test": "test/tools-34.js",
+  "from": "\"prepublishOnly\": \"node scripts/version-floor.js && npm run lint",
+  "to": "\"prepublishOnly\": \"npm run lint",
+  "fails": [
+    "F7: the version check"
   ]
 });
 

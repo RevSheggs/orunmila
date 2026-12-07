@@ -1198,9 +1198,14 @@ function cmdStatus() {
       for (const m of missing) console.log(`    [${m.event}] ${m.script}`);
       // F3 (Fable's D3, LD445): a copy that is there but lacks the script was put there by another version's install.
       const moved = missing.filter((m) => m.version);
+      const { SCRIPT_SINCE } = require('../src/runtime/install');
+      const { compareVersions } = require('../src/runtime/update');
       for (const v of [...new Set(moved.map((m) => m.version))]) {
         const of = moved.filter((m) => m.version === v);
-        console.log(`  This home's copy of Orunmila is ${v.split('_')[0]} (${of[0].current}), and it has no ${[...new Set(of.map((m) => m.rel))].join(', ')}: an install by another version on this home replaced the copy these hooks were written for, and every project on this home runs that one copy. Run orunmila install with Orunmila ${require('../package.json').version} or later, in any project on this home.`);
+        const rels = [...new Set(of.map((m) => m.rel))];
+        // F7 (N1): the version that first ships the scripts, never the reader's own (which may predate them).
+        const since = rels.map((r) => SCRIPT_SINCE[r]).filter(Boolean).sort(compareVersions).pop() || require('../package.json').version;
+        console.log(`  This home's copy of Orunmila is ${v.split('_')[0]} (${of[0].current}), and it has no ${rels.join(', ')}: an install by another version on this home replaced the copy these hooks were written for, and every project on this home runs that one copy. Run orunmila install with Orunmila ${since} or later, in any project on this home.`);
       }
       if (moved.length < missing.length) console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\'s cache can be cleared.');
       process.exitCode = 1;

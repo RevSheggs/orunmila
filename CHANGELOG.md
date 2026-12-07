@@ -216,6 +216,14 @@ change in what one means is named in this file first, in its release's upgrading
   are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
   `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
   session.
+- **Augment (Auggie)** (N6, `--agent augment`, Augment's command-line agent): hooks on `PromptSubmit`, `PreToolUse`,
+  `PostToolUse` and `Stop` under `hooks` in `.augment/settings.json` (`--global`: `~/.augment/settings.json`), group
+  layout, timeouts in milliseconds, an anchored write matcher, no hook prints anything. Install asks Stop's group for
+  the turn's final text (`metadata: { includeConversationData: true }`), which is the claim. The session is
+  `conversation_id`; the tool's result is read from the payload's top level. No exit code is given: `tool_is_error`
+  is a failure, with its `tool_error`, and a run with no code proves no pass. A turn whose `agent_stop_cause` names an
+  error ends `stop_failure`, an interrupted one `interrupt`. Both 1.x's tool names and the earlier ones are read.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
 - **Devin** (N5, `--agent devin`, Devin's command-line tool): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`
   and `Stop` under `hooks` in `.devin/config.json` (`--global`: `~/.config/devin/config.json`), group layout, timeouts
   in seconds, an anchored write matcher (Devin's is an unanchored regular expression), no hook prints anything. No exit
@@ -258,7 +266,7 @@ change in what one means is named in this file first, in its release's upgrading
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
-  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin) is still experimental, not yet run on a real session.
+  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment) is still experimental, not yet run on a real session.
 
 ## [1.1.1] — 2026-12-04
 

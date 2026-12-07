@@ -874,6 +874,78 @@ const REGISTRY = {
     classifyTool: (name, input) => (/^notebook_edit$/i.test(String(name || '')) ? 'write' : defaultClassifyTool(name, input)),
   }),
 
+  // Augment's command-line agent, Auggie. N6 (agent adapters round, 2026-12-07): its hooks as documented
+  // (docs.augmentcode.com/cli/hooks.md, read 2026-12-07). Claude Code's group shape under "hooks" in .augment/settings.json,
+  // timeouts in milliseconds, a case-insensitive regular-expression matcher, conversation_id for the session, PromptSubmit
+  // with `user_prompt`, and the tool's result at the payload's top level (tool_output, tool_error, tool_is_error). No exit
+  // code is given: a failure is tool_is_error, and only a stated code passes (AD11). Stop carries the turn's final text,
+  // conversation.agentTextResponse, only when its hook group's metadata asks for it (includeConversationData), which
+  // install sets. Tool names are lowercase and changed across versions (1.x: write, edit, bash; earlier: save-file,
+  // str-replace-editor, remove-files, launch-process), so both are read.
+  augment: withDefaults({
+    id: 'augment',
+    label: 'Augment (Auggie)',
+    config: { dir: '.augment', file: 'settings.json' },
+    globalConfig: { dir: '.augment', file: 'settings.json' },
+    layout: 'groups',
+    timeout: 30000, // milliseconds (Augment's unit; its default is 60000)
+    silent: true,
+    exitNeverInvented: true,
+    passSignal: 'code',
+    groupExtra: { stop: { metadata: { includeConversationData: true } } },
+    events: {
+      prompt: 'PromptSubmit',
+      preTool: 'PreToolUse',
+      postTool: 'PostToolUse',
+      stop: 'Stop',
+    },
+    // Anchored: the matcher is an unanchored, case-insensitive regular expression.
+    preToolMatcher: '^(write|edit|save-file|str-replace-editor|remove-files)$',
+    stopCarriesFinalText: true,
+    fields: {
+      toolResponse: (p) => {
+        const out = {};
+        const text = typeof p.tool_output === 'string' ? p.tool_output : (typeof p.tool_result === 'string' ? p.tool_result : '');
+        if (text) out.output = text;
+        if (typeof p.tool_error === 'string' && p.tool_error) out.stderr = p.tool_error;
+        return out;
+      },
+      toolFailed: (p) => Boolean(p && p.tool_is_error === true),
+      finalText: (p) => (p && p.conversation && typeof p.conversation.agentTextResponse === 'string' ? p.conversation.agentTextResponse : null),
+      // agent_stop_cause: a turn that ended on an error or was interrupted says so; its final text, if any, is kept.
+      turnEnding: (p) => {
+        const cause = p && typeof p.agent_stop_cause === 'string' ? p.agent_stop_cause : '';
+        if (/error/i.test(cause)) return { fields: { ended_by: 'stop_failure', error: cause } };
+        if (/interrupt|cancel/i.test(cause)) return { fields: { ended_by: 'interrupt' } };
+        return null;
+      },
+      // A tool's paths may be relative to the workspace (not stated): resolved here, where the payload's folder is known,
+      // so a read, a write and its before-snapshot all name the same file.
+      toolInput: (p) => {
+        const raw = defaultFields.toolInput(p || {});
+        const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
+        const base = p && typeof p.cwd === 'string' && p.cwd ? p.cwd : (p && Array.isArray(p.workspace_roots) && p.workspace_roots[0]) || process.cwd();
+        const abs = (f) => (typeof f === 'string' && f && !path.isAbsolute(f) ? path.resolve(base, f) : f);
+        for (const k of ['path', 'file_path']) if (typeof input[k] === 'string') input[k] = abs(input[k]);
+        if (Array.isArray(input.paths)) input.paths = input.paths.map(abs);
+        return input;
+      },
+      filePaths: (input) => {
+        const one = defaultFields.filePath(input || {});
+        const list = one ? [one] : (Array.isArray(input && input.paths) ? input.paths : []);
+        return list.filter((f) => typeof f === 'string' && f);
+      },
+    },
+    classifyTool: (name, input) => {
+      const n = String(name || '');
+      if (/^(save-file|str-replace-editor|remove-files)$/i.test(n)) return 'write';
+      if (/^(launch-process)$/i.test(n)) return 'command';
+      if (/^(view)$/i.test(n)) return 'read';
+      if (/^(web-search)$/i.test(n)) return 'network'; // web-fetch's url makes it one already
+      return defaultClassifyTool(name, input);
+    },
+  }),
+
   // Generic — a fallback for any agent that can be configured to run a command
   // per lifecycle event with a JSON payload on stdin. Uses the most permissive
   // field defaults. This is the "no extra work" path the project promises: an

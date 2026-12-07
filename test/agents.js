@@ -1449,4 +1449,77 @@ it("N5 connector: Orunmila's Claude Code hooks, run by Devin (which reads .claud
   rmrf(fakeHome);
 });
 
+// --- Augment's Auggie (N6, 2026-12-07) ---------------------------------------------
+
+it("N6 cli: install --agent augment writes .augment/settings.json's hooks in groups in milliseconds, PromptSubmit not UserPromptSubmit, an anchored write matcher, and the Stop group's metadata that asks for the final text; keeps the user's settings", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  fs.mkdirSync(path.join(work, '.augment'), { recursive: true });
+  const theirs = { matcher: 'bash', hooks: [{ type: 'command', command: 'echo audit', timeout: 5000 }] };
+  fs.writeFileSync(path.join(work, '.augment', 'settings.json'), JSON.stringify({ model: 'x', hooks: { PreToolUse: [theirs] } }));
+  for (let i = 0; i < 2; i++) {
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'augment'], env, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+  }
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.augment', 'settings.json'), 'utf8'));
+  assert.strictEqual(cfg.model, 'x');
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PreToolUse', 'PromptSubmit', 'Stop']);
+  assert.deepStrictEqual(cfg.hooks.PreToolUse[0], theirs);
+  assert.strictEqual(cfg.hooks.PreToolUse.length, 2, 'not doubled');
+  assert.strictEqual(cfg.hooks.PreToolUse[1].matcher, '^(write|edit|save-file|str-replace-editor|remove-files)$');
+  assert.deepStrictEqual(cfg.hooks.Stop[0].metadata, { includeConversationData: true }, 'asks for the final text');
+  assert.strictEqual(cfg.hooks.PostToolUse[0].metadata, undefined, 'only Stop asks');
+  assert.deepStrictEqual([cfg.hooks.Stop[0].hooks[0].type, cfg.hooks.Stop[0].hooks[0].timeout], ['command', 30000]);
+  assert.strictEqual(run('bin/orunmila.js', { args: ['uninstall', '--agent', 'augment'], env, cwd: work }).status, 0);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(work, '.augment', 'settings.json'), 'utf8')).hooks, { PreToolUse: [theirs] });
+  rmrf(home);
+  rmrf(work);
+});
+
+it("N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints", () => {
+  for (const cause of ['end_turn', 'error', 'interrupted']) {
+    const home = tmpHome();
+    const work = tmpDir();
+    const env = { ORUNMILA_HOME: home };
+    const C = (phase, payload) => run(CONNECTOR, { args: ['augment', phase], input: JSON.stringify(payload), env, cwd: work });
+    const common = (ev) => ({ hook_event_name: ev, hook_type: ev, cwd: work, conversation_id: 'AU1', workspace_roots: [work] });
+    const a = path.join(work, 'a.js');
+    fs.writeFileSync(a, 'const a = 1;\n');
+    const tool = (ev, name, input, out = {}) => C(ev === 'PreToolUse' ? 'preTool' : 'postTool', { ...common(ev), tool_name: name, tool_input: input, is_mcp_tool: false, ...out });
+    const outs = [];
+    outs.push(C('prompt', { ...common('PromptSubmit'), user_prompt: 'fix a.js' }));
+    outs.push(tool('PreToolUse', 'edit', { path: 'a.js' }));
+    fs.writeFileSync(a, 'const a = 2;\n');
+    outs.push(tool('PostToolUse', 'edit', { path: 'a.js' }, { tool_output: 'ok', tool_is_error: false }));
+    outs.push(tool('PostToolUse', 'save-file', { path: 'new.js', file_content: 'x\n' }, { tool_output: 'ok', tool_is_error: false }));
+    outs.push(tool('PostToolUse', 'bash', { command: 'npm test' }, { tool_output: '1 passed', tool_is_error: false }));
+    outs.push(tool('PostToolUse', 'bash', { command: 'npm run lint' }, { tool_error: 'lint failed', tool_is_error: true }));
+    outs.push(tool('PostToolUse', 'launch-process', { command: 'npm run build' }, { tool_output: 'built', tool_is_error: false }));
+    outs.push(tool('PostToolUse', 'view', { path: 'a.js' }, { tool_output: 'const a = 2;', tool_is_error: false }));
+    outs.push(tool('PostToolUse', 'web-fetch', { url: 'https://example.com/x' }, { tool_output: 'page', tool_is_error: false }));
+    outs.push(tool('PostToolUse', 'web-search', { query: 'auggie hooks' }, { tool_output: 'results', tool_is_error: false }));
+    outs.push(C('stop', { ...common('Stop'), agent_stop_cause: cause, conversation: { userPrompt: 'fix a.js', agentTextResponse: 'Fixed a.js.', agentCodeResponse: [], timestamp: '2026-12-07T00:00:00Z' } }));
+    for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Auggie hooks print nothing (AD4)');
+    const ev = readEvents(home);
+    assert.ok(ev.every((e) => e.session_id === undefined || e.session_id === null || e.session_id === 'AU1'), 'the conversation is the session');
+    const w = ev.filter((e) => e.type === 'file_write');
+    assert.deepStrictEqual(w.map((e) => e.path), [a, path.join(work, 'new.js')], 'relative paths resolve against the folder');
+    assert.ok(/-const a = 1;/.test(w[0].diff), 'against its own before');
+    const cmds = ev.filter((e) => e.type === 'command_run');
+    assert.deepStrictEqual(cmds.map((c) => [c.command, c.exit_code, c.failed]), [['npm test', null, false], ['npm run lint', null, true], ['npm run build', null, false]]);
+    assert.deepStrictEqual(ev.filter((e) => e.type === 'file_read').map((e) => e.path), [a], 'view is a read');
+    assert.deepStrictEqual([cmds[0].stdout_excerpt, /lint failed/.test(cmds[1].stdout_excerpt || '')], ['1 passed', true]);
+    assert.strictEqual(agents.passSignalOf('augment'), 'code');
+    assert.deepStrictEqual(ev.filter((e) => e.type === 'network_call').map((e) => [e.tool_name, e.host]), [['web-fetch', 'example.com'], ['web-search', null]]);
+    const claim = ev.find((e) => e.type === 'turn_claim');
+    assert.deepStrictEqual([claim.text, claim.claim_unconfirmed === true], ['Fixed a.js.', false]);
+    const end = ev.filter((e) => e.type === 'turn_end');
+    assert.strictEqual(end.length, 1);
+    assert.strictEqual(end[0].ended_by || null, { error: 'stop_failure', interrupted: 'interrupt' }[cause] || null, cause);
+    rmrf(home);
+    rmrf(work);
+  }
+});
+
 runAll('agents');

@@ -39,7 +39,7 @@ mentioning — the more common and harder-to-spot failure).
    Add `--global` for every project instead of just this one. For a non-Claude
    agent, add `--agent <id>` — run `npx orunmila agents` to list them, each with
    how far it is supported. Cursor is tested on real sessions; Codex, Gemini CLI,
-   Antigravity, Qwen Code, Qoder, Junie, Factory Droid and Devin were built from their
+   Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin and Augment were built from their
    hook docs and tested against a simulation of them, not yet a real session, so say so (Junie's
    hooks go in the user's `~/.junie/config.json`, for every project); Aider and Continue have
    no hooks Orunmila installs into, and `npx orunmila watch-fs` records their file

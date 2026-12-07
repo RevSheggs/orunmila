@@ -755,6 +755,9 @@ const REGISTRY = {
     preToolMatcher: '^(Write|Edit|apply_patch)$',
     stopCarriesFinalText: true,
     installNote: "Junie ignores the hooks in a project's .junie/config.json unless told otherwise, so Orunmila's are in your user file, ~/.junie/config.json: they run in every Junie session, in every project, and Junie picks them up in open sessions. Take them out with: orunmila uninstall --agent junie",
+    // Close-out sweep (2026-12-07): its docs say Junie picks up hook changes in open sessions, so install does not ask
+    // for a restart.
+    reloadsHooks: true,
     fields: {
       turnEnding: (p) => {
         if (!p || p.hook_event_name !== 'StopFailure') return null;
@@ -979,7 +982,7 @@ const REGISTRY = {
     // Copilot anchors a matcher itself (^(?:PATTERN)$) and tests it against toolName.
     preToolMatcher: 'edit|create',
     transcriptClaimUnconfirmed: true,
-    installNote: "Copilot's command-line tool reads .github/hooks/orunmila.json in this repository. The file names this machine's Orunmila folder, so keep it out of the repository's commits: Copilot's cloud coding agent and a teammate's clone cannot run it (--global writes ~/.copilot/hooks/ instead). What Copilot does when a hook cannot run (stop the tool, or carry on) is not yet known: its hooks page does not say in the part read word for word. If you use Copilot and see it, we would love to hear: github.com/RevSheggs/orunmila/issues (you are credited in the release notes). Copilot also runs the hooks in .claude/settings.json; Copilot names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's.",
+    installNote: "Copilot's command-line tool reads .github/hooks/orunmila.json in this repository. The file names this machine's Orunmila folder, so keep it out of the repository's commits: Copilot's cloud coding agent and a teammate's clone cannot run it (--global writes ~/.copilot/hooks/ instead). Copilot denies the tool call when a preToolUse command hook crashes or exits non-zero (a timeout lets it through), so a copy of this file where this folder does not exist would stop every edit and new file there. Before you remove Orunmila, run: orunmila uninstall --agent copilot. Copilot also runs the hooks in .claude/settings.json; Copilot names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's.",
     fields: {
       toolInput: (p) => {
         const a = p && p.toolArgs !== undefined ? p.toolArgs : (p && p.tool_input) || {};

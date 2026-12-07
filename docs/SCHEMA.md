@@ -273,7 +273,8 @@ The event log has no `schema_version` and is not yet fully specified here.
   (`claim_source: "transcript"`, `claim_unconfirmed: true`): no Antigravity hook
   payload carries the final message, so its claim is always the transcript's last
   assistant text (`''` when none can be read). A Factory Droid `turn_claim` carries both for the
-  same reason: its Stop payload has no final text. A Qwen Code turn that StopFailure
+  same reason: its Stop payload has no final text, and so does a GitHub Copilot `turn_claim`: its `agentStop` gives
+  only a transcript path. A Qwen Code turn that StopFailure
   ended carries both too: that payload's `last_assistant_message` is the
   formatted error, so the claim is the turn's own text in the transcript. (A
   Junie turn that StopFailure ended has no final text at all: `text: ''` with

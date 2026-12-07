@@ -1858,9 +1858,10 @@ it("FV2 (Fable's check of C1): Copilot's install says the file names this machin
   const r = install();
   assert.strictEqual(r.status, 0, r.stdout);
   assert.ok(/this machine's Orunmila folder/.test(r.stdout) && /out of the repository's commits/.test(r.stdout), r.stdout);
-  // O (2026-12-07): what Copilot does when a hook cannot run is not known (its docs do not say in the part read word
-  // for word), so install says so and asks Copilot users to tell us, instead of guessing.
-  assert.ok(/not yet known/.test(r.stdout) && /may stop/.test(r.stdout) === false && /github\.com\/RevSheggs\/orunmila\/issues/.test(r.stdout), r.stdout);
+  // O (2026-12-07): no guessing what Copilot does when a hook fails. Its hooks reference (GitHub's docs source, read
+  // whole by Fable's close-out check): a preToolUse command hook that crashes or exits non-zero denies the tool call; a
+  // timeout lets it through. So install says so, and says to uninstall before removing Orunmila.
+  assert.ok(/denies the tool call/.test(r.stdout) && /not yet known/.test(r.stdout) === false && /may stop/.test(r.stdout) === false && /uninstall --agent copilot/.test(r.stdout), r.stdout);
   for (const version of [2, '1']) {
     const theirs = JSON.stringify({ version, hooks: {} });
     fs.writeFileSync(p, theirs);
@@ -1879,3 +1880,24 @@ it("FV2 (Fable's check of C1): Copilot's install says the file names this machin
 });
 
 runAll('agents');
+
+it("Close-out sweep (2026-12-07): install for an agent the Closeout Gate does not run for says so, and never advises the Claude Code gate; Junie, which picks up hooks in open sessions, is not told to restart", () => {
+  const home = tmpHome();
+  const fakeHome = tmpDir();
+  const env = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  for (const id of ['copilot', 'devin', 'junie']) {
+    const work = tmpDir();
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', id], env, cwd: work });
+    assert.strictEqual(r.status, 0, r.stdout);
+    assert.ok(!/--agent claude-code --with-gate/.test(r.stdout), r.stdout);
+    assert.ok(/runs for claude-code and cursor only/.test(r.stdout), r.stdout);
+    if (id === 'junie') assert.ok(!/Restart Junie/.test(r.stdout) && /picks these up in open sessions/.test(r.stdout), r.stdout);
+    rmrf(work);
+  }
+  const work = tmpDir();
+  const c = run('bin/orunmila.js', { args: ['install', '--agent', 'cursor'], env, cwd: work });
+  assert.ok(/--agent cursor --with-gate/.test(c.stdout), c.stdout);
+  rmrf(work);
+  rmrf(home);
+  rmrf(fakeHome);
+});

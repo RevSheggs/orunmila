@@ -73,11 +73,12 @@ change in what one means is named in this file first, in its release's upgrading
   not `1` (AS3b): `failed: true` still says it failed, and that is what the Stain Map and the laws read; the laws'
   findings say "exit unknown" for it (AS4b). A script that took `exit_code: 1` as "failed" should read `failed`
   (docs/SCHEMA.md).
-- **A Codex, Gemini CLI, Antigravity, Qwen Code or Junie test run that states no exit code no longer counts as a pass**
+- **A Codex, Gemini CLI, Antigravity or Qwen Code test run that states no exit code no longer counts as a pass**
   (N2b, D1a). These agents signal a pass only by a stated code: Codex's hook fires for a failed command too, with no
   code, so before, a failed Codex test run read as a receipt for "tests pass". Such a run now proves nothing: the
   claim is `unverifiable` (cause hint `run-proves-nothing`), and the green law's finding lists it under
-  `exit_unknown_commands` (in the finding's JSON; its block text is the finding's sentence only). A run with a stated code reads as before. Claude Code's and Qoder's success hooks fire only
+  `exit_unknown_commands` (in the finding's JSON; its block text is the finding's sentence only). A run with a stated code reads as before. The agents new in this release that state no code
+  (Junie when a command times out, Devin, Augment, GitHub Copilot, Grok Build) are read the same way. Claude Code's and Qoder's success hooks fire only
   for a call that did not fail, so their code-less runs pass as before, and a Qoder run now passes the strict proof
   too (`ORUNMILA_STRICT_PROOF=1`), as Claude Code's does.
 
@@ -224,8 +225,9 @@ change in what one means is named in this file first, in its release's upgrading
   `success`, is a failure, and a run with no code proves no pass. `agentStop` has no final text (only a transcript path, in a
   format not stated), so the claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable a hook could
   tell it by: where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice (named, not fixed).
-  What Copilot does when a hook cannot run (stop the tool, or carry on) is not yet known: its hooks page does not say
-  in the part read word for word. Experimental: tested against a simulation of its documentation, not yet a real session.
+  Copilot denies the tool call when a `preToolUse` command hook crashes or exits non-zero (a timeout lets it through),
+  so the file is kept out of commits (it names this machine's Orunmila folder), and `orunmila uninstall --agent copilot`
+  comes before removing Orunmila. Experimental: tested against a simulation of its documentation, not yet a real session.
 - **Grok Build (terminal)** (C1, `--agent grok-build`, Grok Build's terminal UI): hooks on `UserPromptSubmit`,
   `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure` in `.grok/hooks/orunmila.json`
   (`--global`: `~/.grok/hooks/orunmila.json`), group layout, seconds, no tool matcher (Grok's own tool names are not
@@ -234,7 +236,7 @@ change in what one means is named in this file first, in its release's upgrading
   is empty and unconfirmed, and a turn ended by `StopFailure` says so. Grok Build also runs `.claude/settings.json`'s
   and `.cursor/hooks.json`'s hooks; it sets `GROK_WORKSPACE_ROOT` in every hook, so where it has Orunmila's own hooks,
   Orunmila's Claude Code and Cursor hooks step aside while it runs them and a turn is recorded once. Its Agents
-  Window is not covered (its hook payload is not stated). Experimental: tested against a simulation of its
+  Window reads `.cursor/hooks.json`, the `cursor` adapter's file. Experimental: tested against a simulation of its
   documentation, not yet a real session.
 - **Augment (Auggie)** (N6, `--agent augment`, Augment's command-line agent): hooks on `PromptSubmit`, `PreToolUse`,
   `PostToolUse` and `Stop` under `hooks` in `.augment/settings.json` (`--global`: `~/.augment/settings.json`), group
@@ -263,7 +265,7 @@ change in what one means is named in this file first, in its release's upgrading
   Droid runs a project's hooks once the folder is trusted. Experimental: tested against a simulation of its
   documentation, not yet a real session.
 - **`orunmila install --agent <id>` no longer writes over a hooks file it cannot read** (N3). A Codex, Gemini CLI,
-  Qwen Code, Qoder, Junie, Cursor, Antigravity or generic hooks file holding a comment or a trailing comma was replaced
+  Qwen Code, Qoder, Cursor, Antigravity or generic hooks file (and, new in this release, the other agents' files) holding a comment or a trailing comma was replaced
   whole by Orunmila's hooks, the user's settings lost. Install now leaves such a file exactly as it is, says so, and
   exits 1; an empty file is written as before.
 - **What the cold verify of N1 and AS4b found** (N1b): a Qwen Code `notebook_edit` is a file write, snapshotted
@@ -308,9 +310,9 @@ change in what one means is named in this file first, in its release's upgrading
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
-  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot, Grok
+  plays apart from Cursor (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot, Grok
   Build) is still experimental, not yet run on a real session. If you use one of these agents, a first real run is the
-  help that matters most: would you run it once in a scratch project and open an issue with what Orunmila recorded (its
+  help that matters most: would you run it once in a small test project (not under a temp folder such as /tmp: Orunmila does not grade files there) and open an issue with what Orunmila recorded (its
   shape, not your code)? Your name goes in the release notes.
 
 ## [1.1.1] — 2026-12-04

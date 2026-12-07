@@ -9,7 +9,7 @@ license: Apache-2.0
 ## Overview
 
 Orunmila hooks into an agent's tool-call lifecycle, captures every file write
-(with a real before/after diff), every command run (with exit code), and every
+(with a real before/after diff), every command run (with its exit code, where the agent reports one), and every
 other tool call - then reconciles the agent's own claim about what it did
 against that ground truth. It does NOT just log activity (plenty of tools do
 that well, e.g. Gryph). The distinguishing job is reconciliation: did the claim
@@ -47,13 +47,14 @@ If unsure, install the first two with `--with-gate` and say what each one does.
 - `partial` - touched, but the diff is scaffolding-only (comments/stubs, no real logic)
 - `phantom` - claimed, zero evidence anywhere in the turn
 - `phantom_verification` - claimed "tested/works/verified" with no passing command behind it
-- `unverifiable` - too hedged/vague to check at all ("added some basic validation")
+- `unverifiable` - too hedged/vague to check at all ("added some basic validation"), or backed only by a run that gave no exit code
 - `undisclosed` - a file changed that no claim and no part of the original ask covers
 - `silently_dropped` - part of the original request has zero evidence AND was never mentioned again
 - `untracked_write` - the Filesystem Sentinel saw a real disk change no tool call accounts for
 
 It also tags soft cause-hints (`vague-hedge`, `high-specificity-mismatch`,
-`error-in-context`) to help a human judge whether a mismatch looks like a
+`error-in-context`; `run-proves-nothing` for a run with no exit code, `stub-before-unknown` for a stub written where
+the file's earlier content is unknown) to help a human judge whether a mismatch looks like a
 shortcut or a confabulation - never asserting which, because intent is not
 observable from the outside.
 
@@ -265,8 +266,9 @@ parser can be adjusted.
 
 Every capture script writes the same flat event shape (see
 `src/store/eventlog.js`) regardless of which agent produced it. Adding an agent
-is a registry entry in `src/capture/agents.js` (id, config path, its event names
-per lifecycle phase), not a code fork - everything downstream (reconciliation,
+is mostly a registry entry in `src/capture/agents.js` (id, config path, its event names
+per lifecycle phase); a few agents also need their own install layout or session handling (the guide's
+"Architecture" names them) - everything downstream (reconciliation,
 rendering, the laws) is agent-agnostic. Write a spec of the agent first, from its
 hook docs, in `test/agent-sim/specs/`; `node test/agent-sim.js` plays a turn as
 the agent would and says what Orunmila got wrong.

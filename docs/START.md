@@ -197,7 +197,8 @@ Everything stays on your machine, readable only by your account.
 
 **To stop recording,** `orunmila uninstall` takes Orunmila's own hooks out of the
 project's agent settings and names each one it removed, from the agent's next
-session; your other hooks and settings stay. The recorded data stays too, until `orunmila log delete` (it lists
+session; your other hooks and settings stay. Junie's hooks are in your user file: `orunmila uninstall --agent junie`
+takes them out. The recorded data stays too, until `orunmila log delete` (it lists
 what it would delete, then deletes with `--yes`).
 
 **Secrets.** Known secret formats (API keys, tokens, private keys, passwords in

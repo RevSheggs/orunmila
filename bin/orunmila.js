@@ -1077,6 +1077,8 @@ function cmdInstall() {
       console.log(`${LENSES['closeout-gate'].name} installed on the Stop hook.\n`);
       printLawsForReview({ root: process.cwd() });
     }
+  } else if (adapter.id !== 'claude-code' && adapter.id !== 'cursor') {
+    console.log(`\nThe ${LENSES['closeout-gate'].name} runs for claude-code and cursor only; ${adapter.label} gets the Stain Map.`);
   } else {
     console.log(`\nThe second lens, ${LENSES['closeout-gate'].name}, is available and NOT installed.`);
     console.log('The Stain Map you just installed only ever reports. The gate can REFUSE a turn whose');
@@ -1086,7 +1088,8 @@ function cmdInstall() {
     console.log('Compare the two lenses any time with:  orunmila lenses');
   }
 
-  console.log(`\nRestart ${adapter.label} (or start a new session) for these to take effect.`);
+  if (adapter.reloadsHooks) console.log(`\n${adapter.label} picks these up in open sessions.`);
+  else console.log(`\nRestart ${adapter.label} (or start a new session) for these to take effect.`);
 }
 
 /**

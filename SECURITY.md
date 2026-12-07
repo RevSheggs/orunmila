@@ -79,7 +79,7 @@ orunmila is designed to minimise its own attack surface:
   tell whose value a variable is (the project's file overrides your own shell),
   so each value it does not use is named, in
   `~/.orunmila/runtime/env-refused.jsonl` (at 256 KB it moves to
-  `env-refused.1.jsonl`, replacing the older one, so at most 512 KB is kept), on
+  `env-refused.1.jsonl`, replacing the older one, so about 512 KB is kept), on
   the hook's error output and in `orunmila status`, which counts both files.
   `orunmila log delete` removes both. Also on unless set to `0`: Orunmila's own runtime copy on the
   outside tripwire (`ORUNMILA_TRIPWIRE_RUNTIME`) and the mark for a guarded log

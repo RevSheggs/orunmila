@@ -903,7 +903,7 @@ Orunmila's home, or the runtime check's switches (`ORUNMILA_VERIFY_RUNTIME`,
 `.claude/settings.local.json`: Claude Code hands every hook those files' `env`
 block, and the agent can write them. Each value it does not use is named, with
 the settings file that set it, in `~/.orunmila/runtime/env-refused.jsonl` (at
-256 KB it moves to `env-refused.1.jsonl`, replacing the older one, so at most
+256 KB it moves to `env-refused.1.jsonl`, replacing the older one, so about
 512 KB is kept), on the hook's error output and in `orunmila status`, which
 counts both files; `orunmila log delete` removes both. It reads those files in every
 folder from the hook's working folder and from `CLAUDE_PROJECT_DIR` up to the

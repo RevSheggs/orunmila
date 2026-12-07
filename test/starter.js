@@ -500,6 +500,26 @@ it('#12: the refused-variable log moves aside at its cap, status counts both fil
   }
 });
 
+// ENV12b (Fable's cold check of #12): status says its count is of the notes kept, and names only the files that hold
+// any, so a home holding the older file alone is not told of a current one that does not exist.
+it('ENV12b: status counts the notes kept and names only the note files that hold any', () => {
+  const base = realTmp();
+  try {
+    const home = path.join(base, 'h');
+    const rt = path.join(home, 'runtime');
+    fs.mkdirSync(rt, { recursive: true });
+    const line = JSON.stringify({ at: 'older', script: 's', folder: 'f', refused: [{ name: 'ORUNMILA_HOME', value: 'v', why: 'w' }] }) + '\n';
+    fs.writeFileSync(path.join(rt, 'env-refused.1.jsonl'), line + line);
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    const st = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'status'], { cwd: plain, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, CLAUDE_PROJECT_DIR: '' } });
+    assert.ok(st.stdout.includes('2 times in the notes kept'), st.stdout);
+    assert.ok(st.stdout.includes(path.join(rt, 'env-refused.1.jsonl')) && !st.stdout.includes(path.join(rt, 'env-refused.jsonl')), st.stdout);
+  } finally {
+    rmrf(base);
+  }
+});
+
 it("R3c-3 (F8): with the laws lock on, a project's settings that set ORUNMILA_UPDATES=0 cannot stop the daily update check the user switched on; the value is named; the user's own 0, or the lock off in the user's shell, still stops it", () => {
   const base = realTmp();
   try {

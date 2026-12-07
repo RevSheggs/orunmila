@@ -145,8 +145,8 @@ change in what one means is named in this file first, in its release's upgrading
 - **The note of variables the starter did not use no longer grows without end, and `orunmila log delete` lists it**
   (ENV12). With the laws lock on, a project that keeps setting a refused variable added a line to
   `runtime/env-refused.jsonl` at every hook. At 256 KB the file now moves to `runtime/env-refused.1.jsonl`, replacing
-  an older one, so at most twice that is kept; `orunmila status` counts the lines in both, and names the older file
-  too when it holds any. `orunmila log delete` now lists and removes both, and still keeps the rest of `runtime/`, which holds the installed copy. The
+  an older one, so about twice that is kept (each file can pass the cap by one line); `orunmila status` counts the
+  notes kept in both and names each file that holds any. `orunmila log delete` now lists and removes both, and still keeps the rest of `runtime/`, which holds the installed copy. The
   starter is a copy in Orunmila's home (`bin/orunmila-start.js`), which `orunmila update` does not replace: an
   existing home gets the cap at its next `orunmila install`.
 - **A Violation for a sender the intake could not name now says so, and why** (FV1; found by a session's own close-out,
@@ -200,7 +200,7 @@ change in what one means is named in this file first, in its release's upgrading
   them in** (CASE22). The intake will not follow a folder that is too broad to watch: the home folder or one above it,
   or the project or one above it. It compared paths by their case. So on a file system that ignores case (Windows,
   and macOS by default), the home folder written in another case was not seen as too broad, and the agent's write
-  there could start a watch of the whole home folder. The check now compares paths by the session's own probe of
+  there could start a watch of the home folder (its own files). The check now compares paths by the session's own probe of
   whether its file system ignores case. Where case counts (Linux by default), another case is another folder, as
   before.
 - Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list

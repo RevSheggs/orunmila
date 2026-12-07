@@ -8601,7 +8601,7 @@ MUTANTS.push(
 
 // ENV12-DOCS (LD492): the documents name the note's older file and that log delete removes both
 MUTANTS.push(
-  {"id":"ENV12-DOCS-1 SECURITY.md names only the current note file","file":"SECURITY.md","test":"test/docs-surfaces.js","from":"  `~/.orunmila/runtime/env-refused.jsonl` (at 256 KB it moves to\n  `env-refused.1.jsonl`, replacing the older one, so at most 512 KB is kept), on\n  the hook's error output","to":"  `~/.orunmila/runtime/env-refused.jsonl`, on\n  the hook's error output","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
+  {"id":"ENV12-DOCS-1 SECURITY.md names only the current note file","file":"SECURITY.md","test":"test/docs-surfaces.js","from":"  `~/.orunmila/runtime/env-refused.jsonl` (at 256 KB it moves to\n  `env-refused.1.jsonl`, replacing the older one, so about 512 KB is kept), on\n  the hook's error output","to":"  `~/.orunmila/runtime/env-refused.jsonl`, on\n  the hook's error output","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
   {"id":"ENV12-DOCS-2 the guide does not say log delete removes both","file":"docs/GUIDE.md","test":"test/docs-surfaces.js","from":"counts both files; `orunmila log delete` removes both.","to":"counts both files.","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
 );
 
@@ -8609,6 +8609,12 @@ MUTANTS.push(
 MUTANTS.push(
   {"id":"LN1-5 a singular locator carries a list on again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"|v|LD)\\s*)`","to":"|v|LD)\\s*${LIST_SO_FAR})`","fails":["LN1b: a count after a singular locator"]},
   {"id":"LN1-6 a ratio's or a range's last part is a name again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[.:])","to":"(?<!\\d[-/.:–])","fails":["LN1b: a count after a singular locator"]},
+);
+
+// ENV12b (LD494): status's count is of the notes kept; only a file holding any is named
+MUTANTS.push(
+  {"id":"ENV12b-1 status does not say its count is of the notes kept","file":"bin/orunmila.js","test":"test/starter.js","from":"'time' : 'times'} in the notes kept\\x1b[0m","to":"'time' : 'times'}\\x1b[0m","fails":["ENV12b: status counts the notes kept"]},
+  {"id":"ENV12b-2 status names the current file even when it holds none","file":"bin/orunmila.js","test":"test/starter.js","from":"refusedLines.length > olderLines.length ? refusedFile : null","to":"refusedFile","fails":["ENV12b: status counts the notes kept"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

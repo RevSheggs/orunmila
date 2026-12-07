@@ -1287,7 +1287,9 @@ function cmdStatus() {
       last = null;
     }
     const names = last && Array.isArray(last.refused) ? last.refused.map((r) => r.name).join(', ') : 'unreadable';
-    console.log(`\x1b[33mThe starter did not use a variable a project's .claude settings may have set, ${refusedLines.length} ${refusedLines.length === 1 ? 'time' : 'times'}\x1b[0m (last: ${last && last.at ? last.at : 'unknown'}, ${names}); each is named in ${olderLines.length ? `${olderFile} (the older ones) and ` : ''}${refusedFile}.`);
+    // ENV12b: the count is of the notes kept (older ones drop at the starter's cap), and only a file holding any is named.
+    const files = [olderLines.length ? `${olderFile} (the older ones)` : null, refusedLines.length > olderLines.length ? refusedFile : null].filter(Boolean);
+    console.log(`\x1b[33mThe starter did not use a variable a project's .claude settings may have set, ${refusedLines.length} ${refusedLines.length === 1 ? 'time' : 'times'} in the notes kept\x1b[0m (last: ${last && last.at ? last.at : 'unknown'}, ${names}); each is named in ${files.join(' and ')}.`);
   }
   if (sessions.size > 50) {
     console.log(`\nThe log holds ${sessions.size} sessions. To cap it: orunmila prune [--keep N] (default 20).`);

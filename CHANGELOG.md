@@ -224,7 +224,8 @@ change in what one means is named in this file first, in its release's upgrading
   `success`, is a failure, and a run with no code proves no pass. `agentStop` has no final text (only a transcript path, in a
   format not stated), so the claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable a hook could
   tell it by: where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice (named, not fixed).
-  Experimental: tested against a simulation of its documentation, not yet a real session.
+  What Copilot does when a hook cannot run (stop the tool, or carry on) is not yet known: its hooks page does not say
+  in the part read word for word. Experimental: tested against a simulation of its documentation, not yet a real session.
 - **Grok Build (terminal)** (C1, `--agent grok-build`, Grok Build's terminal UI): hooks on `UserPromptSubmit`,
   `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure` in `.grok/hooks/orunmila.json`
   (`--global`: `~/.grok/hooks/orunmila.json`), group layout, seconds, no tool matcher (Grok's own tool names are not
@@ -308,7 +309,9 @@ change in what one means is named in this file first, in its release's upgrading
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
   plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot, Grok
-  Build) is still experimental, not yet run on a real session.
+  Build) is still experimental, not yet run on a real session. If you use one of these agents, a first real run is the
+  help that matters most: would you run it once in a scratch project and open an issue with what Orunmila recorded (its
+  shape, not your code)? Your name goes in the release notes.
 
 ## [1.1.1] — 2026-12-04
 

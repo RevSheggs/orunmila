@@ -1858,6 +1858,9 @@ it("FV2 (Fable's check of C1): Copilot's install says the file names this machin
   const r = install();
   assert.strictEqual(r.status, 0, r.stdout);
   assert.ok(/this machine's Orunmila folder/.test(r.stdout) && /out of the repository's commits/.test(r.stdout), r.stdout);
+  // O (2026-12-07): what Copilot does when a hook cannot run is not known (its docs do not say in the part read word
+  // for word), so install says so and asks Copilot users to tell us, instead of guessing.
+  assert.ok(/not yet known/.test(r.stdout) && /may stop/.test(r.stdout) === false && /github\.com\/RevSheggs\/orunmila\/issues/.test(r.stdout), r.stdout);
   for (const version of [2, '1']) {
     const theirs = JSON.stringify({ version, hooks: {} });
     fs.writeFileSync(p, theirs);

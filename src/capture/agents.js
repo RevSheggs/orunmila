@@ -979,7 +979,7 @@ const REGISTRY = {
     // Copilot anchors a matcher itself (^(?:PATTERN)$) and tests it against toolName.
     preToolMatcher: 'edit|create',
     transcriptClaimUnconfirmed: true,
-    installNote: "Copilot's command-line tool reads .github/hooks/orunmila.json in this repository. The file names this machine's Orunmila folder, so keep it out of the repository's commits: Copilot's cloud coding agent and a teammate's clone cannot run it, and a preToolUse hook that fails may stop the tool (--global writes ~/.copilot/hooks/ instead). Copilot also runs the hooks in .claude/settings.json; Copilot names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's.",
+    installNote: "Copilot's command-line tool reads .github/hooks/orunmila.json in this repository. The file names this machine's Orunmila folder, so keep it out of the repository's commits: Copilot's cloud coding agent and a teammate's clone cannot run it (--global writes ~/.copilot/hooks/ instead). What Copilot does when a hook cannot run (stop the tool, or carry on) is not yet known: its hooks page does not say in the part read word for word. If you use Copilot and see it, we would love to hear: github.com/RevSheggs/orunmila/issues (you are credited in the release notes). Copilot also runs the hooks in .claude/settings.json; Copilot names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's.",
     fields: {
       toolInput: (p) => {
         const a = p && p.toolArgs !== undefined ? p.toolArgs : (p && p.tool_input) || {};

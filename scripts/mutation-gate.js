@@ -8577,6 +8577,12 @@ MUTANTS.push(
     fails: ['README-INTRO: the README opens'] },
 );
 
+// #22 (TODO, next update): tooBroad folds case on a file system that ignores it.
+MUTANTS.push(
+  {"id":"CASE22-1 the router asks without the session's case rule","file":"src/opon/intake/router.js","test":"test/follow.js","from":", caseInsensitive: s.ci })) follow(","to":" })) follow(","fails":["#22: the router asks with the session's own case rule"]},
+  {"id":"CASE22-2 a folded comparison keeps the case","file":"src/opon/intake/router.js","test":"test/follow.js","from":"(caseInsensitive ? path.resolve(p).toLowerCase() : path.resolve(p))","to":"path.resolve(p)","fails":["#22: on a file system that ignores case","#22: the router asks with the session's own case rule"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

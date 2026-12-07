@@ -177,6 +177,13 @@ change in what one means is named in this file first, in its release's upgrading
   corpus's** (F11, from Fable's round 3). They gave 1.1.1's (38 of 38 assertions over 17 turns, 94.7% hooks only,
   +5.3 points, 21/21 in the trail) after the labelled set grew to 41 assertions over 20 turns (95.1% hooks only, +4.9
   points, 28/28). `npm test` now fails when any of them differs from what `npm run accuracy` measures (RS6).
+- **With `--with-follow-outside`, the home folder and the project are never followed, whatever case a path writes
+  them in** (#22). The intake will not follow a folder that is too broad to watch: the home folder or one above it,
+  or the project or one above it. It compared paths by their case. So on a file system that ignores case (Windows,
+  and macOS by default), the home folder written in another case was not seen as too broad, and the agent's write
+  there could start a watch of the whole home folder. The check now compares paths by the session's own probe of
+  whether its file system ignores case. Where case counts (Linux by default), another case is another folder, as
+  before.
 - Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list
   later readable events separately as unverified (#23, by Artur Onysko, `resonance-null`).
 - Apply the claims-block switch to `laws --check`, matching the live gate (#24, by Artur Onysko, `resonance-null`).

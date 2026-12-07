@@ -159,13 +159,16 @@ const { isIgnored } = require('../../capture/fs-sentinel/ignore');
 /**
  * W2 (fix round 3): a folder too broad for the Sentinel to follow: the file system's root (a drive's on Windows), the
  * home folder or one above it, the project or one above it. Watching one would read every file in it at the start.
+ * #22: on a file system that ignores case (`caseInsensitive`, the session's own probe), paths are compared folded, so
+ * the home folder or the project written in another case is still found.
  */
-function tooBroad(dir, { root, home }) {
-  const r = path.resolve(dir);
+function tooBroad(dir, { root, home, caseInsensitive = false }) {
+  const fold = (p) => (caseInsensitive ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const r = fold(dir);
   const holds = (outer, inner) => inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : outer + path.sep);
   if (path.parse(r).root === r) return true;
-  if (home && holds(r, path.resolve(home))) return true;
-  if (root && holds(r, path.resolve(root))) return true;
+  if (home && holds(r, fold(home))) return true;
+  if (root && holds(r, fold(root))) return true;
   return false;
 }
 const crypto = require('crypto');
@@ -392,7 +395,7 @@ function createRouter(o) {
     }
     const mem = memoryDir(s);
     if (o.watchMemory === true && mem && (abs === mem || abs.startsWith(mem + path.sep))) return follow(id, s, mem, 'memory');
-    if (o.followOutside === true && !tooBroad(path.dirname(abs), { root: s.root, home: o.outsideHome || os.homedir() })) follow(id, s, path.dirname(abs), 'followed');
+    if (o.followOutside === true && !tooBroad(path.dirname(abs), { root: s.root, home: o.outsideHome || os.homedir(), caseInsensitive: s.ci })) follow(id, s, path.dirname(abs), 'followed');
   }
 
   const ensureDir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 });

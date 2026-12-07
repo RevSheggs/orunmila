@@ -108,7 +108,9 @@ working when npx's or pnpm's cache is cleared, or the global or project copy is
 removed. The package itself stays where the route put it. To move to a newer
 version, run `orunmila update` (or install the newer package and run
 `orunmila install` again: the hooks stay, and run the new copy). `orunmila
-install` also turns on a check once a day that does this by itself, unless you
+update` does not replace the starter itself: a change to it (such as 1.2.0's
+cap on the refused-variable note) arrives with the next `orunmila install`.
+`orunmila install` also turns on a check once a day that does this by itself, unless you
 have already chosen (`orunmila install --without-updates` turns it off,
 `--with-updates` back on). `orunmila install --registry URL` names the registry
 that check asks (`--registry default` goes back to npm's public one); the daily
@@ -502,7 +504,7 @@ Shipped in `src/laws/packs/canon.json`. Two block; four advise.
 | `no-green-without-command` | a verification claim with no passing command in the turn | **blocks** |
 | `no-grep-as-basis` | a claim about a named file resting only on a pattern match | **blocks** |
 | `no-claim-without-receipt` | an assertion with nothing opened or run behind it | advises |
-| `no-absolute-without-enumeration` | "all" / "none" without an enumeration | advises |
+| `no-absolute-without-enumeration` | "all" / "none", or a count ("3 files"), without an enumeration; a number that names a line, issue, version or date is not a count | advises |
 | `no-uncertainty-as-fact` | uncertainty smoothed over instead of flagged | advises |
 | `no-assumption-language` | building on an unnamed assumption | advises |
 
@@ -867,7 +869,7 @@ Windows, so it survives restarts and logins).
 | `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (no limit unless set). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; the closeout's full rescan reads the folder again and finds what changed. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
 | `ORUNMILA_COMMAND_FACTS` | **On by default; `=0` turns it off.** Reads two facts from each command's own text onto its mark: every host the command line names (a URL's host, and a `user@host` given to ssh, scp, sftp, rsync or git), and that a step of it starts with `sudo`, `doas`, `su`, `pkexec`, `runas` or `gsudo`. It also reads a test runner's own pass, fail and skip counts from a test run's output (node:test, jest, vitest, mocha, pytest, go, cargo), so "all tests pass" beside a skipped test shows. Around an install command (npm, yarn, pnpm or bun installing, adding, updating or removing), the intake reads npm's lock file (`npm-shrinkwrap.json`, else `package-lock.json`) at the project's root before and after it, and names the packages it gained, changed and lost, each with its version and whether it runs an install script; another manager's lock file is named as not read. Where the closeout runs (`ORUNMILA_OPON_LIVE=1`), a tripwire fingerprints the files outside the watched folders that run code as you (shell start-up files, git and ssh config, ssh's `authorized_keys`, `~/.npmrc`, the agents' own user hook settings, and the start-up folders: macOS's LaunchAgents, Linux's systemd user units and autostart, Windows's Startup folder and PowerShell profiles) at session start and again at the closeout, and names each one that changed, by path only. The closeout also checks the record against the agent's own transcript: every tool call it shows since the session started is looked for by its call id, and each with no mark is named. The session report then names the commands that asked for administrator rights, the hosts the commands named, each test run's counts, each install's packages and each outside file that changed, and the calls with no mark, as plain lines, never a verdict. Testimony from the command line: a command can reach a host it never names, and what a `sudo` command did with its rights is outside what Orunmila sees; a count is what the runner printed, not proof of which tests exist; a package list is what the lock file says, not what is under `node_modules/`; the tripwire reads its files twice, so a change put back in between is not seen, and it does not say who made a change; the transcript is the agent's testimony too, so a call it leaves out is not seen. |
 | `ORUNMILA_WATCH_ROWS` | **On by default; `=0` turns it off.** Writes the Sentinel's own rows in each session's log: when it starts watching each folder (`started`, with how it was chosen: the project, an extra folder, a followed one or the agent's memory folder), a heartbeat each minute, and when it stops. A session with no such row, or an agent edit at a time no row shows the project watched, reads **Unproven**, never Clean. `orunmila watch` and `watch-fs` read the same variable for the rows they write to the event log. |
-| `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project. `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
+| `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project (compared without case where the file system ignores case). `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
 | `ORUNMILA_WATCH_MEMORY` | Watches the agent's memory folder (`memory/` beside the session's transcript) for every session. `=1` or `=0` here wins over `orunmila install --with-watch-memory` and `--without-watch-memory`; a plain install offers it first, as recommended. |
 | `ORUNMILA_VCS_MARKS` | **On by default; `=0` turns it off.** Puts the git, pull-request and CI state a `git` or `gh` command's output shows (its branch and commit, each pull request and its state, each set of checks) on that command's mark in the session's record, as the event log has always kept it. It is the agent's command output, read as testimony, not git's own record. |
 
@@ -900,8 +902,10 @@ Orunmila's home, or the runtime check's switches (`ORUNMILA_VERIFY_RUNTIME`,
 `orunmila install --without-updates` turns it off), from a project's `.claude/settings.json` or
 `.claude/settings.local.json`: Claude Code hands every hook those files' `env`
 block, and the agent can write them. Each value it does not use is named, with
-the settings file that set it, in `~/.orunmila/runtime/env-refused.jsonl`, on
-the hook's error output and in `orunmila status`. It reads those files in every
+the settings file that set it, in `~/.orunmila/runtime/env-refused.jsonl` (at
+256 KB it moves to `env-refused.1.jsonl`, replacing the older one, so at most
+512 KB is kept), on the hook's error output and in `orunmila status`, which
+counts both files; `orunmila log delete` removes both. It reads those files in every
 folder from the hook's working folder and from `CLAUDE_PROJECT_DIR` up to the
 file system's root (your own `~/.claude/settings.json` too, when the project is
 under your home folder), and a settings file it cannot read as JSON counts as

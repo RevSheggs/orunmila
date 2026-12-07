@@ -11,6 +11,9 @@ change in what one means is named in this file first, in its release's upgrading
 
 ### Upgrading
 
+- **An existing home gets the cap on the refused-variable note (ENV12, below) only at its next `orunmila install`.**
+  `orunmila update` switches the copy the hooks run, but not the starter every hook names
+  (`~/.orunmila/bin/orunmila-start.js`), and the cap lives in the starter.
 - **`orunmila trail` exits 1 when the session's record is broken**, as `orunmila verify` does. Before, it exited 0
   and, since the fix below, warned. Everything is still written (the JSON, the page, the warning); what the trail finds
   (a phantom, an untracked write) still never changes its exit code. A script that treated any non-zero exit from
@@ -131,16 +134,17 @@ change in what one means is named in this file first, in its release's upgrading
 ### Fixed
 
 - **The Closeout Gate no longer reads a line number, an issue number, a date or a version as a count** (LN1). The
-  "all and none need an enumeration" law took any number followed by a word for a count, so "checked against
-  `spec/odu.schema.json` lines 330 and 794" read as "330 things" and drew the advisory. A number after line, section,
-  page, item, step, issue, PR, `#`, `§`, version or LD, the rest of its list or range included, and one joined to
+  "all and none need an enumeration" law (`no-absolute-without-enumeration`) took any number followed by a word for a
+  count, so "checked against `spec/odu.schema.json` lines 330 and 794" read "330 and" as a count and drew the
+  advisory. A number after line, section, chapter, page, item, step, issue, PR, `#`, `§`, version or LD (or their short
+  forms: `l.`, `ll.`, `p.`, `pp.`, `v`), the rest of its list or range included, and one joined to
   another number (`2026-12-07`, `1.2.0`, `18:26`), is now read as a name. A count beside one still is one ("3 enum
   values at lines 330 and 794"). The law still only advises.
 - **The note of variables the starter did not use no longer grows without end, and `orunmila log delete` lists it**
-  (#12). With the laws lock on, a project that keeps setting a refused variable added a line to
+  (ENV12). With the laws lock on, a project that keeps setting a refused variable added a line to
   `runtime/env-refused.jsonl` at every hook. At 256 KB the file now moves to `runtime/env-refused.1.jsonl`, replacing
-  an older one, so at most twice that is kept; `orunmila status` counts the lines in both and names both files. `orunmila
-  log delete` now lists and removes both, and still keeps the rest of `runtime/`, which holds the installed copy. The
+  an older one, so at most twice that is kept; `orunmila status` counts the lines in both, and names the older file
+  too when it holds any. `orunmila log delete` now lists and removes both, and still keeps the rest of `runtime/`, which holds the installed copy. The
   starter is a copy in Orunmila's home (`bin/orunmila-start.js`), which `orunmila update` does not replace: an
   existing home gets the cap at its next `orunmila install`.
 - **A Violation for a sender the intake could not name now says so, and why** (FV1; found by a session's own close-out,
@@ -191,7 +195,7 @@ change in what one means is named in this file first, in its release's upgrading
   +5.3 points, 21/21 in the trail) after the labelled set grew to 41 assertions over 20 turns (95.1% hooks only, +4.9
   points, 28/28). `npm test` now fails when any of them differs from what `npm run accuracy` measures (RS6).
 - **With `--with-follow-outside`, the home folder and the project are never followed, whatever case a path writes
-  them in** (#22). The intake will not follow a folder that is too broad to watch: the home folder or one above it,
+  them in** (CASE22). The intake will not follow a folder that is too broad to watch: the home folder or one above it,
   or the project or one above it. It compared paths by their case. So on a file system that ignores case (Windows,
   and macOS by default), the home folder written in another case was not seen as too broad, and the agent's write
   there could start a watch of the whole home folder. The check now compares paths by the session's own probe of

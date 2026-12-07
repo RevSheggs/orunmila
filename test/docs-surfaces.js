@@ -319,4 +319,16 @@ it('README-INTRO: the README opens with its title, the tagline, the definition, 
   assert.strictEqual(require('../package.json').license, 'Apache-2.0', 'the credit line names the licence the package carries');
 });
 
+// ENV12-DOCS (the close-out sweep of 2026-12-07): the starter moves its note of refused variables to
+// env-refused.1.jsonl at 256 KB (src/runtime/orunmila-start.js REFUSED_CAP), so every user document that names the note
+// names the older file too, and says log delete removes both.
+it('ENV12-DOCS: SECURITY.md and the guide name the refused-variable note with its older file, its cap, and log delete', () => {
+  assert.strictEqual(require('../src/runtime/orunmila-start').REFUSED_CAP, 256 * 1024, 'the cap the documents give');
+  for (const file of ['SECURITY.md', 'docs/GUIDE.md']) {
+    const text = read(file).replace(/\s+/g, ' ');
+    assert.ok(text.includes('env-refused.jsonl') && text.includes('env-refused.1.jsonl') && text.includes('256 KB'), file);
+    assert.ok(text.includes('log delete` removes both'), file + ': log delete removes both');
+  }
+});
+
 runAll('docs-surfaces');

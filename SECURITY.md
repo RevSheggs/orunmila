@@ -78,8 +78,10 @@ orunmila is designed to minimise its own attack surface:
   switch) when a project file sets them. The starter cannot
   tell whose value a variable is (the project's file overrides your own shell),
   so each value it does not use is named, in
-  `~/.orunmila/runtime/env-refused.jsonl`, on the hook's error output and in
-  `orunmila status`. Also on unless set to `0`: Orunmila's own runtime copy on the
+  `~/.orunmila/runtime/env-refused.jsonl` (at 256 KB it moves to
+  `env-refused.1.jsonl`, replacing the older one, so at most 512 KB is kept), on
+  the hook's error output and in `orunmila status`, which counts both files.
+  `orunmila log delete` removes both. Also on unless set to `0`: Orunmila's own runtime copy on the
   outside tripwire (`ORUNMILA_TRIPWIRE_RUNTIME`) and the mark for a guarded log
   whose own copy was changed too (`ORUNMILA_GUARD_UNRESTORED`). The check of the
   runtime copy before each hook (`ORUNMILA_VERIFY_RUNTIME`) is offered at install
@@ -101,7 +103,9 @@ orunmila is designed to minimise its own attack surface:
 The main thing to be aware of: the event log (`~/.orunmila/events.jsonl`) and the
 command-output sidecars (`~/.orunmila/output/`) contain the content of your
 session — file diffs, command output, prompts. Treat that directory as you would
-your shell history. With the intake, each session's header also names the
+your shell history. The starter's note of variables it did not use
+(`~/.orunmila/runtime/env-refused.jsonl` and `env-refused.1.jsonl`) holds the
+working folder of each hook and the values a project set. With the intake, each session's header also names the
 files outside the project that its tripwire checks (shell start-up files, ssh
 and git config, `~/.npmrc`, start-up folders) with a fingerprint keyed by your
 install, never their content, and the closeout reads the agent's own transcript

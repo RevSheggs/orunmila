@@ -8599,6 +8599,12 @@ MUTANTS.push(
   {"id":"LN1-4 every number after a space is taken for a name, so real counts go quiet","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[-/.:–])`;","to":"(?<!\\s)`;","fails":["LN1: a number that names"]},
 );
 
+// ENV12-DOCS (LD492): the documents name the note's older file and that log delete removes both
+MUTANTS.push(
+  {"id":"ENV12-DOCS-1 SECURITY.md names only the current note file","file":"SECURITY.md","test":"test/docs-surfaces.js","from":"  `~/.orunmila/runtime/env-refused.jsonl` (at 256 KB it moves to\n  `env-refused.1.jsonl`, replacing the older one, so at most 512 KB is kept), on\n  the hook's error output","to":"  `~/.orunmila/runtime/env-refused.jsonl`, on\n  the hook's error output","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
+  {"id":"ENV12-DOCS-2 the guide does not say log delete removes both","file":"docs/GUIDE.md","test":"test/docs-surfaces.js","from":"counts both files; `orunmila log delete` removes both.","to":"counts both files.","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

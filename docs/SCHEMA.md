@@ -261,8 +261,9 @@ The event log has no `schema_version` and is not yet fully specified here.
   and Junie's StopFailure hooks close a turn the same way (`ended_by:
   "stop_failure"`, with `error` and `error_details` as each gives them, and
   Qoder's `error_type`, such as `rate_limit`). Were Qoder to fire both Stop and
-  StopFailure for one ending, the second, carrying the same final text, is not
-  recorded: the turn ends once.
+  StopFailure for one ending, the second (an ending of the other kind, with
+  nothing between) is not recorded: the turn ends once. A second ending of the
+  same kind is recorded as its own.
 - **`claim_source`** (optional, on a Claude Code `turn_claim`): `"transcript"`
   when the claim was read from the agent's transcript, not the hook payload: an
   interrupted turn's, whose payload carries no text. `text` is then the turn's
@@ -289,11 +290,15 @@ The event log has no `schema_version` and is not yet fully specified here.
   empty before and shows the whole file (a failed call's shows no change), and
   the Stain Map does not take such a write for a new file. It grades the file
   itself instead, strictly: a write that did not fail, whose whole file is ten
-  or fewer lines of code, each a stub body (`return null`, `pass`, `throw new
-  Error('not implemented')`, `raise NotImplementedError`, `todo!()`, ...) or a
-  line that only opens or closes a block (so an empty class too), makes the
-  claim on it `partial`, with the cause hint `stub-before-unknown`. A declared
-  value is code, so a one-line config is not a stub. `orunmila trail --json`
+  or fewer lines of code that declare something (a function, method, class or
+  arrow function) and hold nothing but stub bodies (`return null`, `pass`,
+  `throw new Error('not implemented')`, `raise NotImplementedError`, `todo!()`,
+  ...), closing brackets and declarations that open their body, or a whole
+  declaration on one line whose body is empty or a stub body (`function f() {}`,
+  `class C {}`, `def f(): pass`), makes the claim on it `partial`, with the
+  cause hint `stub-before-unknown`. A line that branches or loops is logic; a
+  file that declares nothing (`{}`, a config call, a declared value) is not a
+  stub; a file of comments alone is one when a comment says it is not done. `orunmila trail --json`
   carries it on the write's trail entry, and the trail page says "before unknown"
   there. Absent on every other event.
 - **`exit_code: null` with `failed: true`** (on a Codex, Gemini CLI,

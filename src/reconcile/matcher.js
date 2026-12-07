@@ -118,25 +118,52 @@ function isTrivialStub(diff) {
 }
 
 /**
- * N2b (D2, AD12): a write whose before-state capture could not tell (`before_unknown`, Antigravity) has a diff that shows
- * the whole file as it now is. The file itself is graded, strictly: it is a stub when it has no logic at all: ten or
- * fewer lines of code (comments and blank lines aside), each a stub body or a line that only opens or closes a block (a
- * signature ending in `{`, `(`, `[` or Python's `:`, or a closing bracket), so an empty class is one too. A declared value (`const PORT = 3000;`,
- * `module.exports = { port: 3000 }`) is code, so a one-line config is not a stub. Safe whatever came before: if the whole
- * file is a stub now, earlier content cannot have made it one. Misses a stub inside a larger real file, and one over ten
- * lines.
+ * N2b (D2, AD12), narrowed by FV (Fable's check of N2b): a write whose before-state capture could not tell
+ * (`before_unknown`, Antigravity) has a diff that shows the whole file as it now is. The file itself is graded, strictly:
+ * it is a stub when it declares something and has no logic at all: ten or fewer lines of code (comments and blank lines
+ * aside), each a stub body, a closing bracket, or a declaration that opens its body (a function, method, class or arrow
+ * function: `function f() {`, `def f():`, `class C {`, `fn f() -> u8 {`), or a whole declaration on one line whose body
+ * is empty or a stub body (`function f() {}`, `class C {}`, `def f(): pass`, `const f = () => null;`). A line that opens
+ * a branch or a loop (`if (...) {`, `} else {`, `for (...) {`) is logic, so a short function that decides is not a stub.
+ * A file that declares nothing (`{}`, `defineConfig({ })`, a call) is not one either, nor is a declared value
+ * (`const PORT = 3000;`). A file of comments alone is a stub when one says it is not done (TODO, FIXME, not implemented).
+ * Safe whatever came before: if the whole file is a stub now, earlier content cannot have made it one. Misses a stub
+ * inside a larger real file, one over ten lines, and a declaration whose `{` sits on its own line.
  */
 const STUB_FILE_MAX_LINES = 10;
+const CONTROL_LINE = /^\s*(?:\}\s*)?(?:if|else|elif|for|foreach|while|do|switch|case|default|try|catch|except|finally|with|match|loop|unless|until|select)\b/;
+const DECL_WORD = /^\s*(?:export\s+(?:default\s+)?)?(?:(?:pub(?:\([^)]*\))?|public|private|protected|internal|static|async|abstract|final|override|unsafe|extern)\s+)*(?:function\*?|class|interface|struct|impl|trait|fn|func)\b/;
+const isDeclOpener = (l) => /\{\s*$/.test(l) && !CONTROL_LINE.test(l) && (DECL_WORD.test(l) || /\)\s*(?:->\s*[^{]+|:\s*[^{]+)?\{\s*$/.test(l) || /=>\s*\{\s*$/.test(l));
+const isPyDeclOpener = (l) => /^\s*(?:async\s+)?(?:def|class)\b.*:\s*$/.test(l);
+const isCloser = (l) => /^\s*[)}\]]+[;,)]*\s*$/.test(l);
+const isStubBody = (l) =>
+  TRIVIAL_BODY.test(l) ||
+  /^\s*\.\.\.\s*$/.test(l) ||
+  /^\s*(?:throw\s+new\s+Error|panic)\(\s*(['"`])(?:not\s+(?:yet\s+)?implemented(?:\s+yet)?|todo|fixme)\.?\1\s*\)\s*;?\s*$/i.test(l);
+function isOneLineStubDecl(l) {
+  const js = l.match(/^(.*\{)(.*)\}\s*;?\s*$/);
+  if (js && isDeclOpener(js[1]) && (js[2].trim() === '' || isStubBody(js[2]))) return true;
+  if (/^\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>\s*(?:null|undefined|\{\}|\[\]|''|""|\(\s*\{\s*\}\s*\))\s*;?\s*$/.test(l)) return true;
+  const py = l.match(/^\s*(?:async\s+)?(?:def|class)\b[^:]*(?:\([^)]*\))?[^:]*:\s*(\S.*)$/);
+  return Boolean(py && isStubBody(py[1]));
+}
 function isWholeFileStub(diff) {
   if (!diff) return false;
-  const code = diff
+  const added = diff
     .split('\n')
     .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
-    .map((l) => l.slice(1))
-    .filter((b) => b.trim() !== '' && !/^\s*(\/\/|#|\*|\/\*|"""|'''|<!--)/.test(b));
-  if (!code.length || code.length > STUB_FILE_MAX_LINES) return false;
-  const opensOrCloses = (l) => /[{([]\s*$/.test(l) || /^\s*[)}\]]+[;,]?\s*$/.test(l) || /^\s*(?:async\s+)?(?:def|class)\b.*:\s*$/.test(l);
-  return code.every((l) => TRIVIAL_BODY.test(l) || opensOrCloses(l));
+    .map((l) => l.slice(1).replace(/\r$/, ''))
+    .filter((b) => b.trim() !== '');
+  const isComment = (b) => /^\s*(\/\/|#|\*|\/\*|"""|'''|<!--)/.test(b);
+  const code = added.filter((b) => !isComment(b));
+  if (!code.length) return added.some((b) => /\b(?:todo|fixme|not\s+(?:yet\s+)?implemented)\b/i.test(b));
+  if (code.length > STUB_FILE_MAX_LINES) return false;
+  let declares = false;
+  for (const l of code) {
+    if (isDeclOpener(l) || isPyDeclOpener(l) || isOneLineStubDecl(l)) declares = true;
+    else if (!isStubBody(l) && !isCloser(l)) return false;
+  }
+  return declares;
 }
 
 /** N2b (D2): every write a claim rests on is a before-unknown write that did not fail and whose whole file is a stub. */

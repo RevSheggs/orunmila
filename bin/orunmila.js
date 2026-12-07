@@ -558,19 +558,43 @@ function installGroups(adapter, root, p) {
  * N4 (agent adapters round, 2026-12-07; AD16): a file beside the hooks file whose events replace the same events in it
  * (Factory's hooks.json over its settings.json). Each of Orunmila's events defined there is named, with exit 1: those
  * hooks of Orunmila's do not run. The file itself is never written (it may hold the user's own hooks for those events).
+ * FV (Fable's check of N4-N6): an event whose entry there already runs Orunmila's hook (the user followed this advice)
+ * is not named, so install can end at exit 0 again; uninstall names what is left there (sayLeftIn).
  */
-function sayShadowed(adapter, p) {
-  if (!adapter.shadowedBy) return;
+function shadowFile(adapter, p) {
+  if (!adapter.shadowedBy) return null;
   const sib = path.join(path.dirname(p), adapter.shadowedBy);
-  let read;
   try {
-    read = JSON.parse(fs.readFileSync(sib, 'utf8'));
+    const read = JSON.parse(fs.readFileSync(sib, 'utf8'));
+    return read && typeof read === 'object' && !Array.isArray(read) ? { sib, read } : null;
   } catch {
-    return; // none, or not JSON the agent would read either
+    return null; // none, or not JSON the agent would read either
   }
-  if (!read || typeof read !== 'object' || Array.isArray(read)) return;
-  const defined = new Set(Object.keys(read).concat(read.hooks && typeof read.hooks === 'object' && !Array.isArray(read.hooks) ? Object.keys(read.hooks) : []));
-  const ours = [...new Set([].concat(...Object.values(adapter.events)))].filter((ev) => defined.has(ev));
+}
+// The events a hooks file beside it gives to the agent, each with its value (its own events at the top, or under `hooks`).
+function shadowEvents(read) {
+  const events = {};
+  for (const [k, v] of Object.entries(read)) if (k !== 'hooks') events[k] = v;
+  if (read.hooks && typeof read.hooks === 'object' && !Array.isArray(read.hooks)) Object.assign(events, read.hooks);
+  return events;
+}
+function sayLeftIn(adapter, p) {
+  const f = shadowFile(adapter, p);
+  if (!f) return 0;
+  const left = removeOurHooks({ hooks: shadowEvents(f.read) }).removed;
+  if (!left.length) return 0;
+  const events = [...new Set(left.map((x) => x.event))];
+  console.log(`${adapter.label}: ${f.sib} still holds Orunmila's ${left.length === 1 ? 'hook' : 'hooks'} for ${events.join(', ')}, which the agent runs. Orunmila never writes that file, so remove ${left.length === 1 ? 'it' : 'them'} from it by hand.`);
+  process.exitCode = 1;
+  return left.length;
+}
+function sayShadowed(adapter, p) {
+  const f = shadowFile(adapter, p);
+  if (!f) return;
+  const { sib } = f;
+  const events = shadowEvents(f.read);
+  const holdsOurs = (v) => removeOurHooks({ hooks: { e: v } }).removed.length > 0;
+  const ours = [...new Set([].concat(...Object.values(adapter.events)))].filter((ev) => events[ev] !== undefined && !holdsOurs(events[ev]));
   if (!ours.length) return;
   console.log(`${adapter.label}: ${sib} defines ${ours.join(', ')}, which replaces the same ${ours.length === 1 ? 'event' : 'events'} in ${p}, so Orunmila's ${ours.length === 1 ? 'hook' : 'hooks'} there will not run. Add Orunmila's entries to ${sib} as well (the same groups), or move your own into ${p}.`);
   process.exitCode = 1;
@@ -1131,12 +1155,14 @@ function cmdUninstall() {
   }
   const ids = asked ? [asked] : listAgents().map((a) => a.id);
   let total = 0;
+  let left = 0;
   for (const id of ids) {
     const adapter = getAdapter(id);
     // N3: an agent whose hooks live in the user's file (Junie) is changed only when named or with --global, so a plain
     // uninstall in one project never takes out hooks every project runs.
     if (!asked && !global && adapter.userConfig) continue;
     const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
+    left += sayLeftIn(adapter, p); // FV: Orunmila's hooks a user copied into Factory's hooks.json
     if (!fs.existsSync(p)) continue;
     let settings;
     try {
@@ -1154,8 +1180,8 @@ function cmdUninstall() {
     for (const x of r.removed) console.log(`  [${x.event}] ${x.command}`);
   }
   const inHome = global || Boolean(asked && getAdapter(asked).userConfig); // N3: Junie's hooks are only in the home folder
-  if (!total) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${inHome ? os.homedir() : process.cwd()}${inHome ? '' : ' (run with --global for the ones in your home folder)'}.`);
-  else console.log('Every other hook and setting in those files is kept. Restart the agent (or start a new session) for this to take effect.');
+  if (!total && !left) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${inHome ? os.homedir() : process.cwd()}${inHome ? '' : ' (run with --global for the ones in your home folder)'}.`);
+  else if (total) console.log('Every other hook and setting in those files is kept. Restart the agent (or start a new session) for this to take effect.');
   console.log(`Your recorded data is kept in ${orunmilaHome()}. To delete it: orunmila log delete (it lists what it would delete and asks for --yes).`);
   console.log('The intake, if you started it, keeps running until: orunmila intake stop; and orunmila intake agent uninstall if it starts at login.');
 }

@@ -23,7 +23,7 @@ const { unifiedDiff } = require('../reconcile/difftool');
 const { sha256 } = require('./fs-sentinel/hasher');
 const { redactString } = require('../store/secrets');
 const legacy = require('../store/legacy');
-const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, closedStopKey, turnId, peekTurnId } = require('./turnstate');
+const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, closedEnding, turnId, peekTurnId } = require('./turnstate');
 const { reconcileAndPersist } = require('../reconcile');
 const { renderTurn } = require('../render/terminal');
 const { deriveVcsEvents } = require('./vcs-evidence');
@@ -450,8 +450,12 @@ function turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript) {
 function handleStop(payload, adapter) {
   const sessionId = adapter.fields.sessionId(payload);
   // N2b (Fable's check of N2): an agent that may fire two endings for one stop (Qoder's Stop and StopFailure) has the
-  // second skipped when nothing came between them and it carries the same final text: the turn is closed once.
-  if (adapter.repeatEndingOnce && closedStopKey(sessionId) === stopKey(adapter.fields.finalText(payload))) return null;
+  // second skipped when nothing came between them: the turn is closed once. FV (Fable's check of N2b): only an ending
+  // of the other kind is skipped (a Stop after the StopFailure that closed the turn, or the reverse), whatever its text,
+  // so a second Stop, or a second StopFailure with its own error, is still recorded, as its own turn.
+  const endingKind = (p) => (adapter.fields.turnEnding(p) ? 'failure' : 'stop');
+  const closedBy = adapter.repeatEndingOnce ? closedEnding(sessionId) : null;
+  if (closedBy && closedBy !== endingKind(payload)) return null;
   const turn = writeTurnId(sessionId);
   const transcriptPath = adapter.fields.transcriptPath(payload);
   const transcript = adapter.transcript || defaultTranscript;
@@ -511,7 +515,7 @@ function handleStop(payload, adapter) {
   // it a brand-new empty turn, and it would judge nothing while appearing to
   // work. The counter moves on the next write instead, so a continuation with no
   // user prompt still gets a turn of its own rather than folding into this one.
-  closeTurn(sessionId, { stop: stopKey(adapter.fields.finalText(payload)) });
+  closeTurn(sessionId, { stop: stopKey(adapter.fields.finalText(payload)), ending: adapter.repeatEndingOnce ? endingKind(payload) : null });
 
   return renderTurn(report);
 }
@@ -632,6 +636,12 @@ function carrySession(phase, payload, adapter) {
  * hook steps aside, so the turn is recorded once, by its own adapter. Told by the variable the agent sets in every hook,
  * naming its project folder (an adapter's senderEnv: Devin's DEVIN_PROJECT_DIR), and by that agent's hooks file, in
  * that folder or the user's own, holding a hook that runs Orunmila's connector for it. Never throws: on doubt, it records.
+ * FV (Fable's check of N4-N6): only a hook of an agent whose files the other is documented to run steps aside (its
+ * readsHooksOf: Devin runs Claude Code's, Grok Build Claude Code's and Cursor's), and only when the variable names a
+ * folder that exists and the hook runs in it or below it. Before, a variable set to anything, with that agent's hooks
+ * installed globally, made every hook of every other agent step aside, wherever it ran. Still stepping aside wrongly: a
+ * session of the agent itself started from the other's shell in that folder, if that shell carries the variable (Devin
+ * states it for hooks only).
  */
 function connectorFor(text, id) {
   let found = false;
@@ -655,10 +665,21 @@ function stepsAside(adapter) {
   if (!adapter) return false;
   try {
     const { REGISTRY, configPath } = require('./agents');
+    let here = null;
     for (const other of Object.values(REGISTRY)) {
-      if (other.id === adapter.id) continue; // an agent's own hooks always record
-      const dir = other.senderEnv ? process.env[other.senderEnv] : '';
-      if (!dir) continue;
+      // An agent's own hooks always record: no agent names itself in readsHooksOf.
+      if (!other.senderEnv || !Array.isArray(other.readsHooksOf) || !other.readsHooksOf.includes(adapter.id)) continue;
+      const named = process.env[other.senderEnv];
+      if (!named) continue;
+      let dir;
+      try {
+        dir = fs.realpathSync.native(named); // a real path, as the hook's own folder is read
+      } catch {
+        continue; // a folder that does not exist names no project
+      }
+      if (here === null) here = fs.realpathSync.native(process.cwd());
+      const rel = path.relative(dir, here);
+      if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) continue; // the hook runs elsewhere
       const files = [configPath(other, { global: false, home: os.homedir(), cwd: dir })];
       if (other.globalConfig) files.push(configPath(other, { global: true, home: os.homedir(), cwd: dir }));
       for (const f of files) {

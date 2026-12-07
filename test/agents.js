@@ -1658,4 +1658,145 @@ it("C1: Orunmila's Claude Code and Cursor hooks, run by Grok Build's terminal UI
   rmrf(fakeHome);
 });
 
+// --- FV: what Fable's checks of N2b and N4-N6 found (2026-12-07) -------------------------------------------------------
+
+it("FV (Fable's check of N5): a hook steps aside only for an agent that runs its files, while that agent's variable names a folder that exists and the hook runs in it; otherwise it records", () => {
+  const home = tmpHome();
+  const P = tmpDir();
+  const Q = tmpDir();
+  const fakeHome = tmpDir();
+  const sub = path.join(P, 'sub');
+  fs.mkdirSync(sub);
+  const base = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  const claude = (cwd, extra, sid) => run('src/capture/claude-code/user-prompt-submit.js', { input: JSON.stringify({ session_id: sid, transcript_path: path.join(cwd, 'none.jsonl'), cwd, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }), env: { ...base, ...extra }, cwd });
+  const codex = (cwd, extra, sid) => run(CONNECTOR, { args: ['codex', 'prompt'], input: JSON.stringify({ session_id: sid, turn_id: 'u1', cwd, hook_event_name: 'UserPromptSubmit', model: 'm', prompt: 'hi' }), env: { ...base, ...extra }, cwd });
+  const sessions = () => readEvents(home).filter((e) => e.type === 'user_prompt').map((e) => e.session_id);
+  assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'devin', '--global'], env: base, cwd: Q }).status, 0);
+  claude(Q, { DEVIN_PROJECT_DIR: path.join(P, 'no-such-folder') }, 'G1');
+  claude(Q, { DEVIN_PROJECT_DIR: 'x' }, 'G2');
+  claude(Q, { DEVIN_PROJECT_DIR: P }, 'G3');
+  codex(P, { DEVIN_PROJECT_DIR: P }, 'G4');
+  assert.deepStrictEqual(sessions(), ['G1', 'G2', 'G3', 'G4'], 'a folder that does not exist, a relative name, a hook run elsewhere, an agent whose files Devin does not run: recorded');
+  claude(P, { DEVIN_PROJECT_DIR: P }, 'G5');
+  claude(sub, { DEVIN_PROJECT_DIR: P }, 'G6');
+  assert.deepStrictEqual(sessions(), ['G1', 'G2', 'G3', 'G4'], 'run in the folder Devin names, or below it, with its hooks of Orunmila: the Claude Code hook steps aside');
+  claude(P, {}, 'G7');
+  assert.deepStrictEqual(sessions(), ['G1', 'G2', 'G3', 'G4', 'G7'], 'no variable: recorded');
+  rmrf(home);
+  rmrf(P);
+  rmrf(Q);
+  rmrf(fakeHome);
+});
+
+it("FV (Fable's check of N4): install names no hooks.json event whose entry already runs Orunmila's hook, so it can end at exit 0; uninstall names Orunmila's hooks left in hooks.json, exits 1 and never writes it", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const fakeHome = tmpDir();
+  const env = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  const install = () => run('bin/orunmila.js', { args: ['install', '--agent', 'factory'], env, cwd: work });
+  assert.strictEqual(install().status, 0);
+  const settings = JSON.parse(fs.readFileSync(path.join(work, '.factory', 'settings.json'), 'utf8'));
+  const hj = path.join(work, '.factory', 'hooks.json');
+  const copied = { ...settings.hooks, Notification: [{ hooks: [{ type: 'command', command: './notify.sh' }] }] };
+  fs.writeFileSync(hj, JSON.stringify(copied));
+  const r = install();
+  assert.strictEqual(r.status, 0, r.stdout);
+  assert.ok(!/defines/.test(r.stdout), r.stdout);
+  fs.writeFileSync(hj, JSON.stringify({ ...copied, Stop: [{ hooks: [{ type: 'command', command: './mine.sh' }] }] }));
+  const r2 = install();
+  assert.strictEqual(r2.status, 1, r2.stdout);
+  assert.ok(/defines Stop, which replaces the same event/.test(r2.stdout), r2.stdout);
+  fs.writeFileSync(hj, JSON.stringify(copied));
+  const before = fs.readFileSync(hj, 'utf8');
+  const u = run('bin/orunmila.js', { args: ['uninstall', '--agent', 'factory'], env, cwd: work });
+  assert.strictEqual(u.status, 1, u.stdout);
+  assert.ok(/removed \d+ of Orunmila's hook entries from/.test(u.stdout), u.stdout);
+  assert.ok(/hooks\.json still holds Orunmila's hooks for .*Stop.*remove them from it by hand/.test(u.stdout), u.stdout);
+  assert.ok(!/No Orunmila hook found/.test(u.stdout), u.stdout);
+  assert.strictEqual(fs.readFileSync(hj, 'utf8'), before, 'hooks.json is never written');
+  const u2 = run('bin/orunmila.js', { args: ['uninstall', '--agent', 'factory'], env, cwd: work });
+  assert.strictEqual(u2.status, 1, u2.stdout);
+  assert.ok(/still holds Orunmila's hooks/.test(u2.stdout) && !/No Orunmila hook found/.test(u2.stdout), 'nothing left in settings.json, some in hooks.json: ' + u2.stdout);
+  rmrf(home);
+  rmrf(work);
+  rmrf(fakeHome);
+});
+
+it("FV (Fable's check of N2b) D2: a short file that branches, loops or declares nothing is not a stub; a declaration on one line whose body is empty or a stub body is", () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const { unifiedDiff } = require('../src/reconcile/difftool');
+  const grade = (body) => {
+    const e = { type: 'file_write', source: 'hook', agent: 'antigravity', path: '/w/login.js', diff: unifiedDiff('', body, '/w/login.js'), before_unknown: true };
+    const c = reconcileTurn({ promptText: '', claimText: 'I implemented login in login.js.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims[0];
+    return [c.outcome, c.causeHints];
+  };
+  const real = {
+    'if and return': 'function isAdult(age) {\n  if (age >= 18) {\n    return true;\n  }\n  return false;\n}\n',
+    'a loop': 'function hasAdmin(users) {\n  for (const u of users) {\n    if (u.role === "admin") {\n      return true;\n    }\n  }\n  return false;\n}\n',
+    'else': 'module.exports = function allowed(req) {\n  if (!req.user) {\n    return false;\n  } else {\n    return true;\n  }\n};\n',
+    'an empty object': '{}\n',
+    'an empty config call': 'export default defineConfig({\n});\n',
+    'a call': 'startServer(loadConfig(), [\n]);\n',
+    'Python that branches': 'def is_adult(age):\n    if age >= 18:\n        return True\n    return False\n',
+    'one line with logic': 'function add(a, b) { return a + b; }\n',
+  };
+  for (const [k, body] of Object.entries(real)) assert.deepStrictEqual(grade(body), ['verified', []], k);
+  const stubs = {
+    'an empty function on one line': 'function handler() {}\n',
+    'an empty class on one line': 'class Service {}\n',
+    'return null on one line': 'function handler() { return null; }\n',
+    'an arrow to null': 'export const handler = () => null;\n',
+    'def with pass on one line': 'def handler(): pass\n',
+    "Python's ellipsis": 'def handler():\n    ...\n',
+    'not implemented yet': 'function f() {\n  throw new Error("not implemented yet");\n}\n',
+    'a TODO throw': 'function f() {\n  throw new Error("TODO");\n}\n',
+    "Go's panic": 'func F() {\n\tpanic("not implemented")\n}\n',
+    'a typed signature': 'export function f(): string | null {\n  return null;\n}\n',
+    'a method': 'class A {\n  run() {\n    return null;\n  }\n}\n',
+    'a TODO comment alone': '// TODO: implement login\n',
+  };
+  for (const [k, body] of Object.entries(stubs)) assert.deepStrictEqual(grade(body), ['partial', ['stub-before-unknown']], k);
+});
+
+it("FV (Fable's check of N2b): a second Qoder Stop, or a second StopFailure, with nothing between is an ending of its own and recorded; a Stop after a StopFailure that carried no text ends that turn once", () => {
+  const cases = [
+    [['Stop', 'Stop'], 2],
+    [['StopFailure', 'StopFailure'], 2],
+    [['StopFailure-bare', 'Stop'], 1],
+  ];
+  for (const [order, want] of cases) {
+    const home = tmpHome();
+    const work = tmpDir();
+    const env = { ORUNMILA_HOME: home };
+    const C = (phase, payload) => run(CONNECTOR, { args: ['qoder', phase], input: JSON.stringify(payload), env, cwd: work });
+    const common = (ev) => ({ session_id: 'QD9', transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: ev });
+    C('prompt', { ...common('UserPromptSubmit'), prompt: 'run the tests' });
+    order.forEach((ev, i) => {
+      const failure = ev.startsWith('StopFailure');
+      const text = ev === 'StopFailure-bare' ? {} : { last_assistant_message: 'Ran the tests.' };
+      C('stop', { ...common(failure ? 'StopFailure' : 'Stop'), stop_hook_active: false, ...text, ...(failure ? { error_type: 'rate_limit', error: `rate limited ${i + 1}` } : {}) });
+    });
+    const ends = readEvents(home).filter((e) => e.type === 'turn_end');
+    assert.strictEqual(ends.length, want, `${order.join(' then ')}: ${want} turn end(s), got ${ends.length}`);
+    if (order[0] === 'StopFailure') assert.deepStrictEqual(ends.map((e) => e.error), ['rate limited 1', 'rate limited 2'], 'each error kept');
+    if (order[0] === 'StopFailure-bare') assert.strictEqual(ends[0].ended_by, 'stop_failure');
+    rmrf(home);
+    rmrf(work);
+  }
+});
+
+it("FV (Fable's check of N6): an Auggie write with no cwd and a workspace root that is not a string is still recorded, against the hook's own folder", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['augment', phase], input: JSON.stringify(payload), env, cwd: work });
+  fs.writeFileSync(path.join(work, 'z.js'), 'const z = 1;\n');
+  const o = C('postTool', { hook_event_name: 'PostToolUse', conversation_id: 'AU9', workspace_roots: [42], tool_name: 'save-file', tool_input: { path: 'z.js', file_content: 'const z = 1;\n' }, tool_output: 'ok', tool_is_error: false });
+  assert.deepStrictEqual([o.status, o.stdout], [0, '']);
+  const w = readEvents(home).filter((e) => e.type === 'file_write');
+  assert.deepStrictEqual(w.map((e) => [path.isAbsolute(e.path), path.basename(e.path)]), [[true, 'z.js']]);
+  rmrf(home);
+  rmrf(work);
+});
+
 runAll('agents');

@@ -76,8 +76,8 @@ change in what one means is named in this file first, in its release's upgrading
 - **A Codex, Gemini CLI, Antigravity, Qwen Code or Junie test run that states no exit code no longer counts as a pass**
   (N2b, D1a). These agents signal a pass only by a stated code: Codex's hook fires for a failed command too, with no
   code, so before, a failed Codex test run read as a receipt for "tests pass". Such a run now proves nothing: the
-  claim is `unverifiable` (cause hint `run-proves-nothing`), and the green law's finding names it under
-  `exit_unknown_commands`. A run with a stated code reads as before. Claude Code's and Qoder's success hooks fire only
+  claim is `unverifiable` (cause hint `run-proves-nothing`), and the green law's finding lists it under
+  `exit_unknown_commands` (in the finding's JSON; its block text is the finding's sentence only). A run with a stated code reads as before. Claude Code's and Qoder's success hooks fire only
   for a call that did not fail, so their code-less runs pass as before, and a Qoder run now passes the strict proof
   too (`ORUNMILA_STRICT_PROOF=1`), as Claude Code's does.
 
@@ -276,10 +276,24 @@ change in what one means is named in this file first, in its release's upgrading
   A Qoder turn that ends on an error closes on `StopFailure` (`ended_by: "stop_failure"`, with `error_type`, `error`
   and `error_details`); were Qoder to fire Stop too for that ending, the turn still ends once. A `success: true` in a
   Qoder tool's response is no longer taken for exit code 0.
+- **What the cold checks of N2b and N4-N6 found** (FV): Orunmila's Claude Code and Cursor hooks step aside for Devin
+  or Grok Build only where that agent runs them: its variable names a folder that exists, the hook runs in it or below
+  it, and the agent is one documented to run those files (before, the variable set to anything, with Devin's hooks
+  installed with `--global`, made every hook of every other agent record nothing, wherever it ran). A Qoder Stop after
+  the Stop that closed a turn, or a StopFailure after a StopFailure, is recorded as its own ending; only an ending of
+  the other kind is taken for the same one (before, a second ending with the same text was dropped, and a second
+  error was lost). D2's stub rule no longer grades a short function that branches or loops, or a file that declares
+  nothing, as a stub, and finds a one-line empty or stub declaration. `install --agent factory` no longer names a
+  `hooks.json` event whose entry already runs Orunmila's hook, and `uninstall --agent factory` names Orunmila's hooks
+  left in `hooks.json` and exits 1 (Orunmila never writes that file). An Auggie write whose payload gives no folder
+  and a workspace root that is not a string is recorded against the hook's folder (before, it was dropped).
 - **A stub written where the file's earlier content is unknown is graded `partial` again** (N2b, D2). An Antigravity
   `write_file` (`before_unknown`) shows the whole file, so since AS3b no such write was graded a stub. Now the file
-  itself is graded, strictly: ten or fewer lines of code, each a stub body or a line that only opens or closes a block,
-  makes the claim on it `partial`, marked `stub-before-unknown`; a declared value, such as a one-line config, is code.
+  itself is graded, strictly: a file of ten or fewer lines of code that declares something (a function, method, class
+  or arrow function) and holds nothing but stub bodies, closing brackets and declarations that open their body, or a
+  whole declaration on one line whose body is empty or a stub body, makes the claim on it `partial`, marked
+  `stub-before-unknown`. A line that branches or loops is logic, and a file that declares nothing (`{}`, a config
+  call, a declared value) is not a stub. A file of comments alone is one when a comment says it is not done.
   For every agent, `throw new Error('not implemented')`, `raise NotImplementedError`, `todo!()` and `unimplemented!()`
   are stub bodies now, as `return null` and `pass` are.
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks

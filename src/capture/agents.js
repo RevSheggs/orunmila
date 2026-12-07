@@ -848,6 +848,7 @@ const REGISTRY = {
     // Set in every hook Devin runs (its docs): Orunmila's Claude Code hooks step aside when it is set and Devin has
     // Orunmila's own hooks (core.js stepsAside).
     senderEnv: 'DEVIN_PROJECT_DIR',
+    readsHooksOf: ['claude-code'], // FV: the hooks of other agents' files it runs (.claude/settings.json)
     events: {
       prompt: 'UserPromptSubmit',
       preTool: 'PreToolUse',
@@ -924,7 +925,9 @@ const REGISTRY = {
       toolInput: (p) => {
         const raw = defaultFields.toolInput(p || {});
         const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
-        const base = p && typeof p.cwd === 'string' && p.cwd ? p.cwd : (p && Array.isArray(p.workspace_roots) && p.workspace_roots[0]) || process.cwd();
+        // FV (Fable's check of N6): a workspace root that is not a string is no base (before, the write was dropped).
+        const root = p && Array.isArray(p.workspace_roots) && typeof p.workspace_roots[0] === 'string' ? p.workspace_roots[0] : '';
+        const base = p && typeof p.cwd === 'string' && p.cwd ? p.cwd : root || process.cwd();
         const abs = (f) => (typeof f === 'string' && f && !path.isAbsolute(f) ? path.resolve(base, f) : f);
         for (const k of ['path', 'file_path']) if (typeof input[k] === 'string') input[k] = abs(input[k]);
         if (Array.isArray(input.paths)) input.paths = input.paths.map(abs);
@@ -1026,6 +1029,7 @@ const REGISTRY = {
     exitNeverInvented: true,
     passSignal: 'code',
     senderEnv: 'GROK_WORKSPACE_ROOT',
+    readsHooksOf: ['claude-code', 'cursor'], // FV: .claude/settings.json and .cursor/hooks.json
     repeatEndingOnce: true,
     events: {
       prompt: 'UserPromptSubmit',

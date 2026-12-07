@@ -289,7 +289,9 @@ The event log has no `schema_version` and is not yet fully specified here.
   states none, so it is `exit_code: null`, `failed: false`. A Codex command's code is known only when its
   output opens with `Exit code: N` (Codex's hook payload gives the output, not
   the code), so a Codex command with neither is recorded `failed: false`,
-  `exit_code: null`. The Stain Map takes such a command as having run without a
+  `exit_code: null`. A Junie command states its real code; one that timed out or
+  ran in the background states none (Junie's docs), so it too is recorded
+  `failed: false`, `exit_code: null`. The Stain Map takes such a command as having run without a
   failure, as it does any command with no failure flagged; with
   `ORUNMILA_STRICT_PROOF=1` its status is unknown and proves no pass.
 - **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the

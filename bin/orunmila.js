@@ -426,12 +426,37 @@ function sayGatedEvents(cv, gated, cmd = 'orunmila install') {
   console.log('');
 }
 
+/**
+ * N3 (agent adapters round, 2026-12-07): an agent's hooks file as install may change it: the parsed object, {} when there
+ * is none or it is empty, or null when it is there and is not a JSON object (a comment, a trailing comma), said, with exit
+ * 1 and nothing written. Before, readJson's fallback ({}) had install write its hooks over the user's whole file.
+ */
+function readAgentConfig(adapter, p) {
+  let text;
+  try {
+    text = fs.readFileSync(p, 'utf8');
+  } catch {
+    return {};
+  }
+  if (!text.trim()) return {};
+  try {
+    const v = JSON.parse(text);
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch {
+    /* said below */
+  }
+  console.log(`${adapter.label}: ${p} is not a JSON object Orunmila can read (a comment, or a trailing comma?), so it was left exactly as it is and nothing was written. Fix it, or add Orunmila's hooks by hand, then install again.`);
+  process.exitCode = 1;
+  return null;
+}
+
 // Antigravity: { "<hook name>": { "<Event>": [...] } } (antigravity.google/docs/hooks). AS3: Orunmila's block is
 // "orunmila", written whole each time (so an install run twice is the same file, and an earlier install's PreToolUse and
 // wrapped events go); PreToolUse and PostToolUse take [{ matcher, hooks: [handler] }], the other events a bare list of
 // handlers. The user's own blocks are kept.
 function installAntigravity(adapter, root, p) {
-  const settings = readJson(p, {});
+  const settings = readAgentConfig(adapter, p);
+  if (!settings) return false;
   const grouped = new Set(adapter.groupedEvents || []);
   const block = {};
   for (const [phase, eventName] of Object.entries(adapter.events)) {
@@ -440,13 +465,15 @@ function installAntigravity(adapter, root, p) {
   }
   settings.orunmila = block;
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
 }
 
 // CU1: Cursor reads { version: 1, hooks: { <event>: [{ command }] } } (its docs, and measured on its command-line
 // agent 2026.11.22). Each of Orunmila's entries, in either the list form or the one string an earlier install wrote, is
 // taken out of every event, the user's own entries kept, and one entry per measured event added.
 function installCursor(adapter, root, p) {
-  const settings = readJson(p, {});
+  const settings = readAgentConfig(adapter, p);
+  if (!settings) return false;
   const hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
   const ours = (c) => scriptOf(c).words.some((w) => path.basename(w) === 'connector.js');
   for (const ev of Object.keys(hooks)) {
@@ -463,6 +490,7 @@ function installCursor(adapter, root, p) {
   settings.version = settings.version || 1;
   settings.hooks = hooks;
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
 }
 
 // CG1 (LD394): the Closeout Gate's two Cursor hooks, by the script they run (src/capture/cursor/law-gate.js).
@@ -498,7 +526,9 @@ function installCursorGate(p) {
  * agent's own unit when the adapter names one. Run twice, it writes the same file.
  */
 function installGroups(adapter, root, p) {
-  const settings = removeOurHooks(readJson(p, {})).settings;
+  const read = readAgentConfig(adapter, p);
+  if (!read) return false;
+  const settings = removeOurHooks(read).settings;
   const hooks = settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
   for (const [phase, eventNames] of Object.entries(adapter.events)) {
     for (const ev of [].concat(eventNames)) {
@@ -518,13 +548,15 @@ function installGroups(adapter, root, p) {
   }
   settings.hooks = hooks;
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
 }
 
 // Generic agents: a flat { hooks: { <theirEventName>: "node connector.js <agent> <phase>" } }
 // JSON. Each adapter's `events` map declares which of its hook names maps to
 // which lifecycle phase; we expand array values (e.g. two postTool variants).
 function installGeneric(adapter, root, p) {
-  const settings = readJson(p, {});
+  const settings = readAgentConfig(adapter, p);
+  if (!settings) return false;
   settings.hooks = settings.hooks || {};
   for (const [phase, eventNames] of Object.entries(adapter.events)) {
     for (const eventName of [].concat(eventNames)) {
@@ -532,6 +564,7 @@ function installGeneric(adapter, root, p) {
     }
   }
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
 }
 
 /**
@@ -920,14 +953,14 @@ function cmdInstall() {
       console.log(`${LENSES['stain-map'].name} is already installed here — leaving it exactly as it is.`);
       console.log('Adding the second lens only.\n');
     }
-  } else if (adapter.id === 'antigravity') {
-    installAntigravity(adapter, root, p);
-  } else if (adapter.id === 'cursor') {
-    installCursor(adapter, root, p);
-  } else if (adapter.layout === 'groups') {
-    installGroups(adapter, root, p);
   } else {
-    installGeneric(adapter, root, p);
+    // N3: each returns false, having said why, when the file is there and cannot be read; nothing was written.
+    let wrote;
+    if (adapter.id === 'antigravity') wrote = installAntigravity(adapter, root, p);
+    else if (adapter.id === 'cursor') wrote = installCursor(adapter, root, p);
+    else if (adapter.layout === 'groups') wrote = installGroups(adapter, root, p);
+    else wrote = installGeneric(adapter, root, p);
+    if (!wrote) return;
   }
 
   if (captureInstalled) console.log(`${LENSES['stain-map'].name} installed for ${adapter.label} into ${p}`);
@@ -1042,6 +1075,9 @@ function cmdUninstall() {
   let total = 0;
   for (const id of ids) {
     const adapter = getAdapter(id);
+    // N3: an agent whose hooks live in the user's file (Junie) is changed only when named or with --global, so a plain
+    // uninstall in one project never takes out hooks every project runs.
+    if (!asked && !global && adapter.userConfig) continue;
     const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
     if (!fs.existsSync(p)) continue;
     let settings;
@@ -1059,7 +1095,8 @@ function cmdUninstall() {
     console.log(`${adapter.label}: removed ${r.removed.length} of Orunmila's hook ${r.removed.length === 1 ? 'entry' : 'entries'} from ${p}:`);
     for (const x of r.removed) console.log(`  [${x.event}] ${x.command}`);
   }
-  if (!total) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${global ? os.homedir() : process.cwd()}${global ? '' : ' (run with --global for the ones in your home folder)'}.`);
+  const inHome = global || Boolean(asked && getAdapter(asked).userConfig); // N3: Junie's hooks are only in the home folder
+  if (!total) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${inHome ? os.homedir() : process.cwd()}${inHome ? '' : ' (run with --global for the ones in your home folder)'}.`);
   else console.log('Every other hook and setting in those files is kept. Restart the agent (or start a new session) for this to take effect.');
   console.log(`Your recorded data is kept in ${orunmilaHome()}. To delete it: orunmila log delete (it lists what it would delete and asks for --yes).`);
   console.log('The intake, if you started it, keeps running until: orunmila intake stop; and orunmila intake agent uninstall if it starts at login.');
@@ -2211,7 +2248,8 @@ function cmdAgents() {
   for (const a of listAgents()) {
     const adapter = getAdapter(a.id);
     // AS4: an agent with no hooks has no config Orunmila writes; AD3: each line says how far the adapter is supported.
-    const where = adapter.hookless ? 'no hooks: orunmila watch-fs records its file changes' : `config: ${adapter.config.dir}/${adapter.config.file}`;
+    // N3: an agent whose hooks go in the user's file says so (~/), whichever folder install runs in.
+    const where = adapter.hookless ? 'no hooks: orunmila watch-fs records its file changes' : `config: ${adapter.userConfig ? '~/' : ''}${adapter.config.dir}/${adapter.config.file}`;
     console.log(`  ${a.id.padEnd(12)} ${a.label}  (${where}; ${supportOf(a.id).status})`);
   }
   console.log('\nHow far each is supported, and what was tested: the support table in docs/START.md.');

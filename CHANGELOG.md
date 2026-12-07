@@ -199,6 +199,20 @@ change in what one means is named in this file first, in its release's upgrading
   command's code is read from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N", the form
   in its docs' example); any other text leaves it unknown. Qoder runs a project's hooks only in a folder it trusts.
   Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Junie** (N3, `--agent junie`, JetBrains' command-line agent, early access): hooks on `UserPromptSubmit`,
+  `PreToolUse`, `PostToolUse`, `Stop` and `StopFailure` in your user file, `~/.junie/config.json`, since Junie ignores
+  the hooks in a project's `.junie/config.json` by default; they run in every Junie session, in every project, and a
+  plain `orunmila uninstall` in one project leaves them (`orunmila uninstall --agent junie` takes them out). Group
+  layout, timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. Junie gives a
+  command's real exit code (`tool_response.exit_code`; none after a timeout, so unknown there). Only its prompt's payload
+  names the session, so its tool and Stop events take the last prompt's session for their folder. `apply_patch`'s files
+  are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
+  `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
+  session.
+- **`orunmila install --agent <id>` no longer writes over a hooks file it cannot read** (N3). A Codex, Gemini CLI,
+  Qwen Code, Qoder, Junie, Cursor, Antigravity or generic hooks file holding a comment or a trailing comma was replaced
+  whole by Orunmila's hooks, the user's settings lost. Install now leaves such a file exactly as it is, says so, and
+  exits 1; an empty file is written as before.
 - **What the cold verify of N1 and AS4b found** (N1b): a Qwen Code `notebook_edit` is a file write, snapshotted
   before it runs (before, a generic tool call); a Qwen turn that ends on an API error or a loop_detected stop closes on
   `StopFailure`, which runs instead of `Stop` (before, it never closed), with `ended_by: "stop_failure"` and its claim
@@ -207,7 +221,7 @@ change in what one means is named in this file first, in its release's upgrading
 - **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
   file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
-  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder) is still experimental, not yet run on a real session.
+  plays (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie) is still experimental, not yet run on a real session.
 
 ## [1.1.1] — 2026-12-04
 

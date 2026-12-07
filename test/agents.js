@@ -862,6 +862,140 @@ it("N2 connector: Qoder's failure text gives its code and another text none; the
   rmrf(work);
 });
 
+// --- Junie adapter (N3, 2026-12-07) ---------------------------------------------
+
+it("N3 cli: install --agent junie writes the user's ~/.junie/config.json, never the project's, in groups in seconds with an anchored write matcher, keeps the user's settings, and says it runs in every project", () => {
+  const home = tmpHome();
+  const user = tmpDir();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home, HOME: user, USERPROFILE: user };
+  fs.mkdirSync(path.join(user, '.junie'), { recursive: true });
+  fs.writeFileSync(path.join(user, '.junie', 'config.json'), JSON.stringify({ model: 'x', hooks: { SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: 'echo hi' }] }] } }));
+  for (let i = 0; i < 2; i++) {
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'junie'], env, cwd: work });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(/every Junie session, in every project/.test(r.stdout), r.stdout);
+  }
+  assert.ok(!fs.existsSync(path.join(work, '.junie')), "the project's file, whose hooks Junie ignores, is not written");
+  const cfg = JSON.parse(fs.readFileSync(path.join(user, '.junie', 'config.json'), 'utf8'));
+  assert.strictEqual(cfg.model, 'x');
+  assert.deepStrictEqual(cfg.hooks.SessionStart, [{ matcher: 'startup', hooks: [{ type: 'command', command: 'echo hi' }] }], "the user's own hook kept");
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop', 'StopFailure', 'UserPromptSubmit']);
+  assert.strictEqual(cfg.hooks.PreToolUse.length, 1, 'not doubled');
+  assert.strictEqual(cfg.hooks.PreToolUse[0].matcher, '^(Write|Edit|apply_patch)$');
+  for (const ev of ['UserPromptSubmit', 'Stop']) assert.strictEqual(cfg.hooks[ev][0].matcher, undefined, `${ev} takes no matcher`);
+  assert.deepStrictEqual(Object.keys(cfg.hooks.Stop[0].hooks[0]).sort(), ['command', 'timeout', 'type']);
+  assert.strictEqual(cfg.hooks.Stop[0].hooks[0].timeout, 30);
+  // `orunmila agents` names the user file.
+  assert.ok(/junie\s+Junie\s+\(config: ~\/\.junie\/config\.json; experimental\)/.test(run('bin/orunmila.js', { args: ['agents'], env, cwd: work }).stdout));
+  // A plain uninstall in one project leaves hooks every project runs; naming Junie takes them out.
+  run('bin/orunmila.js', { args: ['uninstall'], env, cwd: work });
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(user, '.junie', 'config.json'), 'utf8')).hooks.Stop.length, 1, 'kept by a plain uninstall');
+  const un = run('bin/orunmila.js', { args: ['uninstall', '--agent', 'junie'], env, cwd: work });
+  assert.strictEqual(un.status, 0, un.stderr);
+  const after = JSON.parse(fs.readFileSync(path.join(user, '.junie', 'config.json'), 'utf8'));
+  assert.deepStrictEqual(Object.keys(after.hooks), ['SessionStart']);
+  assert.ok(run('bin/orunmila.js', { args: ['uninstall', '--agent', 'junie'], env, cwd: work }).stdout.includes(`under ${user}.`), 'the second uninstall says it looked in the home folder');
+  rmrf(home);
+  rmrf(user);
+  rmrf(work);
+});
+
+it("N3 connector: Junie's tool and Stop payloads, which name no session, take the prompt's; exit_code is read, a timed-out command's is unknown; apply_patch's files are writes; StopFailure closes its turn; no hook prints", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['junie', phase], input: JSON.stringify(payload), env, cwd: work });
+  const file = path.join(work, 'a.js');
+  const other = path.join(work, 'b.js');
+  fs.writeFileSync(file, 'const a = 1;\n');
+  fs.writeFileSync(other, 'const b = 1;\n');
+  const outs = [];
+  outs.push(C('prompt', { hook_event_name: 'UserPromptSubmit', session_id: 'JU1', cwd: work, project_path: work, prompt: 'fix a.js' }));
+  outs.push(C('preTool', { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: file } }));
+  fs.writeFileSync(file, 'const a = 2;\n');
+  outs.push(C('postTool', { hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: file }, tool_response: { output: 'ok', filePath: file }, tool_use_id: 'e1' }));
+  const patch = '--- a/b.js\n+++ b/b.js\n@@ -1 +1 @@\n-const b = 1;\n+const b = 2;\n';
+  outs.push(C('preTool', { hook_event_name: 'PreToolUse', tool_name: 'apply_patch', tool_input: { patch } }));
+  fs.writeFileSync(other, 'const b = 2;\n');
+  outs.push(C('postTool', { hook_event_name: 'PostToolUse', tool_name: 'apply_patch', tool_input: { patch }, tool_response: { output: 'applied' }, tool_use_id: 'p1' }));
+  outs.push(C('postTool', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: { output: 'ok', stdout: 'ok', stderr: '', interrupted: false, isImage: false, exit_code: 0 }, tool_use_id: 'c1' }));
+  outs.push(C('postTool', { hook_event_name: 'PostToolUse', tool_name: 'powershell', tool_input: { command: 'npm run lint' }, tool_response: { output: 'bad', stdout: 'bad', stderr: '', exit_code: 2 }, tool_use_id: 'c2' }));
+  outs.push(C('postTool', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm run slow' }, tool_response: { output: 'timed out', stdout: 'timed out', stderr: '', interrupted: true }, tool_use_id: 'c3' }));
+  outs.push(C('stop', { hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'Fixed a.js and b.js.' }));
+  // A second turn that ends on an API failure.
+  outs.push(C('prompt', { hook_event_name: 'UserPromptSubmit', session_id: 'JU1', cwd: work, project_path: work, prompt: 'and c.js' }));
+  outs.push(C('stop', { hook_event_name: 'StopFailure', error: 'rate_limit', error_details: '429 Too Many Requests' }));
+  for (const o of outs) assert.deepStrictEqual([o.status, o.stdout], [0, ''], 'Junie hooks print nothing (AD4)');
+  const ev = readEvents(home);
+  assert.deepStrictEqual([...new Set(ev.map((e) => e.session_id))], ['JU1'], 'every event is the prompt\'s session');
+  const w = ev.filter((e) => e.type === 'file_write');
+  // The patch names b.js relative to the hook's folder, which the OS gives as its real path (macOS: /private/var/...).
+  assert.deepStrictEqual(w.map((e) => e.path), [file, fs.realpathSync(other)]);
+  assert.ok(/-const a = 1;/.test(w[0].diff) && /\+const a = 2;/.test(w[0].diff), w[0].diff);
+  assert.ok(/-const b = 1;/.test(w[1].diff) && /\+const b = 2;/.test(w[1].diff), w[1].diff);
+  const cmds = ev.filter((e) => e.type === 'command_run').map((e) => [e.command, e.exit_code, e.failed]);
+  assert.deepStrictEqual(cmds, [['npm test', 0, false], ['npm run lint', 2, true], ['npm run slow', null, false]]);
+  const claims = ev.filter((e) => e.type === 'turn_claim');
+  assert.deepStrictEqual(claims.map((c) => [c.turn_id, c.text, c.claim_unconfirmed === true]), [['t1', 'Fixed a.js and b.js.', false], ['t2', '', true]]);
+  const ends = ev.filter((e) => e.type === 'turn_end');
+  assert.deepStrictEqual(ends.map((e) => [e.turn_id, e.ended_by || null, e.error || null]), [['t1', null, null], ['t2', 'stop_failure', 'rate_limit']]);
+  rmrf(home);
+  rmrf(work);
+});
+
+it("N3 connector: a carried session goes to the payload's folder's session, a payload that names its own keeps it, and an agent that does not carry is unchanged", () => {
+  const home = tmpHome();
+  const a = tmpDir();
+  const b = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  const C = (cwd, phase, payload, agent = 'junie') => run(CONNECTOR, { args: [agent, phase], input: JSON.stringify(payload), env, cwd });
+  C(a, 'prompt', { hook_event_name: 'UserPromptSubmit', session_id: 'SA', cwd: a, project_path: a, prompt: 'in a' });
+  C(b, 'prompt', { hook_event_name: 'UserPromptSubmit', session_id: 'SB', cwd: b, project_path: b, prompt: 'in b' });
+  C(a, 'postTool', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls a' }, tool_response: { exit_code: 0 } });
+  C(b, 'postTool', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls b' }, tool_response: { exit_code: 0 } });
+  C(a, 'postTool', { hook_event_name: 'PostToolUse', session_id: 'OWN', tool_name: 'Bash', tool_input: { command: 'ls own' }, tool_response: { exit_code: 0 } });
+  const elsewhere = tmpDir();
+  C(elsewhere, 'postTool', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls last' }, tool_response: { exit_code: 0 } });
+  C(a, 'postTool', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls qwen' }, tool_response: {} }, 'qwen-code');
+  const runs = readEvents(home).filter((e) => e.type === 'command_run').map((e) => [e.command, e.session_id]);
+  assert.deepStrictEqual(runs, [['ls a', 'SA'], ['ls b', 'SB'], ['ls own', 'OWN'], ['ls last', 'SB'], ['ls qwen', 'unknown']]);
+  rmrf(home);
+  rmrf(a);
+  rmrf(b);
+  rmrf(elsewhere);
+});
+
+it('N3: anyPatchPaths reads a Codex patch, else a unified diff\'s headers (a deletion by its old name), and nothing else', () => {
+  assert.deepStrictEqual(agents.anyPatchPaths('*** Begin Patch\n*** Update File: x.js\n@@\n-a\n+b\n*** End Patch\n'), ['x.js']);
+  assert.deepStrictEqual(agents.anyPatchPaths('--- a/x.js\t2026-01-01\n+++ b/x.js\t2026-01-02\n@@\n-a\n+b\n--- a/gone.js\n+++ /dev/null\n@@\n-c\n--- /dev/null\n+++ b/new.js\n@@\n+d\n'), ['x.js', 'gone.js', 'new.js']);
+  assert.deepStrictEqual(agents.anyPatchPaths('--- only a removed line\nno header after it\n'), []);
+  assert.deepStrictEqual(agents.anyPatchPaths(null), []);
+});
+
+it("N3 cli: install leaves a hooks file it cannot read byte for byte, says so and exits 1 (Junie's groups, Cursor's, Antigravity's and the generic files)", () => {
+  const home = tmpHome();
+  const user = tmpDir();
+  const work = tmpDir();
+  const env = { ORUNMILA_HOME: home, HOME: user, USERPROFILE: user };
+  const cases = [['junie', path.join(user, '.junie', 'config.json')], ['cursor', path.join(work, '.cursor', 'hooks.json')], ['antigravity', path.join(work, '.agents', 'hooks.json')], ['generic', path.join(work, '.orunmila', 'agent-hooks.json')]];
+  for (const [agent, p] of cases) {
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    const text = '{\n  // my settings\n  "model": "x",\n}\n';
+    fs.writeFileSync(p, text);
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', agent], env, cwd: work });
+    assert.strictEqual(r.status, 1, `${agent}: ${r.stdout}`);
+    assert.ok(/is not a JSON object Orunmila can read/.test(r.stdout) && /nothing was written/.test(r.stdout), r.stdout);
+    assert.strictEqual(fs.readFileSync(p, 'utf8'), text, `${agent}: the file is untouched`);
+  }
+  // An empty file is a file with nothing in it: written.
+  fs.writeFileSync(cases[0][1], '\n');
+  assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'junie'], env, cwd: work }).status, 0);
+  rmrf(home);
+  rmrf(user);
+  rmrf(work);
+});
+
 // --- Antigravity adapter -----------------------------------------------------
 
 it('agents: antigravity field accessors read nested toolCall payloads', () => {

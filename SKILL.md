@@ -70,8 +70,9 @@ observable from the outside.
    every project. Add `--agent <id>` for a non-Claude agent
    (`npx orunmila agents` lists them, each with how far it is supported);
    `--agent cursor --with-gate` gives Cursor both lenses. Codex, Gemini CLI,
-   Antigravity, Qwen Code and Qoder were built from their hook docs and tested
-   against a simulation of them, not yet a real session: say so. Aider and Continue have
+   Antigravity, Qwen Code, Qoder and Junie were built from their hook docs and
+   tested against a simulation of them, not yet a real session: say so. Junie's
+   hooks go in the user's `~/.junie/config.json`, for every project. Aider and Continue have
    no hooks Orunmila installs into; `npx orunmila watch-fs` records their file
    changes.
 3. **Tell the user to start a new session.** Hooks are read at session start, so

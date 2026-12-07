@@ -208,6 +208,29 @@ function patchPaths(text) {
 }
 
 /**
+ * N3 (Junie): the files a patch touches, for an agent whose docs name a patch tool but not its format. Codex's format
+ * first (patchPaths); else a unified diff's headers: each `--- <old>` line directly followed by a `+++ <new>` line names
+ * <new>, or <old> when <new> is /dev/null (a deletion), with git's a/ and b/ taken off and a tab-led timestamp dropped.
+ * [] for anything else.
+ */
+function anyPatchPaths(text) {
+  const codex = patchPaths(text);
+  if (codex.length || typeof text !== 'string') return codex;
+  const out = [];
+  const lines = text.split(/\r?\n/);
+  const name = (l) => l.slice(4).split('\t')[0].trim();
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (!lines[i].startsWith('--- ') || !lines[i + 1].startsWith('+++ ')) continue;
+    const plus = name(lines[i + 1]);
+    const pick = plus === '/dev/null' ? name(lines[i]) : plus;
+    const f = pick && pick !== '/dev/null' ? pick.replace(/^[ab]\//, '') : null;
+    if (f && !out.includes(f)) out.push(f);
+    i++;
+  }
+  return out;
+}
+
+/**
  * AS1: a Codex tool_response as Orunmila reads one. Codex sends a local tool's "model-facing output", which for a
  * shell call is text; when that text opens with `Exit code: N`, N is the exit code and the text after `Output:` the
  * output. That opening is not documented (assumed, marked so in test/agent-sim/specs/codex.js): without it the code
@@ -667,6 +690,59 @@ const REGISTRY = {
     },
   }),
 
+  // JetBrains Junie's command-line tool (early access). N3 (agent adapters round, 2026-12-07): its hooks as documented
+  // (junie.jetbrains.com/docs/junie-cli-hooks.html and /junie-cli-configuration.html, read 2026-12-07). Claude Code's shape:
+  // { hooks: { <Event>: [{ matcher, hooks: [{ type: 'command', command, timeout }] }] } }, timeouts in seconds, no `name`
+  // key, Claude's tool names (Write, Edit, Bash, powershell) and Stop's last_assistant_message. Three differences shape it:
+  //   - A project's .junie/config.json has its hooks "ignored by default for safety", so install writes the user file,
+  //     ~/.junie/config.json (AD8), which Junie reloads in open sessions; its hooks then run in every Junie session.
+  //   - Only the prompt's payload names the session: the docs' tool examples carry no session_id, and Stop "contains only"
+  //     hook_event_name, stop_hook_active and last_assistant_message. The prompt's session is carried to them (core.js
+  //     carrySession).
+  //   - A command's code is given: tool_response.exit_code, "the real exit code once the command finishes" (absent after
+  //     a timeout or in the background, so unknown there, never invented). A command that exits non-zero still fires
+  //     PostToolUse; a tool call that fails fires none, so it is not seen by the hooks.
+  // apply_patch's input is `patch`, "raw patch text" whose format is not stated: its files are read as Codex's patch
+  // names them, else from a unified diff's headers (anyPatchPaths). StopFailure fires on an API failure, observability
+  // only, with no session and no final text: it closes that turn, its claim unconfirmed. Every hook prints nothing: a
+  // tool hook's plain stdout becomes context for the model (AD4).
+  junie: withDefaults({
+    id: 'junie',
+    label: 'Junie',
+    config: { dir: '.junie', file: 'config.json' },
+    userConfig: true,
+    layout: 'groups',
+    timeout: 30, // seconds (Junie's unit; its defaults run from 2 to 600)
+    silent: true,
+    exitNeverInvented: true,
+    carrySession: true,
+    events: {
+      prompt: 'UserPromptSubmit',
+      preTool: 'PreToolUse',
+      postTool: 'PostToolUse',
+      stop: ['Stop', 'StopFailure'],
+    },
+    // Anchored: Junie's matcher is "a regular expression", its anchoring not stated.
+    preToolMatcher: '^(Write|Edit|apply_patch)$',
+    stopCarriesFinalText: true,
+    installNote: "Junie ignores the hooks in a project's .junie/config.json unless told otherwise, so Orunmila's are in your user file, ~/.junie/config.json: they run in every Junie session, in every project, and Junie picks them up in open sessions. Take them out with: orunmila uninstall --agent junie",
+    fields: {
+      turnEnding: (p) => {
+        if (!p || p.hook_event_name !== 'StopFailure') return null;
+        const given = Object.fromEntries(['error', 'error_details'].filter((k) => typeof p[k] === 'string' && p[k]).map((k) => [k, p[k]]));
+        return { fields: { ended_by: 'stop_failure', ...given }, claimFromTranscript: false };
+      },
+      filePaths: (input, payload) => {
+        if (payload && /^apply_patch$/i.test(String(payload.tool_name || ''))) {
+          const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
+          return anyPatchPaths(input && input.patch).map((f) => path.resolve(cwd, f));
+        }
+        const one = defaultFields.filePath(input || {});
+        return one ? [one] : [];
+      },
+    },
+  }),
+
   // Generic — a fallback for any agent that can be configured to run a command
   // per lifecycle event with a JSON payload on stdin. Uses the most permissive
   // field defaults. This is the "no extra work" path the project promises: an
@@ -715,7 +791,8 @@ function configPath(adapter, { global, home, cwd }) {
   if (global && adapter.globalConfig) {
     return path.join(home, adapter.globalConfig.dir, adapter.globalConfig.file);
   }
-  const base = global ? home : cwd;
+  // N3: an agent that takes its hooks from the user's file alone (Junie ignores a project's by default) is written there.
+  const base = global || adapter.userConfig ? home : cwd;
   return path.join(base, adapter.config.dir, adapter.config.file);
 }
 
@@ -732,6 +809,7 @@ module.exports = {
   wholeNumber,
   readRange,
   patchPaths,
+  anyPatchPaths,
   codexResponse,
   geminiResponse,
   editBefore,

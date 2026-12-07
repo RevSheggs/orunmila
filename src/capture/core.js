@@ -572,6 +572,56 @@ function lastTurnReportPath() {
   return path.join(dataDir(), 'last-turn-report.txt');
 }
 
+/**
+ * N3 (agent adapters round, 2026-12-07): an agent whose tool and stop payloads name no session (Junie: its docs' tool
+ * examples carry no session_id, and its Stop "contains only" three fields; its prompt's does) has the session carried
+ * from its prompt. The prompt hook keeps its session_id under the payload's folders (project_path and cwd, as real paths)
+ * and as the agent's last; a later payload with none takes the one kept for the hook's own working folder, else the last.
+ * A payload that names its session keeps it. Two sessions of one such agent in one folder at once cannot be told apart:
+ * the later prompt's session takes both's tools. Kept in carried/<agent>.json in Orunmila's home. Never throws.
+ */
+function carrySession(phase, payload, adapter) {
+  if (!adapter || !adapter.carrySession || !payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+  try {
+    const file = path.join(dataDir(), 'carried', `${adapter.id}.json`);
+    let kept = {};
+    try {
+      kept = JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+    } catch {
+      kept = {};
+    }
+    const folders = kept.folders && typeof kept.folders === 'object' && !Array.isArray(kept.folders) ? kept.folders : {};
+    const real = (d) => {
+      try {
+        return fs.realpathSync.native(d);
+      } catch {
+        return path.resolve(d);
+      }
+    };
+    const given = typeof payload.session_id === 'string' && payload.session_id ? payload.session_id : null;
+    if (given) {
+      if (phase !== 'prompt') return;
+      for (const d of [payload.project_path, payload.cwd]) {
+        if (typeof d !== 'string' || !d) continue;
+        const k = real(d);
+        delete folders[k]; // re-added last, so the oldest folders are the first dropped
+        folders[k] = given;
+      }
+      const names = Object.keys(folders);
+      for (const k of names.slice(0, Math.max(0, names.length - 200))) delete folders[k];
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      const tmp = `${file}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ last: given, folders }), { mode: 0o600 });
+      fs.renameSync(tmp, file);
+      return;
+    }
+    const sid = folders[real(process.cwd())] || kept.last;
+    if (typeof sid === 'string' && sid) payload.session_id = sid;
+  } catch {
+    /* observe-only: with nothing carried, the session reads as before */
+  }
+}
+
 const HANDLERS = {
   prompt: handlePrompt,
   preTool: handlePreTool,
@@ -608,6 +658,7 @@ function runHook(phase, adapter) {
     process.exit(0);
   }
   try {
+    carrySession(phase, payload, adapter); // N3: a no-op for every adapter but one that names `carrySession`
     const handler = HANDLERS[phase];
     const out = handler(payload, adapter);
     // 0.2.2: a log written by an older version may hold unredacted secrets.
@@ -659,4 +710,5 @@ module.exports = {
   writeOutputSidecar,
   hostOf,
   isFailure,
+  carrySession,
 };

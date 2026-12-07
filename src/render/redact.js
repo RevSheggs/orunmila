@@ -314,6 +314,9 @@ function redactTrail(trail, R) {
       artifacts: (t.artifacts || []).map((a) => redactArtifact(a, R)),
     })),
     artifacts: (trail.artifacts || []).map((a) => redactArtifact(a, R)),
+    // E4a (Fable's D2): the recorded hook events hold paths (cwd, file_path, new_cwd) and names; every string in them
+    // through the text redactor, as the session facts are, so none rides out unredacted.
+    ...(Array.isArray(trail.hook_events) && { hook_events: trail.hook_events.map((h) => redactDeep(h, R)) }),
   };
 }
 

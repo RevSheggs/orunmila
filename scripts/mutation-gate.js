@@ -6281,6 +6281,51 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "HK34-E4a-1 the trail leaves the recorded events out",
+  "file": "src/trail/index.js",
+  "test": "test/tools-34.js",
+  "from": "    hook_events: hookEvents,\n",
+  "to": "",
+  "fails": [
+    "E4a: trail --json lists",
+    "E4a: a path in a recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4a-2 recorded events skip redaction",
+  "file": "src/render/redact.js",
+  "test": "test/tools-34.js",
+  "from": "hook_events: trail.hook_events.map((h) => redactDeep(h, R))",
+  "to": "hook_events: trail.hook_events",
+  "fails": [
+    "E4a: a path in a recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4a-3 the count is missing",
+  "file": "src/trail/index.js",
+  "test": "test/tools-34.js",
+  "from": "      hook_events: hookEvents.length,\n",
+  "to": "",
+  "fails": [
+    "E4a: trail --json lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4a-4 every row is taken for a recorded event",
+  "file": "src/trail/index.js",
+  "test": "test/tools-34.js",
+  "from": "const hookEvents = events.filter((e) => e.type === TYPES.HOOK_EVENT).map",
+  "to": "const hookEvents = events.filter(() => true).map",
+  "fails": [
+    "E4a: trail --json lists"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

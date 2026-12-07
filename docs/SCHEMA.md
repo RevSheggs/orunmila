@@ -299,7 +299,11 @@ The event log has no `schema_version` and is not yet fully specified here.
   else asks Claude Code to watch: Orunmila's entry names none. An event the
   recorder does not know keeps only its key names (`unknown_event_keys`). Every
   string kept is redacted, as in every event. Which fields each event keeps:
-  `src/capture/hook-event.js`.
+  `src/capture/hook-event.js`. `orunmila trail --json` (and `--facts-only`)
+  lists a session's as `hook_events`, in log order, each
+  `{ ts, hook, at_turn, sub_agent_id?, sub_agent_type?, cwd?, fields }` with
+  its strings redacted as the trail's are, and counts them in
+  `totals.hook_events`. A trail read from the intake's session log has none.
 
 Only with `ORUNMILA_TURN_BLOCKS=1` or `ORUNMILA_KEEP_THINKING=1` (off by default):
 

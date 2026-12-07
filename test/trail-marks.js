@@ -104,7 +104,9 @@ it("test 47: the trail from marks has today's shape: every key today's rows, tur
     t.router.stop('written');
     addSentinel(t, 'src/a.js');
     const trail = JSON.parse(renderTrailJson(trailFromSessionFolder(path.join(t.home, 'sessions', 'm1')), { factsOnly: true }));
-    assert.deepStrictEqual(Object.keys(trail).sort(), ['artifacts', 'facts_only', 'generated_at', 'schema_version', 'sentinel_active', 'session_id', 'totals', 'turns']);
+    // E4a (1.2.0): hook_events, the recorder's rows; the intake's log records none, so it is empty here.
+    assert.deepStrictEqual(Object.keys(trail).sort(), ['artifacts', 'facts_only', 'generated_at', 'hook_events', 'schema_version', 'sentinel_active', 'session_id', 'totals', 'turns']);
+    assert.deepStrictEqual(trail.hook_events, []);
     assert.deepStrictEqual(Object.keys(trail.turns[0]).sort(), ['artifacts', 'prompt', 'trail', 'turn_id']);
     assert.strictEqual(trail.turns[0].prompt, 'edit a');
     for (const r of trail.turns[0].trail) for (const k of ['key', 'type', 'channel', 'ts', 'source', 'failed', 'call_id', 'witnesses']) assert.ok(k in r, `${k} in ${JSON.stringify(r)}`);
@@ -114,7 +116,8 @@ it("test 47: the trail from marks has today's shape: every key today's rows, tur
     const cmd = trail.turns[0].trail.find((r) => r.type === 'command_run');
     assert.strictEqual(cmd.command, 'npm test');
     assert.strictEqual(cmd.channel, 'command');
-    assert.deepStrictEqual(Object.keys(trail.totals).sort(), ['artifacts', 'touches', 'turns']);
+    assert.deepStrictEqual(Object.keys(trail.totals).sort(), ['artifacts', 'hook_events', 'touches', 'turns']);
+    assert.strictEqual(trail.totals.hook_events, 0);
   } finally {
     t.done();
   }

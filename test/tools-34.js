@@ -637,4 +637,41 @@ it('F2: PostToolBatch keeps a call\'s tool name and id only when each is a strin
   }
 });
 
+// E4a (Fable's D2): the trail shows the recorded hook events: `trail --json` (and --facts-only) holds the session's
+// `hook_events` and their count, each string redacted as the rest of the trail is (the home folder collapsed to ~).
+it('E4a: trail --json lists the session\'s recorded hook events, in order, with their count; --facts-only keeps them', () => {
+  const home = fs.realpathSync(tmpHome());
+  try {
+    workThenIdle(home);
+    for (const extra of [[], ['--facts-only']]) {
+      const r = cli(home, ['trail', '--json', '--session', 'WORK', ...extra]);
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      const t = JSON.parse(r.stdout);
+      assert.deepStrictEqual(t.hook_events.map((h) => [h.hook, h.at_turn, h.fields]), [['SessionEnd', 't1', { reason: 'other' }]], extra.join(''));
+      assert.ok(typeof t.hook_events[0].ts === 'string' && !('session_id' in t.hook_events[0]));
+      assert.strictEqual(t.totals.hook_events, 1);
+      assert.strictEqual(t.totals.turns, 1, 'turns as before');
+    }
+    const idle = JSON.parse(cli(home, ['trail', '--json', '--session', 'IDLE']).stdout);
+    assert.deepStrictEqual([idle.totals.turns, idle.hook_events.map((h) => h.hook)], [0, ['SessionStart', 'InstructionsLoaded', 'SessionEnd']]);
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('E4a: a path in a recorded hook event is redacted in trail --json, as the trail\'s own paths are', () => {
+  const home = fs.realpathSync(tmpHome());
+  try {
+    const inside = path.join(home, 'work', 'sub');
+    run(RECORD, { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ ...B, session_id: 'R', cwd: path.join(home, 'work'), hook_event_name: 'CwdChanged', old_cwd: path.join(home, 'work'), new_cwd: inside }) });
+    const r = cli(home, ['trail', '--json', '--session', 'R']);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(!r.stdout.includes(home), r.stdout);
+    const h = JSON.parse(r.stdout).hook_events[0];
+    assert.strictEqual(h.fields.new_cwd, path.join('~', 'work', 'sub').split(path.sep).join(require('path').sep));
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll();

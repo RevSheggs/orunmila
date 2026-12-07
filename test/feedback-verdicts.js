@@ -86,6 +86,37 @@ it("F12: the odù log's feedback names the agent the session header names, when 
   }
 });
 
+// F13 (Fable's round 5, item 2): a header the raw log's chain check refuses names no agent, as on the verdicts' path.
+it("F13: the odù log's feedback takes no agent from a header the chain check refuses", () => {
+  const base = tmpDir();
+  try {
+    const env = home(base, { verdictLog: false });
+    const raw = path.join(base, 'sessions', 'ses_replay_test', 'raw.jsonl');
+    const lines = fs.readFileSync(raw, 'utf8').split('\n');
+    const h = JSON.parse(lines[0]);
+    h.agent.version = '9.9.9'; // changed after its hash was taken
+    lines[0] = JSON.stringify(h);
+    fs.writeFileSync(raw, lines.join('\n'));
+    assert.strictEqual(json({ ...env, ORUNMILA_FEEDBACK_FROM_ODU: '1' }).agent, null);
+  } finally {
+    rmrf(base);
+  }
+});
+
+// F13: the same read gives generated_at, the latest observed_at of the raw log (F7, LD248), as latestObservedAt did.
+it("F13: the odù log's feedback is dated by the raw log's latest observed_at", () => {
+  const base = tmpDir();
+  try {
+    const env = home(base, { verdictLog: false });
+    const raw = fs.readFileSync(path.join(base, 'sessions', 'ses_replay_test', 'raw.jsonl'), 'utf8').split('\n').filter(Boolean);
+    const latest = raw.map((l) => JSON.parse(l).observed_at).sort().pop();
+    assert.ok(raw.length > 2 && latest, 'a raw log with marks');
+    assert.strictEqual(json({ ...env, ORUNMILA_FEEDBACK_FROM_ODU: '1' }).generated_at, latest);
+  } finally {
+    rmrf(base);
+  }
+});
+
 it('F12: a header line longer than one block read is read whole, and only that line', () => {
   const base = tmpDir();
   try {

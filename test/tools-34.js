@@ -1026,6 +1026,12 @@ it("F10: a session's agent is its last row naming an adapter, never the Sentinel
   for (const h of [null, {}, { agent: null }, { agent: { name: '' } }]) assert.strictEqual(agents.agentOf(undefined, h), null, JSON.stringify(h));
 });
 
+// F13 (Fable's round 5, item 4): the header's name counts only when it is an adapter's id, as a row's does.
+it("F13: a header naming the Sentinel or an agent with no adapter names no agent", () => {
+  for (const name of ['fs-sentinel', 'made-up-agent', 'constructor']) assert.strictEqual(agents.agentOf([], { agent: { name } }), null, name);
+  assert.strictEqual(agents.agentOf([], { agent: { name: 'cursor' } }), 'cursor');
+});
+
 it('F10: json and the feedback drop name the session\'s agent, from its own rows, past a Sentinel row and another session', () => {
   const home = fs.realpathSync(tmpHome());
   try {

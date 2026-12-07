@@ -462,8 +462,9 @@ function agentOf(events, header = null) {
     const a = rows[i] && rows[i].agent;
     if (typeof a === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, a)) return a;
   }
+  // F13 (LD455): the header's name counts on the same terms as a row's: an adapter's id, never the Sentinel's or another.
   const named = header && header.agent && header.agent.name;
-  return typeof named === 'string' && named ? named : null;
+  return typeof named === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null;
 }
 
 /** Resolve where `install` should write this agent's hook config. */

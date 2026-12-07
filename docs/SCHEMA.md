@@ -70,9 +70,10 @@ optional → they will never break 1.x. Downstream consumers should pin to
 
 - **`agent`** — the agent the session's own rows name: an adapter's id
   (`claude-code`, `cursor`, ...), never the Sentinel's `fs-sentinel`. When the
-  feedback is built from the session logs (below) and the old event log has no
-  row of the session, it is the session header's `agent.name`. `null` when
-  neither names one. Up to 1.1.1 it was `null` for every session, as it looked
+  feedback is built from the session logs (below) and no row of the session
+  names an adapter's id, it is the session header's `agent.name`, if that is an
+  adapter's id and the header passes the log's chain check. `null` when neither
+  names one. Up to 1.1.1 it was `null` for every session, as it looked
   for a field no row carries.
 - **`generated_at`** — derived from the **maximum event timestamp** in the
   session window. Wall-clock is never read. This is what makes the emitter

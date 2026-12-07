@@ -2847,7 +2847,8 @@ const MUTANTS = [
     from: '  return at;\n}\n\nmodule.exports = { verifySession', to: '  return null;\n}\n\nmodule.exports = { verifySession',
     fails: ['F15 (LD287)'] },
   { id: "F15-2 orunmila json's generated_at is null", file: 'bin/orunmila.js', test: 'test/closeout.js',
-    from: "require('../src/verify/session').latestObservedAt(path.dirname(file))", to: 'null',
+    // F13 (LD455): repointed; the odù path now dates its feedback from its one checkLog read, not latestObservedAt.
+    from: 'const generatedAt = recs.reduce((a, r) => (r && typeof', to: 'const generatedAt = null && recs.reduce((a, r) => (r && typeof',
     fails: ['F7 (LD248)'] },
   { id: 'OS1-1 the resume reads the odù log as one string', file: 'src/opon/intake/live.js', test: 'test/scale.js',
     from: 'disk = fs.readFileSync(st.file);', to: "disk = Buffer.from(fs.readFileSync(st.file, 'utf8'));",
@@ -6996,7 +6997,7 @@ MUTANTS.push({
   "id": "HK34-F10-3 the session header is never read",
   "file": "src/capture/agents.js",
   "test": "test/feedback-verdicts.js",
-  "from": "return typeof named === 'string' && named ? named : null;",
+  "from": "return typeof named === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null;",
   "to": "return null;",
   "fails": [
     "F10: the verdicts' feedback"
@@ -7062,8 +7063,8 @@ MUTANTS.push({
   "id": "HK34-F10-9 an empty header name is taken for an agent",
   "file": "src/capture/agents.js",
   "test": "test/tools-34.js",
-  "from": "typeof named === 'string' && named ? named",
-  "to": "typeof named === 'string' ? named",
+  "from": "Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null",
+  "to": "(named === '' || Object.prototype.hasOwnProperty.call(REGISTRY, named)) ? named : null",
   "fails": [
     "F10: a session's agent"
   ]
@@ -7192,76 +7193,6 @@ MUTANTS.push({
 });
 
 MUTANTS.push({
-  "id": "HK34-F12-2 the header is looked for one level down",
-  "file": "bin/orunmila.js",
-  "test": "test/feedback-verdicts.js",
-  "from": "return JSON.parse(Buffer.concat(parts).toString('utf8'));",
-  "to": "return JSON.parse(Buffer.concat(parts).toString('utf8')).header;",
-  "fails": [
-    "F12: the odù log's feedback",
-    "F12: a header line longer"
-  ]
-});
-
-MUTANTS.push({
-  "id": "HK34-F12-3 the first block is kept whole past its newline",
-  "file": "bin/orunmila.js",
-  "test": "test/feedback-verdicts.js",
-  "from": "parts.push(Buffer.from(buf.subarray(0, end < 0 ? n : end)));",
-  "to": "parts.push(Buffer.from(buf.subarray(0, n)));",
-  "fails": [
-    "F12: the odù log's feedback",
-    "F12: a header line longer"
-  ]
-});
-
-MUTANTS.push({
-  "id": "HK34-F12-4 the reader goes on past the header's newline",
-  "file": "bin/orunmila.js",
-  "test": "test/feedback-verdicts.js",
-  "from": "          if (end >= 0) break;",
-  "to": "",
-  "fails": [
-    "F12: a header line longer"
-  ]
-});
-
-MUTANTS.push({
-  "id": "HK34-F12-5 a block with no newline is dropped",
-  "file": "bin/orunmila.js",
-  "test": "test/feedback-verdicts.js",
-  "from": "parts.push(Buffer.from(buf.subarray(0, end < 0 ? n : end)));",
-  "to": "if (end >= 0) parts.push(Buffer.from(buf.subarray(0, end)));",
-  "fails": [
-    "F12: a header line longer"
-  ]
-});
-
-MUTANTS.push({
-  "id": "HK34-F12-6 the line ends at a carriage return",
-  "file": "bin/orunmila.js",
-  "test": "test/feedback-verdicts.js",
-  "from": "const end = buf.subarray(0, n).indexOf(10);",
-  "to": "const end = buf.subarray(0, n).indexOf(13);",
-  "fails": [
-    "F12: the odù log's feedback",
-    "F12: a header line longer"
-  ]
-});
-
-MUTANTS.push({
-  "id": "HK34-F12-7 the odù path reads the raw log beside the wrong file",
-  "file": "bin/orunmila.js",
-  "test": "test/feedback-verdicts.js",
-  "from": "const rawFile = path.join(path.dirname(file), 'raw.jsonl');",
-  "to": "const rawFile = path.join(path.dirname(file), 'odu.jsonl');",
-  "fails": [
-    "F12: the odù log's feedback",
-    "F12: a header line longer"
-  ]
-});
-
-MUTANTS.push({
   "id": "HK34-F12-8 the guide's labelled set is 17 turns again",
   "file": "docs/GUIDE.md",
   "test": "test/docs-surfaces.js",
@@ -7269,6 +7200,88 @@ MUTANTS.push({
   "to": "accuracy numbers above — 17 turns",
   "fails": [
     "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-1 the odù path takes no header",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "const header = recs.length ? recs[0] : null;",
+  "to": "const header = null;",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-2 the records are kept in their wrappers",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "const recs = raw ? raw.records.map((r) => r.rec) : [];",
+  "to": "const recs = raw ? raw.records : [];",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer",
+    "F13: the odù log's feedback is dated"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-3 an unchecked first line names the agent",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "const header = recs.length ? recs[0] : null;",
+  "to": "const header = recs.length ? recs[0] : JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'raw.jsonl'), 'utf8').split('\\n')[0]);",
+  "fails": [
+    "F13: the odù log's feedback takes no agent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-4 the feedback is dated by the earliest record",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "(a === null || r.observed_at > a) ? r.observed_at : a), null);\n    const header",
+  "to": "(a === null || r.observed_at < a) ? r.observed_at : a), null);\n    const header",
+  "fails": [
+    "F13: the odù log's feedback is dated"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-5 the header names any agent",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "return typeof named === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null;",
+  "to": "return typeof named === 'string' && named ? named : null;",
+  "fails": [
+    "F13: a header naming the Sentinel"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-6 the header's name is looked up through the prototype",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "return typeof named === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null;",
+  "to": "return typeof named === 'string' && named in REGISTRY ? named : null;",
+  "fails": [
+    "F13: a header naming the Sentinel"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-7 the header is read without a raw log",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "const raw = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ?",
+  "to": "const raw = false ?",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer",
+    "F13: the odù log's feedback is dated"
   ]
 });
 

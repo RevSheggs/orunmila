@@ -203,6 +203,16 @@ change in what one means is named in this file first, in its release's upgrading
   on unless `ORUNMILA_LAWS_LOCK=0`, as it already was in 1.1.1. Only the description changed: the field and its values
   are as they were. `npm test` holds the words (claim-reality, CR3). The intake's unused `oponLive` export is gone (no
   code called it); `switches.js` `livePathOn` was and is the one reader of `ORUNMILA_OPON_LIVE`.
+- **"Claim-reality gap" is defined where you meet the outcomes** (CR4). Every outcome but `verified` and
+  `unverifiable` is a kind of claim-reality gap: where what the agent claimed (or was asked) and what the record shows
+  differ. It says what differs, never why, and it is not a capture gap (a stretch the record does not cover). The trail
+  page's Glossary and its "Claim vs. record" section, the dashboard, `orunmila --help`, the guide's outcome table,
+  START's glossary and both skills say so. No outcome, key or id is renamed: `orunmila json` is unchanged.
+- **No shipped text says why a gap happened** (CR4). The Glossary's `undisclosed` no longer says "the agent made a
+  change it never told you about"; the guide and both skills no longer weigh a gap as "a shortcut or a confabulation",
+  and say to rule out the lower causes first (a failed tool call, a missed hook event, lost context, a stale claim);
+  `spec/session-verdict.schema.json` (and `spec/FIELDS.md`) says the two rules "find a phantom claim", not "catch a
+  lie". `npm test` holds each (claim-reality, CR4a and CR4b).
 
 ## [1.1.1] — 2026-12-04
 

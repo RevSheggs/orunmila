@@ -121,6 +121,7 @@ How to read it:
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |
 | Odù | A reconciled event | One record per real event, naming both witnesses |
 | Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove reads Unproven) |
+| Claim-reality gap | A mismatch | Where what the agent claimed (or was asked) and what the record shows differ: what differs, never why |
 | Law gate | The turn checker | Reads each turn's closing words; two of its six laws can stop a turn |
 | Ọ̀pẹ̀lẹ̀ | The harness | Output 2, a paid product: not part of this release |
 

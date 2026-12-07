@@ -394,11 +394,15 @@ evidence from the session, not vibes:
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
 
-Each mismatch also gets soft, non-authoritative cause-hints
-(`vague-hedge`, `high-specificity-mismatch`, `error-in-context`) - signals a
-human can use to judge whether something looks like a shortcut or a
-confabulation. The tool deliberately never asserts which, because intent
-genuinely isn't observable from the outside. It only ever shows evidence.
+Every outcome but `verified` and `unverifiable` is a kind of **claim-reality gap**: a place where
+what the agent claimed (or was asked) and what the record shows differ. It says what differs,
+never why. It is not a capture gap (a stretch the record does not cover).
+
+Each claim-reality gap also gets soft, non-authoritative cause-hints
+(`vague-hedge`, `high-specificity-mismatch`, `error-in-context`): signals a human can
+use when rechecking it. Rule out the lower causes first: a failed tool call, a missed
+hook event, context the agent lost, a stale claim. The tool never asserts why, because
+intent isn't observable from the outside. It only ever shows evidence.
 
 Reconciliation runs against **two** sources, not one:
 - the agent's own claim (catches claims the record does not show)

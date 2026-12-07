@@ -25,9 +25,11 @@ A report sorting every claim into one of these, each backed by evidence:
 | `silently_dropped` | part of the original ask has no evidence and was never mentioned again |
 | `untracked_write` | a real disk change no tool call accounts for |
 
-It reconciles against **two** sources: the agent's claim (catches confabulation)
-and the original prompt, independently (catches what the agent just stopped
-mentioning — the more common and harder-to-spot failure).
+Every outcome but `verified` and `unverifiable` is a kind of claim-reality gap:
+where what the agent claimed (or was asked) and what the record shows differ,
+never why. It reconciles against **two** sources: the agent's claim (finds claims
+with no record behind them) and the original prompt, independently (finds what the
+agent stopped mentioning — the more common and harder-to-spot gap).
 
 ## Steps
 

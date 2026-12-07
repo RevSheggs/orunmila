@@ -6,10 +6,10 @@
  * provenance.js
  *
  * This is the axis the user specifically asked not to lose: sent or not
- * sent, and - as far as it's honestly inferable - intentional-looking or
- * hallucination-looking. We can never actually know intent, so this module
- * only ever produces evidence tags, never a verdict on "why". The render
- * layer must show these as supporting signals, not accusations.
+ * sent, and what else the record can show about a claim-reality gap (a failed
+ * run, no run, a run that proves nothing, wording too general to check). It
+ * says nothing about intent, so this module only ever produces evidence tags,
+ * never a verdict on "why". The render layer shows them as supporting signals.
  *
  * provenance (hard, evidence-based):
  *   receipt_matches      - matching tool call(s) exist, succeeded, evidence found
@@ -18,9 +18,9 @@
  *   unverifiable         - claim too vague to map to any concrete target
  *
  * causeHints (soft, inferential, always plural - never a single "the reason"):
- *   vague-hedge                - claim hedges itself; leans toward minimization, not confusion
+ *   vague-hedge                - claim hedges itself: general wording the record cannot check
  *   high-specificity-mismatch  - claim names specifics absent from every diff/command this
- *                                turn; leans toward confabulation
+ *                                turn: a specific claim the record does not show
  *   error-in-context           - a check ran and failed, visible in the tool's own result
  *   no-verification-attempted  - claim asserts proof but no check of any kind ran this turn
  *

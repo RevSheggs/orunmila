@@ -565,7 +565,7 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
   ${renderHookEvents(trail)}
 
   <h2 class="trail-h">Claim vs. record</h2>
-  <p class="dim">Each turn's claims set beside what the record shows. A finding means &ldquo;recheck this&rdquo;, not &ldquo;the agent lied&rdquo;: the evidence may sit outside what Orunmila sees.</p>
+  <p class="dim">Each turn's claims set beside what the record shows. Where a claim and the record differ, that is a claim-reality gap: what differs, not why. A finding means &ldquo;recheck this&rdquo;, not &ldquo;the agent lied&rdquo;: the evidence may sit outside what Orunmila sees.</p>
   <h4>Turn by turn</h4>
   ${reports.length ? reports.map((r) => renderTurn(r, endings.get(r.turn_id))).join('\n') : '<p class="dim">Not checked: no turn of this session has a report.</p>'}
 </body>

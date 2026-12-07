@@ -10,14 +10,17 @@
  *   - what was claimed (claims, from the agent's response)
  *   - what actually happened (events: file_write diffs, command_run, tool_call)
  *
- * Outcome categories (the "what"):
+ * Outcome categories (the "what"). Every one but verified and unverifiable is a kind
+ * of claim-reality gap: what differs between the claim (or the ask) and the record,
+ * never why. (A capture gap, src/verify/session.js, is another thing: a stretch the
+ * record does not cover.)
  *   verified              - claimed, and evidence backs it up
  *   partial                - touched, but diff is scaffolding-only (substance gap #4)
  *   phantom                - claimed, zero evidence anywhere this turn
  *   phantom_verification   - claimed "tested/works/verified" with no passing command_run
  *                            backing it (gap #1/#9 combined)
  *   unverifiable           - claim too hedged/vague to check at all (gap #2)
- *   undisclosed             - diff/command exists that no claim and no subtask covers (scope creep)
+ *   undisclosed             - diff/command exists that no claim and no subtask covers (a tool call recorded it; no claim mentions it)
  *   silently_dropped       - subtask from the original ask has zero matching evidence
  *                            AND the claim text never even mentions it (gap #3)
  *   untracked_write        - the Filesystem Sentinel saw a real content change on
@@ -25,8 +28,8 @@
  *                            (PRD 6.4). This is the inverse direction: here the
  *                            hook stream is the "claim" and the sentinel is the
  *                            "reality." It ranks above everything else and prints
- *                            at the TOP of the report — a write the agent's own
- *                            tool API never disclosed is the highest-signal stain.
+ *                            at the TOP of the report: a write no tool call of the
+ *                            agent's recorded is the highest-ranked gap.
  */
 
 const { extractSubtasks, basename } = require('./task-extractor');

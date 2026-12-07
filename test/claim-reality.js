@@ -92,4 +92,44 @@ it('CR3: no second reader of the live path, and the header schema gives the laws
   assert.ok(d.includes('on unless ORUNMILA_LAWS_LOCK=0'), d);
 });
 
+// CR4 (PLAN.md; LD462): the umbrella term. A claim-reality gap is where what the agent claimed (or was asked) and what
+// the record shows differ; it says what differs, never why. It is defined where a user meets the outcomes, and no text
+// that ships says why a gap happened. Machine ids are not renamed; O's own lines (the README's tagline, "not that the
+// agent lied") are queued for O, not changed here.
+it('CR4a: the trail page, the dashboard, the help, the guide, START and both skills define a claim-reality gap', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const flat = (s) => s.replace(/^\s*(?:\*|>)\s?/gm, '').replace(/\s+/g, ' ');
+  const html = page();
+  assert.ok(html.includes('A difference between the two is a <em>claim-reality gap</em>: it says what differs, not why.'), 'the Glossary');
+  assert.ok(html.includes('Where a claim and the record differ, that is a claim-reality gap: what differs, not why.'), 'Claim vs. record');
+  assert.ok(flat(read('bin/dashboard.js')).includes('Where a claim and the record differ, that is a <em>claim-reality gap</em>'), 'the dashboard');
+  const help = run('bin/orunmila.js', { args: ['--help'] });
+  assert.strictEqual(help.status, 0);
+  assert.ok(help.stdout.split('\n')[1].includes('a claim-reality gap is where what an agent claimed and what the record shows differ'), help.stdout.split('\n')[1]);
+  // Each defines it, not only names it (CLR4-6 survived a presence check: the GUIDE names the gap again below it).
+  const defines = { 'docs/GUIDE.md': 'is a kind of **claim-reality gap**: a place where what the agent claimed (or was asked) and what the record shows differ', 'docs/START.md': '| Claim-reality gap | A mismatch | Where what the agent claimed (or was asked) and what the record shows differ', 'SKILL.md': 'is a kind of claim-reality gap: where what the agent claimed (or was asked) and what the record shows differ', 'skills/orunmila/SKILL.md': 'is a kind of claim-reality gap: where what the agent claimed (or was asked) and what the record shows differ' };
+  for (const [rel, s] of Object.entries(defines)) assert.ok(flat(read(rel)).includes(s), rel);
+});
+
+it('CR4b: no shipped text says why a gap happened: no lie, confabulation or hiding', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const flat = (s) => s.replace(/^\s*(?:\*|>)\s?/gm, '').replace(/\s+/g, ' ');
+  const schema = JSON.parse(read('spec/session-verdict.schema.json'));
+  const c = schema.properties.rules_refused.$comment;
+  assert.ok(!c.includes('catch a lie') && c.includes('find a phantom claim'), c);
+  assert.ok(!read('spec/FIELDS.md').includes('catch a lie'), 'FIELDS.md is made from the schema');
+  const html = page();
+  assert.ok(!html.includes('never told you about'), 'the Glossary still says the agent never told you');
+  assert.ok(html.includes('no claim or request mentioned it. Often harmless'), 'the Glossary: undisclosed');
+  for (const rel of ['docs/GUIDE.md', 'SKILL.md', 'skills/orunmila/SKILL.md']) assert.ok(!flat(read(rel)).includes('confabulation'), rel);
+  const prov = read('src/reconcile/provenance.js');
+  for (const w of ['intentional-looking', 'hallucination-looking', 'toward minimization', 'toward confabulation']) assert.ok(!prov.includes(w), `provenance.js: ${w}`);
+});
+
 runAll('claim-reality');

@@ -251,7 +251,7 @@ function html() {
   <div class="sub">Claim vs. reality reconciliation for AI coding agents</div>
   <p style="color:var(--text2);font-size:13px;max-width:680px;margin-top:8px;line-height:1.6;">
     Orunmila records what AI coding agents do, then checks what they claim against that record with fixed rules.
-    When an agent says <em>"I fixed the bug and ran the tests"</em>, Orunmila checks: was the file changed? Did a test run and pass?
+    When an agent says <em>"I fixed the bug and ran the tests"</em>, Orunmila checks: was the file changed? Did a test run and pass? Where a claim and the record differ, that is a <em>claim-reality gap</em>: it says what differs, not why.
     A claim worded in a way the rules do not expect can be missed, so a finding means &ldquo;recheck this&rdquo;.
     <strong>Monitor</strong> shows live and recent work sessions.
   </p>

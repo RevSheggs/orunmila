@@ -3056,6 +3056,7 @@ if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
   // R3-8 (2026-12-02): asking for help is not an error. `--help`, `-h` and `help` print the usage and exit 0, as most
   // tools do; an unknown command prints it and exits 1.
   const USAGE = `orunmila - claim-vs-reality verification for AI coding agents
+(a claim-reality gap is where what an agent claimed and what the record shows differ: what differs, not why)
 
 Usage: orunmila <command> [options]
 

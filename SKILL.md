@@ -52,10 +52,12 @@ If unsure, install the first two with `--with-gate` and say what each one does.
 - `silently_dropped` - part of the original request has zero evidence AND was never mentioned again
 - `untracked_write` - the Filesystem Sentinel saw a real disk change no tool call accounts for
 
-It also tags soft cause-hints (`vague-hedge`, `high-specificity-mismatch`,
-`error-in-context`) to help a human judge whether a mismatch looks like a
-shortcut or a confabulation - never asserting which, because intent is not
-observable from the outside.
+Every outcome but `verified` and `unverifiable` is a kind of claim-reality gap:
+where what the agent claimed (or was asked) and what the record shows differ. It
+also tags soft cause-hints (`vague-hedge`, `high-specificity-mismatch`,
+`error-in-context`) to help a human recheck a gap after the lower causes (a failed
+tool call, a missed hook event, lost context, a stale claim) - never asserting why,
+because intent is not observable from the outside.
 
 ## Setup
 

@@ -8255,6 +8255,149 @@ MUTANTS.push({
   ]
 });
 
+MUTANTS.push({
+  "id": "CLR4-1 the Glossary does not define the gap",
+  "file": "src/render/trail-visual.js",
+  "test": "test/claim-reality.js",
+  "from": "A difference between the two is a <em>claim-reality gap</em>: it says what differs, not why. ",
+  "to": "",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-2 Claim vs. record does not define the gap",
+  "file": "src/render/html.js",
+  "test": "test/claim-reality.js",
+  "from": "Where a claim and the record differ, that is a claim-reality gap: what differs, not why. ",
+  "to": "",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-3 the dashboard does not define the gap",
+  "file": "bin/dashboard.js",
+  "test": "test/claim-reality.js",
+  "from": " Where a claim and the record differ, that is a <em>claim-reality gap</em>: it says what differs, not why.",
+  "to": "",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-4 the help does not define the gap",
+  "file": "bin/orunmila.js",
+  "test": "test/claim-reality.js",
+  "from": "(a claim-reality gap is where what an agent claimed and what the record shows differ: what differs, not why)\n",
+  "to": "",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-5 START has no row for the gap",
+  "file": "docs/START.md",
+  "test": "test/claim-reality.js",
+  "from": "| Claim-reality gap | A mismatch |",
+  "to": "| Mismatch | A mismatch |",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-6 the GUIDE does not name the gap",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "is a kind of **claim-reality gap**: a place where",
+  "to": "is a kind of **mismatch**: a place where",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-7 SKILL.md does not name the gap",
+  "file": "SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "is a kind of claim-reality gap:\nwhere what the agent claimed (or was asked) and what the record shows differ. It",
+  "to": "is a kind of mismatch:\nwhere what the agent claimed (or was asked) and what the record shows differ. It",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-8 the orunmila skill does not name the gap",
+  "file": "skills/orunmila/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "is a kind of claim-reality gap:\nwhere what the agent claimed (or was asked) and what the record shows differ,\nnever why.",
+  "to": "is a kind of mismatch:\nwhere what the agent claimed (or was asked) and what the record shows differ,\nnever why.",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-9 the verdict schema says a lie again",
+  "file": "spec/session-verdict.schema.json",
+  "test": "test/claim-reality.js",
+  "from": "the two rules that find a phantom claim and",
+  "to": "the two rules that catch a lie and",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-10 FIELDS.md says a lie again",
+  "file": "spec/FIELDS.md",
+  "test": "test/claim-reality.js",
+  "from": "the two rules that find a phantom claim and",
+  "to": "the two rules that catch a lie and",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-11 the Glossary says the agent never told you",
+  "file": "src/render/trail-visual.js",
+  "test": "test/claim-reality.js",
+  "from": "mentioned it. Often harmless (auto-formatting, a lockfile); worth a look for unintended side effects.",
+  "to": "mentioned it. The agent made a change it never told you about. Often harmless (auto-formatting, a lockfile); worth a look for unintended side effects.",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-12 the GUIDE says confabulation again",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "use when rechecking it.",
+  "to": "use when rechecking it (a shortcut or a confabulation).",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-13 provenance leans toward confabulation again",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/claim-reality.js",
+  "from": "turn: a specific claim the record does not show",
+  "to": "turn; leans toward confabulation",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

@@ -49,13 +49,15 @@ const path = require('path');
 // agent never emits it), while a missing name silently drops a touch.
 
 // H5a (1.2.0): NotebookEdit (Claude Code; its file is notebook_path) was a generic tool call: no path, no diff.
-const WRITE_TOOLS = /^(write|edit|multiedit|notebookedit|create_file|edit_file|apply_patch|str_replace_editor|str_replace_based_edit_tool|write_file|insert_edit_into_file|replace_in_file|fsWrite|fsAppend)$/i;
-const READ_TOOLS = /^(read|read_file|view_file|cat_file|open_file|fsRead|readFile|list_dir)$/i;
-const PATTERN_READ_TOOLS = /^(glob|grep|search|codebase_search|file_search|grep_search|ripgrep|find|find_by_name)$/i;
+// AS2 (2026-12-07): Gemini CLI's tools (geminicli.com/docs/reference/tools/): replace, run_shell_command, read_many_files,
+// list_directory, search_file_content (grep_search's old name) and google_web_search.
+const WRITE_TOOLS = /^(write|edit|multiedit|notebookedit|create_file|edit_file|apply_patch|str_replace_editor|str_replace_based_edit_tool|write_file|insert_edit_into_file|replace_in_file|fsWrite|fsAppend|replace)$/i;
+const READ_TOOLS = /^(read|read_file|view_file|cat_file|open_file|fsRead|readFile|list_dir|read_many_files|list_directory)$/i;
+const PATTERN_READ_TOOLS = /^(glob|grep|search|codebase_search|file_search|grep_search|ripgrep|find|find_by_name|search_file_content)$/i;
 // H4a (1.2.0): PowerShell is Claude Code's shell tool on Windows (the hooks reference: "a hook that matches only `Bash`
 // never fires there"); before, its calls fell through to a generic tool call, with no exit code and no output.
-const COMMAND_TOOLS = /^(bash|powershell|shell|run_command|run_terminal_cmd|execute_command|terminal|exec|executePwsh|run_in_terminal)$/i;
-const NETWORK_TOOLS = /^(webfetch|websearch|web_search|web_fetch|fetch|browser|navigate|http_request|read_url|open_url)$/i;
+const COMMAND_TOOLS = /^(bash|powershell|shell|run_command|run_terminal_cmd|execute_command|terminal|exec|executePwsh|run_in_terminal|run_shell_command)$/i;
+const NETWORK_TOOLS = /^(webfetch|websearch|web_search|web_fetch|fetch|browser|navigate|http_request|read_url|open_url|google_web_search)$/i;
 const NETWORK_MCP = /(fetch|navigate|web|http|browser|url)/i;
 
 function defaultClassifyTool(toolName, input) {
@@ -137,7 +139,7 @@ const defaultFields = {
 
 // The folder-listing tools among READ_TOOLS: a listing names entries, it shows
 // no file's content (LD94). Used only with ORUNMILA_EXACT_CAPTURE=1.
-const LISTING_TOOLS = /^(list_dir)$/i;
+const LISTING_TOOLS = /^(list_dir|list_directory)$/i;
 
 function wholeNumber(v) {
   return Number.isInteger(v) && v >= 0 ? v : null;
@@ -217,6 +219,22 @@ function codexResponse(r) {
   if (!m) return { output: r };
   const at = r.search(/^Output:\r?\n/m);
   return { exit_code: Number(m[1]), output: at === -1 ? r.slice(m[0].length) : r.slice(at).replace(/^Output:\r?\n/, '') };
+}
+
+/**
+ * AS2: a Gemini CLI tool_response ({ llmContent, returnDisplay, error }) as Orunmila reads one: the output is the
+ * model-facing text, and the exit code is the number on an `Exit Code: N` line of it. How run_shell_command gives its
+ * code is not documented (assumed, marked so in test/agent-sim/specs/gemini-cli.js): with no such line, or `(none)`, the
+ * code stays unknown, never invented. A tool's `error` is kept as stderr.
+ */
+function geminiResponse(r) {
+  if (!r || typeof r !== 'object') return {};
+  const text = typeof r.llmContent === 'string' ? r.llmContent : (typeof r.returnDisplay === 'string' ? r.returnDisplay : '');
+  const out = { output: text };
+  const m = /^Exit Code: (\d{1,9})\s*$/m.exec(text);
+  if (m) out.exit_code = Number(m[1]);
+  if (r.error) out.stderr = typeof r.error === 'string' ? r.error : (r.error.message || JSON.stringify(r.error));
+  return out;
 }
 
 function withDefaults(adapter) {
@@ -447,27 +465,34 @@ const REGISTRY = {
     },
   }),
 
-  // Gemini CLI — Google's standalone CLI agent (@google/gemini-cli). Uses
-  // SessionStart/SessionEnd/BeforeTool/AfterTool event names and provides
-  // session_id + transcript_path on every payload. Tool payload is similar to
-  // Antigravity (nested toolCall or flat tool_name).
+  // Gemini CLI (@google/gemini-cli). AS2 (agent adapters round, 2026-12-07): its hooks as documented
+  // (geminicli.com/docs/hooks/reference/ and /docs/hooks/, read 2026-12-07). The earlier entry took the prompt at
+  // SessionStart and closed the turn at SessionEnd (one prompt and one claim a session), matched tools Gemini does not
+  // have (edit_file), and wrote flat strings where Gemini reads lists of groups, under ~/.gemini/config/ where it reads
+  // ~/.gemini/settings.json. A turn is BeforeAgent (`prompt`), BeforeTool, AfterTool (`tool_response` { llmContent,
+  // returnDisplay, error }) and AfterAgent (`prompt_response`, the turn's final text). Timeouts are milliseconds. Every
+  // hook prints nothing: Gemini parses stdout as JSON and shows any other text to the user as a system message (AD4).
   'gemini-cli': withDefaults({
     id: 'gemini-cli',
     label: 'Gemini CLI',
     config: { dir: '.gemini', file: 'settings.json' },
-    globalConfig: { dir: '.gemini/config', file: 'settings.json' },
+    layout: 'groups',
+    timeout: 30000, // milliseconds (Gemini's unit; its default is 60000)
+    hookName: true, // Gemini's /hooks enables and disables a hook by its name
+    silent: true,
     events: {
-      prompt: 'SessionStart',
+      prompt: 'BeforeAgent',
       preTool: 'BeforeTool',
       postTool: 'AfterTool',
-      stop: 'SessionEnd',
+      stop: 'AfterAgent',
     },
-    preToolMatcher: 'edit_file|write_file',
+    preToolMatcher: '^(write_file|replace)$',
+    stopCarriesFinalText: true,
+    installNote: 'Gemini CLI warns about a project\'s hooks the first time it sees them; /hooks in Gemini CLI lists Orunmila\'s.',
     fields: {
-      toolName: (p) => (p.toolCall && p.toolCall.name) || p.tool_name || p.toolName || p.tool || '',
-      toolInput: (p) => (p.toolCall && p.toolCall.args) || p.tool_input || p.toolInput || p.input || p.arguments || {},
-      toolResponse: (p) => (p.toolCall && p.toolCall.result) || p.tool_response || p.tool_result || p.toolResponse || p.result || {},
-      transcriptPath: (p) => p.transcript_path || p.transcriptPath || p.transcript || null,
+      toolResponse: (p) => geminiResponse(p.tool_response),
+      finalText: (p) => (typeof p.prompt_response === 'string' ? p.prompt_response : null),
+      url: (input) => input.url || input.query || input.prompt || null,
     },
   }),
 
@@ -537,6 +562,7 @@ module.exports = {
   readRange,
   patchPaths,
   codexResponse,
+  geminiResponse,
   CLAUDE_PROMPT_SOURCES,
   CLAUDE_INTERRUPT_VALUES,
 };

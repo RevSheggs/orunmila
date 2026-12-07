@@ -3103,6 +3103,13 @@ const MUTANTS = [
   { id: 'AS1-3 an exit code read from anywhere in the text', file: 'src/capture/agents.js', test: 'test/agents.js',
     from: 'const m = /^Exit code: (\\d{1,9})\\s*(?:\\r?\\n|$)/.exec(r);', to: 'const m = /Exit code: (\\d{1,9})\\s*(?:\\r?\\n|$)/.exec(r);',
     fails: ['AS1 agents: codexResponse reads an "Exit code: N" opening, and invents no code without one'] },
+  // AS2: Gemini CLI's exit code is a line of its own in llmContent, and its hooks are named for /hooks.
+  { id: 'AS2-1 a Gemini exit code read from inside a line', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'const m = /^Exit Code: (\\d{1,9})\\s*$/m.exec(text);', to: 'const m = /Exit Code: (\\d{1,9})/.exec(text);',
+    fails: ['AS2 agents: geminiResponse reads an "Exit Code: N" line of llmContent, keeps error as stderr, and invents no code'] },
+  { id: 'AS2-2 hooks written without the name Gemini CLI lists', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: 'if (adapter.hookName) hook.name', to: 'if (false) hook.name',
+    fails: ['AS2 cli: install --agent gemini-cli writes the group layout with millisecond timeouts and named hooks, replacing an earlier flat install; --global writes ~/.gemini/settings.json'] },
   { id: "HK2-1 a StopFailure's claim is read from the transcript", file: 'src/capture/agents.js', test: 'test/turn-boundaries.js',
     from: "...given(['error', 'error_details']) }, claimFromTranscript: false };", to: "...given(['error', 'error_details']) }, claimFromTranscript: true };",
     fails: ['H2: a StopFailure closes its turn'] },

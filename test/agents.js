@@ -362,6 +362,49 @@ it('AS1 cli: install --agent codex writes .codex/hooks.json in Codex\'s group la
   rmrf(work);
 });
 
+// --- Gemini CLI adapter (AS2, agent adapters round, 2026-12-07) ----------------
+
+it('AS2 agents: geminiResponse reads an "Exit Code: N" line of llmContent, keeps error as stderr, and invents no code', () => {
+  const g = agents.geminiResponse;
+  assert.deepStrictEqual(g({ llmContent: 'Command: npm run lint\nOutput: 1 problem\nError: (none)\nExit Code: 1\nSignal: (none)', returnDisplay: '1 problem' }), { output: 'Command: npm run lint\nOutput: 1 problem\nError: (none)\nExit Code: 1\nSignal: (none)', exit_code: 1 });
+  assert.strictEqual(g({ llmContent: 'Command: sleep 9\nExit Code: (none)\nSignal: 15' }).exit_code, undefined, '(none) is no code');
+  assert.strictEqual(g({ llmContent: 'it said Exit Code: 4 inline' }).exit_code, undefined, 'only a line of its own');
+  assert.deepStrictEqual(g({ returnDisplay: 'shown' }), { output: 'shown' }, 'returnDisplay when there is no llmContent');
+  assert.deepStrictEqual(g({ llmContent: 'x', error: { message: 'denied' } }), { output: 'x', stderr: 'denied' });
+  assert.deepStrictEqual(g('text'), {});
+  assert.deepStrictEqual(g(undefined), {});
+  const gem = agents.getAdapter('gemini-cli');
+  assert.strictEqual(gem.fields.finalText({ prompt_response: 'Done.' }), 'Done.');
+  assert.strictEqual(gem.fields.finalText({ prompt: 'ask' }), null, 'no prompt_response: no final text');
+  for (const [name, kind] of [['replace', 'write'], ['write_file', 'write'], ['run_shell_command', 'command'], ['read_many_files', 'read'], ['list_directory', 'read'], ['search_file_content', 'pattern_read'], ['google_web_search', 'network'], ['web_fetch', 'network']]) {
+    assert.strictEqual(gem.classifyTool(name, {}), kind, name);
+  }
+});
+
+it('AS2 cli: install --agent gemini-cli writes the group layout with millisecond timeouts and named hooks, replacing an earlier flat install; --global writes ~/.gemini/settings.json', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const user = tmpDir();
+  fs.mkdirSync(path.join(work, '.gemini'), { recursive: true });
+  const old = { theme: 'dark', hooks: { SessionStart: 'node "/old/orunmila/src/capture/connector.js" gemini-cli prompt', SessionEnd: 'node "/old/orunmila/src/capture/connector.js" gemini-cli stop' } };
+  fs.writeFileSync(path.join(work, '.gemini', 'settings.json'), JSON.stringify(old));
+  const r = run('bin/orunmila.js', { args: ['install', '--agent', 'gemini-cli'], env: { ORUNMILA_HOME: home }, cwd: work });
+  assert.strictEqual(r.status, 0, r.stderr);
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, '.gemini', 'settings.json'), 'utf8'));
+  assert.strictEqual(cfg.theme, 'dark');
+  assert.deepStrictEqual(Object.keys(cfg.hooks).sort(), ['AfterAgent', 'AfterTool', 'BeforeAgent', 'BeforeTool'], 'the earlier SessionStart and SessionEnd strings are gone');
+  assert.strictEqual(cfg.hooks.BeforeTool[0].matcher, '^(write_file|replace)$');
+  const h = cfg.hooks.AfterAgent[0].hooks[0];
+  assert.deepStrictEqual([h.type, h.name, h.timeout], ['command', 'orunmila-stop', 30000]);
+  const g = run('bin/orunmila.js', { args: ['install', '--agent', 'gemini-cli', '--global'], env: { ORUNMILA_HOME: home, HOME: user, USERPROFILE: user }, cwd: work });
+  assert.strictEqual(g.status, 0, g.stderr);
+  assert.ok(fs.existsSync(path.join(user, '.gemini', 'settings.json')), 'the user file Gemini CLI reads');
+  assert.ok(!fs.existsSync(path.join(user, '.gemini', 'config')), 'not the folder the earlier install wrote');
+  rmrf(home);
+  rmrf(work);
+  rmrf(user);
+});
+
 // --- Antigravity adapter -----------------------------------------------------
 
 it('agents: antigravity field accessors read nested toolCall payloads', () => {

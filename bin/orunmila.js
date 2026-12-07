@@ -500,6 +500,7 @@ function installGroups(adapter, root, p) {
   for (const [phase, eventNames] of Object.entries(adapter.events)) {
     for (const ev of [].concat(eventNames)) {
       const hook = { type: 'command', command: `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}` };
+      if (adapter.hookName) hook.name = `orunmila-${phase}`; // AS2: Gemini CLI's /hooks names a hook by this
       if (adapter.timeout) hook.timeout = adapter.timeout;
       const group = phase === 'preTool' && adapter.preToolMatcher ? { matcher: adapter.preToolMatcher, hooks: [hook] } : { hooks: [hook] };
       hooks[ev] = (Array.isArray(hooks[ev]) ? hooks[ev] : []).concat([group]);

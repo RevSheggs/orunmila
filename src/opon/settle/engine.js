@@ -17,7 +17,8 @@
  *                 spanOf), or null when none are known (A2)
  *     .push(mark)   one mark, in seq order; returns the records it sealed
  *     .end()        the groups not yet sealed, in the order they opened, as
- *                   they stand (the closeout's force-settle is Phase 4)
+ *                   they stand (the closeout's own force-settle is K1,
+ *                   closeoutNow, at the sweep's exited mark)
  *     .fingerprintsDue()  the paths of the file changes that settled since
  *                   the last call, inside the root and not excluded, each due
  *                   a `fingerprinted` mark (L1b, LD200); a group asks again only

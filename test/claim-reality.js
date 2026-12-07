@@ -75,4 +75,21 @@ it('CR2b: every place that says why laws block names both blocking laws and the 
   assert.ok(custom.includes('two laws proved precise enough to block on'), 'custom-laws names two');
 });
 
+// CR3: the intake's live path is read by switches.js livePathOn alone (ORUNMILA_OPON_LIVE where set, else the judge;
+// F38, LD382). server.js still exported oponLive, which nothing in src/ or bin/ called and whose comment said the
+// variable alone decides. And the session header's schema said the laws lock is off by default; it is on unless
+// ORUNMILA_LAWS_LOCK=0 (switches.js lawsLockOn, R3-3). spec/ ships, and FIELDS.md is made from it (test/spec.js).
+it('CR3: no second reader of the live path, and the header schema gives the laws lock its default', () => {
+  const server = require('../src/opon/intake/server');
+  assert.ok(!('oponLive' in server), 'server.js still exports oponLive');
+  const { livePathOn } = require('../src/opon/intake/switches');
+  assert.strictEqual(typeof livePathOn, 'function');
+  const fs = require('fs');
+  const path = require('path');
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'spec', 'session-header.schema.json'), 'utf8'));
+  const d = schema.properties.frozen.properties.law_packs.description;
+  assert.ok(!d.includes('off by default'), d);
+  assert.ok(d.includes('on unless ORUNMILA_LAWS_LOCK=0'), d);
+});
+
 runAll('claim-reality');

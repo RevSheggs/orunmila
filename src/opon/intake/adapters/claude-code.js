@@ -22,9 +22,9 @@
  *   carries the code its failure text states ("Exit code N", NF22), with the
  *   output after that line; one that states none has no exit_code (LD121).
  *   Launched in the background, or interrupted: `unknown`, never pass (NF66).
- *   With `vcs` (the intake's ORUNMILA_VCS_MARKS=1, off by default; VC1, LD372),
+ *   With `vcs` (the intake's ORUNMILA_VCS_MARKS, on unless 0: DF1, LD395; VC1, LD372),
  *   a git or gh command that did not fail carries `detail.vcs` (test 60).
- *   With `facts` (ORUNMILA_COMMAND_FACTS=1, off by default; LD385): the hosts it
+ *   With `facts` (ORUNMILA_COMMAND_FACTS, on unless 0: DF1, LD395; LD385): the hosts it
  *   names and a sudo (CF1), a test runner's own counts (CF2, `detail.test_counts`) and,
  *   given `packages` by the intake, an install's change to its lock file (CF3).
  * - A write: created, modified or deleted from the measured facts; with no

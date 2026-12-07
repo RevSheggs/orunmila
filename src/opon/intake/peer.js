@@ -26,7 +26,8 @@
  *                            Claude Code binary's own name, measured 2026-11-22;
  *                            `claude.exe` on Windows). Limit, stated: any program
  *                            the agent's account names `claude` passes; preventing
- *                            that waits for Phase 5's separate user.
+ *                            that needs a separate user, which output 1 does not
+ *                            have (LD257, LD261, LD366).
  *
  * W3e (Windows): there is no lsof or ps, so each lookup returned null and every HTTP payload was tampered. On Windows
  * the system's own netstat (`-ano -p TCP`: local, foreign, state, pid columns) and tasklist (CSV, one row) are read,

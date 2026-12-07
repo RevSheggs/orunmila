@@ -1485,9 +1485,10 @@ const MUTANTS = [
   { id: 'N1b-3 the intake never passes the flag', file: 'bin/orunmila.js', test: 'test/baseline.js',
     from: '      baseline: livePath.on,', to: '      baseline: false,',
     fails: ['N1b: `orunmila intake run`'] },
-  { id: 'N1b-4 any value turns the live path on', file: 'src/opon/intake/server.js', test: 'test/baseline.js',
-    from: "env.ORUNMILA_OPON_LIVE === '1';", to: 'Boolean(env.ORUNMILA_OPON_LIVE);',
-    fails: ['N1b: ORUNMILA_OPON_LIVE=1, and nothing else'] },
+  { id: 'N1b-4 any value turns the live path on', file: 'src/opon/intake/switches.js', test: 'test/baseline.js',
+    from: "if (v === '1' || v === '0') return { on: v === '1', from: 'environment' }; // set: it decides",
+    to: "if (v) return { on: v !== '0', from: 'environment' }; // set: it decides",
+    fails: ['N1b: with the judge off'] },
   { id: "N1b-5 a baseline path not redacted", file: 'src/opon/net/baseline.js', test: 'test/baseline.js',
     from: 'const r = redactText(name, envValues);', to: "const r = { text: name, kinds: [] };",
     fails: ['N1b: with the baseline on'] },
@@ -8218,6 +8219,39 @@ MUTANTS.push({
   "to": "\"title\": \"A pattern match is never the basis for a claim\",\n      \"severity\": \"warn\",",
   "fails": [
     "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR3-1 server.js exports oponLive again",
+  "file": "src/opon/intake/server.js",
+  "test": "test/claim-reality.js",
+  "from": "module.exports = { createServer, intakePaths, readInstallKey, statusOf, intakePort, DEFAULT_HTTP_PORT, MAX_LINE };",
+  "to": "module.exports = { createServer, intakePaths, readInstallKey, statusOf, intakePort, oponLive: (env = process.env) => env.ORUNMILA_OPON_LIVE === '1', DEFAULT_HTTP_PORT, MAX_LINE };",
+  "fails": [
+    "CR3: no second reader"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR3-2 the header schema says the laws lock is off by default",
+  "file": "spec/session-header.schema.json",
+  "test": "test/claim-reality.js",
+  "from": "with the laws lock on (SEC5, LD415; on unless ORUNMILA_LAWS_LOCK=0 since R3-3)",
+  "to": "with ORUNMILA_LAWS_LOCK=1 (SEC5, LD415; off by default)",
+  "fails": [
+    "CR3: no second reader"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR3-3 livePathOn trims its value",
+  "file": "src/opon/intake/switches.js",
+  "test": "test/baseline.js",
+  "from": "const v = env && env.ORUNMILA_OPON_LIVE;",
+  "to": "const v = env && env.ORUNMILA_OPON_LIVE && env.ORUNMILA_OPON_LIVE.trim();",
+  "fails": [
+    "N1b: with the judge off"
   ]
 });
 

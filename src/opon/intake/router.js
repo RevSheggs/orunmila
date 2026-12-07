@@ -13,7 +13,8 @@
  *                  diff?, tickMs?, releaseMs?, sentinel?, baseline?, judge?,
  *                  peerBusy?, vcsMarks? })
  *       vcsMarks (VC1, LD372; test 60): a git or gh command's exited mark
- *       carries detail.vcs, as today's capture derives it; off by default
+ *       carries detail.vcs, as today's capture derives it; off unless given
+ *       (the intake gives it on unless ORUNMILA_VCS_MARKS=0: DF1, LD395)
  *       transcriptMaxBytes (S5a): the most of a transcript read for an
  *       interrupted turn's text; the closeout count's cap (128 MiB) unless given
  *       sentinelMaxPending (T32, LD374; test 32): the Sentinel's limit on paths
@@ -283,8 +284,8 @@ function createRouter(o) {
   // own threshold, settle/engine.js), so replay sees the stall whichever record the intake handles first after it.
   const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, tickMs: o.tickMs, resumes: Boolean(o.judge), owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }); // LD286
   // The Ọpọ́n live (slice L1c, LD200), with the live path's flag only: one engine per session it starts.
-  // BB6 (plan section 5): with `judge` too (ORUNMILA_JUDGE_LIVE=1, off by default), the closeout writes the verdict log.
-  // AT1b (LD330): with `peerBusy` (ORUNMILA_PEER_BUSY=1, off by default), each session's log notes when a peer sharing its folder works.
+  // BB6 (plan section 5): with `judge` too (the judge on: orunmila install --with-judge, or ORUNMILA_JUDGE_LIVE=1; off by default), the closeout writes the verdict log.
+  // AT1b (LD330): with `peerBusy` (on unless ORUNMILA_PEER_BUSY=0, PB1), each session's log notes when a peer sharing its folder works.
   const live = o.baseline ? createLive({ key: o.installKey, clock, judge: o.judge || false, peerBusy: o.peerBusy === true, receive: (m) => engine.receive(m, {}), error: (reason, payload) => error(reason, payload) }) : null;
   let heldText = null;
   // Q12 (a) (LD212, LD289): extra folders the Sentinel watches for every held session (ORUNMILA_WATCH_EXTRA; none by

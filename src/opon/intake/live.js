@@ -4,8 +4,9 @@
 
 /**
  * src/opon/intake/live.js — the Ọpọ́n live in the intake (Phase 3 slice L1c,
- * LD200; brief v4 lines 336, 386; guarantee 3), behind ORUNMILA_OPON_LIVE=1
- * (the router's `baseline` option, LD166, LD170). The router opens one per
+ * LD200; brief v4 lines 336, 386; guarantee 3), behind the live path
+ * (ORUNMILA_OPON_LIVE=1, or the judge on: switches.js livePathOn, F38; the
+ * router's `baseline` option, LD166, LD170). The router opens one per
  * session it starts, and the session log calls feed() with each mark as
  * written (session-log.js `onRecord`).
  *
@@ -25,8 +26,8 @@
  *              from its own log's `overlapped` marks, in seq order, as replay
  *              does, so the two agree and a peer's folder removed later changes
  *              nothing (LD181 (2))
- *              AT1b (LD330), with `peerBusy` (ORUNMILA_PEER_BUSY=1, off by
- *              default): each such mark notes whether the session it names is
+ *              AT1b (LD330), with `peerBusy` (on unless ORUNMILA_PEER_BUSY=0,
+ *              PB1): each such mark notes whether the session it names is
  *              working (`busy`); each change of that is one more mark in every
  *              session it is named to; after a restart, a pair already named is
  *              told again where its log last said otherwise. A session works

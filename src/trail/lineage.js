@@ -7,10 +7,11 @@
  *
  * orunmila's reconciler is SKEPTICAL: it stains only the mismatches between what
  * the agent claimed and what the evidence shows. The trail (the glove) is the
- * inverse lens on the same event log: it stains EVERYTHING the agent touched and
- * trails it. Where the reconciler answers "was the narrative honest", the trail
- * answers "what, exactly and completely, did it do" — one global truth from one
- * events.jsonl. "The glove" is the user-facing name; `trail` is the code name.
+ * inverse lens on the same event log: it stains every contact the record holds
+ * and trails it. Where the reconciler answers "does the record back the claim",
+ * the trail answers "what does the record show it did", from one events.jsonl
+ * (what the hooks and the Sentinel recorded, not everything the agent did).
+ * "The glove" is the user-facing name; `trail` is the code name.
  *
  * This module is the lineage (taint) engine. Given one turn's events it builds:
  *   - an artifact-centric trail: per file/command/network target, the full

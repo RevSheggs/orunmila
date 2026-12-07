@@ -20,7 +20,7 @@ const { readAll, dataDir, TYPES } = require('../store/eventlog');
 const { agentOf } = require('../capture/agents');
 
 // --- outcome weights for the reliability score ---
-// A single 0-100 number that answers "how much can I trust this agent's claims?"
+// A single 0-100 number: how much of this agent's claims the record backs.
 // Verified = full credit, partial = half, everything stained = zero or negative.
 const OUTCOME_WEIGHT = {
   verified: 1.0,

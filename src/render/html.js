@@ -198,8 +198,8 @@ function renderTrailEntry(t) {
   </div>`;
 }
 
-// The glove's per-turn complete trail + lineage edges. This is the "everything
-// is documented" half of the one global truth.
+// The glove's per-turn trail + lineage edges: every contact the hooks recorded,
+// the Glove's half of the one record.
 function renderTrailTurn(turn) {
   const rows = (turn.trail || []).map(renderTrailEntry).join('\n') || '<p class="dim">No touches in this turn.</p>';
   const edges = (turn.edges || []).slice(0, 200).map((e) =>

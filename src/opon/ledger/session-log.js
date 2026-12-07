@@ -4,7 +4,8 @@
 
 /**
  * src/opon/ledger/session-log.js — one session's log folder (brief v3 lines
- * 213, 237, 266, 338, 340; Phase 1 slice A4). Not wired to capture yet.
+ * 213, 237, 266, 338, 340; Phase 1 slice A4). The intake makes and reopens
+ * every session's log through it (src/opon/intake/router.js).
  *
  *   <dir>/raw.jsonl          the raw log: the sealed session header (seq 0),
  *                            then one sealed mark per line (spec/hash-chain.md)
@@ -196,12 +197,12 @@ function openSessionLog(dir, { envValues = [], envEntries = [], onRecord = null,
  */
 function writer(dir, { rawFile, qFile, header, last, timed, qLast, counts, ended, pin, envValues, envEntries = [], entries, headerLine = null, baselineText = null, onRecord = null, guard = null }) {
   const filesDir = path.join(dir, 'files');
-  // TE1 (LD279): with `guard` ({ shadowDir }, off unless asked), the raw and quarantine logs are each watched for a change
+  // TE1 (LD279): with `guard` ({ shadowDir }; off unless given, and the intake gives it unless ORUNMILA_LOG_GUARD=0, MR7), the raw and quarantine logs are each watched for a change
   // Orunmila did not make, against Orunmila's own copy in shadowDir; a change is recorded as a tampered mark and put back.
   const guards = guard ? [['raw', rawFile], ['quarantine', qFile]].map(([log, file]) => ({ log, g: createGuard(file, path.join(guard.shadowDir, path.basename(file))) })) : [];
   const guardOf = (log) => (guards.find((x) => x.log === log) || {}).g;
-  // SEC3b (LD415; the red team's A3): with guard.markUnrestored (ORUNMILA_GUARD_UNRESTORED=1 on the intake; off by
-  // default), a log whose copy was changed too, so nothing was put back, is still marked; off, as before, it is not.
+  // SEC3b (LD415; the red team's A3): with guard.markUnrestored (the intake's ORUNMILA_GUARD_UNRESTORED, on unless 0
+  // since R3-3), a log whose copy was changed too, so nothing was put back, is still marked; off, as before, it is not.
   const markUnrestored = Boolean(guard && guard.markUnrestored === true);
   let guarding = false;
   // TE1's rest (LD285): the session's other logs, which the live Ọpọ́n writes (odu.jsonl, verdict.jsonl). watch() starts

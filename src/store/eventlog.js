@@ -5,7 +5,8 @@
 /**
  * eventlog.js
  *
- * The ground truth. Every capture adapter (Claude Code, Cursor, git-fallback, ...)
+ * The record: what the hooks and the standalone Sentinel wrote. Every capture
+ * adapter (Claude Code, Cursor, git-fallback, ...)
  * writes here. Every reconciler and renderer reads from here. Nothing else holds
  * state. This is deliberately a flat JSONL file, not SQLite — zero native deps,
  * human-readable, grep/jq-able, and a forensic trail in its own right.

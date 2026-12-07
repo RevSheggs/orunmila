@@ -115,7 +115,8 @@ const { spawn } = require('child_process');
 const { createRouter } = require('../src/opon/intake/router');
 const { createSessionLog, openSessionLog, verifySessionLog } = require('../src/opon/ledger/session-log');
 const { buildHeader } = require('../src/opon/intake/header');
-const { oponLive, intakePaths } = require('../src/opon/intake/server');
+const { intakePaths } = require('../src/opon/intake/server');
+const { livePathOn } = require('../src/opon/intake/switches');
 const { nowMono } = require('../src/opon/intake/mono');
 const { compile } = require('../src/verify/schema');
 
@@ -262,10 +263,18 @@ it('N1b: the session log refuses a header baseline that does not match the snaps
   }
 });
 
-it('N1b: ORUNMILA_OPON_LIVE=1, and nothing else, turns the live path on (LD166)', () => {
-  assert.strictEqual(oponLive({}), false);
-  assert.strictEqual(oponLive({ ORUNMILA_OPON_LIVE: '1' }), true);
-  for (const v of ['', '0', 'true', 'yes', ' 1']) assert.strictEqual(oponLive({ ORUNMILA_OPON_LIVE: v }), false, JSON.stringify(v));
+// CR3: the intake's one reader (switches.js livePathOn; server.js's oponLive, never called, is gone). With no judge
+// switch in the home, ORUNMILA_OPON_LIVE=1, and nothing else, turns the live path on (LD166); =0 is the environment's off.
+it('N1b: with the judge off, ORUNMILA_OPON_LIVE=1, and nothing else, turns the live path on (LD166, F38)', () => {
+  const home = tmpDir();
+  try {
+    assert.deepStrictEqual(livePathOn({}, home), { on: false, from: 'default' });
+    assert.deepStrictEqual(livePathOn({ ORUNMILA_OPON_LIVE: '1' }, home), { on: true, from: 'environment' });
+    assert.deepStrictEqual(livePathOn({ ORUNMILA_OPON_LIVE: '0' }, home), { on: false, from: 'environment' });
+    for (const v of ['', 'true', 'yes', ' 1']) assert.strictEqual(livePathOn({ ORUNMILA_OPON_LIVE: v }, home).on, false, JSON.stringify(v));
+  } finally {
+    rmrf(home);
+  }
 });
 
 /** `orunmila intake run` on a throwaway home; one SessionStart over its socket; the session folder's files. */

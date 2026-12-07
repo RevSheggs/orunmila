@@ -198,6 +198,11 @@ change in what one means is named in this file first, in its release's upgrading
   while the canon blocks with two. Each now names `no-grep-as-basis` too, with its own measurement from its note in the
   canon: 194 real sessions, a different corpus from the other law's 111; narrowed to targets written as a path, 12
   firings became 1, the genuine one. `npm test` holds them against the canon's severities (claim-reality, CR2b).
+- **The session header's schema gives the laws lock its real default** (CR3). `spec/session-header.schema.json`'s
+  `frozen.law_packs`, and `spec/FIELDS.md` made from it, said the lock (ORUNMILA_LAWS_LOCK) is off by default; it is
+  on unless `ORUNMILA_LAWS_LOCK=0`, as it already was in 1.1.1. Only the description changed: the field and its values
+  are as they were. `npm test` holds the words (claim-reality, CR3). The intake's unused `oponLive` export is gone (no
+  code called it); `switches.js` `livePathOn` was and is the one reader of `ORUNMILA_OPON_LIVE`.
 
 ## [1.1.1] — 2026-12-04
 

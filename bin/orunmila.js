@@ -1599,7 +1599,7 @@ function cmdTrail() {
   // <home>/sessions/<id>/, both witnesses on every row. --json only.
   if (args.includes('--marks')) return cmdTrailMarks();
   // The unified report: orunmila's skeptical stain PLUS the glove's complete
-  // trail + lineage, both built from the one events.jsonl — one global truth.
+  // trail + lineage, both built from the one events.jsonl, the record the hooks and the Sentinel wrote.
   const sessionId = keptSessionId();
   if (!sessionId) return console.log('No sessions captured yet.');
   const rawTrail = keptTrail(sessionId, args.includes('--json') ? (s) => process.stderr.write(s + '\n') : (s) => console.log(s));

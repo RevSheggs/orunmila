@@ -26,7 +26,7 @@
  *     The filename embeds the last-event date (not wall-clock), so re-running
  *     on the same session produces an idempotent overwrite, NOT a collision.
  *     Do not add a `-2.json` suffix scheme.
- *   - Zero new runtime dependencies; offline + MIT preserved.
+ *   - Zero new runtime dependencies; offline, under the project's Apache-2.0.
  *
  * Note about cases[] population: a precision case is only USEFUL when its
  * `claim` field carries the actual text — the test loader feeds it through

@@ -9277,6 +9277,12 @@ MUTANTS.push(
   {"id": "GS2-8 the launch agent stops copying a switch the guide says it copies", "file": "src/opon/intake/launch-agent.js", "test": "test/docs-surfaces.js", "from": "'ORUNMILA_WATCH_EXTRA', 'ORUNMILA_ASYNC_START'", "to": "'ORUNMILA_ASYNC_START'", "fails": ["GS2 (F1-F3, F5-F7)"]},
 );
 
+// RN-F01w (the 1.2.0 release's first Windows run): a removed folder's files are recorded as deleted, in both Sentinels
+MUTANTS.push(
+  {"id": "RN-F01w-1 watch-fs records nothing for a removed folder's files", "file": "src/capture/fs-sentinel/index.js", "test": "test/intake-sentinel.js", "from": "      if (!store.get(absPath) && !fs.existsSync(absPath)) for (const child of store.under(absPath)) if (!fs.existsSync(child)) emit(child);\n", "to": "", "fails": ["RN-F01w"]},
+  {"id": "RN-F01w-2 the intake's Sentinel records nothing for a removed folder's files", "file": "src/opon/intake/sentinel.js", "test": "test/intake-sentinel.js", "from": "        for (const k of [...w.store.keys()]) if (k.startsWith(prefix) && !fs.existsSync(k)) change(root, w, k, at);\n", "to": "", "fails": ["RN-F01w"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

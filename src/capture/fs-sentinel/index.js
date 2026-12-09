@@ -54,7 +54,13 @@ function startSentinel(opts = {}) {
 
   function emit(absPath) {
     const change = store.diffAndUpdate(absPath);
-    if (!change) return; // unchanged content — the touch-without-modify drop.
+    if (!change) {
+      // RN-F01w (the 1.2.0 release's first Windows run): a path it never held that is gone may be a removed folder
+      // whose own watch ended before it reported its files (Windows); each file held under it is read again, so its
+      // deletion is recorded. A file still there is left to its own event.
+      if (!store.get(absPath) && !fs.existsSync(absPath)) for (const child of store.under(absPath)) if (!fs.existsSync(child)) emit(child);
+      return; // unchanged content — the touch-without-modify drop.
+    }
 
     // Canonicalise to forward slashes so the event log is platform-independent
     // (Windows path.relative yields back-slashes): the reconciler's basename

@@ -117,7 +117,15 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   function change(root, w, abs, at) {
     const prev = w.store.get(abs);
     const next = snap(abs, w.limit);
-    if (!prev && !next) return; // never known, now gone (or not a file)
+    if (!prev && !next) {
+      // RN-F01w (the 1.2.0 release's first Windows run): a path never held that is gone may be a removed folder whose
+      // own watch ended before it reported its files (Windows); each file held under it is recorded as deleted.
+      if (!fs.existsSync(abs)) {
+        const prefix = abs + path.sep;
+        for (const k of [...w.store.keys()]) if (k.startsWith(prefix) && !fs.existsSync(k)) change(root, w, k, at);
+      }
+      return; // never known, now gone (or not a file)
+    }
     if (prev && next && prev.fingerprint === next.fingerprint) return; // touch without a change
     if (next) w.store.set(abs, next);
     else w.store.delete(abs);

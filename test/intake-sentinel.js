@@ -589,6 +589,59 @@ it('RN-F01: a parent deletion notification leaves the child watcher time to repo
   }
 });
 
+// RN-F01w (the 1.2.0 release's first Windows run, 2026-12-09: RN-F01 failed on all six Windows jobs, "standalone:
+// expected deletion"): on Windows a watched folder's own watch can end, when the folder is removed, before it reports the
+// files in it; only the parent's "src" arrives. Each Sentinel then records the deletion of every file it held under the
+// vanished folder. Modelled here with a watch that never reports the child, so it runs on every OS.
+it('RN-F01w: a removed folder whose own watch reports nothing still records each file it held as deleted, in both Sentinels', async () => {
+  const { EventEmitter } = require('events');
+  const { startSentinel } = require('../src/capture/fs-sentinel');
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const { readAll } = require('../src/store/eventlog');
+  const originalWatch = fs.watch;
+  for (const mode of ['standalone', 'intake']) {
+    const base = tmpDir();
+    const previous = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = path.join(base, 'home');
+    fs.mkdirSync(path.join(base, 'project'));
+    const root = fs.realpathSync(path.join(base, 'project'));
+    const dir = path.join(root, 'src');
+    fs.mkdirSync(path.join(dir, 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'value.txt'), 'original\n');
+    fs.writeFileSync(path.join(dir, 'deep', 'more.txt'), 'more\n');
+    fs.writeFileSync(path.join(root, 'srcfile.txt'), 'a neighbour whose name starts the same\n');
+    const calls = new Map();
+    fs.watch = (d, _options, callback) => {
+      const watcher = new EventEmitter();
+      watcher.close = () => watcher.emit('close');
+      calls.set(d, (name) => callback('rename', name));
+      return watcher;
+    };
+    const marks = [];
+    let s;
+    try {
+      s = mode === 'standalone' ? startSentinel({ root, log: () => {} }) : createSentinels({
+        clock: () => ({ wall: new Date().toISOString(), mono: String(process.hrtime.bigint()) }),
+        key: Buffer.alloc(32, 1), diffOf: require('../src/reconcile/difftool').unifiedDiff, emit: (_root, mark) => marks.push(mark),
+      });
+      if (mode === 'intake') s.watch(root, 1024 * 1024);
+      fs.rmSync(dir, { recursive: true });
+      calls.get(root)('src'); // the only event: the folder's own watch reports nothing
+      await sleep(400);
+      const deleted = mode === 'standalone'
+        ? readAll().filter((e) => e.type === 'file_write' && e.change_kind === 'delete').map((e) => slash(e.rel_path))
+        : marks.filter((m) => m.source === 'sentinel' && m.says === 'deleted').map((m) => m.target.path);
+      assert.deepStrictEqual(deleted.sort(), ['src/deep/more.txt', 'src/value.txt'], `${mode}: each file the folder held, and nothing beside it`);
+    } finally {
+      if (s) s.stop();
+      fs.watch = originalWatch;
+      if (previous === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = previous;
+      rmrf(base);
+    }
+  }
+});
+
 // SG1b, SG2b (Fable's cold check of e7105d7, 2026-12-07): a session's release flushes too, a change that cannot be
 // recorded at the stop is named and the stop goes on, two stops share one, and the stall rule needs the intake's own tick.
 it("SG1b: a session's release records a change still in its debounce in that session's log, before its watch row exits and its release note", async () => {

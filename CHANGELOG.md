@@ -456,6 +456,10 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   claim or an undisclosed change said it); a "tested" claim has no passing test or command behind it (it said "without
   running a test"); an untracked write is a change no agent action explains (it said "without disclosure"); an
   undisclosed change is counted; and the page names its seven views.
+- **On Windows, a removed folder's files are recorded as deleted** (RN-F01w, found by this release's first Windows
+  run). When a watched folder was removed, its own watch could end before it reported the files in it, so the Sentinel
+  recorded nothing for them. Both Sentinels (`orunmila watch-fs` and the intake's) now record each file they held under
+  a folder that vanished.
 
 ### Changed
 

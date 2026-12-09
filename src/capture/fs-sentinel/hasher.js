@@ -23,6 +23,7 @@
  */
 
 const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 
 const MAX_CONTENT_BYTES = 2 * 1024 * 1024; // 2 MB: above this we keep hash only.
@@ -101,7 +102,13 @@ function createStore() {
     return map.size;
   }
 
-  return { seed, get, diffAndUpdate, size };
+  /** RN-F01w: every file held under a folder (its path plus a separator), for a folder that vanished. */
+  function under(absDir) {
+    const prefix = absDir.endsWith(path.sep) ? absDir : absDir + path.sep;
+    return [...map.keys()].filter((p) => p.startsWith(prefix));
+  }
+
+  return { seed, get, diffAndUpdate, size, under };
 }
 
 /** Read a file and produce a { hash, content|null, binary, size } snapshot. */

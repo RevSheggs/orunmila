@@ -48,7 +48,7 @@ If unsure, install the first two with `--with-gate` and say what each one does.
 - `partial` - touched, but the diff is scaffolding-only (comments/stubs, no real logic)
 - `phantom` - claimed, zero evidence anywhere in the turn
 - `phantom_verification` - claimed "tested/works/verified" with no passing command behind it
-- `unverifiable` - too hedged/vague to check at all ("added some basic validation"), or backed only by a run that gave no exit code
+- `unverifiable` - too hedged/vague to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass
 - `undisclosed` - a file changed that no claim and no part of the original ask covers
 - `silently_dropped` - part of the original request has zero evidence AND was never mentioned again
 - `untracked_write` - the Filesystem Sentinel saw a real disk change no tool call accounts for
@@ -56,7 +56,7 @@ If unsure, install the first two with `--with-gate` and say what each one does.
 Every outcome but `verified` and `unverifiable` is a kind of claim-reality gap:
 where what the agent claimed (or was asked) and what the record shows differ. It
 also tags soft cause-hints (`vague-hedge`, `high-specificity-mismatch`,
-`error-in-context`; `run-proves-nothing` for a run with no exit code, `stub-before-unknown` for a stub written where
+`error-in-context`; `run-proves-nothing` for test runs that prove no pass, `stub-before-unknown` for a stub written where
 the file's earlier content is unknown) to help a human recheck a gap after the lower causes (a failed
 tool call, a missed hook event, lost context, a stale claim) - never asserting why,
 because intent is not observable from the outside.

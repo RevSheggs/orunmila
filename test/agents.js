@@ -1879,7 +1879,54 @@ it("FV2 (Fable's check of C1): Copilot's install says the file names this machin
   rmrf(fakeHome);
 });
 
-runAll('agents');
+it("OWE1 (LD497, Fable's final check): install names the Closeout Gate once, never 'The The', with or without --with-gate", () => {
+  const home = tmpHome();
+  const fakeHome = tmpDir();
+  const env = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  for (const extra of [[], ['--with-gate']]) {
+    const work = tmpDir();
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'devin', ...extra], env, cwd: work });
+    assert.strictEqual(r.status, 0, r.stdout);
+    assert.ok(/The Closeout Gate/.test(r.stdout), r.stdout);
+    assert.ok(!/\bThe The\b/i.test(r.stdout), `doubled article with ${extra.join(' ') || 'a plain install'}:\n${r.stdout}`);
+    rmrf(work);
+  }
+  rmrf(home);
+  rmrf(fakeHome);
+});
+
+it("OWE1 (LD497, Fable's final check): a run with no exit code makes a claim unverifiable only where only an exit code shows a pass, and every place that defines unverifiable says so", () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const run0 = (agent) => ({ type: 'command_run', source: 'hook', agent, command: 'npm test', exit_code: null, failed: false, stdout_excerpt: '' });
+  const outcome = (id) => reconcileTurn({ promptText: '', claimText: 'All tests pass.', turnEvents: [run0(id)], sessionTargets: [], strictProof: false }).claims.map((c) => c.outcome);
+  const hooked = agents.listAgents().map((a) => a.id).filter((id) => !agents.getAdapter(id).hookless);
+  const code = hooked.filter((id) => agents.passSignalOf(id) === 'code');
+  assert.ok(code.length > 0 && code.length < hooked.length, 'both kinds exist, so the sentence must be qualified');
+  for (const id of hooked) assert.deepStrictEqual(outcome(id), [code.includes(id) ? 'unverifiable' : 'verified'], id);
+  const PHRASE = 'where only an exit code shows a pass';
+  const defs = {
+    'README.md': (t) => t.split('\n').filter((l) => l.startsWith('| `unverifiable` |')),
+    'docs/GUIDE.md': (t) => t.split('\n').filter((l) => l.startsWith('| `unverifiable` |')),
+    'skills/orunmila/SKILL.md': (t) => t.split('\n').filter((l) => l.startsWith('| `unverifiable` |')),
+    'SKILL.md': (t) => t.split('\n').filter((l) => l.startsWith('- `unverifiable` -') || l.includes('`run-proves-nothing`')),
+    'src/render/terminal.js': (t) => t.split('\n').filter((l) => l.includes("label: 'unverifiable")),
+    'src/render/trail-visual.js': (t) => t.split('\n').filter((l) => l.includes('The claim was too vague to check')),
+  };
+  for (const [file, pick] of Object.entries(defs)) {
+    const lines = pick(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
+    assert.ok(lines.length > 0, `${file}: its definition of unverifiable was not found`);
+    for (const l of lines) assert.ok(!/no exit code/.test(l) || l.includes(PHRASE), `${file}: "no exit code" unqualified:\n${l}`);
+  }
+});
+
+it("OWE1 (LD497): the docs ask for a first real run outside /tmp, the only temp folders Orunmila does not grade, not outside 'a temp folder'", () => {
+  const { isInfrastructurePath } = require('../src/reconcile/matcher');
+  assert.deepStrictEqual(['/tmp/a.js', '/private/tmp/a.js', '/var/tmp/a.js', '/var/folders/x/T/a.js', 'C:/Users/u/AppData/Local/Temp/a.js'].map(isInfrastructurePath), [true, true, false, false, false]);
+  for (const file of ['docs/GUIDE.md', 'CHANGELOG.md']) {
+    const t = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.ok(!t.includes('a temp folder such as /tmp'), `${file} still says "a temp folder such as /tmp"`);
+  }
+});
 
 it("Close-out sweep (2026-12-07): install for an agent the Closeout Gate does not run for says so, and never advises the Claude Code gate; Junie, which picks up hooks in open sessions, is not told to restart", () => {
   const home = tmpHome();
@@ -1901,3 +1948,5 @@ it("Close-out sweep (2026-12-07): install for an agent the Closeout Gate does no
   rmrf(home);
   rmrf(fakeHome);
 });
+
+runAll('agents');

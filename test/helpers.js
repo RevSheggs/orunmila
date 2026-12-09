@@ -135,14 +135,19 @@ function buildMachineOnly(suite, what) {
 // --- tiny test collector ----------------------------------------------------
 
 const tests = [];
+let started = false;
 function it(name, fn) {
-  tests.push({ name, fn });
+  // OWE1 (LD497): runAll walks this list while it grows, so a test registered after runAll ran only because an await
+  // let the rest of the file run first. Such a test now fails, naming the fix, instead of running by luck.
+  if (started) tests.push({ name, fn: () => { throw new Error(`registered after runAll: move "${name}" above runAll`); } });
+  else tests.push({ name, fn });
 }
 
 /** Tests may be sync or return a Promise (for real fs.watch / timer paths). */
 async function runAll(suiteName) {
   let pass = 0;
   let fail = 0;
+  started = true;
   if (suiteName) console.log(`\n# ${suiteName}`);
   for (const t of tests) {
     try {

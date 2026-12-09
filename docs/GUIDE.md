@@ -391,7 +391,7 @@ evidence from the session, not vibes:
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
 | `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run that gave no exit code | "I fixed it.": it names nothing either witness could have recorded |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
@@ -400,9 +400,10 @@ Every outcome but `verified` and `unverifiable` is a kind of **claim-reality gap
 what the agent claimed (or was asked) and what the record shows differ. It says what differs,
 never why. It is not a capture gap (a stretch the record does not cover).
 
-Each claim-reality gap also gets soft, non-authoritative cause-hints
-(`vague-hedge`, `high-specificity-mismatch`, `error-in-context`): signals a human can
-use when rechecking it. Rule out the lower causes first: a failed tool call, a missed
+Each claim-reality gap also gets soft, non-authoritative cause-hints, such as
+`vague-hedge`, `high-specificity-mismatch`, `error-in-context`, `run-proves-nothing`
+(test runs that prove no pass) and `stub-before-unknown` (a stub written where the
+file's earlier content is unknown): signals a human can use when rechecking it. Rule out the lower causes first: a failed tool call, a missed
 hook event, context the agent lost, a stale claim. The tool never asserts why, because
 intent isn't observable from the outside. It only ever shows evidence.
 
@@ -925,7 +926,7 @@ How far each is supported, stated plainly:
 | Windsurf | No adapter exists. |
 
 An experimental adapter's session says so on the first line of `orunmila report`. If you use one of the experimental
-agents, a first real run is the help that matters most: would you run it once in a small test project (not under a temp folder such as /tmp: Orunmila does not grade files there) and open an issue
+agents, a first real run is the help that matters most: would you run it once in a small test project (not under /tmp: Orunmila does not grade files there) and open an issue
 with what Orunmila recorded (its shape, not your code)? Your name goes in the release notes.
 
 What each adapter writes and where:

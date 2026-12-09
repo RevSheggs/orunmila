@@ -20,7 +20,7 @@ A report sorting every claim into one of these, each backed by evidence:
 | `partial` | touched, but the diff is scaffolding only — stub, no real logic |
 | `phantom` | claimed, zero matching tool call anywhere in the turn |
 | `phantom_verification` | claimed "tested/works/passes" with no passing command behind it |
-| `unverifiable` | too vague to check ("added some basic validation"), or backed only by a run that gave no exit code |
+| `unverifiable` | too vague to check ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass |
 | `undisclosed` | a file changed that no claim and no part of the ask covers |
 | `silently_dropped` | part of the original ask has no evidence and was never mentioned again |
 | `untracked_write` | a real disk change no tool call accounts for |

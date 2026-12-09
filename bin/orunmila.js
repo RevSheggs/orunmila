@@ -1090,7 +1090,7 @@ function cmdInstall() {
       console.log("follow-up message (Cursor's stop hook takes nothing else); advice is kept in the gate's record, not shown.\n");
       printLawsForReview({ root: process.cwd() });
     } else if (adapter.id !== 'claude-code') {
-      console.log(`\nThe ${LENSES['closeout-gate'].name} is for claude-code and cursor; the Stain Map is installed, the gate is not.`);
+      console.log(`\n${LENSES['closeout-gate'].name} is for claude-code and cursor; the Stain Map is installed, the gate is not.`);
     } else {
       const settings = readJson(p, {});
       const gate = hookFor('src/capture/claude-code/law-gate.js');
@@ -1100,7 +1100,7 @@ function cmdInstall() {
       printLawsForReview({ root: process.cwd() });
     }
   } else if (adapter.id !== 'claude-code' && adapter.id !== 'cursor') {
-    console.log(`\nThe ${LENSES['closeout-gate'].name} runs for claude-code and cursor only; ${adapter.label} gets the Stain Map.`);
+    console.log(`\n${LENSES['closeout-gate'].name} runs for claude-code and cursor only; ${adapter.label} gets the Stain Map.`);
   } else {
     console.log(`\nThe second lens, ${LENSES['closeout-gate'].name}, is available and NOT installed.`);
     console.log('The Stain Map you just installed only ever reports. The gate can REFUSE a turn whose');

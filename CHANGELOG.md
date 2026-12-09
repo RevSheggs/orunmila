@@ -392,7 +392,7 @@ change in what one means is named in this file first, in its release's upgrading
   marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
   plays apart from Cursor (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot, Grok
   Build) is still experimental, not yet run on a real session. If you use one of these agents, a first real run is the
-  help that matters most: would you run it once in a small test project (not under a temp folder such as /tmp: Orunmila does not grade files there) and open an issue with what Orunmila recorded (its
+  help that matters most: would you run it once in a small test project (not under /tmp: Orunmila does not grade files there) and open an issue with what Orunmila recorded (its
   shape, not your code)? Your name goes in the release notes.
 
 ### Changed

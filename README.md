@@ -201,8 +201,7 @@ It narrows where you need to look; it does not replace the look. The edges to kn
   `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). A session whose record does not
   show the Sentinel watching reads Unproven, never Clean. The event log `orunmila watch` writes its rows to keeps no
   chain: anything running as you can add a row there. The intake's record is chained.
-- With two agent sessions in one folder, the standalone Sentinel cannot tell their changes apart; the intake's record
-  can.
+- With two agent sessions in one folder, the standalone Sentinel cannot tell their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.
 
 Every limit, and the known defects with their status: [What it cannot see](docs/GUIDE.md#what-it-cannot-see) in the

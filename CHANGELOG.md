@@ -31,6 +31,7 @@ change in what one means is named in this file first, in its release's upgrading
 - With strict proof enabled, a passing test run remains in the record, but a
   later hook-recorded write in the same turn makes it stale for closeout.
   The gate names the write and the Stain Map shows both pieces of evidence.
+- Do not treat a successful file read as a successful change when evaluating an updated-file claim.
 
 ## [1.1.1] — 2026-12-04
 

@@ -37,6 +37,7 @@
  * commands whose target overlaps the claim.
  */
 
+const { posix, win32 } = require('path');
 const { basename, extractTargets } = require('./task-extractor');
 const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
@@ -142,6 +143,81 @@ function eventsMentioning(turnEvents, claim) {
   const effective = pathTargets.length === 0 || anyPathMatched ? targets : pathTargets;
 
   return turnEvents.filter((e) => effective.some((t) => targetMatchesEvent(t, e)));
+}
+
+const windowsPath = (value) => /^[a-z]:[\\/]/i.test(value) || /^[\\/]{2}[^\\/]+[\\/][^\\/]+/.test(value);
+const observedPath = (value) => windowsPath(value)
+  ? win32.normalize(value).replace(/\\/g, '/').toLowerCase()
+  : posix.normalize(value.replace(/\\/g, '/'));
+const absolutePath = (value) => value.startsWith('/') || windowsPath(value);
+
+function cwdOf(event) {
+  if (typeof event.cwd !== 'string' || !event.cwd) return null;
+  const cwd = observedPath(event.cwd);
+  return absolutePath(cwd) ? cwd : null;
+}
+
+function fromRoot(value, root) {
+  const name = observedPath(value);
+  return absolutePath(name) || !root ? name : observedPath(root + '/' + name);
+}
+
+const qualifiedPath = (target) => /[\\/]/.test(target.raw || target.value);
+
+function receiptPath(event, root) {
+  return fromRoot(event.resolved_path || event.path, cwdOf(event) || root);
+}
+
+function namedFileMatches(event, target, root) {
+  if (typeof event.path !== 'string' || !event.path) return false;
+  const raw = target.raw || target.value;
+  const seen = receiptPath(event, root);
+  if (!qualifiedPath(target)) {
+    return target.value.includes('.') ? basename(seen) === (windowsPath(seen) ? raw.toLowerCase() : raw) : targetMatchesEvent(target, event);
+  }
+  const named = fromRoot(raw, root);
+  return named === seen || (absolutePath(observedPath(raw)) && named === observedPath(event.path));
+}
+
+function namedFileEvidence(events, targets) {
+  const prompt = events.find((event) => event.type === 'user_prompt' && cwdOf(event));
+  const roots = new Set(events.map(cwdOf).filter(Boolean));
+  const root = prompt ? cwdOf(prompt) : roots.size === 1 ? roots.values().next().value : null;
+  const evidence = new Set();
+  let failed = false;
+  let supported = true;
+  for (const target of targets) {
+    const observed = events.filter((event) =>
+      (event.type === 'file_write' || event.type === 'file_read') && namedFileMatches(event, target, root));
+    const writes = observed.filter((event) => event.type === 'file_write');
+    for (const event of observed) evidence.add(event);
+    if (!writes.length && qualifiedPath(target)) {
+      const named = observedPath(target.raw || target.value);
+      // A component suffix can identify a possible receipt without proving
+      // the identity of a relative path resolved from a different folder.
+      if (!absolutePath(named)) {
+        for (const event of events) {
+          if (!['file_read', 'file_write'].includes(event.type) || typeof event.path !== 'string' || !event.path) continue;
+          const eventRoot = cwdOf(event);
+          const seen = receiptPath(event, root);
+          if (root) {
+            if (event.type !== 'file_write' || event.failed === true) continue;
+            if (eventRoot !== root && !seen.startsWith(root.endsWith('/') ? root : root + '/')) continue;
+          } else if (eventRoot) continue;
+          const suffix = windowsPath(seen) ? named.toLowerCase() : named;
+          if (!suffix.startsWith('../') && absolutePath(seen) && seen.endsWith('/' + suffix)) evidence.add(event);
+        }
+      }
+    }
+    const paths = new Set(observed.map((event) => receiptPath(event, root)));
+    const distinct = !qualifiedPath(target) && paths.size > 1;
+    const pass = !distinct && writes.some((event) => event.failed !== true);
+    if (!pass) {
+      supported = false;
+      if (!distinct && writes.some((event) => event.failed === true)) failed = true;
+    }
+  }
+  return { evidence: [...evidence], supported, failed };
 }
 
 // PR numbers are scoped to a repository and host. A qualified claim needs a
@@ -288,6 +364,19 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'unverifiable', causeHints: ['vague-hedge'], evidence: [] };
   }
 
+  const paths = (fileAndPr ? extractTargets(withoutPrUrls(claim.text)) : targetsOf(claim))
+    .filter((target) => target.kind === 'path');
+  const changingFile = fileAndPr || ((claim.verbs || []).length > 0 && !claim.inheritedTargets && paths.length > 0);
+  if (changingFile) {
+    const { evidence, supported, failed } = namedFileEvidence(turnEvents, paths);
+    if (supported) return { provenance: 'receipt_matches', causeHints: [], evidence: [...evidence, ...(fileAndPr ? prEarly.evidence : [])] };
+    if (failed) return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence };
+    if (evidence.length || detached) {
+      return { provenance: 'unverifiable', causeHints: detached ? ['evidence-detached'] : [], evidence };
+    }
+    const causeHints = claim.hedged ? ['vague-hedge'] : ['high-specificity-mismatch'];
+    return { provenance: 'not_sent', causeHints, evidence: [] };
+  }
   const matches = eventsMentioning(turnEvents, claim);
 
   if (!matches.length) {

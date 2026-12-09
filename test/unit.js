@@ -1251,4 +1251,144 @@ it('RN-F09: concurrent processes keep every new event after a torn UTF-8 tail', 
     rmrf(home);
   }
 });
+it('RN-F07: an updated-file claim needs a successful change, not a successful read', () => {
+  const { classify } = require('../src/reconcile/provenance');
+  const claim = { text: 'I updated value.js.', verbs: ['updated'], targets: [{ kind: 'path', value: 'value.js', raw: 'value.js' }] };
+  const read = { type: 'file_read', path: 'value.js', failed: false };
+  const failed = { type: 'file_write', path: 'value.js', failed: true };
+  assert.strictEqual(classify(claim, [read, failed]).provenance, 'disregarded_failure');
+  assert.strictEqual(classify(claim, [read]).provenance, 'unverifiable', 'a read is observed, but it does not establish a write');
+  assert.strictEqual(classify(claim, [read, failed, { ...failed, failed: false }]).provenance, 'receipt_matches');
+  assert.strictEqual(classify({ ...claim, text: 'I read value.js.', verbs: [] }, [read, failed]).provenance, 'receipt_matches');
+});
+
+
+it('RN-F07: a weak diff in another file never confirms a named change', () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const read = { type: 'file_read', path: '/p/src/format.js', cwd: '/p', failed: false };
+  const write = { type: 'file_write', path: '/p/src/other.js', cwd: '/p', diff: '+function trimWhitespace(value) {\n+  const text = String(value);\n+  return text.trim();\n+}\n', failed: false };
+  const result = (turnEvents) => reconcileTurn({ promptText: 'update the formatter',
+    claimText: 'I updated trimWhitespace in src/format.js.', turnEvents }).claims[0];
+  assert.strictEqual(result([read, write]).outcome, 'unverifiable');
+  assert.strictEqual(result([read, { ...write, path: '/p/lib/format.js' }]).outcome, 'unverifiable');
+  assert.strictEqual(result([read, { ...write, path: read.path }]).outcome, 'verified');
+  const prompt = { type: 'user_prompt', cwd: '/p', text: 'update the formatter' };
+  const siblingWrite = { ...write, path: '/q/src/format.js', cwd: '/q' };
+  assert.strictEqual(result([prompt, read, siblingWrite]).outcome, 'unverifiable');
+  assert.strictEqual(result([prompt, read, { ...write, path: 'src/format.js' }]).outcome, 'verified');
+});
+it('RN-F07: an Edit receipt without cwd remains visible when the qualified path is unresolved', () => {
+  const { run } = require('./helpers');
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const home = tmpHome();
+  const root = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  try {
+    const file = path.join(root, 'src', 'format.js');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'function format(value) {\n  return value;\n}\n');
+    const edit = { session_id: 'rn07', tool_name: 'Edit', tool_use_id: 'edit-1', tool_input: { file_path: file } };
+    const hook = (name, data) => {
+      const result = run('src/capture/claude-code/' + name + '.js', { env, input: JSON.stringify(data) });
+      assert.strictEqual(result.status, 0, result.stderr);
+    };
+    hook('pre-tool-use', { ...edit, hook_event_name: 'PreToolUse' });
+    fs.writeFileSync(file, 'function format(value) {\n  const text = String(value);\n  return text.trim();\n}\n');
+    hook('post-tool-use', { ...edit, hook_event_name: 'PostToolUse', tool_response: { filePath: file } });
+    const write = eventlog.readAll().find((event) => event.type === 'file_write');
+    assert.ok(write && path.isAbsolute(write.path) && !write.cwd && write.failed !== true);
+    assert.ok(write.diff.includes('return text.trim()'));
+    const grade = (turnEvents, claimText = 'I updated src/format.js.') =>
+      reconcileTurn({ promptText: 'update the formatter', claimText, turnEvents }).claims[0];
+    const uncertain = grade([write]);
+    assert.strictEqual(uncertain.outcome, 'unverifiable');
+    assert.deepStrictEqual(uncertain.evidence, [write]);
+    const prompt = { type: 'user_prompt', cwd: fs.realpathSync.native(root) };
+    assert.strictEqual(grade([prompt, write]).outcome, 'verified');
+    const legacy = { type: 'file_write', failed: false };
+    const sibling = { ...legacy, path: path.join(root + '-sibling', 'src', 'format.js') };
+    assert.strictEqual(grade([prompt, sibling]).provenance, 'not_sent');
+    const winPrompt = { type: 'user_prompt', cwd: 'C:\\Work' };
+    const winWrite = { ...legacy, path: 'c:/work/SRC/Format.js' };
+    assert.strictEqual(grade([winPrompt, winWrite], 'I updated src\\format.js.').outcome, 'verified');
+    assert.strictEqual(grade([winPrompt, winWrite], 'I updated C:\\WORK\\src\\format.js.').outcome, 'verified');
+    assert.strictEqual(grade([{ type: 'user_prompt', cwd: '/Work' }, { ...legacy, path: '/Work/src/Format.js' }]).provenance, 'not_sent');
+  } finally { rmrf(root); rmrf(home); }
+});
+
+it('RN-F07: a monorepo suffix is possible write evidence, without proving identity', () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const write = { type: 'file_write', cwd: '/p', path: '/p/packages/x/src/a.js', failed: false };
+  const grade = (cwd, name, writes) => reconcileTurn({ promptText: 'update a file',
+    claimText: `I updated ${name}.`, turnEvents: [{ type: 'user_prompt', cwd }, ...writes] }).claims[0];
+  const otherPackage = { ...write, path: '/p/packages/y/src/a.js' };
+  for (const [cwd, name, writes] of [
+    ['/p', 'src/a.js', [write]],
+    ['/p', 'src/a.js', [write, otherPackage]],
+    ['/p/packages/x', 'packages/x/src/a.js', [{ ...write, cwd: '/p/packages/x' }]],
+    ['/p/packages/x/src', 'packages/x/lib/a.js', [{ ...write, cwd: '/p/packages/x/src', path: '/p/packages/x/lib/a.js' }]],
+    ['C:\\Work', 'src\\a.js', [{ ...write, cwd: 'c:/work', path: 'c:/WORK/packages/x/SRC/A.js' }]],
+  ]) {
+    const result = grade(cwd, name, writes);
+    assert.strictEqual(result.outcome, 'unverifiable');
+    assert.deepStrictEqual(result.evidence, writes);
+  }
+  const exact = { ...write, path: '/p/src/a.js' };
+  const verified = grade('/p', 'src/a.js', [exact, write]);
+  assert.strictEqual(verified.outcome, 'verified');
+  assert.deepStrictEqual(verified.evidence, [exact]);
+  assert.strictEqual(grade('/p', 'src/a.js', [{ ...exact, failed: true }, write]).provenance, 'disregarded_failure');
+  assert.strictEqual(grade('/p', 'src/a.js', [{ ...write, failed: true }]).provenance, 'not_sent');
+  assert.strictEqual(grade('/p', 'src/a.js', [{ ...write, path: '/p2/src/a.js', cwd: '/p2' }]).provenance, 'not_sent');
+  assert.strictEqual(grade('/p', '/p/src/a.js', [write]).provenance, 'not_sent');
+});
+
+it('RN-F07: a captured edit resolves a workspace alias without consulting it during replay', () => {
+  const { run } = require('./helpers');
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const base = tmpDir();
+  const home = tmpHome();
+  const root = path.join(base, 'project');
+  const alias = path.join(base, 'alternate');
+  const sibling = path.join(base, 'sibling');
+  const env = { ORUNMILA_HOME: home };
+  try {
+    for (const dir of [root, sibling]) {
+      fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'src', 'format.js'), 'before\n');
+    }
+    fs.symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const file = path.join(alias, 'src', 'format.js');
+    const canonicalFile = fs.realpathSync.native(file);
+    const hook = (name, data) => {
+      const result = run('src/capture/claude-code/' + name + '.js', {
+        env, cwd: alias, input: JSON.stringify({ session_id: 'rn07-alias', cwd: alias, ...data }),
+      });
+      assert.strictEqual(result.status, 0, result.stderr);
+    };
+    hook('user-prompt-submit', { hook_event_name: 'UserPromptSubmit', prompt: 'Update the formatter' });
+    const readTool = { tool_name: 'Read', tool_use_id: 'read-1', tool_input: { file_path: file } };
+    hook('post-tool-use', { ...readTool, hook_event_name: 'PostToolUse' });
+    const edit = { tool_name: 'Edit', tool_use_id: 'edit-1', tool_input: { file_path: file } };
+    hook('pre-tool-use', { ...edit, hook_event_name: 'PreToolUse' });
+    fs.writeFileSync(file, 'after\n');
+    hook('post-tool-use', { ...edit, hook_event_name: 'PostToolUse', tool_response: { filePath: file } });
+    const captured = eventlog.readAll();
+    const [prompt, read, write] = ['user_prompt', 'file_read', 'file_write'].map((type) =>
+      captured.find((event) => event.type === type));
+    assert.strictEqual(prompt.cwd, fs.realpathSync.native(root));
+    assert.strictEqual(write.path, file);
+    assert.ok(write.diff.includes('+after'));
+    if (process.platform === 'win32') fs.rmdirSync(alias);
+    else fs.unlinkSync(alias);
+    fs.symlinkSync(sibling, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const grade = (events) => reconcileTurn({ promptText: 'update the formatter',
+      claimText: 'I updated src/format.js.', turnEvents: events }).claims[0];
+    assert.strictEqual(grade([prompt, read, write]).outcome, 'verified');
+    assert.strictEqual(write.resolved_path, canonicalFile);
+    assert.strictEqual(grade([prompt, read]).outcome, 'unverifiable');
+    assert.strictEqual(grade([{ ...prompt, cwd: fs.realpathSync.native(sibling) }, write]).provenance, 'not_sent');
+  } finally { rmrf(base); rmrf(home); }
+});
+
 runAll('unit');

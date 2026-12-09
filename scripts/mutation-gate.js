@@ -2471,7 +2471,7 @@ const MUTANTS = [
     from: " && !/^[A-Za-z]:\\//.test(p)) p = p.toLowerCase();", to: ') p = p.toLowerCase();',
     fails: ['W3b: a claim path'] },
   { id: 'W3b-3 the claim reader drops a drive letter', file: 'src/reconcile/task-extractor.js', test: 'test/conflicts.js',
-    from: '(?:\\b[A-Za-z]:(?=\\/))?', to: '',
+    from: '(?:\\b[A-Za-z]:(?=[\\\\/]))?', to: '',
     fails: ['W3b: a claim path'] },
   { id: "W3b-4 a root of / does not hold a Windows folder", file: 'src/opon/intake/overlap.js', test: 'test/overlap.js',
     from: " || parent === '' || ", to: ' || ',
@@ -5349,6 +5349,55 @@ MUTANTS.push({
   "fails": [
     "RN-F05: compound file and landing assertions"
   ]
+});
+
+MUTANTS.push({
+  "id": "RN-F07 regression restored",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/unit.js",
+  "from": "const writes = observed.filter((event) => event.type === 'file_write');",
+  "to": "const writes = observed;",
+  "fails": [
+    "RN-F07:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F07 discard plausible receipts when cwd is absent",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/unit.js",
+  "from": "if (!writes.length && qualifiedPath(target)) {",
+  "to": "if (false) {",
+  "fails": [
+    "RN-F07: an Edit receipt without cwd"
+  ]
+});
+
+MUTANTS.push({
+  id: 'RN-F07 drop plausible writes for monorepo paths',
+  file: 'src/reconcile/provenance.js',
+  test: 'test/unit.js',
+  from: 'if (!writes.length && qualifiedPath(target)) {',
+  to: 'if (!root && !writes.length && qualifiedPath(target)) {',
+  fails: ['RN-F07: a monorepo suffix'],
+});
+
+MUTANTS.push({
+  id: 'RN-F07 drop the capture-time file alias',
+  file: 'src/reconcile/provenance.js',
+  test: 'test/unit.js',
+  from: 'return fromRoot(event.resolved_path || event.path, cwdOf(event) || root);',
+  to: 'return fromRoot(event.path, cwdOf(event) || root);',
+  fails: ['RN-F07: a captured edit resolves a workspace alias'],
+});
+
+MUTANTS.push({
+  id: 'RN-F07 count a Sentinel alias as a separate path from the hook receipt',
+  file: 'src/capture/fs-sentinel/index.js',
+  test: 'test/watch-standalone.js',
+  from: '      ...fileAlias(absPath),',
+  to: '',
+  fails: ['the Quickstart route end to end'],
 });
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

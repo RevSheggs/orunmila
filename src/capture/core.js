@@ -17,6 +17,7 @@
  */
 
 const fs = require('fs');
+const { fileAlias } = require('./file-alias');
 const path = require('path');
 const { append, readTurn, TYPES, dataDir } = require('../store/eventlog');
 const { unifiedDiff } = require('../reconcile/difftool');
@@ -217,7 +218,7 @@ function handlePostTool(payload, adapter) {
     if (kinds.length) event.redactions = kinds;
     const cwd = realCwd(payload, adapter);
     if (cwd) event.cwd = cwd; // W-D3
-    append(event);
+    append(Object.assign(event, fileAlias(filePath, cwd)));
     try {
       fs.rmSync(cacheSlot(sessionId, filePath), { force: true });
     } catch {
@@ -253,7 +254,10 @@ function handlePostTool(payload, adapter) {
         event.read_range = r.range;
       }
     }
-    append(event);
+    const alias = kind === 'read' && !listing && adapter.fields.filePath(input)
+      ? fileAlias(filePath, realCwd(payload, adapter))
+      : {};
+    append(Object.assign(event, alias));
   } else if (kind === 'command') {
     let full = adapter.fields.stdout(response) + (adapter.fields.stderr(response) ? '\n' + adapter.fields.stderr(response) : '');
     // Exit code from the response if present; otherwise, if the payload itself

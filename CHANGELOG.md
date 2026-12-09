@@ -85,7 +85,8 @@ change in what one means is named in this file first, in its release's upgrading
   `exit_unknown_commands` (in the finding's JSON; its block text is the finding's sentence only). A run with a stated code reads as before. The agents new in this release that state no code
   (Junie when a command times out, Devin, Augment, GitHub Copilot, Grok Build) are read the same way. Claude Code's and Qoder's success hooks fire only
   for a call that did not fail, so their code-less runs pass as before, and a Qoder run now passes the strict proof
-  too (`ORUNMILA_STRICT_PROOF=1`), as Claude Code's does.
+  too (`ORUNMILA_STRICT_PROOF=1`), as Claude Code's does. Factory Droid, new in this release, is read as they are: its
+  docs say its success hook does not fire for a call that ends in an error (assumed: a command that exits non-zero).
 
 ### Added
 

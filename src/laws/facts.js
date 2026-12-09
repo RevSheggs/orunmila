@@ -84,7 +84,7 @@ function isPiped(command) {
  * The exit status as the record holds it. A number is the code. A missing code
  * is a failure when capture flagged one; otherwise it is a pass only for an agent
  * whose success hook is its pass signal (Claude Code, whose hooks report a
- * passing command with no code, N7; Qoder, N2b), and unknown for every other.
+ * passing command with no code, N7; Qoder, N2b; Factory Droid, N4), and unknown for every other.
  */
 function status(e) {
   if (typeof e.exit_code === 'number') return e.exit_code === 0 ? 'pass' : `fail, exit ${e.exit_code}`;

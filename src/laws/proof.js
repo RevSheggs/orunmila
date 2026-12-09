@@ -16,8 +16,9 @@
  *   - one of its steps is a test runner (facts.js RUNNERS, the same list the
  *     facts line uses);
  *   - the record holds a pass for the line, after the adapter's translation
- *     (Claude Code reports a passing command with no code; for any other agent
- *     a missing code is unknown, and unknown proves nothing);
+ *     (Claude Code, Qoder and Factory Droid report a passing command with no
+ *     code, by a success hook that fires only for a call that did not fail; for
+ *     any other agent a missing code is unknown, and unknown proves nothing);
  *   - nothing after the runner decides the line's status: a later `;`, `||`
  *     or new line does, `&&` does not (it runs only after a pass);
  *   - the runner was certain to run: a `||` before it means it may not have;

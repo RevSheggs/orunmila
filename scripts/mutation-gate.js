@@ -9178,6 +9178,11 @@ MUTANTS.push(
   {"id": "CASE16-9 a temp file's odù keeps the temp file's spelling", "file": "src/opon/settle/engine.js", "test": "test/settle.js", "from": "        else delete target.as_written;\n        key = `file:${target.path}`;", "to": "        key = `file:${target.path}`;", "fails": ["CASE16: an editor's temp file"]},
 );
 
+// OWE3 (LD505): the upgrading note names every agent whose success hook is its pass signal
+MUTANTS.push(
+  {"id": "OWE3-1 the upgrading note leaves out an agent whose code-less run passes", "file": "CHANGELOG.md", "test": "test/agents.js", "from": "as Claude Code's does. Factory Droid, new in this release,", "to": "as Claude Code's does. An agent new in this release,", "fails": ["OWE3 (LD505): the upgrading note"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

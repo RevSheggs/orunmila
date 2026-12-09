@@ -31,7 +31,7 @@ function fakeClock() {
 }
 
 /** A router over a throwaway home and project; `opts` override its options. */
-function withRouter(fn, opts = {}) {
+function withRouter(fn, { createRouterAs = createRouter, ...opts } = {}) {
   return () => {
     const base = tmpDir();
     const home = path.join(base, 'home');
@@ -39,7 +39,7 @@ function withRouter(fn, opts = {}) {
     fs.mkdirSync(path.join(project, 'src'), { recursive: true });
     const clock = fakeClock();
     const make = (more = {}) =>
-      createRouter({ home, clock, checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: KEY, hookSettingsFor: () => [], ...opts, ...more });
+      createRouterAs({ home, clock, checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: KEY, hookSettingsFor: () => [], ...opts, ...more });
     try {
       fn({ router: make(), make, home, project, clock, dir: (id) => path.join(home, 'sessions', id) });
     } finally {
@@ -298,19 +298,45 @@ it(
   }),
 );
 
+/**
+ * RN-CASE (the 1.2.0 release's mutation gate on Linux, run 48359759555): the router loaded afresh with the case probe
+ * answering `ci`, so a test holds the case rule on every OS. Before, the test asked the real file system, and Linux's
+ * counts case, so on Linux the folded branch never ran and a mutant that drops the spelling survived there.
+ */
+function routerWithCaseRule(ci) {
+  const paths = require('../src/opon/intake/paths');
+  const file = require.resolve('../src/opon/intake/router');
+  const real = paths.isCaseInsensitive;
+  const kept = require.cache[file];
+  delete require.cache[file];
+  paths.isCaseInsensitive = () => ci;
+  try {
+    return require('../src/opon/intake/router').createRouter; // it takes the probe when it loads
+  } finally {
+    paths.isCaseInsensitive = real;
+    if (kept) require.cache[file] = kept;
+    else delete require.cache[file];
+  }
+}
+
 it(
   'CASE16 at the router: where case is folded, the mark keeps the path as the agent wrote it beside the folded key; where case counts, there is no such field',
-  withRouter(({ router, project, dir }) => {
-    fs.writeFileSync(path.join(project, 'src', 'A.ts'), 'x\n');
-    const p = cc(project);
-    router.payload(p.post('Read', { file_path: './src/A.ts' }, {}, 'r1'));
-    router.payload(p.post('Read', { file_path: './src/a.ts' }, {}, 'r2'));
-    const [a, b] = marks(dir('ses_r1'));
-    if (isCaseInsensitive(project)) {
-      assert.deepStrictEqual(a.target, { kind: 'file', path: 'src/a.ts', as_written: 'src/A.ts' });
-      assert.deepStrictEqual(b.target, { kind: 'file', path: 'src/a.ts' }, 'written as the key: no field');
-    } else assert.deepStrictEqual([a.target, 'as_written' in b.target], [{ kind: 'file', path: 'src/A.ts' }, false]);
-  }),
+  () => {
+    // RN-CASE: both rules on every OS, the session's probe answering each way.
+    for (const ci of [true, false]) {
+      withRouter(({ router, project, dir }) => {
+        fs.writeFileSync(path.join(project, 'src', 'A.ts'), 'x\n');
+        const p = cc(project);
+        router.payload(p.post('Read', { file_path: './src/A.ts' }, {}, 'r1'));
+        router.payload(p.post('Read', { file_path: './src/a.ts' }, {}, 'r2'));
+        const [a, b] = marks(dir('ses_r1'));
+        if (ci) {
+          assert.deepStrictEqual(a.target, { kind: 'file', path: 'src/a.ts', as_written: 'src/A.ts' }, 'folded: the spelling kept');
+          assert.deepStrictEqual(b.target, { kind: 'file', path: 'src/a.ts' }, 'written as the key: no field');
+        } else assert.deepStrictEqual([a.target, 'as_written' in b.target], [{ kind: 'file', path: 'src/A.ts' }, false], 'case counts: no field');
+      }, { createRouterAs: routerWithCaseRule(ci) })();
+    }
+  },
 );
 
 it(

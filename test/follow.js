@@ -21,13 +21,34 @@ const { nowMono } = require('../src/opon/intake/mono');
 
 const SRC = path.join(__dirname, '..', 'src');
 
-function setup(over = {}) {
+/**
+ * RN-CASE (the 1.2.0 release's mutation gate on Linux, run 48359759555): the router loaded afresh with the case probe
+ * answering `ci`, so a test holds the case rule on every OS. Before, the tests asked the real file system, and Linux's
+ * counts case, so on Linux the rule was never exercised and two mutants that drop it survived there.
+ */
+function routerWithCaseRule(ci) {
+  const paths = require('../src/opon/intake/paths');
+  const file = require.resolve('../src/opon/intake/router');
+  const real = paths.isCaseInsensitive;
+  const kept = require.cache[file];
+  delete require.cache[file];
+  paths.isCaseInsensitive = () => ci;
+  try {
+    return require('../src/opon/intake/router').createRouter; // it takes the probe when it loads
+  } finally {
+    paths.isCaseInsensitive = real;
+    if (kept) require.cache[file] = kept;
+    else delete require.cache[file];
+  }
+}
+
+function setup(over = {}, make = createRouter) {
   const base = fs.realpathSync(tmpDir());
   const root = path.join(base, 'project');
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   fs.mkdirSync(path.join(root, 'src'));
   const home = path.join(base, 'home');
-  const router = createRouter({ home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: Buffer.alloc(32, 3), hookSettingsFor: () => [], sentinel: true, watchRows: true, ...over });
+  const router = make({ home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: Buffer.alloc(32, 3), hookSettingsFor: () => [], sentinel: true, watchRows: true, ...over });
   const marks = (id) => checkLog(path.join(home, 'sessions', id), 'raw').records.map((r) => r.rec).slice(1);
   const rows = (id) => marks(id).filter((m) => m.target && m.target.name === 'sentinel');
   return { base, root, home, router, marks, rows, done: () => (router.stop('test'), rmrf(base)) };
@@ -129,18 +150,19 @@ it('#22: on a file system that ignores case, the home folder and the project are
 });
 
 it('#22: the router asks with the session\'s own case rule: the home folder, named in another case, is not followed where the file system ignores case', () => {
-  const { isCaseInsensitive } = require('../src/opon/intake/paths');
-  const homeDir = fs.realpathSync(tmpDir());
-  const ci = isCaseInsensitive(homeDir);
-  const t = setup({ followOutside: true, outsideHome: homeDir.toUpperCase() });
-  try {
-    prompt(t, 'ses_case');
-    write(t, 'ses_case', path.join(homeDir, 'notes.md'), 'one');
-    const followed = t.rows('ses_case').filter((m) => m.says === 'started' && m.detail.watched_as === 'followed').map((m) => m.detail.root);
-    assert.deepStrictEqual(followed, ci ? [] : [homeDir], `case ignored: ${ci}`);
-  } finally {
-    t.done();
-    rmrf(homeDir);
+  // RN-CASE: both rules on every OS, the session's probe answering each way, so the rule is held where case counts too.
+  for (const ci of [true, false]) {
+    const homeDir = fs.realpathSync(tmpDir());
+    const t = setup({ followOutside: true, outsideHome: homeDir.toUpperCase() }, routerWithCaseRule(ci));
+    try {
+      prompt(t, 'ses_case');
+      write(t, 'ses_case', path.join(homeDir, 'notes.md'), 'one');
+      const followed = t.rows('ses_case').filter((m) => m.says === 'started' && m.detail.watched_as === 'followed').map((m) => m.detail.root);
+      assert.deepStrictEqual(followed, ci ? [] : [homeDir], `case ignored: ${ci}`);
+    } finally {
+      t.done();
+      rmrf(homeDir);
+    }
   }
 });
 

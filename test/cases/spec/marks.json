@@ -1,5 +1,34 @@
 {
   "good": {
+    "hook_created_file_folded": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 7,
+      "source": "hook",
+      "agent": "claude-code",
+      "turn": "t3",
+      "sub_agent": null,
+      "observed_at": "2026-11-16T09:00:00.123Z",
+      "mono_ns": "5000000000",
+      "target": {
+        "kind": "file",
+        "path": "readme.md",
+        "as_written": "README.md"
+      },
+      "says": "created",
+      "detail": {
+        "tool": "Write",
+        "exit_status": "pass",
+        "size": 12,
+        "fingerprint": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+        "lines_added": 1,
+        "lines_removed": 0,
+        "diff_ref": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+      },
+      "cause_hint": "toolu_02",
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
     "sentinel_modified": {
       "schema_version": 1,
       "session_id": "ses_test_0001",
@@ -3976,6 +4005,8 @@
     {"name": "who sent a prompt, given as something other than text (S5c)", "from": "hook_prompted_with_source", "set": {"/detail/prompt_source": 7}, "unset": [], "error": {"path": "/detail/prompt_source", "keyword": "type"}},
     {"name": "who sent a prompt, given empty (S5c)", "from": "hook_prompted_with_source", "set": {"/detail/prompt_source": ""}, "unset": [], "error": {"path": "/detail/prompt_source", "keyword": "minLength"}},
     {"name": "who sent a prompt, named on a mark that is not a prompt (S5c)", "from": "claim_from_transcript", "set": {"/detail/prompt_source": "user"}, "unset": [], "error": {"path": "/says", "keyword": "const"}},
-    {"name": "a sender lookup reason the intake does not write (FV1)", "from": "process_tampered_unnamed", "set": {"/detail/sender_lookup": "slow"}, "unset": [], "error": {"path": "/detail/sender_lookup", "keyword": "enum"}}
+    {"name": "a sender lookup reason the intake does not write (FV1)", "from": "process_tampered_unnamed", "set": {"/detail/sender_lookup": "slow"}, "unset": [], "error": {"path": "/detail/sender_lookup", "keyword": "enum"}},
+    {"name": "/target/as_written of the wrong type (CASE16)", "from": "hook_created_file_folded", "set": {"/target/as_written": null}, "unset": [], "error": {"path": "/target/as_written", "keyword": "type"}},
+    {"name": "/target/as_written empty (CASE16)", "from": "hook_created_file_folded", "set": {"/target/as_written": ""}, "unset": [], "error": {"path": "/target/as_written", "keyword": "minLength"}}
   ]
 }

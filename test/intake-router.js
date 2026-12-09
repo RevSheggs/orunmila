@@ -299,6 +299,21 @@ it(
 );
 
 it(
+  'CASE16 at the router: where case is folded, the mark keeps the path as the agent wrote it beside the folded key; where case counts, there is no such field',
+  withRouter(({ router, project, dir }) => {
+    fs.writeFileSync(path.join(project, 'src', 'A.ts'), 'x\n');
+    const p = cc(project);
+    router.payload(p.post('Read', { file_path: './src/A.ts' }, {}, 'r1'));
+    router.payload(p.post('Read', { file_path: './src/a.ts' }, {}, 'r2'));
+    const [a, b] = marks(dir('ses_r1'));
+    if (isCaseInsensitive(project)) {
+      assert.deepStrictEqual(a.target, { kind: 'file', path: 'src/a.ts', as_written: 'src/A.ts' });
+      assert.deepStrictEqual(b.target, { kind: 'file', path: 'src/a.ts' }, 'written as the key: no field');
+    } else assert.deepStrictEqual([a.target, 'as_written' in b.target], [{ kind: 'file', path: 'src/A.ts' }, false]);
+  }),
+);
+
+it(
   'test 54, mark side: a .env change is recorded with a keyed fingerprint and no diff, and its values reach no file in the session folder',
   withRouter(({ router, project, dir }) => {
     const env = path.join(project, '.env');

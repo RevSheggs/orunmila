@@ -662,6 +662,8 @@ function createRouter(o) {
     const target = { ...m.target, path: n.path };
     if (n.outside) target.outside = true;
     else delete target.outside;
+    if (n.as_written) target.as_written = n.as_written; // CASE16: the spelling as written, beside the folded key
+    else delete target.as_written;
     return { ...m, target };
   }
 

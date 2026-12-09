@@ -357,6 +357,12 @@
           "$comment": "brief v4 line 345 (open point P2, decided 2026-11-16)",
           "type": "boolean"
         },
+        "as_written": {
+          "description": "Where the file system ignores case and `path` was folded to lower case, the path inside the project as the source wrote it (`README.md` beside `readme.md`), for showing it. Absent where nothing was folded, where case counts, and for a path outside the project, whose `path` keeps its spelling. `path` stays the key.",
+          "$comment": "agent's choice: CASE16 (2026-12-09)",
+          "type": "string",
+          "minLength": 1
+        },
         "text": { "description": "A command targets `{ \"kind\": \"command\", \"text\": ... }`. Orunmila writes the command line exactly as the agent's tool was given it (Bash's `command`), redacted.", "$comment": "brief v3 line 259", "type": "string" },
         "id": {
           "description": "A turn, target `{ \"kind\": \"turn\", \"id\": ... }`. The session itself, `{ \"kind\": \"session\", \"id\": ... }`, with its session id.",

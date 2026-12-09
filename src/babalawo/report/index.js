@@ -189,9 +189,10 @@ function witnessGap(odus, { watch = undefined } = {}) {
     else if (g && sw.status === 'out_of_scope') c.glove_only_outside++;
     else if (g) c.glove_only_inside++;
     else c.neither++;
-    const name = String(o.target.path);
+    const name = String(o.target.path); // the key: folded where the file system ignores case
+    const shown = typeof o.target.as_written === 'string' && o.target.as_written ? o.target.as_written : name; // CASE16
     if (!g && !cause) {
-      j.unexplained.push(name);
+      j.unexplained.push(shown);
       continue;
     }
     if (sw.status === 'out_of_scope') {
@@ -203,10 +204,10 @@ function witnessGap(odus, { watch = undefined } = {}) {
     if (s) {
       j.inside++;
       j.both++;
-    } else if (noRows || unprovenAt.has(name)) j.unproven.push(name);
+    } else if (noRows || unprovenAt.has(name)) j.unproven.push(shown);
     else {
       j.inside++;
-      (sw.status === 'down' ? j.down : j.missed).push(name);
+      (sw.status === 'down' ? j.down : j.missed).push(shown);
     }
   }
   if (j.inside) j.percent = j.both === j.inside ? 100 : Math.floor((1000 * j.both) / j.inside) / 10;

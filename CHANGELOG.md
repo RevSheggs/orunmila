@@ -155,6 +155,12 @@ change in what one means is named in this file first, in its release's upgrading
   - A join cannot show which process wrote a file, that a session was live, or which of two disagreeing records is
     wrong.
   It adds no format. `npm test` holds each fact in it against the code or schema it comes from (spec, SPEC-NOTE).
+- **On a file system that ignores case (macOS, Windows), the joint sentence names a file as it was written**
+  (CASE16): `README.md`, not `readme.md`. Orunmila still folds the path to lower case to key the file, so two
+  spellings stay one target, and now keeps the spelling it was given beside the key, in a new optional
+  `target.as_written` on marks and odù. It is absent where nothing was folded, where case counts (Linux), and for a
+  path outside the project, which keeps its real path already; an editor's temp file (`README.md.tmp`) gives the file
+  it stands for its own spelling, never the temp file's. Records written before it read as before, by their key.
 
 ### Fixed
 

@@ -341,4 +341,23 @@ it(
   }),
 );
 
+it(
+  "CASE16: an editor's temp file that stands for a file gives the odù that file's spelling as written, not the temp file's",
+  withBase((base) => {
+    const s = makeLog(base);
+    const named = (m, w) => ({ ...m, target: { ...m.target, as_written: w } });
+    s.append(named(M.disk(0, 'docs/readme.md.tmp', 'created'), 'docs/README.md.tmp'));
+    s.append(named(M.disk(10, 'docs/readme.md'), 'docs/README.md'));
+    s.append(named(M.disk(20, 'notes.txt~', 'created'), 'Notes.TXT~'));
+    s.append(named(M.disk(30, 'b.md.tmp', 'created'), 'b.md.TMP')); // the spelling is no temp name: shown as nothing rather than the temp file
+    s.append(M.tick(5000));
+    const t = groups(s.dir).filter((g) => g.target && g.target.kind === 'file').map((g) => g.target);
+    assert.deepStrictEqual(t, [
+      { kind: 'file', path: 'docs/readme.md', as_written: 'docs/README.md' },
+      { kind: 'file', path: 'notes.txt', as_written: 'Notes.TXT' },
+      { kind: 'file', path: 'b.md' },
+    ]);
+  }),
+);
+
 runAll('settle');

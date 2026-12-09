@@ -99,4 +99,13 @@ it('R3-6: the trail page and the dashboard read it through session-facts, with t
   }
 });
 
+it("CASE16: the joint sentence names a file as it was written, while the folded path still keys it (an unproven edit is found by its key)", () => {
+  const named = (p, w, g, s, extra = {}) => ({ ...odu(p, g, s, extra), target: { kind: 'file', path: p, as_written: w } });
+  const odus = [named('readme.md', 'README.md', 'saw_nothing', 'saw'), named('src/app.ts', 'src/App.ts', 'saw', 'saw_nothing'), named('docs/guide.md', 'docs/Guide.md', 'saw', 'saw_nothing')];
+  const g = witnessGap(odus, { watch: { proven: false, why: 'edits_outside_watch', unproven_edits: ['docs/guide.md'] } });
+  assert.ok(g.sentence.includes('README.md') && g.sentence.includes('src/App.ts') && g.sentence.includes('docs/Guide.md'), g.sentence);
+  assert.ok(!/readme\.md|src\/app\.ts|docs\/guide\.md/.test(g.sentence), g.sentence);
+  assert.deepStrictEqual([g.joint.unexplained, g.joint.missed, g.joint.unproven], [['README.md'], ['src/App.ts'], ['docs/Guide.md']]);
+});
+
 runAll('joint-coverage');

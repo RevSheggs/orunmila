@@ -913,6 +913,10 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         }
       } else if (aliasPath(p) !== p) {
         target = { ...m.target, path: aliasPath(p) };
+        // CASE16: the spelling as written stands for the same file, or is dropped rather than name the temp file.
+        const w = typeof target.as_written === 'string' ? aliasPath(target.as_written) : null;
+        if (w !== null && w !== target.path && w.toLowerCase() === target.path) target.as_written = w;
+        else delete target.as_written;
         key = `file:${target.path}`;
         real = false;
       }

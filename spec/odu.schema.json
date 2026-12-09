@@ -124,6 +124,12 @@
         "kind": {
           "type": "string",
           "minLength": 1
+        },
+        "as_written": {
+          "description": "The path as its first mark wrote it, where case was folded (the mark's `target.as_written`), for showing it. `path` stays the key.",
+          "$comment": "agent's choice: CASE16 (2026-12-09)",
+          "type": "string",
+          "minLength": 1
         }
       }
     },

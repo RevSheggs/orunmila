@@ -5882,7 +5882,7 @@ MUTANTS.push(
 // R3-6 (LD423): the joint figure leaves out an inside edit at a time no watch row shows the Sentinel watching.
 MUTANTS.push(
   { id: 'R3-6-1 an edit at an unwatched time counts as a Sentinel miss', file: 'src/babalawo/report/index.js', test: 'test/joint-coverage.js',
-    from: '    } else if (noRows || unprovenAt.has(name)) j.unproven.push(name);', to: '    } else if (false) j.unproven.push(name);', fails: ['R3-6: the witness gap leads', 'R3-6: with no watch row at all'] },
+    from: '    } else if (noRows || unprovenAt.has(name)) j.unproven.push(shown);', to: '    } else if (false) j.unproven.push(shown);', fails: ['R3-6: the witness gap leads', 'R3-6: with no watch row at all'] },
 );
 
 // R3-9 (Q1; O, 2026-12-03): under the laws lock the project's .claude settings cannot set the starter's variables.
@@ -9163,6 +9163,19 @@ MUTANTS.push(
 MUTANTS.push(
   {"id":"ENV12b-1 status does not say its count is of the notes kept","file":"bin/orunmila.js","test":"test/starter.js","from":"'time' : 'times'} in the notes kept\\x1b[0m","to":"'time' : 'times'}\\x1b[0m","fails":["ENV12b: status counts the notes kept"]},
   {"id":"ENV12b-2 status names the current file even when it holds none","file":"bin/orunmila.js","test":"test/starter.js","from":"refusedLines.length > olderLines.length ? refusedFile : null","to":"refusedFile","fails":["ENV12b: status counts the notes kept"]},
+);
+
+// CASE16 (LD503): where case is folded, a target keeps its spelling as written beside the key, and the joint sentence shows it
+MUTANTS.push(
+  {"id": "CASE16-1 the spelling as written is never kept", "file": "src/opon/intake/paths.js", "test": "test/paths.js", "from": "    if (written !== n.path && written.toLowerCase() === n.path) n.as_written = written;\n", "to": "", "fails": ["CASE16: where case is folded, the path keeps"]},
+  {"id": "CASE16-2 a path written as its key gets the field too", "file": "src/opon/intake/paths.js", "test": "test/paths.js", "from": "written !== n.path && written.toLowerCase()", "to": "written.toLowerCase()", "fails": ["CASE16: where case is folded, the path keeps"]},
+  {"id": "CASE16-3 the router drops the spelling", "file": "src/opon/intake/router.js", "test": "test/intake-router.js", "from": "    if (n.as_written) target.as_written = n.as_written; // CASE16", "to": "    if (false) target.as_written = n.as_written; // CASE16", "fails": ["CASE16 at the router"]},
+  {"id": "CASE16-4 an unexplained change is named by its folded key", "file": "src/babalawo/report/index.js", "test": "test/joint-coverage.js", "from": "      j.unexplained.push(shown);", "to": "      j.unexplained.push(name);", "fails": ["CASE16: the joint sentence names"]},
+  {"id": "CASE16-5 an unproven change is named by its folded key", "file": "src/babalawo/report/index.js", "test": "test/joint-coverage.js", "from": "unprovenAt.has(name)) j.unproven.push(shown);", "to": "unprovenAt.has(name)) j.unproven.push(name);", "fails": ["CASE16: the joint sentence names"]},
+  {"id": "CASE16-6 a missed change is named by its folded key", "file": "src/babalawo/report/index.js", "test": "test/joint-coverage.js", "from": "(sw.status === 'down' ? j.down : j.missed).push(shown);", "to": "(sw.status === 'down' ? j.down : j.missed).push(name);", "fails": ["CASE16: the joint sentence names"]},
+  {"id": "CASE16-7 an unproven edit is looked up by its spelling, not its key", "file": "src/babalawo/report/index.js", "test": "test/joint-coverage.js", "from": "unprovenAt.has(name)) j.unproven.push(shown);", "to": "unprovenAt.has(shown)) j.unproven.push(shown);", "fails": ["CASE16: the joint sentence names"]},
+  {"id": "CASE16-8 a temp file's odù drops the file's spelling", "file": "src/opon/settle/engine.js", "test": "test/settle.js", "from": "w.toLowerCase() === target.path) target.as_written = w;", "to": "w.toLowerCase() === target.path) target.as_written = target.as_written;", "fails": ["CASE16: an editor's temp file"]},
+  {"id": "CASE16-9 a temp file's odù keeps the temp file's spelling", "file": "src/opon/settle/engine.js", "test": "test/settle.js", "from": "        else delete target.as_written;\n        key = `file:${target.path}`;", "to": "        key = `file:${target.path}`;", "fails": ["CASE16: an editor's temp file"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

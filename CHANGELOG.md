@@ -81,19 +81,25 @@ Antigravity recording again. No command, flag or output field is removed; every 
   stamped `claude-code` (not yet run).
 - **`orunmila agents` adds each agent's support status**, is headed "Agents Orunmila knows", and for Aider and
   Continue says they have no hooks; `orunmila status` and `orunmila lenses` name no hooks file for them (AS4b).
-- **A failed Codex, Gemini CLI, Antigravity, Qwen Code or Qoder command with no stated code is recorded `exit_code: null`**,
-  not `1` (AS3b): `failed: true` still says it failed, and that is what the Stain Map and the laws read; the laws'
-  findings say "exit unknown" for it (AS4b). A script that took `exit_code: 1` as "failed" should read `failed`
-  (docs/SCHEMA.md).
-- **A Codex, Gemini CLI, Antigravity or Qwen Code test run that states no exit code no longer counts as a pass**
+- **A failed Codex, Gemini CLI or Antigravity command with no stated code is recorded `exit_code: null`**, not `1`
+  (AS3b): `failed: true` still says it failed, and that is what the Stain Map and the laws read; the laws' findings say
+  "exit unknown" for it (AS4b). A script that took `exit_code: 1` as "failed" should read `failed` (docs/SCHEMA.md).
+  Qwen Code and Qoder, new in this release, record such a command the same way.
+- **A Codex, Gemini CLI or Antigravity test run that states no exit code no longer counts as a pass**
   (N2b, D1a). These agents signal a pass only by a stated code: Codex's hook fires for a failed command too, with no
   code, so before, a failed Codex test run read as a receipt for "tests pass". Such a run now proves nothing: the
   claim is `unverifiable` (cause hint `run-proves-nothing`), and the green law's finding lists it under
   `exit_unknown_commands` (in the finding's JSON; its block text is the finding's sentence only). A run with a stated code reads as before. The agents new in this release that state no code
-  (Junie when a command times out, Devin, Augment, GitHub Copilot, Grok Build) are read the same way. Claude Code's and Qoder's success hooks fire only
-  for a call that did not fail, so their code-less runs pass as before, and a Qoder run now passes the strict proof
-  too (`ORUNMILA_STRICT_PROOF=1`), as Claude Code's does. Factory Droid, new in this release, is read as they are: its
-  docs say its success hook does not fire for a call that ends in an error (assumed: a command that exits non-zero).
+  (Qwen Code, Junie when a command times out, Devin, Augment, GitHub Copilot, Grok Build) are read the same way. Claude
+  Code's success hook fires only for a call that did not fail, so its code-less runs pass as before. Qoder and Factory
+  Droid, new in this release, are read as Claude Code is, a code-less run passing the strict proof
+  (`ORUNMILA_STRICT_PROOF=1`) too; Factory Droid's docs say its success hook does not fire for a call that ends in an
+  error (assumed: a command that exits non-zero).
+- **`orunmila report --verdicts --json` names a file as it was written in `witnesses.joint.unexplained`, `.missed`,
+  `.down` and `.unproven`** (CASE16, below), on a file system that ignores case (macOS, Windows): `README.md`, where
+  before it gave the key folded to lower case, `readme.md`. The joint sentence does the same; the findings still name
+  the key. A script that matched these names against an odù's `target.path` should fold both to lower case, or read
+  `target.as_written`. Records written before 1.2.0 have no `as_written` and read as before.
 
 **What to do**
 
@@ -189,7 +195,8 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   spellings stay one target, and now keeps the spelling it was given beside the key, in a new optional
   `target.as_written` on marks and odù. It is absent where nothing was folded, where case counts (Linux), and for a
   path outside the project, which keeps its real path already; an editor's temp file (`README.md.tmp`) gives the file
-  it stands for its own spelling, never the temp file's. Records written before it read as before, by their key.
+  it stands for its own spelling, never the temp file's. Through a symbolic link it is the spelling of the path the
+  link resolves to. Records written before it read as before, by their key.
 - **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
   `PostToolUseFailure` and `Stop` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
   claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code asks you to approve a project's hooks

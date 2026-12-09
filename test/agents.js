@@ -2000,4 +2000,57 @@ it("OWE2 (LD487, FV2's regressions): DEVIN_PROJECT_DIR spelled as the root ('//'
   rmrf(fakeHome);
 });
 
+it("FV3 (Fable's check of 1.2.0): D2 finds a C++ method with a namespaced return type or an operator name, and an arrow with a function-typed parameter or name; a call passing a callback stays no declaration", () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const { unifiedDiff } = require('../src/reconcile/difftool');
+  const grade = (body) => {
+    const e = { type: 'file_write', source: 'hook', agent: 'antigravity', path: '/w/foo.cc', diff: unifiedDiff('', body, '/w/foo.cc'), before_unknown: true };
+    const c = reconcileTurn({ promptText: '', claimText: 'I implemented Foo in foo.cc.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims[0];
+    return [c.outcome, c.causeHints];
+  };
+  const stubs = [
+    'std::string Foo::name() {\n}\n',
+    'std::vector<int> Foo::items() {\n}\n',
+    'bool Foo::operator==(const Foo& o) {\n}\n',
+    'const f = (cb: () => void) => {\n};\n',
+    'const f: (x: number) => void = (x) => {\n};\n',
+    'export default (cb: () => void) => {\n};\n',
+  ];
+  for (const body of stubs) assert.deepStrictEqual(grade(body), ['partial', ['stub-before-unknown']], body);
+  const calls = [
+    'items.map((x: () => void) => {\n});\n',
+    'const r: X = await run(async () => {\n});\n',
+    'std::sort(v.begin(), v.end(), [](int a, int b) {\n});\n',
+    "app.on('x', (cb: () => void) => {\n});\n",
+  ];
+  for (const body of calls) assert.deepStrictEqual(grade(body), ['verified', []], body);
+});
+
+it("FV3 (Fable's check of 1.2.0): 1.2.0's upgrading notes call every agent new in this release new wherever they name it, and name CASE16's change to what the joint lists hold", () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8');
+  const at = text.indexOf('\n### Upgrading from 1.1.x\n');
+  assert.ok(at > 0, '1.2.0 upgrading notes not found');
+  const notes = text.slice(at, text.indexOf('\n### Added\n', at)).replace(/\s+/g, ' ');
+  const sentences = text.slice(at, text.indexOf('\n### Added\n', at)).split('\n- ').flatMap((b) => b.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+(?=[A-Z`(*])/));
+  const inOneOneOne = ['claude-code', 'cursor', 'aider', 'codex', 'continue', 'antigravity', 'gemini-cli', 'generic'];
+  const added = agents.listAgents().map((a) => a.id).filter((id) => !inOneOneOne.includes(id));
+  assert.strictEqual(added.length, 8, added.join(', '));
+  for (const id of added) {
+    const name = agents.getAdapter(id).label.replace(/\s*\(.*\)$/, '');
+    for (const s of sentences.filter((x) => x.includes(name))) assert.ok(s.includes('new in this release'), `${name} is new in 1.2.0, but this sentence reads as a change for an upgrader: ${s}`);
+  }
+  assert.ok(notes.includes('(CASE16') && notes.includes('joint.unexplained`'), 'the upgrading notes do not name CASE16 changing what the joint lists hold');
+});
+
+it("FV3 (Fable's check of 1.2.0): no help, README or guide line says install --intake sends every hook payload; the help says the recorder's 26 are not sent", () => {
+  const help = run('bin/orunmila.js', { args: ['--help'] });
+  assert.strictEqual(help.status, 0);
+  const out = help.stdout.replace(/\s+/g, ' ');
+  assert.ok(out.includes("the recorder's 26 are not sent"), 'the --intake help line does not say the recorder is not sent');
+  const root = path.join(__dirname, '..');
+  for (const [name, text] of [['--help', out], ...['README.md', 'docs/GUIDE.md', 'docs/START.md', 'skills/orunmila/SKILL.md'].map((f) => [f, fs.readFileSync(path.join(root, f), 'utf8').replace(/\s+/g, ' ')])]) {
+    assert.ok(!text.includes('every hook payload'), `${name} says --intake sends every hook payload`);
+  }
+});
+
 runAll('agents');

@@ -138,13 +138,16 @@ const CONTROL_LINE = /^\s*(?:\}\s*)?(?:if|else|elif|for|foreach|while|do|switch|
 const DECL_WORD = /^\s*(?:export\s+(?:default\s+)?)?(?:(?:pub(?:\([^)]*\))?|public|private|protected|internal|static|async|abstract|final|override|unsafe|extern)\s+)*(?:function\*?|class|interface|struct|impl|trait|fn|func)\b/;
 // FV2 (Fable's check of FV): a signature (`name(args) {`, with its modifiers and type before it) or a function assigned
 // to a name opens a declaration; a call that passes a callback (`server.listen(3000, () => {`) does not.
-const SIG_OPENER = /^\s*(?:(?:export|default|public|private|protected|internal|static|async|abstract|final|override|virtual|unsafe|extern|inline)\s+)*(?:[\w$<>[\],.?*&]+\s+)*(?:[\w$]+::)*~?[\w$]+\s*\([^()]*\)\s*(?:->\s*[^{]+|:\s*[^{]+|throws\s+[^{]+)?\{\s*$/;
+const SIG_OPENER = /^\s*(?:(?:export|default|public|private|protected|internal|static|async|abstract|final|override|virtual|unsafe|extern|inline)\s+)*(?:[\w$<>[\],.?*&:]+\s+)*(?:[\w$]+::)*~?(?:operator\s*(?:\(\)|[^\s(]+)|[\w$]+)\s*\([^()]*\)\s*(?:->\s*[^{]+|:\s*[^{]+|throws\s+[^{]+)?\{\s*$/;
 // OWE2 (LD487, FV2's regressions): a C++ method defined outside its class (`void Foo::bar() {`, `Foo::~Foo() {`), a typed
 // name (`const f: Handler = ...`), type parameters (`<T>(x: T) =>`), a return type (`(e: Event): Promise<void> =>`) and an
 // exported default arrow (`export default async (req, res) => {`) open a declaration too; a call passing a callback still
 // does not, since a callee's name is followed by `(`, never by `=` or `=>`.
-const ASSIGNED_FN = /^\s*(?:export\s+)?(?:(?:const|let|var)\s+)?[\w$.]+(?:\s*:\s*[^=]+?)?\s*=\s*(?:async\s+)?(?:function\b[^{]*|(?:<[^<>()]*>\s*)?(?:\([^()]*\)|[\w$]+)\s*(?::\s*[^=]+?)?=>\s*)\{\s*$/;
-const DEFAULT_ARROW = /^\s*export\s+default\s+(?:async\s+)?(?:<[^<>()]*>\s*)?(?:\([^()]*\)|[\w$]+)\s*(?::\s*[^=]+?)?=>\s*\{\s*$/;
+// FV3 (Fable's check of 1.2.0): a namespaced return type (`std::string Foo::name() {`), an operator's name
+// (`bool Foo::operator==(...) {`), a parameter that is itself a function type (`(cb: () => void) => {`) and a name typed
+// as a function (`const f: (x: number) => void = ...`) open one too.
+const ASSIGNED_FN = /^\s*(?:export\s+)?(?:(?:const|let|var)\s+)?[\w$.]+(?:\s*:\s*(?:[^=]|=>)+?)?\s*=\s*(?:async\s+)?(?:function\b[^{]*|(?:<[^<>()]*>\s*)?(?:\((?:[^()]|\([^()]*\))*\)|[\w$]+)\s*(?::\s*[^=]+?)?=>\s*)\{\s*$/;
+const DEFAULT_ARROW = /^\s*export\s+default\s+(?:async\s+)?(?:<[^<>()]*>\s*)?(?:\((?:[^()]|\([^()]*\))*\)|[\w$]+)\s*(?::\s*[^=]+?)?=>\s*\{\s*$/;
 const isDeclOpener = (l) => /\{\s*$/.test(l) && !CONTROL_LINE.test(l) && (DECL_WORD.test(l) || SIG_OPENER.test(l) || ASSIGNED_FN.test(l) || DEFAULT_ARROW.test(l));
 const isPyDeclOpener = (l) => /^\s*(?:async\s+)?(?:def|class)\b.*:\s*$/.test(l);
 const isCloser = (l) => /^\s*[)}\]]+[;,)]*\s*$/.test(l);

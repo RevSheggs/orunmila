@@ -3288,8 +3288,9 @@ Install
                                                   every project on the home moves back to this copy
   orunmila install --with-gate [--agent ID]       both lenses, for claude-code or cursor (--with-laws is the original spelling)
   orunmila install --gate-only                    add the Closeout Gate to an existing Stain Map install
-  orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first);
-                                                  StopFailure and Interrupt by the Claude Code version, as above
+  orunmila install --intake                       send the Stain Map's hook payloads to the intake too (claude-code; start
+                                                  it first); StopFailure and Interrupt by the Claude Code version, as
+                                                  above; the recorder's 26 are not sent
   orunmila install --with-judge | --without-judge  the Babaláwo on or off (from the intake's next start)
   orunmila install --with-updates | --without-updates  the daily update check on or off (a plain install turns it on; orunmila update by hand, always)
   orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one

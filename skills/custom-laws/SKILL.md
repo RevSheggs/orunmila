@@ -34,9 +34,10 @@ Requires the Closeout Gate — see `closeout-gate-setup`.
    Rules that have already been broken at least once are worth ten rules someone
    thinks might matter. Ask for the incident, not the policy.
 
-2. Scaffold their file:
+2. Scaffold the project's laws file, the one they can commit (`npx orunmila laws --init` alone writes their own
+   file in Orunmila's home instead):
    ```bash
-   npx orunmila laws --init
+   npx orunmila laws --init --project
    ```
    Their layer sits **on top of** the shipped canon rather than replacing it, so
    the evidence laws keep working. `npx orunmila laws` always shows what is in

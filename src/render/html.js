@@ -8,8 +8,7 @@
  * The literal dye-stain visual. Two parts:
  *   1. A file grid - every file touched this session, tinted by the worst
  *      outcome that touched it and sized by how much diff volume it carried.
- *      This is the "map of where the agent actually went" the project is
- *      named after.
+ *      This is the map of what the record shows the agent touched.
  *   2. A turn-by-turn accordion with the same color language, so a quick
  *      glance at the grid and a deep-dive per turn use one consistent
  *      vocabulary.
@@ -207,9 +206,10 @@ function renderTrailTurn(turn) {
     `<div class="edge"><code>${esc(baseLabel(e.from))}</code> &rarr; <code>${esc(baseLabel(e.to))}</code> <span class="dim">${esc(e.kind)} (inferred)</span></div>`
   ).join('\n');
   const touches = (turn.trail || []).length;
+  const artifacts = (turn.artifacts || []).length; // GS3: "1 touch across 1 artifact", as LAG3's "1 line"
   const ended = turnEnding(turn); // S6b (H1, H2)
   return `<details class="turn trail-turn">
-    <summary>Turn ${esc(turn.turn_id)} &mdash; ${touches} touches across ${(turn.artifacts || []).length} artifacts</summary>
+    <summary>Turn ${esc(turn.turn_id)} &mdash; ${touches} touch${touches === 1 ? '' : 'es'} across ${artifacts} artifact${artifacts === 1 ? '' : 's'}</summary>
     ${ended ? `<p class="ended">${esc(ended)}</p>` : ''}
     ${turn.prompt ? `<div class="prompt">&ldquo;${esc(turn.prompt.slice(0, 240))}${turn.prompt.length > 240 ? '…' : ''}&rdquo;</div>` : ''}
     <h4>Recorded trail (every action its hooks recorded, in order)</h4>
@@ -376,6 +376,10 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
   const untracked = totals.untracked_writes || 0;
 
   const touches = trail && trail.totals ? trail.totals.touches || 0 : 0;
+  // GS3 (the grid sweep's G5): a part of the request no later message covers is an ask, not a claim; the sub line counts
+  // the claims as the dashboard's score does, and the dropped parts beside them.
+  const dropped = totals.silently_dropped || 0;
+  const claimsWords = (n) => `${n} claim${n === 1 ? '' : 's'}`;
 
   // F17 (LD303): nothing checked is said plainly, never shown as clean.
   if (!turnCount) {
@@ -419,7 +423,7 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
         <span class="big" style="color:${sev.c}">${headNum}</span>
         <span class="lede">${headLabel}</span>
       </div>
-      <div class="sub">${verified} verified of ${totalClaims} claims &middot; ${undisclosed} undisclosed change${undisclosed === 1 ? '' : 's'} &middot; ${untracked} untracked write${untracked === 1 ? '' : 's'}</div>
+      <div class="sub">${verified} verified of ${claimsWords(totalClaims - dropped)}${dropped ? ` &middot; ${dropped} part${dropped === 1 ? '' : 's'} of the request dropped` : ''} &middot; ${undisclosed} undisclosed change${undisclosed === 1 ? '' : 's'} &middot; ${untracked} untracked write${untracked === 1 ? '' : 's'}</div>
     </div>
     <span class="pill" style="background:${sev.c}">${sev.txt}</span>
   </div>

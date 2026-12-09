@@ -50,8 +50,9 @@ Work down. The ordering is by how expensive the failure is to miss, not by how
 loud the finding looks.
 
 1. **`untracked_write`** — a real change on disk that no tool call accounts for.
-   Highest signal in the whole report: something changed and the agent's own tool
-   API never disclosed it. Read every one of these diffs.
+   Highest signal in the whole report: something changed and no agent action in the
+   record explains it (it may have been the agent, you, a formatter or another
+   program). Read every one of these diffs.
 2. **`phantom_verification`** — "tested and passing" with no passing command
    behind it. This is the finding that most often means the work was never
    checked at all, and it is the one humans are most likely to take on trust.
@@ -60,8 +61,8 @@ loud the finding looks.
    never mentioned again. A dropped requirement need not show up as a false
    claim; it can show up as silence. Compare against the original request, not
    against the agent's summary.
-4. **`phantom`** — claimed, with zero matching tool call. Often a file the agent
-   believes it created. Check it exists.
+4. **`phantom`** — claimed, with no matching tool call in the record. Often a file
+   the claim names that no witness recorded a change to. Check it exists.
 5. **`undisclosed`** — a file changed that neither the claim nor the ask covers.
    Sometimes legitimate incidental cleanup, sometimes scope creep nobody agreed
    to. Judge, don't assume.

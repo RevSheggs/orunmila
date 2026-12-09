@@ -363,7 +363,7 @@
           "type": "string",
           "minLength": 1
         },
-        "text": { "description": "A command targets `{ \"kind\": \"command\", \"text\": ... }`. Orunmila writes the command line exactly as the agent's tool was given it (Bash's `command`), redacted.", "$comment": "brief v3 line 259", "type": "string" },
+        "text": { "description": "A command targets `{ \"kind\": \"command\", \"text\": ... }`. Orunmila writes the command line exactly as the agent's tool was given it (Bash's or PowerShell's `command`), redacted.", "$comment": "brief v3 line 259", "type": "string" },
         "id": {
           "description": "A turn, target `{ \"kind\": \"turn\", \"id\": ... }`. The session itself, `{ \"kind\": \"session\", \"id\": ... }`, with its session id.",
           "$comment": "brief v3 line 257; the session target is the agent's choice, LD55",
@@ -441,7 +441,7 @@
           "minItems": 1
         },
         "elevated": {
-          "description": "On a command's exited mark: true when a step of the command line starts with sudo, doas, su, pkexec, runas or gsudo, so it asked for administrator rights; what it did with them is outside what Orunmila sees. Absent otherwise, or when command facts are off.",
+          "description": "On a command's exited mark: true when a step of the command line starts with sudo, doas, su, pkexec, runas or gsudo, or is PowerShell's `Start-Process` with `-Verb RunAs`, so it asked for administrator rights; what it did with them is outside what Orunmila sees. Absent otherwise, or when command facts are off.",
           "$comment": "agent's proposal CF1 (LD385); written unless ORUNMILA_COMMAND_FACTS=0 (on by default since 1.0.0, DF1, LD395)",
           "const": true
         },
@@ -773,7 +773,7 @@
           "minLength": 1
         },
         "from_human": {
-          "description": "On a prompted mark: false for a prompt the agent's tool wrote itself (a task notification, a sub-agent hand-back), which does not refill the gate's block budget.",
+          "description": "On a prompted mark: false for a prompt the agent's tool wrote itself (a task notification, a sub-agent hand-back), and, where the payload names who sent it (`prompt_source`), for a wakeup, a scheduled task, a peer or channel message, or a poll event; such a prompt does not refill the gate's block budget.",
           "$comment": "brief v4 line 276 (open question 2, decided 2026-11-16)",
           "type": "boolean"
         },

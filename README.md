@@ -64,11 +64,11 @@ not stop commands as they run. A red mark means a receipt is missing, not that t
 npx orunmila demo
 ```
 
-This makes a sample report from a scripted session, one of every outcome, on your machine. Or
-[see the live report](https://revsheggs.github.io/orunmila/). Below, the demo's page: 2 of 8 claims verified, 2 partial
-or unverifiable, 1 phantom, 2 phantom verifications, 1 silently dropped, 1 undisclosed change, 1 untracked write.
+This makes a sample report from a scripted session, on your machine. Or [see the live
+report](https://revsheggs.github.io/orunmila/). Below, its page: 2 of 7 claims verified, 2 partial or unverifiable, 1
+phantom, 2 phantom verifications; 1 dropped part of the ask, 1 undisclosed change, 1 untracked write.
 
-![The demo's page: 2 of 8 claims verified, both witnesses' joint figure, and the untracked write ranked first](docs/images/stain-map.png)
+![The demo's page: 2 of 7 claims verified, both witnesses' joint figure, and the untracked write ranked first](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/stain-map.png)
 
 ## Start here
 
@@ -177,7 +177,7 @@ which you have. [The three lenses](docs/GUIDE.md#the-three-lenses) in the guide 
 |---|---|---|
 | `verified` | claimed, and the diff/command backs it up | "I added the `add` function to src/math.js": the hooks recorded the edit, and the Sentinel saw it land |
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
-| `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
+| `phantom` | claimed, and no matching tool call anywhere in the turn: nothing in the record shows it | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
 | `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |

@@ -16,7 +16,7 @@ orunmila is designed to minimise its own attack surface:
 
 - **Zero runtime dependencies** — there is no third-party supply chain to
   compromise. The only installed packages are dev tooling (`c8`, `eslint`,
-  `prettier`).
+  `@eslint/js`, `prettier`).
 - **No network calls in capture or reports** — the hooks, the sentinel and
   every CLI command but `orunmila update` (below) never contact a remote server,
   send no telemetry, and need no account or API key. Everything stays on your machine in `~/.orunmila/`, and the pages
@@ -107,7 +107,8 @@ your shell history. The starter's note of variables it did not use
 (`~/.orunmila/runtime/env-refused.jsonl` and `env-refused.1.jsonl`) holds the
 working folder of each hook and the values a project set. With the intake, each session's header also names the
 files outside the project that its tripwire checks (shell start-up files, ssh
-and git config, `~/.npmrc`, start-up folders) with a fingerprint keyed by your
+and git config, `authorized_keys`, `~/.npmrc`, start-up folders, and the user hook settings of every agent Orunmila
+has hooks for) with a fingerprint keyed by your
 install, never their content, and the closeout reads the agent's own transcript
 to count the tool calls the record lacks. Both are part of the command facts,
 on by default; `ORUNMILA_COMMAND_FACTS=0` where the intake starts turns them

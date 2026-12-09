@@ -1,7 +1,7 @@
 # The Orunmila guide
 
-The [README](../README.md) is the way in. This is the whole reference: every install route, every lens, law,
-switch and command, how each number was measured, and every known limit. Each section stands on its own.
+The [README](../README.md) is the way in. This is the reference: every install route, every lens, law and switch,
+the commands you use most, how each number was measured, and every known limit; `orunmila <command> --help` gives each command's own. Each section stands on its own.
 
 Every measurement here comes from one user's machine, mostly Claude Code: a case study, not a benchmark.
 
@@ -162,7 +162,7 @@ Any command followed by `--help` or `-h` prints its own lines of `orunmila
 --help` and runs nothing: `orunmila install --help` installs nothing.
 
 Hooks are read at session start, so **start a new session** in your project after
-installing. Work normally. You'll get a terminal stain report after each turn;
+installing. Work normally. On Claude Code you get a terminal stain report after each turn;
 run `orunmila watch` in a second terminal, in the project folder, for the
 Sentinel (below) and the reports as they come.
 
@@ -233,11 +233,11 @@ undisclosed file, an untracked disk write the sentinel caught — plus the full
 trail (read→write lineage, a network fetch, a sub-agent touch). It's the **real
 renderer** fed scripted events, so the page is exactly what you'll get live.
 
-![The fix-it prompt: findings turned into a message that sends the agent back](images/fix-it-prompt.png)
+![The fix-it prompt: findings turned into a message that sends the agent back](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/fix-it-prompt.png)
 
 *Every finding becomes a prompt you paste straight back into the agent. It is not a diagnosis you then have to act on — it is the message that makes the agent act.*
 
-![Findings in the demo: a phantom, two phantom tests, a dropped ask, a partial stub, an undisclosed file, an untracked write](images/findings.png)
+![Findings in the demo: a phantom, two phantom tests, a dropped ask, a partial stub, an undisclosed file, an untracked write](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/findings.png)
 
 ## The trail page, and other recent changes
 
@@ -377,7 +377,7 @@ Other tools now check an agent's claims too, mostly "tests pass" against the
 commands its hooks or transcript recorded. That record is the agent's own
 account, and an agent can shape it or delete it. Orunmila checks the claim
 against two witnesses: the Glove (the agent's hooks) and the Sentinel, a disk
-watcher the agent does not drive. No AI model decides anything, the record is
+watcher the agent does not drive. No AI model decides anything, the intake's record is
 hash-chained, and `orunmila verify` checks it for free.
 
 ## The Stain Map: what it catches
@@ -389,7 +389,7 @@ evidence from the session, not vibes:
 |---|---|---|
 | `verified` | claimed, and the diff/command backs it up | "I added the `add` function to src/math.js": the hooks recorded the edit, and the Sentinel saw it land |
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
-| `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
+| `phantom` | claimed, and no matching tool call anywhere in the turn: nothing in the record shows it | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
 | `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |

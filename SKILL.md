@@ -102,7 +102,7 @@ words say how to install it by hand with npm.
 
 ## Using the Stain Map
 
-- After each turn a terminal stain report prints automatically. Run `npx orunmila
+- On Claude Code a terminal stain report prints after each turn. Run `npx orunmila
   watch` in a second terminal, in the project folder, to live-tail reports **and**
   run the Filesystem Sentinel; its watch rows are what let a session read Clean
   without the intake.
@@ -251,6 +251,11 @@ engine stops enforcing, it never stops the agent.
   itself may reach the internet.
 
 Status for each known issue, open and closed: [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) (as of 2026-10-28); findings since are in `CHANGELOG.md`.
+
+## Taking it out
+
+`npx orunmila uninstall` takes Orunmila's own hooks out of every agent's config in the project, keeps every other
+hook, and keeps the recorded data; `npx orunmila log delete` deletes that data (it lists it first).
 
 ## If something looks wrong
 

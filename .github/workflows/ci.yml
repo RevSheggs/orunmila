@@ -24,7 +24,7 @@ concurrency:
 # for 5: test on three Nodes, the three install proofs in one job, and the mutation gate's own job.
 jobs:
   # The full test suite runs on every supported Node across all three OSes.
-  # orunmila has zero runtime deps, so `npm ci` only installs the c8 devdep.
+  # orunmila has zero runtime deps, so `npm ci` installs only its dev tooling (c8, eslint, @eslint/js, prettier).
   test:
     name: test (node ${{ matrix.node }} / ${{ matrix.os }})
     runs-on: ${{ matrix.os }}

@@ -85,8 +85,7 @@ verifier, not continued.
   is reported as incomplete, never intact; a log never closed out has no footer, and a cut at its
   end does not show.
 - **A whole log rewritten from the start.** Anyone can compute a new valid chain. The chain makes
-  tampering visible against a hash recorded elsewhere (the footer, and later off-machine
-  registration); it is not a signature.
+  tampering visible against a hash recorded elsewhere (the footer); it is not a signature.
 
 Members appear in RFC 8785 order, so `hash` sits wherever its name sorts, not last. Find it by name,
 never by position.

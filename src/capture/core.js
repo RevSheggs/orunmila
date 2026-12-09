@@ -196,7 +196,7 @@ function handlePreTool(payload, adapter) {
 }
 
 /**
- * postTool phase: the main ground-truth capture point. Classifies the tool via
+ * postTool phase: the main capture point, what the hooks record. Classifies the tool via
  * the adapter and writes the matching canonical event (write/read/command/
  * network/tool). Fires for both success and failure tool results.
  */

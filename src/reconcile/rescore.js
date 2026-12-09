@@ -21,8 +21,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { dataDir, readTurn, readBetween, TYPES } = require('../store/eventlog');
-const { reconcileTurn } = require('./matcher');
+const { dataDir, readTurn, readBetween, readSession, TYPES } = require('../store/eventlog');
+const { reconcileTurn, hasCaptureEvidence } = require('./matcher');
 const { extractSubtasks } = require('./task-extractor');
 
 const KEYS = [
@@ -160,6 +160,9 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
     const files = fs.readdirSync(sessionDir).filter((f) => f.endsWith('.json'));
     if (!files.length) continue;
     sessionsTouched++;
+    // GS3 (the grid sweep's G8): a session with no capture evidence is read as the live path reads it (index.js
+    // reconcileAndPersist), so a rescore does not turn its unverifiable claims into phantoms.
+    const evidenceDetached = !hasCaptureEvidence(readSession(sessionId));
 
     for (const file of files) {
       const turnId = file.replace(/\.json$/, '');
@@ -182,6 +185,7 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
         claimText: claimEvent ? claimEvent.text : '',
         turnEvents: events.concat(sentinelEvents),
         sessionTargets: priorSessionTargets(sessionId, turnId),
+        evidenceDetached,
       });
 
       const merged = {

@@ -88,7 +88,7 @@ Antigravity recording again. No command, flag or output field is removed; every 
 - **A Codex, Gemini CLI or Antigravity test run that states no exit code no longer counts as a pass**
   (N2b, D1a). These agents signal a pass only by a stated code: Codex's hook fires for a failed command too, with no
   code, so before, a failed Codex test run read as a receipt for "tests pass". Such a run now proves nothing: the
-  claim is `unverifiable` (cause hint `run-proves-nothing`), and the green law's finding lists it under
+  claim is `unverifiable` (cause hint `run-proves-nothing`; with `ORUNMILA_STRICT_PROOF=1`, `phantom_verification`, the same hint), and the green law's finding lists it under
   `exit_unknown_commands` (in the finding's JSON; its block text is the finding's sentence only). A run with a stated code reads as before. The agents new in this release that state no code
   (Qwen Code, Junie when a command times out, Devin, Augment, GitHub Copilot, Grok Build) are read the same way. Claude
   Code's success hook fires only for a call that did not fail, so its code-less runs pass as before. Qoder and Factory
@@ -443,7 +443,6 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   Build) is still experimental, not yet run on a real session. If you use one of these agents, a first real run is the
   help that matters most: would you run it once in a small test project (not under /tmp: Orunmila does not grade files there) and open an issue with what Orunmila recorded (its
   shape, not your code)? Your name goes in the release notes.
-
 - **A pasted shell prompt is dropped by its shape, whoever's it is** (GS, the 1.2.0 grid sweep). The rule that keeps a
   pasted terminal line out of the claims and asks read had one user's name in it. Any `user@host:folder$` (bash) or
   `user@host folder %` (zsh) line is now dropped, and prose that names an address is kept.
@@ -474,12 +473,18 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   writes hooks for is on the list, and one added later is too: Codex's `~/.codex/hooks.json`, Antigravity's, Qwen
   Code's, Qoder's, Junie's, Factory Droid's, Devin's and Augment's files, and for GitHub Copilot and Grok Build, which
   run every file in their hooks folder, the folder. Aider and Continue have no hooks, and the generic agent's file is in
-  Orunmila's own home, so none of the three is on it.
+  a `.orunmila` folder (the project's, or with `--global` Orunmila's own home), so none of the three is on it.
 - **A shape-stripped test fixture keeps a recorded hook event's shape** (C5, from the grid sweep). The stripper that
   turns a recording into a fixture with no private value in it (`src/opon/fixtures/strip.js`) did not know the
   recorder's `hook_event` rows, so it turned each into placeholders whole. It now keeps the row's type, the event's
   name and turn, and its field names, counts and flags, from the recorder's own lists; paths, commands, ids and text are
   stripped as elsewhere.
+- **`orunmila rescore` reads a session with no capture evidence as the live check does** (GS3, from the grid sweep of
+  this release's last candidate). It re-ran each turn without that fact, so the claims of a session recorded with no
+  tool events (a transcript read back alone) were rescored as phantoms where the live check calls them unverifiable.
+  This was so before 1.2.0 too.
+- **A law file changed during an intake session is said to be used from the next turn** (GS3). Its tampered mark said
+  the change takes effect only at the next session, but the Closeout Gate reads the law files at each turn's end.
 
 ### Changed
 
@@ -562,6 +567,21 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   issues file by its address. npm's keywords name every agent. The README's "What's new" has 1.1.1 and 1.0.1. The
   spec's `interrupt` says its values come from the Agent SDK released with Claude Code 2.1.337, and that Claude Code
   has the hook from 2.1.335. `npm test` holds each (`test/deferred-lags.js`).
+- **What the grid sweep of the last candidate found, brought up to date** (GS3). The trail page counts claims as
+  claims: "2 verified of 7 claims", with the parts of the request dropped beside them (it counted them as claims, "of
+  8"); a turn with one touch says "1 touch across 1 artifact"; its glossary defines the two turn endings it shows and
+  says "recorded trail". `orunmila report --verdicts` names what it counts where its count of grouped findings differs
+  from the verdict log's count of records, which the pages give. The dashboard says its count of changes no agent
+  action explains is counted per turn, names phantom verification as the other pages do, and calls an undisclosed
+  change one no claim or request mentions. `orunmila install` says an experimental adapter is experimental; the help
+  and `orunmila lenses` say the Stain Map covers every agent with hooks (they said "all supported agents"), and the
+  help names `laws --init --project` and `replay --out`. The watch route's outside-folder offer says the intake records
+  Claude Code sessions. The canon's description names the laws lock. The
+  guide says the intake's record is the chained one and that the terminal report prints on Claude Code, and points to
+  each command's own help; the custom-laws skill scaffolds the project's laws file; SECURITY.md names every kind of file
+  the tripwire checks. The spec names PowerShell's RunAs and commands, the prompts `from_human` leaves out, and the
+  odù's `target.path` and `target.outside`, and no longer promises an off-machine anchor. The README's and the guide's
+  screenshots are shown from GitHub (the package does not ship them). `npm test` holds each (`test/grid-sweep-3.js`).
 
 ## [1.1.1] — 2026-12-04
 

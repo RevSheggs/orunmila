@@ -4965,7 +4965,7 @@ MUTANTS.push(
     id: 'DOC5-1 the help names only the README',
     file: 'bin/orunmila.js',
     test: 'test/docs-surfaces.js',
-    from: 'README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues',
+    from: 'README.md (the way in) · docs/GUIDE.md (every lens, law, switch and limit) · known issues',
     to: 'README.md · known issues',
     fails: ['DOC5 (LD358): the help sends a reader to the guide'],
   },
@@ -9322,6 +9322,21 @@ MUTANTS.push(
   {"id":"LAG7-1 What's new leaves out 1.1.1 again","file":"README.md","test":"test/deferred-lags.js","from":"- **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.\n","to":"","fails":["L7: the README's What's new"]},
   {"id":"LAG8-1 the spec names only the SDK version again","file":"spec/mark.schema.json","test":"test/deferred-lags.js","from":", released with Claude Code 2.1.337,","to":"","fails":["L8: the spec says"]},
   {"id":"LAG9-1 the PRD's note leaves its header lines unqualified","file":"docs/PRD.md","test":"test/deferred-lags.js","from":" Its own header lines \"Status: draft, ready to build from\" and \"License target: MIT, fully free, no\n> paid tier\" are from its writing too","to":"","fails":["L9: the PRD's header note"]},
+);
+
+// GS3 (the grid sweep of the 1.2.0 candidate 1182cf4, 2026-12-10): rescore's evidence-detached fact, the watch route's
+// offer, a law file's tampered reason, the canon's lock, the trail page's claims count and touch, the report's count,
+// the dashboard's per-turn count, install's experimental line.
+MUTANTS.push(
+  {"id":"GS3-1 rescore drops the evidence-detached fact again","file":"src/reconcile/rescore.js","test":"test/grid-sweep-3.js","from":"        evidenceDetached,\n      });","to":"      });","fails":["GS3-1: rescore reads"]},
+  {"id":"GS3-2 the watch route's offer names no agent","file":"src/opon/watch/proof.js","test":"test/grid-sweep-3.js","from":" (it records Claude Code sessions)","to":"","fails":["GS3-2: the watch route's"]},
+  {"id":"GS3-3 a law file's change is said to wait for the next session","file":"src/opon/intake/tamper.js","test":"test/grid-sweep-3.js","from":"reason: LAW_REASON, ","to":"","fails":["GS3-3: a law file's"]},
+  {"id":"GS3-4 the canon's description leaves out the laws lock","file":"src/laws/packs/canon.json","test":"test/grid-sweep-3.js","from":", except that, with the laws lock on (the default), a project file cannot switch off, downgrade or redefine a law that blocks: only ~/.orunmila/laws.json can.","to":".","fails":["GS3-4: the canon's"]},
+  {"id":"GS3-11a the trail page counts dropped parts of the request as claims","file":"src/render/html.js","test":"test/grid-sweep-3.js","from":"${claimsWords(totalClaims - dropped)}","to":"${claimsWords(totalClaims)}","fails":["GS3-11: the trail page"]},
+  {"id":"GS3-11b one touch is \"1 touches\" again","file":"src/render/html.js","test":"test/grid-sweep-3.js","from":"touch${touches === 1 ? '' : 'es'}","to":"touches","fails":["GS3-11: the trail page"]},
+  {"id":"GS3-12 the report does not name what it counts","file":"src/babalawo/report/index.js","test":"test/grid-sweep-3.js","from":"const differ = c && logWords && ","to":"const differ = false && c && logWords && ","fails":["GS3-12: the report"]},
+  {"id":"GS3-13 the dashboard does not say its count is per turn","file":"bin/dashboard.js","test":"test/grid-sweep-3.js","from":" in its checked turns (a file counts once in each turn it changed in)","to":"","fails":["GS3-13: the dashboard"]},
+  {"id":"GS3-14 install does not say an adapter is experimental","file":"bin/orunmila.js","test":"test/grid-sweep-3.js","from":"    if (support.status === 'experimental') console.log(`${adapter.label} is ${support.words}.`);\n","to":"","fails":["GS3-14: the help and the lenses"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

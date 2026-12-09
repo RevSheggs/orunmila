@@ -8,7 +8,7 @@
  * Produces the actual stain: for a single turn, reconciles
  *   - what was asked (subtasks, from the original prompt)
  *   - what was claimed (claims, from the agent's response)
- *   - what actually happened (events: file_write diffs, command_run, tool_call)
+ *   - what the record shows (events: file_write diffs, command_run, tool_call)
  *
  * Outcome categories (the "what"). Every one but verified and unverifiable is a kind
  * of claim-reality gap: what differs between the claim (or the ask) and the record,

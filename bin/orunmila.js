@@ -182,7 +182,7 @@ const LENSES = {
     verb: 'observes',
     one_line: "Records what the agent's hooks and the Sentinel saw, then checks its story against that record.",
     refuses: false,
-    agents: 'all supported agents',
+    agents: 'every agent with hooks (orunmila agents)', // GS3: Aider and Continue have none
     install: 'orunmila install',
   },
   'closeout-gate': {
@@ -1086,6 +1086,12 @@ function cmdInstall() {
 
   if (captureInstalled) console.log(`${LENSES['stain-map'].name} installed for ${adapter.label} into ${p}`);
   if (captureInstalled && adapter.installNote) console.log(adapter.installNote);
+  // GS3 (the grid sweep's G4): install says an adapter is experimental, as `orunmila agents` and the report do.
+  if (captureInstalled) {
+    const { supportOf } = require('../src/capture/support');
+    const support = supportOf(adapter.id);
+    if (support.status === 'experimental') console.log(`${adapter.label} is ${support.words}.`);
+  }
 
   // The law layer is opt-in and, when it goes in, it is READ OUT. A rule that
   // can interrupt someone's work must never be something they discover by being
@@ -1328,7 +1334,7 @@ function cmdLenses() {
     ['what it does', 'records + reports', 'refuses', 'judges the record'],
     ['when', 'after each turn', 'before a turn is allowed to end', "at each session's closeout"],
     ['can it stop the agent?', 'never', 'yes — 2 of its laws block', 'never'],
-    ['agents', 'all supported agents', 'claude-code and cursor', 'claude-code (through the intake)'],
+    ['agents', 'every agent with hooks', 'claude-code and cursor', 'claude-code (through the intake)'],
     ['install', 'orunmila install', 'orunmila install --with-gate', 'orunmila install --with-judge'],
     ['add to an existing install', '—', 'orunmila install --gate-only', 'orunmila install --with-judge'],
     ['turn off', '—', 'ORUNMILA_LAWS=off (your shell)', 'orunmila install --without-judge'],
@@ -3281,7 +3287,7 @@ Usage: orunmila <command> [options]
 
 THREE LENSES, installed separately (orunmila lenses — which do I have?):
 
-  The Stain Map      records + reports. Never refuses. All supported agents.
+  The Stain Map      records + reports. Never refuses. Every agent with hooks (orunmila agents).
   The Closeout Gate  refuses a turn whose claims its evidence doesn't support.
                      claude-code and cursor. 2 of its 6 laws block; the rest advise.
   The Babaláwo       judges each session's record at its closeout. Never refuses. Off until you turn it on.
@@ -3340,7 +3346,8 @@ The Stain Map — read what the record shows
 The Closeout Gate — read and tune what it enforces
   orunmila laws [--root dir]                      the laws in force + which layer each came from (4 = canon, 5 = yours)
   orunmila laws --check [--session ID] [--json]   replay those laws over a captured session, read-only
-  orunmila laws --init                            scaffold your own laws file so you can retune or add to them
+  orunmila laws --init [--project]                scaffold your own laws file (in Orunmila's home), or with
+                                                  --project the project's .orunmila/laws.json, to commit
                                                   ORUNMILA_LAWS=off, in your own shell, disables the gate for one session
 
 Both lenses
@@ -3370,7 +3377,8 @@ Both lenses
                                                   keep runs it and starts it again after a crash
   orunmila intake agent install|uninstall|status  keep the intake running at login: a launch agent on macOS, a script
                                                   in the Startup folder on Windows (it runs orunmila intake keep)
-  orunmila replay <session-folder> [--expect file]  the Opon's settled groups for a session log, replayed
+  orunmila replay <session-folder> [--expect file] [--out file]
+                                                  the Opon's settled groups for a session log, replayed
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay
   orunmila report --verdicts --session ID [--html FILE] [--json] [--no-redact-home]
                                                   the session report: top line (Unproven when the log does not show the
@@ -3379,7 +3387,7 @@ Both lenses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify proves the record)
 
-Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md
+Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every lens, law, switch and limit) · known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md
 `;
   console.log(ASKS_HELP ? usageOf(USAGE, cmd === 'glove' ? 'trail' : cmd) : USAGE);
   process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;

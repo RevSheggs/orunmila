@@ -470,7 +470,16 @@ function lines(rep) {
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
   // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.
   if (rep.experimental) out.push(supportOf(rep.experimental).status === 'none' ? `This session's agent (${rep.experimental}) has no Orunmila adapter.` : `This session's agent (${rep.experimental}) is ${supportOf(rep.experimental).words}.`);
-  if (rep.findings.length) out.push(`In all: ${summaryWords(rep.findings)}.`, '');
+  if (rep.findings.length) {
+    // GS3 (the grid sweep's G5): the findings here are grouped (silent changes one finding, a parent raised only by its
+    // child left out), the verdict log counts each record, and the pages give its counts; where the two differ, both
+    // are named, each with what it counts.
+    const c = rep.counts || null;
+    const n = (k) => rep.findings.filter((f) => f.verdict === k).length;
+    const logWords = c ? [c.violation ? plural(c.violation, 'violation', 'violations') : null, c.look_at_this ? plural(c.look_at_this, 'thing to look at', 'things to look at') : null].filter(Boolean).join(', ') : '';
+    const differ = c && logWords && ((c.violation || 0) !== n('violation') || (c.look_at_this || 0) !== n('look_at_this'));
+    out.push(differ ? `In all, as this report groups them: ${summaryWords(rep.findings)}. The verdict log counts each record: ${logWords}.` : `In all: ${summaryWords(rep.findings)}.`, '');
+  }
   for (const g of grouped(rep.findings)) {
     const f = g.f;
     out.push(`- ${LABEL[f.verdict]}: ${countWords(g)}${f.sentence}${g.ids.length ? ` (${idsWords(g.ids)}, ${f.rule})` : f.rule ? ` (${f.rule})` : ''}`);

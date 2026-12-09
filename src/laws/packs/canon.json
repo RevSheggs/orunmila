@@ -2,7 +2,7 @@
   "pack": "canon",
   "layer": 4,
   "title": "The canon — orunmila's built-in laws",
-  "description": "The laws that apply to any coding agent regardless of project: do not assert what you have no receipt for, and do not dress a pattern match up as a reading. Every entry can be retuned or switched off by id from a layer-5 file (~/.orunmila/laws.json or <repo>/.orunmila/laws.json).",
+  "description": "The laws that apply to any coding agent regardless of project: do not assert what you have no receipt for, and do not dress a pattern match up as a reading. Every entry can be retuned or switched off by id from a layer-5 file (~/.orunmila/laws.json or <repo>/.orunmila/laws.json), except that, with the laws lock on (the default), a project file cannot switch off, downgrade or redefine a law that blocks: only ~/.orunmila/laws.json can.",
   "laws": [
     {
       "id": "no-grep-as-basis",

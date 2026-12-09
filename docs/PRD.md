@@ -14,7 +14,9 @@
 > free; later outputs are paid products beside it (the Ọ̀pẹ̀lẹ̀ harness, then team
 > and compliance features), never a paid record format or verifier. Windsurf has no adapter. The tool can now
 > refuse a turn (the Closeout Gate), which §4 ruled out for v1. Its sentences about other tools date from its writing
-> and were not re-checked.
+> and were not re-checked. §6.4's closing paragraph calls the agent's hooks the "claimed" layer and the Sentinel the
+> "actual" one: today both are witnesses, the Glove (the hooks) and the Sentinel, and what either records, Orunmila
+> has recorded.
 
 # PRD: Orunmila — Claim-vs-Reality Verification for AI Coding Agents
 

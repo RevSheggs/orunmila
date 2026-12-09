@@ -114,6 +114,36 @@ it('W2: a folder too broad to follow is never watched: the file system\'s root, 
   if (process.platform === 'win32') assert.strictEqual(tooBroad('C:\\', { root: 'C:\\w\\p', home: 'C:\\Users\\me' }), true, 'a drive root');
 });
 
+// #22 (TODO, next update): tooBroad compared paths by their case, so on a file system that ignores case (Windows,
+// macOS) the home folder or the project's, written in another case, did not count as too broad and could be followed.
+it('#22: on a file system that ignores case, the home folder and the project are too broad to follow whatever case they are written in; where case counts, another case is another folder', () => {
+  const root = path.join(path.sep, 'w', 'Project');
+  const home = path.join(path.sep, 'h', 'Me');
+  const folds = { root, home, caseInsensitive: true };
+  assert.strictEqual(tooBroad(path.join(path.sep, 'H', 'ME'), folds), true, 'the home folder in another case');
+  assert.strictEqual(tooBroad(path.join(path.sep, 'W'), folds), true, 'the folder holding the project, in another case');
+  assert.strictEqual(tooBroad(path.join(path.sep, 'w', 'PROJECT'), folds), true, 'the project in another case');
+  assert.strictEqual(tooBroad(path.join(path.sep, 'h', 'me', 'notes'), folds), false, 'a folder in the home folder');
+  const counts = { root, home, caseInsensitive: false };
+  assert.strictEqual(tooBroad(path.join(path.sep, 'h', 'me'), counts), false, 'where case counts, /h/me is not /h/Me');
+});
+
+it('#22: the router asks with the session\'s own case rule: the home folder, named in another case, is not followed where the file system ignores case', () => {
+  const { isCaseInsensitive } = require('../src/opon/intake/paths');
+  const homeDir = fs.realpathSync(tmpDir());
+  const ci = isCaseInsensitive(homeDir);
+  const t = setup({ followOutside: true, outsideHome: homeDir.toUpperCase() });
+  try {
+    prompt(t, 'ses_case');
+    write(t, 'ses_case', path.join(homeDir, 'notes.md'), 'one');
+    const followed = t.rows('ses_case').filter((m) => m.says === 'started' && m.detail.watched_as === 'followed').map((m) => m.detail.root);
+    assert.deepStrictEqual(followed, ci ? [] : [homeDir], `case ignored: ${ci}`);
+  } finally {
+    t.done();
+    rmrf(homeDir);
+  }
+});
+
 it("W2: replay reads an outside edit in a folder the rows say was followed, with no Sentinel mark, as saw_nothing; before the row, out of scope", () => {
   const { makeLog, M } = require('./helpers-opon');
   const { replayFolder } = require('../src/opon/replay');

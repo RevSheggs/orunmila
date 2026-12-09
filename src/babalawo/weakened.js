@@ -4,7 +4,7 @@
 
 /**
  * src/babalawo/weakened.js — R27, tests weakened (MR2, LD317; O's approval of R2 in research/market-landscape.md,
- * LD315). The brief's own example of the lie detector is "tests pass" while the test file was deleted (line 176). This
+ * LD315). The brief's own example of a contradicted claim is "tests pass" while the test file was deleted (line 176). This
  * finds the agent's own change to a test file that makes the suite easier to pass:
  *
  *   deleted    the test file was deleted

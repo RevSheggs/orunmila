@@ -11,7 +11,8 @@
  * session pinned to the posting process (slice H1, LD139; peer.js).
  *   createServer({ ..., httpPort = null, httpRetryMs = 1000, lookups })
  *     httpPort  null: no HTTP channel; 0: any free port (tests). A POST body is
- *               a hook payload, routed on channel `http` with the client's pid;
+ *               a hook payload, routed on channel `http` with the client's pid
+ *               (peer.js peerLookup), or with no pid and why not (FV1);
  *               the answer is 200 with an empty body, a tampered one included.
  *               A port another process holds is a squat (test 83, TCP form):
  *               written to the error log with the holder's pid where lsof
@@ -42,7 +43,9 @@
  *               quietly); router.resume() (test 84; a squat named in each gap);
  *               listen; router.poll() every pollMs.
  *     .stop(reason) -> the router's stop (LD56), then the socket and the lock
- *               removed; null when it never started
+ *               removed; null when it never started. SG1: first it waits
+ *               stopSettleMs (one Sentinel debounce, 150 ms), so file events
+ *               already queued reach the Sentinel and are recorded
  *
  *   onStop(reason)  TE2 (LD283): called for {"op":"stop"}, a stop asked for through `orunmila intake stop`;
  *                   without it the op is refused like any unknown one
@@ -265,7 +268,7 @@ function alive(pid) {
   return !zombie(pid);
 }
 
-function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxLine = MAX_LINE, httpPort = null, httpRetryMs = 1000, lookups = peer, onStop = null, resumeAlso = null, version = null }) {
+function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxLine = MAX_LINE, httpPort = null, httpRetryMs = 1000, lookups = peer, onStop = null, resumeAlso = null, version = null, stopSettleMs = require('./sentinel').DEBOUNCE_MS }) {
   const p = intakePaths(home);
   let server = null;
   let timer = null;
@@ -273,8 +276,9 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   let lockHeld = false;
   const conns = new Set();
   // The HTTP channel (slice H1, LD139): Claude Code's own HTTP hooks post to
-  // 127.0.0.1:<httpPort>. Each connection's client pid is looked up once (lsof);
-  // the router pins the session to it (NF49). `squat`: false, or the pid (null if
+  // 127.0.0.1:<httpPort>. Each connection's client pid is looked up (lsof), and
+  // kept for the connection once a lookup names it (FV1c: a lookup that named no
+  // process is tried again at the next request); the router pins the session to it (NF49). `squat`: false, or the pid (null if
   // not known) of the process that held the port when the intake wanted it.
   let httpServer = null;
   let httpTimer = null;
@@ -292,7 +296,16 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       return;
     }
     const sock = req.socket;
-    if (!pids.has(sock)) pids.set(sock, lookups.peerPid(sock)); // while the connection is open
+    // FV1: the lookup's answer and, with no pid, why (a caller's lookups with peerPid alone give no why)
+    let lookup = pids.get(sock);
+    if (!lookup) {
+      lookup = lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null }));
+      pids.set(sock, lookup); // while the connection is open, and (FV1c) only while it names a process
+      const mine = lookup;
+      mine.then((w) => {
+        if (w.pid === null && pids.get(sock) === mine) pids.delete(sock);
+      });
+    }
     const chunks = [];
     let size = 0;
     let over = false;
@@ -324,9 +337,9 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
         answer(400);
         return;
       }
-      const pid = await pids.get(sock);
+      const who = await lookup;
       try {
-        const out = router.payload(payload, { channel: 'http', pid });
+        const out = router.payload(payload, { channel: 'http', pid: who.pid, ...(who.pid === null && who.why ? { lookup: who.why } : {}) });
         for (const r of (out && out.results) || []) {
           if (r && r.tampered === null) router.error(`a tampered mark could not be written to the session's log: ${r.refused}`, payload);
         }
@@ -586,8 +599,33 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
     }
   }
 
+  let stopping = null;
+  let stopOpts = null;
   async function stop(reason, opts = {}) {
     if (!server) return null;
+    if (stopping) {
+      // SG1: a second stop while the first settles shares it (its own reason unused), never stops the router twice.
+      // SG1c: a stop no one asked for (a signal), or one asked over the socket, still reaches the record (TE2, SEC1): the
+      // shared stop takes it when it has none of its own; a signal outranks an asking.
+      if (opts.signal && !stopOpts.signal) stopOpts.signal = opts.signal;
+      else if (opts.socket && !stopOpts.signal && !stopOpts.socket) stopOpts.socket = opts.socket;
+      return stopping;
+    }
+    stopOpts = { ...opts };
+    stopping = settleThenStop(reason, stopOpts);
+    try {
+      return await stopping;
+    } finally {
+      stopping = null;
+    }
+  }
+
+  async function settleThenStop(reason, opts) {
+    // SG1: one debounce's wait, so a file event the system has queued but not yet delivered reaches the Sentinel; the
+    // router's stop then records every change still waiting (sentinel.js flush). A write after this wait, or an event the
+    // system holds longer, is not recorded: the next start's downtime gap covers the time the intake was not running.
+    // SG1b: the heartbeat goes on through the wait, so ticks, the log guard and closeouts are not paused by it.
+    if (stopSettleMs > 0) await wait(stopSettleMs);
     clearInterval(timer);
     clearTimeout(httpTimer);
     const out = router.stop(reason, opts); // opts.signal: a stop no one asked for (TE2)
@@ -612,14 +650,6 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
 
 const DEFAULT_HTTP_PORT = 47390; // LD140: free on this machine when chosen (lsof, 2026-11-22)
 
-/**
- * The Ọpọ́n's live path in the intake (LD166, LD170): on only with
- * ORUNMILA_OPON_LIVE=1, exactly; anything else, or nothing, is off. Today it
- * takes the baseline snapshot at session start (slice N1b) and runs stations 2-6 on every
- * session it starts, writing odu.jsonl (slice L1c; a session reopened after a restart: L1d).
- */
-const oponLive = (env = process.env) => env.ORUNMILA_OPON_LIVE === '1';
-
 /** The intake's HTTP port: ORUNMILA_INTAKE_PORT, or the default; a value that is not a port throws. */
 function intakePort(env = process.env) {
   const v = env.ORUNMILA_INTAKE_PORT;
@@ -629,4 +659,6 @@ function intakePort(env = process.env) {
   return n;
 }
 
-module.exports = { createServer, intakePaths, readInstallKey, statusOf, intakePort, oponLive, DEFAULT_HTTP_PORT, MAX_LINE };
+// The Ọpọ́n's live path (LD166, LD170) is read by src/opon/intake/switches.js livePathOn alone: ORUNMILA_OPON_LIVE=1 or 0
+// where set, else the judge's switch (F38, LD382). `orunmila intake run` passes it to the router as `baseline`.
+module.exports = { createServer, intakePaths, readInstallKey, statusOf, intakePort, DEFAULT_HTTP_PORT, MAX_LINE };

@@ -9,8 +9,14 @@
  * log per session (src/opon/ledger/session-log.js), sends it marks that an
  * adapter has already translated, and calls poll() on a timer.
  *
- *   createIntake({ openLog, clock, checkSender, tickMs = 500, resumes = false })
+ *   createIntake({ openLog, clock, checkSender, tickMs = 500, resumes = false, owedMs = null })
  *     resumes             LD286: a Glove prompt after the session's end resumes it (LD249): it ticks again
+ *     owedMs              SG2c (LD470): a mark for a session that went more than owedMs with nothing
+ *                         written, while it was ticked (not ended), gets the tick it was owed first,
+ *                         stamped at its arrival, as poll() would have written it then: after a stall
+ *                         of the intake's own thread a payload can be handled before the heartbeat's
+ *                         timer runs, and replay's stall rule (settle/engine.js) needs that tick to
+ *                         end the hole. Off (null) unless given; the router gives the lag grace
  *     checkSender(pid, mark)  required: whether a session's first HTTP sender
  *                         runs the agent's own program (LD58; the wiring reads it)
  *     openLog(sessionId)  the session's log ({ append }), opened on its first mark
@@ -29,7 +35,10 @@
  *                         that process (NF49); a later one from another pid is
  *                         written as a `tampered` mark (what: foreign_sender, both
  *                         pids, the payload as text) and never as the session's
- *                         own mark (decision I-2, test 82). The pinning mark
+ *                         own mark (decision I-2, test 82); a sender the lookup
+ *                         could not name (no pid) is tampered too, with
+ *                         detail.sender_lookup when the caller gives `lookup`, the
+ *                         lookup's reason (FV1; peer.js LOOKUP_WORDS). The pinning mark
  *                         carries detail.sender_pid, which only intake writes,
  *                         so a restart re-pins from the record; a first sender
  *                         checkSender refuses pins nothing and is tampered
@@ -69,11 +78,13 @@ const NS_PER_MS = 1000000n;
 const GLOVE_SOURCES = ['hook', 'agent_claim']; // the Glove's marks: the agent's own hooks and its claim
 const CHANNELS = ['http', 'command']; // detail.channel (decision I-3)
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const { LOOKUP_WORDS } = require('./peer');
 
-function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes = false }) {
+function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes = false, owedMs = null }) {
   if (typeof checkSender !== 'function') throw new Error("createIntake needs checkSender(pid, mark): whether a session's first HTTP sender runs the agent's own program (LD58)");
   const sessions = new Map(); // session id -> { log, last: bigint mono of the last mark written }
   const quiet = BigInt(tickMs) * NS_PER_MS;
+  const owed = Number.isInteger(owedMs) && owedMs > 0 ? BigInt(owedMs) * NS_PER_MS : null; // SG2c
   let stopped = false;
 
   function write(s, m, now, files = []) {
@@ -87,9 +98,11 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
    * session's mark (I-2): another process than the pinned one, or, at first
    * contact, one the sender check refused (LD58: no pinned_pid then).
    */
-  function foreign(s, id, m, pid, now) {
+  function foreign(s, id, m, pid, now, lookup = null) {
     const detail = { what: 'foreign_sender', received: JSON.stringify(m) };
     if (pid !== null) detail.sender_pid = pid; // an HTTP sender not named by the lookup has none (LD139)
+    const why = pid === null && Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, lookup) ? lookup : null; // FV1: why it has none
+    if (why) detail.sender_lookup = why;
     if (s.pin !== null) detail.pinned_pid = s.pin;
     const t = {
       schema_version: 1,
@@ -109,7 +122,9 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
     return {
       ok: false,
       reason:
-        s.pin !== null
+        s.pin !== null && pid === null
+          ? `a payload for session ${id} came from a process the intake could not name (${why ? `${LOOKUP_WORDS[why]}; ` : ''}the session is pinned to pid ${s.pin}): recorded as tampered, not as the session's mark`
+          : s.pin !== null
           ? `a payload for session ${id} came from another process (pid ${pid}; the session is pinned to pid ${s.pin}): recorded as tampered, not as the session's mark`
           : `a payload for session ${id} came from pid ${pid}, which the sender check says is not running the agent's own program: recorded as tampered, and nothing is pinned`,
       tampered: r.ok ? r.seq : null,
@@ -129,7 +144,7 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
       // A log held again after a release keeps its pin, from the record (LD58, LD123).
       s = { log, last: BigInt(now.mono), pin: typeof log.pin === 'function' ? log.pin() : null, ended: typeof log.ended === 'function' && log.ended() };
       sessions.set(id, s);
-    }
+    } else if (owed !== null && !s.ended && BigInt(now.mono) - s.last > owed) write(s, tickAt(id, now), now); // SG2c: the tick it was owed
     const glove = GLOVE_SOURCES.includes(m.source);
     const pid = Number.isInteger(from.pid) ? from.pid : null;
     let pins = false;
@@ -143,7 +158,7 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
       } else if (s.pin !== pid) return foreign(s, id, m, pid, now);
     } else if (glove && from.channel === 'http' && pid === null && s.pin !== null) {
       // An HTTP sender that could not be named is not the pinned process as far as the record can show (LD139).
-      return foreign(s, id, m, null, now);
+      return foreign(s, id, m, null, now, from.lookup);
     }
     if (glove && isObject(m.detail) && 'sender_pid' in m.detail) {
       // Only intake writes sender_pid on a Glove mark (LD58).
@@ -193,6 +208,9 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
 
   const held = () => [...sessions.keys()].sort();
 
+  /** A heartbeat tick for session `id` at `now` (line 360). */
+  const tickAt = (id, now) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'tick', detail: {}, cause_hint: null });
+
   function poll() {
     if (stopped) return 0;
     const now = clock();
@@ -200,21 +218,7 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
     for (const [id, s] of sessions) {
       if (s.ended) continue; // an ended session never ticks (LD55)
       if (BigInt(now.mono) - s.last < quiet) continue;
-      const tick = {
-        schema_version: 1,
-        session_id: id,
-        source: 'process',
-        agent: null,
-        turn: null,
-        sub_agent: null,
-        observed_at: now.wall,
-        mono_ns: now.mono,
-        target: null,
-        says: 'tick',
-        detail: {},
-        cause_hint: null,
-      };
-      if (write(s, tick, now).ok) written++;
+      if (write(s, tickAt(id, now), now).ok) written++;
     }
     return written;
   }

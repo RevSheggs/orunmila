@@ -518,4 +518,62 @@ it(
   }),
 );
 
+// SG2c (the close-out cold verify of 61122f6): after a stall of the intake's own thread, a payload can be handled before
+// the heartbeat's timer runs. With owedMs (the router gives the session's lag grace), a mark that arrives after the
+// session went more than owedMs with nothing written gets the tick it was owed first, stamped at arrival, as poll() would
+// have written it then; never for an ended session, never at or under owedMs, never without the option.
+function owedIntake(fn, opts = {}) {
+  return () => {
+    const base = tmpDir();
+    const clock = fakeClock();
+    const intake = createIntake({ openLog: (id) => createSessionLog(path.join(base, id), { ...strip(HEADERS.good.header), session_id: id }), clock, checkSender: ANY, ...opts });
+    try {
+      fn({ intake, clock, dir: path.join(base, SID) });
+    } finally {
+      rmrf(base);
+    }
+  };
+}
+
+it(
+  'SG2c: with owedMs, a mark after more than owedMs with nothing written is preceded by the tick the session was owed, stamped at its arrival; the log verifies',
+  owedIntake(
+    ({ intake, clock, dir }) => {
+      assert.strictEqual(intake.receive(mark('hook_started')).ok, true);
+      clock.advance(5000);
+      const at = clock();
+      assert.strictEqual(intake.receive(mark('hook_prompted')).ok, true);
+      const lines = rawLines(dir).slice(1);
+      assert.deepStrictEqual(lines.map((r) => [r.source, r.says]), [['hook', 'started'], ['process', 'tick'], ['hook', 'prompted']]);
+      assert.deepStrictEqual([lines[1].target, lines[1].mono_ns, lines[1].observed_at], [null, at.mono, at.wall]);
+      assert.strictEqual(verifySessionLog(dir).ok, true);
+    },
+    { owedMs: 3000 },
+  ),
+);
+
+it(
+  'SG2c: no owed tick at or under owedMs, for an ended session, or without the option',
+  () => {
+    owedIntake(
+      ({ intake, clock, dir }) => {
+        intake.receive(mark('hook_started'));
+        clock.advance(3000);
+        intake.receive(mark('hook_started'));
+        intake.receive(mark('hook_session_ended'));
+        clock.advance(9000);
+        intake.receive(mark('hook_started'));
+        assert.deepStrictEqual(rawLines(dir).slice(1).map((r) => r.says), ['started', 'started', 'ended', 'started'], 'at owedMs exactly, and after the end: none');
+      },
+      { owedMs: 3000 },
+    )();
+    owedIntake(({ intake, clock, dir }) => {
+      intake.receive(mark('hook_started'));
+      clock.advance(9000);
+      intake.receive(mark('hook_started'));
+      assert.deepStrictEqual(rawLines(dir).slice(1).map((r) => r.says), ['started', 'started'], 'without owedMs: as before');
+    })();
+  },
+);
+
 runAll('intake-engine');

@@ -126,4 +126,40 @@ it('PG1: the Glossary defines the words the header uses (Glove, Sentinel, both w
   for (const w of ['The Glove', 'The Sentinel', 'Both witnesses', 'odù', 'The Babaláwo', 'Clean', 'Look at this', 'Violation']) assert.ok(g.includes(w), `the Glossary has "${w}"`);
 });
 
+it('S6b (H1, H2): the page names how a turn ended when it was not an ordinary stop: the Timeline, the trail and the claim check; an ordinary stop shows nothing new', () => {
+  const turn = (id, ending) => Object.assign({ turn_id: id, prompt: 'p', edges: [], trail: [{ key: 'a', channel: 'write', path: 'src/a.js' }], artifacts: [{ key: 'a' }] }, ending);
+  const ended = {
+    session_id: 's1',
+    turns: [
+      turn('t1', {}),
+      turn('t2', { ended_by: 'interrupt', interrupt: { source: 'user', reason: 'stop' } }),
+      turn('t3', { ended_by: 'stop_failure', error: 'rate_limit', error_details: '<b>429</b>' }),
+      turn('t4', { ended_by: 'stop_failure' }),
+    ],
+    artifacts: trail.artifacts,
+    totals: { turns: 4, artifacts: 1, touches: 4 },
+  };
+  assert.strictEqual(tv.turnEnding(ended.turns[0]), '', 'an ordinary stop: no words');
+  assert.strictEqual(tv.turnEnding(ended.turns[1]), 'Ended by an interrupt (source: user, reason: stop)');
+  assert.strictEqual(tv.turnEnding(turn('t', { ended_by: 'interrupt', interrupt: {} })), 'Ended by an interrupt', 'no detail given, none invented');
+  assert.strictEqual(tv.turnEnding(ended.turns[2]), 'Ended on an API error (rate_limit): <b>429</b>');
+  assert.strictEqual(tv.turnEnding(ended.turns[3]), 'Ended on an API error');
+  assert.strictEqual(tv.turnEnding(turn('t', { ended_by: 'something_new' })), 'Ended by something_new', 'a value not known yet is named as given');
+  const viz = tv.buildVizData(ended, new Map(), []);
+  assert.deepStrictEqual(viz.turns.map((t) => t.ended), [undefined, 'Ended by an interrupt (source: user, reason: stop)', 'Ended on an API error (rate_limit): <b>429</b>', 'Ended on an API error']);
+  assert.ok(!('ended' in viz.turns[0]), 'an ordinary turn carries no ended key to the Timeline');
+  const html = renderSessionHtml('s1', [{ turn_id: 't1', claims: [], subtasks: [], undisclosed: [], untracked: [], summary: summary({}) }, { turn_id: 't2', claims: [], subtasks: [], undisclosed: [], untracked: [], summary: summary({}) }], ended);
+  assert.ok(html.includes("(t.ended ? '<div class=\"ended\">'+escjs(t.ended)+'</div>' : '')"), 'the Timeline column shows the words, escaped');
+  const glove = html.slice(html.indexOf('<h2 class="trail-h">The glove'), html.indexOf('<h2 class="trail-h">Claim vs. record'));
+  const part = (s, id) => s.slice(s.indexOf(`Turn ${id} `), s.indexOf('</details>', s.indexOf(`Turn ${id} `)));
+  assert.ok(!part(glove, 't1').includes('class="ended"'), 'the trail: nothing on an ordinary stop');
+  assert.ok(part(glove, 't2').includes('<p class="ended">Ended by an interrupt (source: user, reason: stop)</p>'), part(glove, 't2'));
+  assert.ok(part(glove, 't3').includes('<p class="ended">Ended on an API error (rate_limit): &lt;b&gt;429&lt;/b&gt;</p>'), 'escaped: ' + part(glove, 't3'));
+  const check = html.slice(html.indexOf('<h2 class="trail-h">Claim vs. record'));
+  assert.ok(!part(check, 't1').includes('class="ended"'), 'the claim check: nothing on an ordinary stop');
+  assert.ok(part(check, 't2').includes('<p class="ended">Ended by an interrupt (source: user, reason: stop). Where the agent sends no final text on an interrupt (Claude Code), the claim checked here is the last text its transcript held.</p>'), part(check, 't2'));
+  assert.ok(/^\s*\.ended \{/m.test(html) && /\.gv-tcol \.ended \{/.test(html), 'both places have a style for it');
+  assert.ok(!html.includes('\n"'), 'no stray quote opens a line of the page');
+});
+
 runAll('trail-page');

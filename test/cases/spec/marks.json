@@ -1,5 +1,34 @@
 {
   "good": {
+    "hook_created_file_folded": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 7,
+      "source": "hook",
+      "agent": "claude-code",
+      "turn": "t3",
+      "sub_agent": null,
+      "observed_at": "2026-11-16T09:00:00.123Z",
+      "mono_ns": "5000000000",
+      "target": {
+        "kind": "file",
+        "path": "readme.md",
+        "as_written": "README.md"
+      },
+      "says": "created",
+      "detail": {
+        "tool": "Write",
+        "exit_status": "pass",
+        "size": 12,
+        "fingerprint": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+        "lines_added": 1,
+        "lines_removed": 0,
+        "diff_ref": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+      },
+      "cause_hint": "toolu_02",
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
     "sentinel_modified": {
       "schema_version": 1,
       "session_id": "ses_test_0001",
@@ -552,6 +581,30 @@
         "sender_pid": 4242,
         "pinned_pid": 4100,
         "received": "{\"session_id\":\"ses_test_0001\",\"source\":\"hook\",\"says\":\"started\"}"
+      },
+      "cause_hint": null,
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "process_tampered_unnamed": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 7,
+      "source": "process",
+      "agent": null,
+      "turn": null,
+      "sub_agent": null,
+      "observed_at": "2026-11-16T09:00:00.123Z",
+      "mono_ns": "5000000000",
+      "target": {
+        "kind": "process"
+      },
+      "says": "tampered",
+      "detail": {
+        "what": "foreign_sender",
+        "pinned_pid": 4100,
+        "received": "{\"session_id\":\"ses_test_0001\",\"source\":\"hook\",\"says\":\"started\"}",
+        "sender_lookup": "timed_out"
       },
       "cause_hint": null,
       "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -1380,7 +1433,11 @@
       "cause_hint": "toolu_01",
       "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
-    }
+    },
+    "hook_turn_ended_interrupt": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "hook", "agent": "claude-code", "turn": "t3", "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": {"kind": "turn", "id": "t3"}, "says": "ended", "detail": {"ended_by": "interrupt", "interrupt": {"source": "user", "reason": "stop", "via": "terminal"}}, "cause_hint": null, "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
+    "hook_turn_ended_stop_failure": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "hook", "agent": "claude-code", "turn": "t3", "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": {"kind": "turn", "id": "t3"}, "says": "ended", "detail": {"ended_by": "stop_failure", "error": "rate_limit", "error_details": "429 Too Many Requests"}, "cause_hint": null, "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
+    "claim_from_transcript": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "agent_claim", "agent": "claude-code", "turn": "t3", "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": {"kind": "claim"}, "says": "claimed", "detail": {"text": "Editing a.ts now", "claim_unconfirmed": true, "claim_source": "transcript"}, "cause_hint": null, "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
+    "hook_prompted_with_source": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "hook", "agent": "claude-code", "turn": "t3", "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": {"kind": "turn", "id": "t3"}, "says": "prompted", "detail": {"prompt": "continue the work", "from_human": false, "prompt_source": "loop_wakeup"}, "cause_hint": null, "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"}
   },
   "bad": [
     {
@@ -3927,6 +3984,29 @@
     {"name": "a git summary that is not an object (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": "main"}, "unset": [], "error": {"path": "/detail/git", "keyword": "type"}},
     {"name": "a HEAD that is not text (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": {"head": 7, "refs": []}}, "unset": [], "error": {"path": "/detail/git/head", "keyword": "type"}},
     {"name": "changed refs that are not a list (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": {"head": "refs/heads/main", "refs": "refs/heads/main"}}, "unset": [], "error": {"path": "/detail/git/refs", "keyword": "type"}},
-    {"name": "a changed ref that is not text (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": {"head": "refs/heads/main", "refs": [7]}}, "unset": [], "error": {"path": "/detail/git/refs/0", "keyword": "type"}}
+    {"name": "a changed ref that is not text (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": {"head": "refs/heads/main", "refs": [7]}}, "unset": [], "error": {"path": "/detail/git/refs/0", "keyword": "type"}},
+    {"name": "a turn that ended by a way the spec does not name (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/ended_by": "crash"}, "unset": [], "error": {"path": "/detail/ended_by", "keyword": "enum"}},
+    {"name": "how a turn ended, named on a mark that is not its end (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/says": "prompted", "/detail/prompt": "go"}, "unset": [], "error": {"path": "/says", "keyword": "const"}},
+    {"name": "how a turn ended, named on the session's end (S5a)", "from": "hook_turn_ended_stop_failure", "set": {"/target": {"kind": "session", "id": "ses_test_0001"}, "/turn": null}, "unset": [], "error": {"path": "/target/kind", "keyword": "const"}},
+    {"name": "an error that is not text (S5a)", "from": "hook_turn_ended_stop_failure", "set": {"/detail/error": 429}, "unset": [], "error": {"path": "/detail/error", "keyword": "type"}},
+    {"name": "an empty error (S5a)", "from": "hook_turn_ended_stop_failure", "set": {"/detail/error": ""}, "unset": [], "error": {"path": "/detail/error", "keyword": "minLength"}},
+    {"name": "error details that are not text (S5a)", "from": "hook_turn_ended_stop_failure", "set": {"/detail/error_details": {"status": 429}}, "unset": [], "error": {"path": "/detail/error_details", "keyword": "type"}},
+    {"name": "empty error details (S5a)", "from": "hook_turn_ended_stop_failure", "set": {"/detail/error_details": ""}, "unset": [], "error": {"path": "/detail/error_details", "keyword": "minLength"}},
+    {"name": "an interrupt that is not an object (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/interrupt": "user"}, "unset": [], "error": {"path": "/detail/interrupt", "keyword": "type"}},
+    {"name": "an interrupt naming a field the spec does not (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/interrupt/by": "x"}, "unset": [], "error": {"path": "/detail/interrupt/by", "keyword": "additionalProperties"}},
+    {"name": "an interrupt's source that is not text (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/interrupt/source": 1}, "unset": [], "error": {"path": "/detail/interrupt/source", "keyword": "type"}},
+    {"name": "an interrupt's empty source (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/interrupt/source": ""}, "unset": [], "error": {"path": "/detail/interrupt/source", "keyword": "minLength"}},
+    {"name": "an interrupt's reason that is not text (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/interrupt/reason": 1}, "unset": [], "error": {"path": "/detail/interrupt/reason", "keyword": "type"}},
+    {"name": "an interrupt's empty reason (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/interrupt/reason": ""}, "unset": [], "error": {"path": "/detail/interrupt/reason", "keyword": "minLength"}},
+    {"name": "an interrupt's via that is not text (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/interrupt/via": 1}, "unset": [], "error": {"path": "/detail/interrupt/via", "keyword": "type"}},
+    {"name": "an interrupt's empty via (S5a)", "from": "hook_turn_ended_interrupt", "set": {"/detail/interrupt/via": ""}, "unset": [], "error": {"path": "/detail/interrupt/via", "keyword": "minLength"}},
+    {"name": "a claim read from somewhere the spec does not name (S5a)", "from": "claim_from_transcript", "set": {"/detail/claim_source": "hook"}, "unset": [], "error": {"path": "/detail/claim_source", "keyword": "enum"}},
+    {"name": "a claim read from the transcript and not marked unconfirmed (S5a, D-H1b)", "from": "claim_from_transcript", "set": {}, "unset": ["/detail/claim_unconfirmed"], "error": {"path": "/detail/claim_unconfirmed", "keyword": "required"}},
+    {"name": "who sent a prompt, given as something other than text (S5c)", "from": "hook_prompted_with_source", "set": {"/detail/prompt_source": 7}, "unset": [], "error": {"path": "/detail/prompt_source", "keyword": "type"}},
+    {"name": "who sent a prompt, given empty (S5c)", "from": "hook_prompted_with_source", "set": {"/detail/prompt_source": ""}, "unset": [], "error": {"path": "/detail/prompt_source", "keyword": "minLength"}},
+    {"name": "who sent a prompt, named on a mark that is not a prompt (S5c)", "from": "claim_from_transcript", "set": {"/detail/prompt_source": "user"}, "unset": [], "error": {"path": "/says", "keyword": "const"}},
+    {"name": "a sender lookup reason the intake does not write (FV1)", "from": "process_tampered_unnamed", "set": {"/detail/sender_lookup": "slow"}, "unset": [], "error": {"path": "/detail/sender_lookup", "keyword": "enum"}},
+    {"name": "/target/as_written of the wrong type (CASE16)", "from": "hook_created_file_folded", "set": {"/target/as_written": null}, "unset": [], "error": {"path": "/target/as_written", "keyword": "type"}},
+    {"name": "/target/as_written empty (CASE16)", "from": "hook_created_file_folded", "set": {"/target/as_written": ""}, "unset": [], "error": {"path": "/target/as_written", "keyword": "minLength"}}
   ]
 }

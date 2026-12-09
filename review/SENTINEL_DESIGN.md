@@ -68,8 +68,9 @@ diff-from-empty when no prior content is held — documented, not silent.
 ## 5. The reconciliation cross-check (where `untracked_write` is born)
 
 This is the new reconciler rule (add to `matcher.js`), and it is the inverse
-of the tool's normal direction — here the **hook stream is the "claim"** and
-the **sentinel is the "reality"**:
+of the tool's normal direction: here the Sentinel's record is checked for a
+matching record from the hooks (the Glove). Both are witnesses, and what either
+records, Orunmila has recorded:
 
 ```
 for each path P with a sentinel-sourced file_write in turn window W:

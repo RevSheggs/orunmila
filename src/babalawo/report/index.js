@@ -28,6 +28,8 @@ const { weakening } = require('../weakened');
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
 const { watchProof, provenVerdict } = require('../../opon/watch/proof');
+const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
+const { supportOf } = require('../../capture/support'); // GS: an agent's support status, as `orunmila agents` gives it
 
 const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
 const LABEL = { violation: 'Violation', look_at_this: 'Look at this', incomplete: 'Incomplete', unproven: 'Unproven', clean: 'Clean' };
@@ -114,8 +116,14 @@ function ruleWords(v, o, bySeq) {
       const sig = (stop.detail && stop.detail.signal) || 'a signal';
       return `Orunmila's intake was stopped by ${sig}, which no one asked for through \`orunmila intake stop\`: a person, a logout or shutdown, or the agent may have sent it, and Orunmila does not know which; marks sent until it came back are lost`;
     }
-    case 'R17':
-      return `A payload for this session came from another process${Number.isInteger(d.sender_pid) ? ` (pid ${d.sender_pid}` : ' ('}${Number.isInteger(d.pinned_pid) ? `; the session is pinned to pid ${d.pinned_pid})` : ')'}: it was kept out of the session's record. Orunmila does not know who sent it`;
+    case 'R17': {
+      const pinned = Number.isInteger(d.pinned_pid) ? `the session is pinned to pid ${d.pinned_pid}` : null;
+      if (Number.isInteger(d.sender_pid)) return `A payload for this session came from another process (pid ${d.sender_pid}${pinned ? `; ${pinned}` : ''}): it was kept out of the session's record. Orunmila does not know who sent it`;
+      // FV1: no pid recorded: the lookup named no process, so the record cannot say it was another one.
+      const why = Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, d.sender_lookup) ? LOOKUP_WORDS[d.sender_lookup] : null;
+      const said = [why, pinned].filter(Boolean).join('; ');
+      return `A payload for this session came from a process the intake could not name${said ? ` (${said})` : ''}: it was kept out of the session's record, and the record cannot show whether it was the pinned process. Orunmila does not know who sent it`;
+    }
     case 'R6':
       return `${t} changed and no agent tool call or command explains it (it may have been you, a formatter or another program)`;
     case 'R7':
@@ -182,9 +190,10 @@ function witnessGap(odus, { watch = undefined } = {}) {
     else if (g && sw.status === 'out_of_scope') c.glove_only_outside++;
     else if (g) c.glove_only_inside++;
     else c.neither++;
-    const name = String(o.target.path);
+    const name = String(o.target.path); // the key: folded where the file system ignores case
+    const shown = typeof o.target.as_written === 'string' && o.target.as_written ? o.target.as_written : name; // CASE16
     if (!g && !cause) {
-      j.unexplained.push(name);
+      j.unexplained.push(shown);
       continue;
     }
     if (sw.status === 'out_of_scope') {
@@ -196,10 +205,10 @@ function witnessGap(odus, { watch = undefined } = {}) {
     if (s) {
       j.inside++;
       j.both++;
-    } else if (noRows || unprovenAt.has(name)) j.unproven.push(name);
+    } else if (noRows || unprovenAt.has(name)) j.unproven.push(shown);
     else {
       j.inside++;
-      (sw.status === 'down' ? j.down : j.missed).push(name);
+      (sw.status === 'down' ? j.down : j.missed).push(shown);
     }
   }
   if (j.inside) j.percent = j.both === j.inside ? 100 : Math.floor((1000 * j.both) / j.inside) / 10;
@@ -410,7 +419,8 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     quarantined,
     overlapped,
     not_done,
-    experimental: agent !== null && agent !== 'claude-code' ? agent : null,
+    // GS (1.2.0): experimental as `orunmila agents` says it (src/capture/support.js), so Cursor's session is not called so.
+    experimental: agent !== null && supportOf(agent).status !== 'supported' ? agent : null,
     rules_source: session ? session.rules_source : null,
   };
 }
@@ -457,8 +467,9 @@ function lines(rep) {
   if (rep.watch) out.push(rep.watch.sentence); // W1: whether the Sentinel's rows prove it was watching
   if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
-  if (rep.judged_now) out.push('(judged now: this session has no verdict log, so nothing here is recorded; the judge was off when it closed)');
-  if (rep.experimental) out.push(`This session's agent (${rep.experimental}) is experimental: built, tested only with sample data; results may be wrong.`);
+  if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
+  // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.
+  if (rep.experimental) out.push(supportOf(rep.experimental).status === 'none' ? `This session's agent (${rep.experimental}) has no Orunmila adapter.` : `This session's agent (${rep.experimental}) is ${supportOf(rep.experimental).words}.`);
   if (rep.findings.length) out.push(`In all: ${summaryWords(rep.findings)}.`, '');
   for (const g of grouped(rep.findings)) {
     const f = g.f;
@@ -506,7 +517,7 @@ function lines(rep) {
   if (rep.quarantined) out.push(`${plural(rep.quarantined, 'badly formatted mark was', 'badly formatted marks were')} kept in the quarantine log, nothing dropped.`);
   if (rep.overlapped.length) out.push(`Sessions overlapped with this one in the same folder: ${rep.overlapped.join(', ')}.`);
   if (rep.not_done && rep.not_done.length) out.push(`The agent said it did not do: ${rep.not_done.map((x) => `"${x.text}" (turn ${x.turn})`).join('; ')}.`); // MR1b3
-  out.push(`${rep.hidden} Clean ${rep.hidden === 1 ? 'event is' : 'events are'} hidden; the verdict log holds every one.`);
+  out.push(`${rep.hidden} Clean ${rep.hidden === 1 ? 'event is' : 'events are'} hidden${rep.judged_now ? '.' : '; the verdict log holds every one.'}`);
   return out;
 }
 

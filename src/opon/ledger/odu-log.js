@@ -15,7 +15,7 @@
  *     marks   the raw log's marks (for each odù's `witnesses`: the sources of
  *             the marks behind it)
  *     groups  the engine's group records in the order they sealed; only sealed
- *             ones are written (the closeout's force-settle is Phase 4)
+ *             ones are written (the closeout seals the rest first: engine.js K1)
  *
  * Line 1 is an `odu_header` (seq 0) naming the session and the raw log
  * header's hash, so the odù log is tied to the raw log it came from. Each odù

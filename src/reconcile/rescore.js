@@ -86,7 +86,7 @@ function listArchivedSessionReports(stamp, sessionId, home) {
   return fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
-    .sort()
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true })) // GS (1.2.0): t2 before t10, as listSessionReports
     .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
 }
 

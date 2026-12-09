@@ -11,7 +11,8 @@
  * let a wrong causal note sit in the pack for a day. This script exists so the
  * numbers are a command rather than an afternoon.
  *
- * It reports, over all claimed turns:
+ * It reports, over all claimed turns the live gate judges (S6e, 1.2.0: a turn ended by an interrupt or an API error
+ * has no Stop, so the gate never judges it; such turns are counted apart, never measured):
  *   - the firing rate of each law (turns, not findings — the two differ a lot)
  *   - each law's share of total findings
  *   - for no-claim-without-receipt, what evidence the firing turns actually held
@@ -50,6 +51,7 @@ const stats = {
   sessions: 0,
   claimed_turns: 0,
   collapsed_turns: 0,   // turn_ids holding >1 claim — the capture boundary bug
+  not_gated_turns: 0,   // S6e: turns ended by an interrupt or an API error (turn_end ended_by), which the gate never judges
   flagged_turns: 0,
   blocking_turns: 0,
   findings: 0,
@@ -66,6 +68,10 @@ function bump(lawId, firedTurn) {
 for (const [, sessionEvents] of bySession) {
   stats.sessions += 1;
   for (const [, turnEvents] of groupByTurn(sessionEvents)) {
+    if (turnEvents.some((e) => e.type === TYPES.TURN_END && typeof e.ended_by === 'string' && e.ended_by)) {
+      stats.not_gated_turns += 1;
+      continue;
+    }
     const prompt = turnEvents.find((e) => e.type === TYPES.USER_PROMPT);
     // Judge EVERY claim in the turn. Sessions captured before the turn-boundary
     // fix folded several responses into one turn_id (39.1% of claimed turns),
@@ -118,7 +124,8 @@ const pct = (n, d) => (d ? ((100 * n) / d).toFixed(1) + '%' : '—');
 
 console.log(`Laws measured: ${active.length} in force, root ${root}`);
 console.log(`Corpus: ${stats.sessions} session(s), ${stats.claimed_turns} claimed turn(s)`);
-console.log(`${stats.collapsed_turns} turn_id(s) hold more than one claim — captured before the turn-boundary fix.\n`);
+console.log(`${stats.collapsed_turns} turn_id(s) hold more than one claim — captured before the turn-boundary fix.`);
+console.log(`${stats.not_gated_turns} turn(s) ended by an interrupt or an API error, which the live gate does not judge: not measured.\n`);
 console.log(`${stats.flagged_turns} turn(s) raised a finding (${pct(stats.flagged_turns, stats.claimed_turns)}), ${stats.blocking_turns} would block.\n`);
 
 console.log('law                                 turns   fire rate   findings   share');

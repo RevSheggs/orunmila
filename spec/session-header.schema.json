@@ -123,6 +123,11 @@
           "$comment": "brief v4 lines 283, 347; agent's proposal, Q42 (approved by O 2026-11-25, LD299; LD289, LD328)",
           "type": "array",
           "items": { "type": "string", "pattern": "^(/|[A-Za-z]:/)" }
+        },
+        "stall_hold": {
+          "description": "True when replay applies the stall rule to this session: the intake's own tick that moves the session's time on by more than the lag grace, while the session has not ended and not after the intake's closing note, ends a stall (the intake owed the session a tick every 500 ms of silence and wrote none, so its own thread did not run; a hole any other record ends is no stall); the stalled time after a group's last moment does not count toward its quiet window, ceiling or lag grace, so a mark queued during the stall joins its event's group. Absent in a header from before the field existed, which replays as it did then.",
+          "$comment": "agent's slice SG2 (2026-12-07; O: the late Sentinel record should join the original write); written by the intake for every session it starts from 1.2.0",
+          "const": true
         }
       }
     },
@@ -136,7 +141,7 @@
         "byproducts": { "description": "`.orunmila/byproducts`.", "$comment": "brief v3 line 342", "$ref": "#/definitions/fingerprint" },
         "ignore": { "description": "`.orunmila/ignore`.", "$comment": "brief v3 line 342", "$ref": "#/definitions/fingerprint" },
         "law_packs": {
-          "description": "Every law pack in use (Orunmila's canon and any project law pack), by name. Orunmila names them `canon` (its own pack) and `project` (`.orunmila/laws.json`), each null when its file is not there; with ORUNMILA_LAWS_LOCK=1 (SEC5, LD415; off by default) a third, `user` (the user's own `<home>/laws.json`), so the record names every layer-5 law file in effect at session start.",
+          "description": "Every law pack in use (Orunmila's canon and any project law pack), by name. Orunmila names them `canon` (its own pack) and `project` (`.orunmila/laws.json`), each null when its file is not there; with the laws lock on (SEC5, LD415; on unless ORUNMILA_LAWS_LOCK=0 since R3-3) a third, `user` (the user's own `<home>/laws.json`), so the record names every layer-5 law file in effect at session start.",
           "$comment": "brief v3 line 343",
           "type": "object",
           "additionalProperties": { "$ref": "#/definitions/fingerprint" }

@@ -23,12 +23,13 @@ const { unifiedDiff } = require('../reconcile/difftool');
 const { sha256 } = require('./fs-sentinel/hasher');
 const { redactString } = require('../store/secrets');
 const legacy = require('../store/legacy');
-const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, turnId } = require('./turnstate');
+const { bumpTurn, writeTurnId, closeTurn, stopKey, isTurnOpen, closedEnding, closedStopKey, turnId, peekTurnId } = require('./turnstate');
 const { reconcileAndPersist } = require('../reconcile');
 const { renderTurn } = require('../render/terminal');
 const { deriveVcsEvents } = require('./vcs-evidence');
 const defaultTranscript = require('./transcript');
 const { LISTING_TOOLS, readRange } = require('./agents'); // readRange: LD94, shared with the mark adapters (LD121)
+const os = require('os');
 
 // OFF BY DEFAULT: ORUNMILA_EXACT_CAPTURE=1 records a failed command's real exit
 // code and output (NF22) and how much of a file a read returned (LD94). Off,
@@ -88,6 +89,8 @@ function hostOf(rawUrl) {
 // fall back to the universal hook-name/error signals.
 function isFailure(payload, adapter, response) {
   const code = adapter.fields.exitCode(response || {});
+  // AS2b: an adapter that reads a failure from its tool's response (Gemini CLI's tool_response.error) says so here.
+  if (typeof adapter.fields.toolFailed === 'function' && adapter.fields.toolFailed(payload)) return true;
   const hookName = payload.hook_event_name || payload.event || '';
   if (/fail|error/i.test(String(hookName))) return true;
   if (payload.error) return true;
@@ -114,6 +117,24 @@ function realCwd(payload, adapter) {
   }
 }
 
+/**
+ * AS1 (agent adapters round, 2026-12-07): every file a write tool touches. One tool call can touch several (Codex's
+ * apply_patch adds, updates, deletes and moves files in one patch), so an adapter that names `filePaths` gives them all;
+ * every other adapter gives its one `filePath`, so its events are as before. Never throws.
+ */
+function writePaths(adapter, input, payload) {
+  try {
+    if (typeof adapter.fields.filePaths === 'function') {
+      const list = adapter.fields.filePaths(input, payload);
+      return Array.isArray(list) ? list.filter((f) => typeof f === 'string' && f) : [];
+    }
+    const one = adapter.fields.filePath(input);
+    return one ? [one] : [];
+  } catch {
+    return [];
+  }
+}
+
 // --- lifecycle handlers -----------------------------------------------------
 
 /**
@@ -123,6 +144,15 @@ function realCwd(payload, adapter) {
  */
 function handlePrompt(payload, adapter) {
   const sessionId = adapter.fields.sessionId(payload);
+  // AS3: an agent whose only before-the-model event fires before every model call (Antigravity's PreInvocation) gives
+  // the turn's ask each time; it is recorded once, while the turn it opened is still open. AS3b (Fable's check): only the
+  // SAME ask is skipped; a different one while the turn is open is recorded, and stays with the turn it interrupted, as
+  // any agent's mid-turn message does (turnstate.js bumpTurn).
+  if (adapter.promptOncePerTurn && isTurnOpen(sessionId)) {
+    // AS4b (Fable's check): compared as the log stores it, redacted, so an ask holding a secret still matches itself.
+    const text = redactString(String(adapter.fields.prompt(payload) || '')).text;
+    if (readTurn(sessionId, turnId(sessionId)).some((e) => e.type === TYPES.USER_PROMPT && e.text === text)) return;
+  }
   const promptTurn = `t${bumpTurn(sessionId, { countPrompt: adapter.fields.promptFromHuman(payload) })}`;
   const event = {
     session_id: sessionId,
@@ -133,6 +163,9 @@ function handlePrompt(payload, adapter) {
   };
   const cwd = realCwd(payload, adapter);
   if (cwd) event.cwd = cwd; // W-D3: absent when the host gives none, so its events are as before
+  // H6 (1.2.0): who the host says sent the prompt; absent when it names no one, so older payloads' events are as before.
+  const source = adapter.fields.promptSource(payload);
+  if (source) event.prompt_source = source;
   append(event);
 }
 
@@ -145,20 +178,20 @@ function handlePreTool(payload, adapter) {
   const input = adapter.fields.toolInput(payload);
   const sessionId = adapter.fields.sessionId(payload);
   if (adapter.classifyTool(toolName, input) !== 'write') return;
-  const filePath = adapter.fields.filePath(input);
-  if (!filePath) return;
-  let before;
-  try {
-    before = fs.readFileSync(filePath, 'utf8');
-  } catch {
-    before = ''; // file doesn't exist yet — a legit "before" state too
-  }
-  try {
-    // Redacted before it touches disk: the snapshot is a copy of the file, so
-    // it would otherwise keep every secret the file holds until postTool runs.
-    fs.writeFileSync(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });
-  } catch {
-    /* cache failure must never block the agent's tool call */
+  for (const filePath of writePaths(adapter, input, payload)) {
+    let before;
+    try {
+      before = fs.readFileSync(filePath, 'utf8');
+    } catch {
+      before = ''; // file doesn't exist yet — a legit "before" state too
+    }
+    try {
+      // Redacted before it touches disk: the snapshot is a copy of the file, so
+      // it would otherwise keep every secret the file holds until postTool runs.
+      fs.writeFileSync(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });
+    } catch {
+      /* cache failure must never block the agent's tool call */
+    }
   }
 }
 
@@ -187,14 +220,13 @@ function handlePostTool(payload, adapter) {
     base.sub_agent_type = adapter.fields.subAgentType(payload);
   }
 
-  if (kind === 'write') {
-    const filePath = adapter.fields.filePath(input);
-    if (!filePath) return;
+  // One file_write per file the tool touched (AS1: writePaths), each diffed against its own snapshot.
+  const writeEvent = (filePath) => {
     let before;
     try {
       before = fs.readFileSync(cacheSlot(sessionId, filePath), 'utf8');
     } catch {
-      before = '';
+      before = null;
     }
     let after;
     try {
@@ -202,6 +234,24 @@ function handlePostTool(payload, adapter) {
     } catch {
       after = ''; // file was deleted as part of this action
     }
+    // AS3: no snapshot, and an adapter that can tell the before-state from the edit itself (Antigravity, which has no
+    // pre-tool hook Orunmila may take): that; otherwise '', as before. AS3b (Fable's check): never for a failed call,
+    // whose edit may not have happened, so rebuilding from it would show a change that was never made.
+    if (before === null && !failed && typeof adapter.fields.beforeFromInput === 'function') {
+      try {
+        before = adapter.fields.beforeFromInput(input, after);
+      } catch {
+        before = null;
+      }
+    }
+    // AS3b: an agent with no pre-tool snapshot whose before-state cannot be told (a write_file, a deletion, a Replacement
+    // found more than once, a failed call) has the event say so; its diff is against '' and shows the whole file, except
+    // a failed call's, which shows no change (AS4b, below).
+    const beforeUnknown = typeof before !== 'string' && Boolean(adapter.noPreTool);
+    // AS4b (Fable's check): a failed call whose before-state is unknown shows no change at all, not the whole file as
+    // added: nothing says it changed anything.
+    if (beforeUnknown && failed) before = after;
+    if (typeof before !== 'string') before = '';
     // Both sides are redacted before diffing. The snapshot already was, so a
     // raw `after` would show every untouched secret line as changed; and the
     // diff tool copies both sides to temp files. The kinds go on the event
@@ -215,6 +265,7 @@ function handlePostTool(payload, adapter) {
     });
     const kinds = [...new Set(b.kinds.concat(a.kinds))];
     if (kinds.length) event.redactions = kinds;
+    if (beforeUnknown) event.before_unknown = true;
     const cwd = realCwd(payload, adapter);
     if (cwd) event.cwd = cwd; // W-D3
     append(event);
@@ -223,6 +274,14 @@ function handlePostTool(payload, adapter) {
     } catch {
       /* best effort */
     }
+  };
+
+  if (kind === 'write') {
+    const paths = writePaths(adapter, input, payload);
+    for (const filePath of paths) writeEvent(filePath);
+    // AS1b: an adapter that names a write's files, and names none here (Codex: a patch on a remote target, whose files
+    // are not this machine's to read), still has the call recorded, as a tool call: never dropped in silence.
+    if (!paths.length && typeof adapter.fields.filePaths === 'function') append(Object.assign({}, base, { type: TYPES.TOOL_CALL, tool_name: toolName, input }));
   } else if (kind === 'read' || kind === 'pattern_read') {
     const exact = exactCapture();
     const listing = exact && kind === 'read' && LISTING_TOOLS.test(String(toolName));
@@ -263,7 +322,10 @@ function handlePostTool(payload, adapter) {
     // payload gives that code, or null when it states none, and its output
     // (NF22): no code is invented.
     const code = adapter.fields.exitCode(response);
-    let exitCode = code === null && failed ? 1 : code;
+    // AS3b (Fable's check): an adapter marked `exitNeverInvented` keeps an unstated code null even on a failure; the
+    // event's `failed` still says it failed, which is what the reconciler and the facts line read (provenance.js,
+    // facts.js status).
+    let exitCode = code === null && failed && !adapter.exitNeverInvented ? 1 : code;
     if (code === null && failed && exactCapture()) {
       const stated = adapter.fields.failureExit(payload);
       if (stated) {
@@ -284,6 +346,9 @@ function handlePostTool(payload, adapter) {
       stdout_excerpt: clean.text.slice(0, 2000),
       output_path: outputPath,
     });
+    // H4a (1.2.0): a PowerShell call says so, since a reader would otherwise take a command for Bash (events-v0 does);
+    // every other row is as it was.
+    if (/^powershell$/i.test(String(toolName))) run.tool_name = toolName;
     // append() cannot find these kinds again in already-redacted text.
     if (clean.kinds.length) run.redactions = clean.kinds;
     append(run);
@@ -384,6 +449,17 @@ function turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript) {
  */
 function handleStop(payload, adapter) {
   const sessionId = adapter.fields.sessionId(payload);
+  // N2b (Fable's check of N2): an agent that may fire two endings for one stop (Qoder's Stop and StopFailure) has the
+  // second skipped when nothing came between them: the turn is closed once. FV (Fable's check of N2b): only an ending
+  // of the other kind is skipped (a Stop after the StopFailure that closed the turn, or the reverse), whatever its text,
+  // so a second Stop, or a second StopFailure with its own error, is still recorded, as its own turn.
+  const endingKind = (p) => (adapter.fields.turnEnding(p) ? 'failure' : 'stop');
+  const closedBy = adapter.repeatEndingOnce ? closedEnding(sessionId) : null;
+  if (closedBy && closedBy !== 'paired' && closedBy !== endingKind(payload)) {
+    // FV2: the pair is complete; a further ending, of either kind, is its own (before, every later one of this kind was skipped).
+    closeTurn(sessionId, { stop: closedStopKey(sessionId), ending: 'paired' });
+    return null;
+  }
   const turn = writeTurnId(sessionId);
   const transcriptPath = adapter.fields.transcriptPath(payload);
   const transcript = adapter.transcript || defaultTranscript;
@@ -394,12 +470,29 @@ function handleStop(payload, adapter) {
   // turn; with no string value in any of those fields the mark records none and
   // says it is unconfirmed (an empty final message is recorded '', unmarked).
   const claim = { session_id: sessionId, turn_id: turn, agent: adapter.id, type: TYPES.TURN_CLAIM };
-  if (adapter.stopCarriesFinalText) {
+  // H1, H2 (1.2.0): a turn that ended by an interrupt or an API error, not an ordinary stop; null otherwise.
+  const ending = adapter.fields.turnEnding(payload);
+  if (ending && ending.claimFromTranscript) {
+    // The payload carries no final text: the claim is the turn's own last text in the transcript, never an earlier
+    // turn's, and unconfirmed, since the transcript can still lag the turn (N10). None in the turn: ''.
+    const read = typeof transcript.turnAssistantText === 'function' ? transcript.turnAssistantText : defaultTranscript.turnAssistantText;
+    const text = read(transcriptPath);
+    claim.text = typeof text === 'string' ? text : '';
+    claim.claim_unconfirmed = true;
+    claim.claim_source = 'transcript';
+  } else if (adapter.stopCarriesFinalText) {
     const finalText = adapter.fields.finalText(payload);
     claim.text = finalText === null ? '' : finalText;
     if (finalText === null) claim.claim_unconfirmed = true;
   } else {
     claim.text = payload.claim || payload.response || transcript.lastAssistantText(transcriptPath);
+    // AS3: an agent that documents no final text in any payload (Antigravity): the transcript's text cannot be confirmed
+    // as this turn's (N10), so the claim says so. Other adapters' claims are as before.
+    if (adapter.transcriptClaimUnconfirmed) {
+      if (typeof claim.text !== 'string') claim.text = '';
+      claim.claim_unconfirmed = true;
+      claim.claim_source = 'transcript';
+    }
   }
   turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript);
   append(claim);
@@ -411,11 +504,12 @@ function handleStop(payload, adapter) {
       turn_id: turn,
       agent: adapter.id,
       type: TYPES.USER_PROMPT,
-      text: transcript.lastUserText(transcriptPath),
+      // AS2b: an adapter whose stop payload carries the turn's ask (Gemini CLI's AfterAgent `prompt`) gives it here.
+      text: (typeof adapter.fields.stopPrompt === 'function' && adapter.fields.stopPrompt(payload)) || transcript.lastUserText(transcriptPath),
     });
   }
 
-  append({ session_id: sessionId, turn_id: turn, agent: adapter.id, type: TYPES.TURN_END });
+  append(Object.assign({ session_id: sessionId, turn_id: turn, agent: adapter.id, type: TYPES.TURN_END }, ending ? ending.fields : {}));
 
   const report = reconcileAndPersist(sessionId, turn);
 
@@ -425,7 +519,7 @@ function handleStop(payload, adapter) {
   // it a brand-new empty turn, and it would judge nothing while appearing to
   // work. The counter moves on the next write instead, so a continuation with no
   // user prompt still gets a turn of its own rather than folding into this one.
-  closeTurn(sessionId, { stop: stopKey(adapter.fields.finalText(payload)) });
+  closeTurn(sessionId, { stop: stopKey(adapter.fields.finalText(payload)), ending: adapter.repeatEndingOnce ? endingKind(payload) : null });
 
   return renderTurn(report);
 }
@@ -446,6 +540,33 @@ function handleSessionEnd(payload, adapter) {
   return handleStop(p, adapter);
 }
 
+/**
+ * record phase (E2, 1.2.0; LD438): any of the 26 Claude Code events the recorder is wired to. One `hook_event` row with
+ * the event's kept fields (src/capture/hook-event.js), loaded here only, so no other hook loads it. Observe-only and
+ * installed async: it prints nothing, decides nothing, and never moves the turn counter (peekTurnId reads only).
+ */
+function handleRecord(payload, adapter) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const hook = typeof p.hook_event_name === 'string' ? p.hook_event_name : null;
+  const kept = require('./hook-event').fieldsFor(hook, p);
+  if (!kept) return null;
+  const sessionId = adapter.fields.sessionId(p);
+  const row = { session_id: sessionId, agent: adapter.id, source: 'hook', type: TYPES.HOOK_EVENT, hook, at_turn: peekTurnId(sessionId) };
+  if (typeof p.prompt_id === 'string') row.prompt_id = p.prompt_id;
+  if (typeof p.permission_mode === 'string') row.permission_mode = p.permission_mode;
+  // F2 (Fable's D4): which subagent, as a tool row says it (never a top-level agent_id, which names the agent itself),
+  // and the working folder, as W-D3 gives it.
+  if (typeof p.agent_id === 'string' && p.agent_id) {
+    row.sub_agent_id = p.agent_id;
+    if (typeof p.agent_type === 'string') row.sub_agent_type = p.agent_type;
+  }
+  const cwd = realCwd(p, adapter);
+  if (cwd) row.cwd = cwd;
+  row.fields = kept.fields;
+  append(row);
+  return null;
+}
+
 // --- generic stdin runner ---------------------------------------------------
 // Each per-agent hook script is one line: `runHook('postTool', adapter)`. This
 // reads stdin, parses JSON, dispatches to the handler, and ALWAYS exits 0. The
@@ -463,12 +584,135 @@ function lastTurnReportPath() {
   return path.join(dataDir(), 'last-turn-report.txt');
 }
 
+/**
+ * N3 (agent adapters round, 2026-12-07): an agent whose tool and stop payloads name no session (Junie: its docs' tool
+ * examples carry no session_id, and its Stop "contains only" three fields; its prompt's does) has the session carried
+ * from its prompt. The prompt hook keeps its session_id under the payload's folders (project_path and cwd, as real paths)
+ * and as the agent's last; a later payload with none takes the one kept for the hook's own working folder, else the last.
+ * A payload that names its session keeps it. Two sessions of one such agent in one folder at once cannot be told apart:
+ * the later prompt's session takes both's tools. Kept in carried/<agent>.json in Orunmila's home. Never throws.
+ */
+function carrySession(phase, payload, adapter) {
+  if (!adapter || !adapter.carrySession || !payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+  try {
+    const file = path.join(dataDir(), 'carried', `${adapter.id}.json`);
+    let kept = {};
+    try {
+      kept = JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+    } catch {
+      kept = {};
+    }
+    const folders = kept.folders && typeof kept.folders === 'object' && !Array.isArray(kept.folders) ? kept.folders : {};
+    const real = (d) => {
+      try {
+        return fs.realpathSync.native(d);
+      } catch {
+        return path.resolve(d);
+      }
+    };
+    const given = typeof payload.session_id === 'string' && payload.session_id ? payload.session_id : null;
+    if (given) {
+      if (phase !== 'prompt') return;
+      for (const d of [payload.project_path, payload.cwd]) {
+        if (typeof d !== 'string' || !d) continue;
+        const k = real(d);
+        delete folders[k]; // re-added last, so the oldest folders are the first dropped
+        folders[k] = given;
+      }
+      const names = Object.keys(folders);
+      for (const k of names.slice(0, Math.max(0, names.length - 200))) delete folders[k];
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      const tmp = `${file}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ last: given, folders }), { mode: 0o600 });
+      fs.renameSync(tmp, file);
+      return;
+    }
+    const sid = folders[real(process.cwd())] || kept.last;
+    if (typeof sid === 'string' && sid) payload.session_id = sid;
+  } catch {
+    /* observe-only: with nothing carried, the session reads as before */
+  }
+}
+
+/**
+ * N5 (agent adapters round, 2026-12-07): an agent that reads another agent's hook files runs Orunmila's hooks for that
+ * agent too (Devin reads .claude/settings.json by default). Where it also has Orunmila's own hooks, the other agent's
+ * hook steps aside, so the turn is recorded once, by its own adapter. Told by the variable the agent sets in every hook,
+ * naming its project folder (an adapter's senderEnv: Devin's DEVIN_PROJECT_DIR), and by that agent's hooks file, in
+ * that folder or the user's own, holding a hook that runs Orunmila's connector for it. Never throws: on doubt, it records.
+ * FV (Fable's check of N4-N6): only a hook of an agent whose files the other is documented to run steps aside (its
+ * readsHooksOf: Devin runs Claude Code's, Grok Build Claude Code's and Cursor's), and only when the variable names a
+ * folder that exists and the hook runs in it or below it. Before, a variable set to anything, with that agent's hooks
+ * installed globally, made every hook of every other agent step aside, wherever it ran. Still stepping aside wrongly: a
+ * session of the agent itself started from the other's shell in that folder, if that shell carries the variable (Devin
+ * states it for hooks only).
+ */
+function connectorFor(text, id) {
+  let found = false;
+  const walk = (v) => {
+    if (found || !v || typeof v !== 'object') return;
+    if (typeof v.command === 'string') {
+      const words = v.command.split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ''));
+      const at = words.findIndex((w) => path.basename(w) === 'connector.js');
+      if (at >= 0 && words[at + 1] === id) found = true;
+    }
+    for (const k of Object.keys(v)) walk(v[k]);
+  };
+  try {
+    walk(JSON.parse(text));
+  } catch {
+    return false;
+  }
+  return found;
+}
+function stepsAside(adapter) {
+  if (!adapter) return false;
+  try {
+    const { REGISTRY, configPath } = require('./agents');
+    let here = null;
+    for (const other of Object.values(REGISTRY)) {
+      // An agent's own hooks always record: no agent names itself in readsHooksOf.
+      if (!other.senderEnv || !Array.isArray(other.readsHooksOf) || !other.readsHooksOf.includes(adapter.id)) continue;
+      const named = process.env[other.senderEnv];
+      // FV2: a relative name ('.', '..') or the root names no project folder (Devin's and Grok Build's are absolute).
+      // OWE2 (LD487): the root is found after the name is resolved to a real path, so '//', '/.', '/..', a project
+      // followed by enough '..', or a link to the root names no project either.
+      if (!named || !path.isAbsolute(named)) continue;
+      let dir;
+      try {
+        dir = fs.realpathSync.native(named); // a real path, as the hook's own folder is read
+      } catch {
+        continue; // a folder that does not exist names no project
+      }
+      if (path.dirname(dir) === dir) continue;
+      if (here === null) here = fs.realpathSync.native(process.cwd());
+      const rel = path.relative(dir, here);
+      if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) continue; // the hook runs elsewhere
+      const files = [configPath(other, { global: false, home: os.homedir(), cwd: dir })];
+      if (other.globalConfig) files.push(configPath(other, { global: true, home: os.homedir(), cwd: dir }));
+      for (const f of files) {
+        let text;
+        try {
+          text = fs.readFileSync(f, 'utf8');
+        } catch {
+          continue;
+        }
+        if (connectorFor(text, other.id)) return true;
+      }
+    }
+  } catch {
+    /* on any doubt, record */
+  }
+  return false;
+}
+
 const HANDLERS = {
   prompt: handlePrompt,
   preTool: handlePreTool,
   postTool: handlePostTool,
   stop: handleStop,
   sessionEnd: handleSessionEnd,
+  record: handleRecord,
 };
 
 // R3e-2 (CI on macOS, run 47121080354): end only once stdout has taken what was written. On macOS a pipe takes stdout
@@ -483,14 +727,26 @@ function exitAfterOutput(code) {
 }
 
 function runHook(phase, adapter) {
+  if (stepsAside(adapter)) {
+    exitAfterOutput(0); // N5: the agent running this hook records the turn through its own
+    return;
+  }
   const raw = readStdin();
   let payload;
   try {
     payload = JSON.parse(raw);
   } catch {
-    process.exit(0); // never block the agent over a parse hiccup
+    // Never block the agent over a parse hiccup. AS3b (Fable's check): an agent that requires an answer (Antigravity's
+    // Stop) still gets the one that decides nothing.
+    if (adapter && adapter.answers && typeof adapter.answers[phase] === 'string') {
+      process.stdout.write(adapter.answers[phase] + '\n');
+      exitAfterOutput(0);
+      return;
+    }
+    process.exit(0);
   }
   try {
+    carrySession(phase, payload, adapter); // N3: a no-op for every adapter but one that names `carrySession`
     const handler = HANDLERS[phase];
     const out = handler(payload, adapter);
     // 0.2.2: a log written by an older version may hold unredacted secrets.
@@ -513,11 +769,18 @@ function runHook(phase, adapter) {
       } catch {
         /* best effort */
       }
-      process.stdout.write(out + '\n');
+      // H1, H2: an interrupt's and an API error's report goes to the file only. Claude Code ignores StopFailure's output,
+      // and its hooks reference does not describe Interrupt's, so nothing is printed where it could be misread.
+      // AD4 (agent adapters round, 2026-12-07): an adapter marked `silent` prints nothing at all, since its agent reads a
+      // hook's stdout as a decision, as context for the model, or as invalid (Codex calls plain text on Stop invalid).
+      if (!adapter.silent && !(phase === 'stop' && adapter.fields.turnEnding(payload))) process.stdout.write(out + '\n');
     }
   } catch {
     /* observe-only: a capture error must never surface to the agent */
   }
+  // AS3: an agent that reads every hook's stdout as JSON (Antigravity) gets the answer its docs give for deciding nothing,
+  // whatever capture did: {} where nothing is asked, {"decision":"allow"} where its Stop requires a decision.
+  if (adapter && adapter.answers && typeof adapter.answers[phase] === 'string') process.stdout.write(adapter.answers[phase] + '\n');
   exitAfterOutput(0);
 }
 
@@ -527,6 +790,7 @@ module.exports = {
   handlePostTool,
   handleStop,
   handleSessionEnd,
+  handleRecord,
   runHook,
   // exported for tests / reuse
   cacheSlot,
@@ -534,4 +798,6 @@ module.exports = {
   writeOutputSidecar,
   hostOf,
   isFailure,
+  carrySession,
+  stepsAside,
 };

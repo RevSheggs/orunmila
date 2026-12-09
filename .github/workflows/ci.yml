@@ -3,9 +3,12 @@ name: CI
 on:
   push:
     # ci/** (W1, W2, LD297): a test branch pushed so a branch's code runs on Linux and Windows before it reaches main.
-    branches: [main, 'ci/**']
+    # release/** (O, 2026-12-06): a release is gathered on its own branch before it reaches main, so each merge into it
+    # runs here too.
+    branches: [main, 'ci/**', 'release/**']
   pull_request:
-    branches: [main]
+    # release/**: a contributor's pull request into a release branch is tested as one into main is.
+    branches: [main, 'release/**']
 
 permissions:
   contents: read

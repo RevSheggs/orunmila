@@ -68,6 +68,13 @@ optional → they will never break 1.x. Downstream consumers should pin to
 
 ### Fields
 
+- **`agent`** — the agent the session's own rows name: an adapter's id
+  (`claude-code`, `cursor`, ...), never the Sentinel's `fs-sentinel`. When the
+  feedback is built from the session logs (below) and no row of the session
+  names an adapter's id, it is the session header's `agent.name`, if that is an
+  adapter's id and the header passes the log's chain check. `null` when neither
+  names one. Up to 1.1.1 it was `null` for every session, as it looked
+  for a field no row carries.
 - **`generated_at`** — derived from the **maximum event timestamp** in the
   session window. Wall-clock is never read. This is what makes the emitter
   byte-deterministic.
@@ -232,6 +239,95 @@ The event log has no `schema_version` and is not yet fully specified here.
   links, a Windows 8.3 short name and a drive letter's case resolved). Absent
   when the payload names none. A session's project folder, for the watch proof,
   is the first `cwd` its events record.
+- **`prompt_source`** (optional, on a Claude Code `user_prompt`): who Claude
+  Code's prompt payload says sent the prompt, as it names it: `user`, `sdk`,
+  `system`, `loop_wakeup`, `schedule_wakeup`, `poll_event`, or a value added
+  later, kept as given. Only `user` and `sdk` count as a message from the user
+  for the Closeout Gate's block budget; a value Orunmila does not know is
+  judged by the prompt's opening tag, as a prompt with no `source` is. Absent
+  when the payload names none, and on a prompt the Stop hook fills in for a
+  turn that had none.
+- **`ended_by`** (optional, on a Claude Code `turn_end`): how a turn ended that
+  Claude Code's Stop hook does not see. `stop_failure`: an API error ended it
+  (the StopFailure hook, Claude Code 2.1.78 and later), with **`error`** (as
+  Claude Code names it, such as `rate_limit` or `overloaded`) and
+  **`error_details`** (redacted with the event), each absent when not given.
+  `interrupt`: the turn was stopped (the Interrupt hook, 2.1.335 and later),
+  with **`interrupt`**: `{ source, reason, via }`, each kept as given and absent
+  when not given (`source`: `user`, `session`, `system`; `reason`: `stop`,
+  `permission_denied`, `rewind`, `other`; `via`: `terminal`, `client`). Absent
+  on an ordinary Stop's `turn_end`, which is written as before. Each hook is
+  installed only for a Claude Code version that has it. Qwen Code's, Qoder's
+  and Junie's StopFailure hooks close a turn the same way (`ended_by:
+  "stop_failure"`, with `error` and `error_details` as each gives them, and
+  Qoder's `error_type`, such as `rate_limit`). Augment's and Grok Build's endings are recorded too: Augment's
+  `agent_stop_cause` naming an error gives `ended_by: "stop_failure"` with it as `error`, and one naming an interrupt
+  or a cancel gives `ended_by: "interrupt"` with no detail; Grok Build's StopFailure gives `ended_by: "stop_failure"`
+  with no error fields. Were Qoder to fire both Stop and
+  StopFailure for one ending, the second (an ending of the other kind, with
+  nothing between) is not recorded: the turn ends once. A second ending of the
+  same kind is recorded as its own.
+- **`claim_source`** (optional, on a Claude Code `turn_claim`): `"transcript"`
+  when the claim was read from the agent's transcript, not the hook payload: an
+  interrupted turn's, whose payload carries no text. `text` is then the turn's
+  own last text after its last prompt from a person (`''` when it has none,
+  never an earlier turn's), and `claim_unconfirmed` is always `true`, as the
+  transcript can lag the turn. Every Antigravity `turn_claim` carries both too
+  (`claim_source: "transcript"`, `claim_unconfirmed: true`): no Antigravity hook
+  payload carries the final message, so its claim is always the transcript's last
+  assistant text (`''` when none can be read). A Factory Droid `turn_claim` carries both for the
+  same reason: its Stop payload has no final text, and so does a GitHub Copilot `turn_claim`: its `agentStop` gives
+  only a transcript path. Devin's and Grok Build's `turn_claim` carry both for the same reason: neither
+  agent's Stop payload carries the final text. A Qwen Code turn that StopFailure
+  ended carries both too: that payload's `last_assistant_message` is the
+  formatted error, so the claim is the turn's own text in the transcript. (A
+  Junie turn that StopFailure ended has no final text at all: `text: ''` with
+  `claim_unconfirmed: true` and no `claim_source`.)
+- **`tool_name`** (optional, on a `command_run`): `"PowerShell"` when Claude
+  Code's PowerShell tool ran the command (Windows). Absent on a Bash command,
+  which is written as before.
+- **`before_unknown`** (optional, on an Antigravity `file_write`): `true` when
+  capture could not tell the file's state before the tool ran. Antigravity has
+  no pre-tool hook Orunmila may take (its PreToolUse requires a decision), so the
+  before-state is rebuilt from an `edit_file`'s Target and Replacement; it cannot
+  be for a `write_file`, an edit that deletes text, an edit whose Replacement is
+  in the file more than once, or a failed call. The `diff` is then against an
+  empty before and shows the whole file (a failed call's shows no change), and
+  the Stain Map does not take such a write for a new file. It grades the file
+  itself instead, strictly: a write that did not fail, whose whole file is ten
+  or fewer lines of code that declare something (a function, method, class or
+  arrow function) and hold nothing but stub bodies (`return null`, `pass`,
+  `throw new Error('not implemented')`, `raise NotImplementedError`, `todo!()`,
+  ...), closing brackets and declarations that open their body, or a whole
+  declaration on one line whose body is empty or a stub body (`function f() {}`,
+  `class C {}`, `def f(): pass`), makes the claim on it `partial`, with the
+  cause hint `stub-before-unknown`. A line that branches or loops is logic; a
+  file that declares nothing (`{}`, a config call, a declared value) is not a
+  stub; a file of comments alone is one when a comment says it is not done. `orunmila trail --json`
+  carries it on the write's trail entry, and the trail page says "before unknown"
+  there. Absent on every other event.
+- **`exit_code: null` with `failed: true`** (on a Codex, Gemini CLI,
+  Antigravity, Qwen Code, Qoder, Devin, Augment, GitHub Copilot or Grok Build `command_run`): the command failed and
+  its exit code was not stated. These agents' commands never get the invented `1`
+  described under `ORUNMILA_EXACT_CAPTURE` below. A Qoder command's code is read
+  from its `PostToolUseFailure` error when that reads "Command exited with
+  non-zero status code N" (the form in Qoder's docs); a passing Qoder command
+  states none, so it is `exit_code: null`, `failed: false`. A Codex command's code is known only when its
+  output opens with `Exit code: N` (Codex's hook payload gives the output, not
+  the code), so a Codex command with neither is recorded `failed: false`,
+  `exit_code: null`. A Junie command states its real code; one that timed out or
+  ran in the background states none (Junie's docs), so it too is recorded
+  `failed: false`, `exit_code: null`. What such a command proves depends on how
+  the agent signals a pass (its adapter's pass signal). Claude Code's,
+  Qoder's and Factory Droid's success hooks fire only for a call that did not
+  fail (Droid fires none for a call that ends in an error), so a command
+  with no code and no failure flagged passed. Codex, Gemini CLI, Antigravity,
+  Qwen Code, Junie, Devin, Augment, GitHub Copilot and Grok Build signal a pass only by a stated code, so their command with
+  none proves nothing: a "tests pass" claim resting on it is `unverifiable`
+  (cause hint `run-proves-nothing`), the green law lists it under
+  `exit_unknown_commands`, and the facts line reads "status unknown". Any other
+  agent's reads as before: no pass for the facts line and the strict proof, a
+  pass for the Stain Map and the green law.
 - **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the
   standalone Sentinel's own watch rows, written by `orunmila watch` and
   `watch-fs` unless `ORUNMILA_WATCH_ROWS=0`. `says` is `started`, `tick` (a
@@ -244,6 +340,40 @@ The event log has no `schema_version` and is not yet fully specified here.
   ran (the intake's rule for the time between rows: two rows no more than twice
   `beat_ms` plus 5 s apart). `orunmila prune` keeps the rows from its earliest
   kept event on, and for each folder the last row before it.
+- **`type: "hook_event"`** (a new event type, `agent: "claude-code"`,
+  `source: "hook"`): one Claude Code hook event the recorder
+  (`src/capture/claude-code/record-event.js`) keeps, for the 26 events no capture hook
+  (the six, and Interrupt) takes. `hook` is the event's name as Claude Code gives it;
+  `at_turn` the turn it happened in or after (`"t3"`), or `null` when no turn
+  record for the session could be read as it was recorded (before its first
+  prompt, or with that record missing): an event between a Stop and the next prompt (a
+  UserPromptExpansion, a SessionEnd) names the turn that just closed, and
+  nothing marks which; `prompt_id` and `permission_mode` as the payload gives
+  them, absent when it does not; `cwd`, the working folder as a `user_prompt`'s
+  is; inside a subagent, `sub_agent_id` and `sub_agent_type`, as a tool row's
+  are. It has **no `turn_id`**, so no per-turn reader
+  counts it as a turn's evidence, and recording it never starts a turn.
+  `fields` holds the event's names, ids, paths, choices and counts; text that
+  carries content (a prompt, a message, a summary, a title, an answer) is kept
+  as its length only (`<name>_chars`, as `last_assistant_message_chars`), an
+  Elicitation's URL as its host only (`url_host`), an ElicitationResult's answer
+  as `has_content`, a tool call as `tool_name`, `tool_use_id` and its `command`
+  or `path`, and a permission's MCP server as `mcp_server_name` and
+  `mcp_server_source`, with how many `permission_suggestions` came. A
+  MessageDisplay is written once, at its final flush, as
+  `{ claude_turn_id, message_id, index, final, delta_chars }`: `delta_chars` is
+  that last flush's length (in `claude -p`, the whole message's), not the
+  message's. A SubagentStop also comes from Claude Code's own internal agents
+  (prompt suggestions, `/btw`). FileChanged records only the files something
+  else asks Claude Code to watch: Orunmila's entry names none. An event the
+  recorder does not know keeps only its key names (`unknown_event_keys`). Every
+  string kept is redacted, as in every event. Which fields each event keeps:
+  `src/capture/hook-event.js`. `orunmila trail --json` (and `--facts-only`)
+  lists a session's as `hook_events`, in log order, each
+  `{ ts, hook, at_turn, prompt_id?, permission_mode?, sub_agent_id?,
+  sub_agent_type?, cwd?, fields }` with
+  its strings redacted as the trail's are, and counts them in
+  `totals.hook_events`. A trail read from the intake's session log has none.
 
 Only with `ORUNMILA_TURN_BLOCKS=1` or `ORUNMILA_KEEP_THINKING=1` (off by default):
 

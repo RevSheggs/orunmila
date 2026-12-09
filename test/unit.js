@@ -338,7 +338,7 @@ it('html: renderSessionHtml with a trail model renders the tabbed visual + trail
   const reports = [{ session_id: 'H', turn_id: 't1', ...reconcileTurn({ promptText: 'x', claimText: 'I wrote b.', turnEvents: [] }) }];
   const html = renderSessionHtml('H', reports, trail);
   assert.ok(html.includes('gv-tabs') || html.includes('Graph'), 'tabbed visual block present');
-  assert.ok(html.includes('Complete trail'), 'trail section present');
+  assert.ok(html.includes('Recorded trail'), 'trail section present');
 });
 
 it('trail-visual: buildVizData backfills a node referenced only by an edge', () => {
@@ -1157,4 +1157,154 @@ it('html: undisclosed and untracked entries colour their own cells in the file g
   assert.ok(html.includes('on-disk.js'), 'untracked file appears in the grid');
 });
 
+
+it('RN-F02: prune preserves disk writes needed by retained sessions', () => {
+  const home = tmpHome();
+  try {
+    const at = n => new Date(1700000000000 + n).toISOString();
+    eventlog.append({ type: 'user_prompt', session_id: 'old', turn_id: 't1', ts: at(0) });
+    const disk = n => eventlog.append({ type: 'file_write', source: 'fs-sentinel', session_id: null, turn_id: null, path: 'value.txt', ts: at(n) });
+    disk(1);
+    eventlog.append({ type: 'user_prompt', session_id: 'kept', turn_id: 't1', ts: at(2) });
+    disk(2);
+    disk(3);
+    eventlog.append({ type: 'turn_end', session_id: 'kept', turn_id: 't1', ts: at(4) });
+    eventlog.pruneToRecentSessions(1);
+    assert.deepStrictEqual(eventlog.readAll().filter(e => e.type === 'file_write').map(e => e.ts), [at(2), at(3)]);
+    assert.deepStrictEqual(eventlog.sessionsByRecency(), ['kept']);
+  } finally { rmrf(home); }
+});
+
+
+it('RN-F02: prune without a retained timestamp preserves sessionless observations', () => {
+  const home = tmpHome();
+  try {
+    const rows = [
+      { type: 'user_prompt', session_id: 'old', ts: '2026-01-01T00:00:00.000Z' },
+      { type: 'file_write', source: 'fs-sentinel', session_id: null, path: 'a.js' },
+      { type: 'sentinel_watch', source: 'fs-sentinel', session_id: null, ts: '2026-01-01T00:00:01.000Z' },
+      { type: 'user_prompt', session_id: 'kept' },
+    ];
+    fs.writeFileSync(eventlog.logPath(), rows.map((row) => JSON.stringify(row) + '\n').join(''));
+    eventlog.pruneToRecentSessions(1);
+    assert.deepStrictEqual(eventlog.readAll(), rows.slice(1));
+  } finally { rmrf(home); }
+});
+
+it('RN-F09: append after a torn tail preserves every new event and the original bytes', () => {
+  const home = tmpHome();
+  try {
+    eventlog.append({ type: 'user_prompt', session_id: 'old' });
+    const file = eventlog.logPath();
+    fs.appendFileSync(file, '{"cut":"unfinished');
+    const before = fs.readFileSync(file);
+    eventlog.append({ type: 'user_prompt', session_id: 'new', text: 'first new prompt' });
+    eventlog.append({ type: 'turn_claim', session_id: 'new', text: 'later claim' });
+    assert.ok(fs.readFileSync(file).subarray(0, before.length).equals(before), 'never rewrite the old fragment');
+    assert.deepStrictEqual(eventlog.readSession('new').map(e => e.type), ['user_prompt', 'turn_claim']);
+  } finally { rmrf(home); }
+});
+
+
+it('RN-F09: concurrent processes keep every new event after a torn UTF-8 tail', async () => {
+  const { fork } = require('child_process');
+  const home = tmpHome();
+  const writer = path.join(home, 'append.js');
+  const children = [];
+  try {
+    const file = eventlog.logPath();
+    const prefix = Buffer.concat([Buffer.from('{"cut":"'), Buffer.from([0xe2, 0x82])]);
+    fs.writeFileSync(file, prefix);
+    fs.writeFileSync(writer, `
+      const store = require(process.argv[2]);
+      process.once('message', () => {
+        for (let i = 0; i < 120; i++) store.append({ type: 'turn_claim', session_id: process.argv[3], ordinal: i });
+        process.disconnect();
+      });
+      process.send('ready');
+    `);
+    const status = [];
+    const ready = [];
+    for (let i = 0; i < 6; i++) {
+      const child = fork(writer, [require.resolve('../src/store/eventlog'), 'writer-' + i]);
+      children.push(child);
+      ready.push(new Promise((resolve, reject) => {
+        child.once('message', resolve);
+        child.once('error', reject);
+        child.once('exit', () => reject(new Error('writer exited before ready')));
+      }));
+      status.push(new Promise((resolve) => child.once('exit', resolve)));
+    }
+    const start = () => children.forEach((child) => child.send('append'));
+    await Promise.all(ready);
+    start();
+    assert.deepStrictEqual(await Promise.all(status), [0, 0, 0, 0, 0, 0]);
+    const records = eventlog.readAll();
+    assert.strictEqual(records.length, 720);
+    for (let i = 0; i < 6; i++) {
+      assert.deepStrictEqual(records.filter((event) => event.session_id === 'writer-' + i).map((event) => event.ordinal),
+        Array.from({ length: 120 }, (_, ordinal) => ordinal));
+    }
+    assert.ok(fs.readFileSync(file).subarray(0, prefix.length).equals(prefix));
+  } finally {
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+    rmrf(home);
+  }
+});
+
+it("GS (the 1.2.0 grid sweep, G8): a pasted shell prompt is stripped whoever's it is, by its shape, never by one machine's user name; prose that names an address is kept", () => {
+  const { sanitize } = require('../src/reconcile/sanitize');
+  for (const line of ['jo@box:~/p$ npm test', 'jo@laptop proj % npm test', 'ana.k@build-01:/srv/app# make', 'dev@mac ~ %']) {
+    assert.strictEqual(sanitize(`Fix the parser.\n${line}\nThen run it.`), 'Fix the parser.\nThen run it.', line);
+  }
+  for (const prose of ['alice@example.com wrote the fix.', 'bob@site.com said 50 % of the tests pass.', 'Email ops@example.com if it costs $5 more.']) {
+    assert.strictEqual(sanitize(prose), prose, prose);
+  }
+});
+
+it('GS (the 1.2.0 grid sweep, G5): turns are listed in their number order (t2 before t10), on the live and the archived reports', () => {
+  const home = tmpHome();
+  try {
+    const dir = path.join(home, 'reports', 's-order');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const t of ['t10', 't1', 't2', 't11']) fs.writeFileSync(path.join(dir, `${t}.json`), JSON.stringify({ turn_id: t }));
+    assert.deepStrictEqual(reconcile.listSessionReports('s-order').map((r) => r.turn_id), ['t1', 't2', 't10', 't11']);
+    const arch = path.join(home, 'archive', '20261209T000000Z', 's-order');
+    fs.mkdirSync(arch, { recursive: true });
+    for (const t of ['t10', 't9']) fs.writeFileSync(path.join(arch, `${t}.json`), JSON.stringify({ turn_id: t }));
+    const { listArchivedSessionReports } = require('../src/reconcile/rescore');
+    assert.deepStrictEqual(listArchivedSessionReports('20261209T000000Z', 's-order', home).map((r) => r.turn_id), ['t9', 't10']);
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('GS (the 1.2.0 grid sweep, G5 and G9): the trail page says its trail is what the hooks recorded; its glossary names a run that proves nothing, and a false "tested" claim has no passing run behind it', () => {
+  const home = tmpHome();
+  try {
+    const { seedDemoSession } = require('../src/demo/seed');
+    const id = seedDemoSession();
+    const html = renderSessionHtml(id, reconcile.listSessionReports(id), trailForSession(id));
+    assert.ok(!html.includes('every action, in order') && html.includes('Recorded trail (every action its hooks recorded, in order)'), 'the trail heading');
+    assert.ok(!html.includes('no passing test or command ran in that turn') && !html.includes('No passing test or command ran in that turn'), 'no claim that nothing ran');
+    assert.ok(html.includes('no passing test or command backs it in that turn'), 'the glossary');
+    assert.ok(html.includes('No passing test or command backs it in that turn.'), 'the fix-it prompt');
+    assert.ok(html.includes('or the only run behind it states no exit code, where only an exit code shows a pass, so it proves nothing either way'), 'unverifiable: the run that proves nothing');
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('GS2 (F8, F9): the trail page calls an unflagged file "nothing flagged", never clean, and its header counts the verified claims as verified, never as "checked, none wrong"', () => {
+  const claim = (outcome, p, text) => ({ outcome, claim: { text }, evidence: [{ path: p }] });
+  const turn = (claims, summary) => ({ session_id: 's-gs2', turn_id: 't1', claims, subtasks: [], undisclosed: [], untracked: [], summary });
+  const quiet = renderSessionHtml('s-gs2', [turn([claim('verified', 'src/a.js', 'added a'), claim('partial', 'src/b.js', 'stubbed b')], { verified: 1, partial: 1 })], null);
+  assert.ok(!quiet.includes('none wrong'), 'a partial claim was checked too, and is not "verified"');
+  assert.ok(quiet.includes('claim verified'), 'the header counts what it counts');
+  const flagged = renderSessionHtml('s-gs2', [turn([claim('verified', 'src/a.js', 'added a'), claim('phantom', 'src/c.js', 'wrote c')], { verified: 1, phantom: 1 })], null);
+  assert.ok(flagged.includes('1 file with nothing flagged &mdash; hidden'), 'the hidden files');
+  const none = renderSessionHtml('s-gs2', [turn([claim('verified', 'src/a.js', 'added a')], { verified: 1 })], null);
+  assert.ok(none.includes('Nothing worth a look &mdash; nothing flagged on the one touched file.'), 'nothing to rank');
+  for (const html of [quiet, flagged, none]) assert.ok(!html.includes('verified or clean'), 'never "clean", the judge\'s word');
+});
 runAll('unit');

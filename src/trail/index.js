@@ -38,6 +38,20 @@ function sentinelWritesForTurn(hookEvents, allSentinel) {
   return pool.filter((e) => e.ts && e.ts >= fromTs && e.ts <= toTs);
 }
 
+/**
+ * S6a (H1, H2; 1.2.0): how a turn ended when it was not an ordinary stop, from its turn_end as capture wrote it:
+ * `ended_by` (`interrupt` or `stop_failure`), with `error` and `error_details`, or `interrupt`. A recording, so it stays
+ * in --facts-only. {} for an ordinary stop or a turn with no end yet, so those turns read exactly as before.
+ */
+function endingOf(hookEvents) {
+  const end = hookEvents.find((e) => e.type === TYPES.TURN_END && typeof e.ended_by === 'string' && e.ended_by);
+  if (!end) return {};
+  const out = { ended_by: end.ended_by };
+  for (const k of ['error', 'error_details']) if (typeof end[k] === 'string' && end[k]) out[k] = end[k];
+  if (end.interrupt && typeof end.interrupt === 'object' && !Array.isArray(end.interrupt)) out.interrupt = end.interrupt;
+  return out;
+}
+
 /** Build the full trail model (the glove) for a session. */
 function trailForSession(sessionId) {
   const events = readSession(sessionId);
@@ -70,6 +84,7 @@ function buildTrail(sessionId, events, sentinelFor) {
       turn_id: turnId,
       prompt: promptEvent ? promptEvent.text : '',
       ...lineage,
+      ...endingOf(hookEvents),
     });
 
     // Roll artifacts up to the session level for the file-grid overlay.
@@ -107,6 +122,15 @@ function buildTrail(sessionId, events, sentinelFor) {
     any_failed: a.any_failed,
   }));
 
+  // E4a (1.2.0, Fable's D2): the session's recorded hook events (the recorder's `hook_event` rows: no turn, so no turn
+  // above holds them), in log order, each with the turn it fell in or after. A recording, so --facts-only keeps them.
+  const hookEvents = events.filter((e) => e.type === TYPES.HOOK_EVENT).map((e) => {
+    const h = { ts: e.ts || null, hook: e.hook || null, at_turn: e.at_turn || null };
+    for (const k of ['prompt_id', 'permission_mode', 'sub_agent_id', 'sub_agent_type', 'cwd']) if (e[k] != null) h[k] = e[k]; // F6: D4
+    h.fields = e.fields && typeof e.fields === 'object' ? e.fields : {};
+    return h;
+  });
+
   return {
     session_id: sessionId,
     generated_at: new Date().toISOString(),
@@ -118,10 +142,12 @@ function buildTrail(sessionId, events, sentinelFor) {
     sentinel_active: sentinelWriteCount > 0,
     turns,
     artifacts,
+    hook_events: hookEvents,
     totals: {
       turns: turns.length,
       artifacts: artifacts.length,
       touches: artifacts.reduce((n, a) => n + a.touch_count, 0),
+      hook_events: hookEvents.length,
     },
   };
 }

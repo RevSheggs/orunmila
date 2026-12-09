@@ -17,7 +17,8 @@
  *                 spanOf), or null when none are known (A2)
  *     .push(mark)   one mark, in seq order; returns the records it sealed
  *     .end()        the groups not yet sealed, in the order they opened, as
- *                   they stand (the closeout's force-settle is Phase 4)
+ *                   they stand (the closeout's own force-settle is K1,
+ *                   closeoutNow, at the sweep's exited mark)
  *     .fingerprintsDue()  the paths of the file changes that settled since
  *                   the last call, inside the root and not excluded, each due
  *                   a `fingerprinted` mark (L1b, LD200); a group asks again only
@@ -201,6 +202,23 @@
  * `silent_change`: `turns`, `claim_seqs` (the claims read), and `agent_claim`
  * among its sources, having said nothing of it. No claim read: no verdict.
  *
+ * A stall (SG2; config.stall_hold, which the intake writes from 1.2.0): the
+ * intake's own tick (source process, no target) that moves event time on by
+ * more than the lag grace, while the session has not ended and not after the
+ * intake's closing note, ends a hole in which the intake's own thread did not
+ * run: it owed this session a tick every 500 ms of silence and wrote none
+ * (router.js heartbeatGaps, at the closeout, names every hole longer than the
+ * lag grace, this one among them). The intake writes that owed tick before the
+ * first record after such a hole, whichever it handles first (SG2c, intake
+ * engine.js owedMs). A hole ended
+ * by any other record is no stall (SG2b: a session the intake does not tick,
+ * such as one resumed after its closeout with the judge off, has no owed tick).
+ * Marks queued meanwhile arrive after it, stamped late. So the
+ * stalled time after a group's last moment does not count toward its quiet
+ * window, its ceiling or its grace: each deadline moves out by it, on the real
+ * clock, and a late mark of the same event joins its group. A header without
+ * the field replays as before.
+ *
  * Group records (LD142) use the odù's field names where they apply, and are
  * not odù records.
  */
@@ -265,11 +283,17 @@ const UNEXPLAINED = { attribution: 'unexplained', cause: null };
  * path and the root, as intake records every path, so C:/proj/src/a.ts (the claim reader keeps the drive) is under a root
  * recorded as C:\proj.
  */
+function lexicalClaimPath(value) {
+  const forward = String(value).replace(/\\/g, '/');
+  return /^[a-z]:\//i.test(forward) || /^\/\/[^/]/.test(forward)
+    ? path.win32.normalize(forward).replace(/\\/g, '/')
+    : path.posix.normalize(forward);
+}
+
 function claimPath(w, root, ci) {
-  const fwd = (s) => String(s).replace(/\\/g, '/');
-  let p = fwd(w).replace(/^\.\//, '');
+  let p = lexicalClaimPath(w);
   if (root) {
-    const r = fwd(root).replace(/(.)\/+$/, '$1'); // C:\ is C:; a lone / stays /
+    const r = lexicalClaimPath(root).replace(/(.)\/+$/, '$1'); // C:\ is C:; a lone / stays /
     if (ci === true ? p.toLowerCase().startsWith(r.toLowerCase() + '/') : p.startsWith(r + '/')) p = p.slice(r.length + 1);
   }
   if (ci === true && !p.startsWith('/') && !/^[A-Za-z]:\//.test(p)) p = p.toLowerCase(); // a path still absolute is outside: as written
@@ -284,6 +308,11 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   const quiet = BigInt(config.quiet_window_ms) * NS_PER_MS;
   const grace = BigInt(config.lag_grace_ms) * NS_PER_MS;
   const ceiling = BigInt(config.ceiling_ms) * NS_PER_MS;
+  const stallHold = config.stall_hold === true; // SG2: only a header that says so
+  const stalls = []; // SG2: { from, to }, the holes the intake's thread did not run in, in order
+  let lastClosing = false; // SG2: the last record was the intake's closing note (a release or a planned stop)
+  /** SG2: the stalled time from `at` on: every stall that began at or after it. */
+  const stalledAfter = (at) => stalls.reduce((d, s) => (s.from >= at ? d + (s.to - s.from) : d), 0n);
   const live = new Map(); // key -> the group a new mark for it joins: open, or settled by quiet
   const unsealed = new Map(); // id -> group, in the order they opened
   const forcedLast = new Map(); // key -> { id, at }: the last group of the key force-settled at its ceiling
@@ -492,7 +521,11 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   /** C3d1, Q25, W3b: a path as the agent wrote it, made comparable with targets (claimPath, above). */
   const asWritten = (w) => claimPath(w, root, ci);
   /** C3d1: target path `t` is the path written as `p`, or ends with `/` and it (a bare name matches every file of that name). */
-  const named = (t, p) => typeof t === 'string' && (t === p || t.endsWith('/' + p));
+  const named = (t, p) => {
+    if (typeof t !== 'string') return false;
+    const target = asWritten(t);
+    return target === p || target.endsWith('/' + p);
+  };
 
   /** C3d2 (LD194): when turn `t` was over, or null while it runs. */
   const overAt = (t) => (turnOver.has(t) ? turnOver.get(t) : sessionOver);
@@ -553,7 +586,11 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
             out.push(claimRecord(g, at, c, runs.flatMap((r) => r.rows), confidence, (cg) => [conflictOf(cg, 'phantom_claim', cg.sources, { claim: 'command', phrases: [...c.commands], hedged: c.hedged, why, runs: cited })]));
           }
         }
+        const checkedPaths = new Set();
         for (const w of c.files) {
+          const key = asWritten(w);
+          if (checkedPaths.has(key)) continue;
+          checkedPaths.add(key);
           const f = fileVerdict(at.turn, w);
           if (!f) continue;
           const targets = [...new Set(f.cited.map((ch) => ch.path))].sort();
@@ -678,7 +715,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         const fromMarks = parent && parent.exitAt !== null && parent.exitAt > g.last ? parent.exitAt : g.last; // a child waits from its parent's exit
         const released = releaseOf(g);
         const from = released !== null && released > fromMarks ? released : fromMarks; // C3b: and a call's group from its release
-        let byQuiet = hold ? null : from + quiet;
+        let byQuiet = hold ? null : from + quiet + stalledAfter(from); // SG2
         if (byQuiet !== null && g.childIds.length) {
           // A parent settles only once every child has settled, at the later moment (G2).
           const kids = g.childIds.map((c) => unsealed.get(c)).filter(Boolean);
@@ -687,7 +724,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         }
         // A command that was seen starting is held until it exits, never cut by the ceiling (rule 3); a call in
         // flight likewise until it stops waiting, and a wait that outlasted the ceiling restarts it (C3b, LD189).
-        const cut = released !== null && released > g.first + ceiling ? released + ceiling : g.first + ceiling;
+        const cut = released !== null && released > g.first + ceiling ? released + ceiling + stalledAfter(released) : g.first + ceiling + stalledAfter(g.first); // SG2
         const byCeiling = hold === 'call' || hold === 'sweep' || (g.isCommand && g.says.includes('started')) ? null : cut;
         const at = byQuiet === null ? byCeiling : byCeiling === null || byQuiet <= byCeiling ? byQuiet : byCeiling;
         if (at !== null && t >= at) {
@@ -706,8 +743,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
           }
         }
       }
-      if (g.state === 'settled' && t - g.settledAt >= grace) {
-        g.sealedAt = g.settledAt + grace;
+      if (g.state === 'settled' && t - g.settledAt >= grace + stalledAfter(g.settledAt)) {
+        g.sealedAt = g.settledAt + grace + stalledAfter(g.settledAt); // SG2
         sealed.push(g);
       }
     }
@@ -756,7 +793,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         const overs = g.judged.map(overAt);
         if (overs.includes(null) || g.after.some((x) => waiting.some((w) => w.id === x))) continue;
         waiting.splice(waiting.indexOf(g), 1);
-        g.sealedAt = [g.settledAt + grace, ...overs, ...g.after.map((x) => freedAt.get(x))].reduce((a, b) => (b > a ? b : a));
+        g.sealedAt = [g.settledAt + grace + stalledAfter(g.settledAt), ...overs, ...g.after.map((x) => freedAt.get(x))].reduce((a, b) => (b > a ? b : a)); // SG2
         freedAt.set(g.id, g.sealedAt);
         freed.push(g);
         moved = true;
@@ -837,6 +874,9 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
 
   function push(m) {
     const t = BigInt(m.mono_ns);
+    // SG2: a hole the intake's thread did not run in, found before time moves across it.
+    if (stallHold && now !== null && t - now > grace && sessionOver === null && m.source === 'process' && m.says === 'tick' && !m.target && !lastClosing) stalls.push({ from: now, to: t });
+    lastClosing = m.says === 'exited' && m.source === 'process' && Boolean(m.target) && m.target.kind === 'process' && m.target.name === 'intake';
     now = now === null || t > now ? t : now;
     if (m.says === 'gap') registerGap(m); // before time moves on: a group it covers knows before it seals
     const out = advance(now);
@@ -873,6 +913,10 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         }
       } else if (aliasPath(p) !== p) {
         target = { ...m.target, path: aliasPath(p) };
+        // CASE16: the spelling as written stands for the same file, or is dropped rather than name the temp file.
+        const w = typeof target.as_written === 'string' ? aliasPath(target.as_written) : null;
+        if (w !== null && w !== target.path && w.toLowerCase() === target.path) target.as_written = w;
+        else delete target.as_written;
         key = `file:${target.path}`;
         real = false;
       }

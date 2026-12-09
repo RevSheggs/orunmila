@@ -42,7 +42,15 @@ function normalisePath(p, { root, caseInsensitive }) {
   const rel = path.relative(fold(realRoot), fold(real));
   const outside = rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel);
   const out = outside ? real : rel || '.';
-  return { path: out.split(path.sep).join('/'), outside };
+  const n = { path: out.split(path.sep).join('/'), outside };
+  // CASE16: where case is folded, the path inside the project keeps its spelling as written beside the folded
+  // key, so a sentence can name README.md, not readme.md. Only when folding changed it, and only where folding kept
+  // the length (a letter whose lower case is longer, as Turkish İ, gives no field rather than a wrong one).
+  if (caseInsensitive && !outside && rel && fold(real).length === real.length) {
+    const written = real.slice(real.length - rel.length).split(path.sep).join('/');
+    if (written !== n.path && written.toLowerCase() === n.path) n.as_written = written;
+  }
+  return n;
 }
 
 function isCaseInsensitive(dir) {

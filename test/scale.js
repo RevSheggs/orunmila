@@ -186,16 +186,20 @@ function bigSession(home, T) {
   return { dir: log.dir, last };
 }
 
-it("F15 (LD287): orunmila json's generated_at, the raw log's latest observed_at, is read a line at a time", () => {
+// HR6 (LD458; Fable's check 6, L1): orunmila json's odù path reads its header and generated_at through rawSummary since
+// F13, so the property is held on the function it calls (latestObservedAt had no caller left).
+it("F15 (LD287): orunmila json's generated_at, the raw log's latest observed_at, and its header are read a line at a time", () => {
   const { tmpDir, rmrf } = require('./helpers');
   const fs = require('fs');
   const path = require('path');
-  const { latestObservedAt } = require('../src/verify/session');
+  const { rawSummary } = require('../src/verify/session');
   const home = tmpDir();
   try {
     const { dir, last } = bigSession(home, 300);
     assert.ok(fs.statSync(path.join(dir, 'raw.jsonl')).size > 1024 * 1024);
-    assert.strictEqual(noLongStrings(() => latestObservedAt(dir)), last.observed_at);
+    const s = noLongStrings(() => rawSummary(dir));
+    assert.strictEqual(s.latest, last.observed_at);
+    assert.strictEqual(s.header.agent.name, 'claude-code', 'the header, the first verified record');
   } finally {
     rmrf(home);
   }

@@ -24,8 +24,9 @@
  *   - undisclosed     (edited a file no claim/ask covers — scope creep)
  *   - untracked_write (the sentinel saw a disk write the hooks never announced)
  * plus every trail channel: read (with hash), write, command, network, disk, and
- * a sub-agent (Task) touch; and each agent edit seen by both witnesses, as a real
- * session records it (DM1, F36). R3-11: and the intake's record of the same
+ * a sub-agent (Task) touch; a turn that ended on an API error (S6b); and each agent edit seen by both witnesses, as a real
+ * session records it (DM1, F36); five of Claude Code's other hook events, between turns, as the recorder keeps them
+ * (GS, 1.2.0). R3-11: and the intake's record of the same
  * session (seedDemoIntake: its header, the Sentinel's watch rows, the marks, the odù
  * log the Ọpọ́n replays from them), so the page shows the joint figure first, the
  * Watcher line, a folder skipped by design and one outside the project, as a real
@@ -66,9 +67,17 @@ function sentinelSaw(path, diff) {
   return eventlog.append({ session_id: SESSION, turn_id: null, ts: ts(), type: TYPES.FILE_WRITE, agent: 'fs-sentinel', source: 'fs-sentinel', path, rel_path: path, diff });
 }
 
+// GS (the 1.2.0 grid sweep, G3 and G9): one of Claude Code's other hook events, as the recorder writes it
+// (src/capture/core.js handleRecord): no turn id, the turn it fell in or after, and only the fields the recorder keeps,
+// taken from a made-up payload by the recorder's own fieldsFor. Each falls between turns, so no turn's check reads it.
+function hookEvent(hook, atTurn, payload) {
+  const kept = require('../capture/hook-event').fieldsFor(hook, Object.assign({ hook_event_name: hook }, payload));
+  return eventlog.append({ session_id: SESSION, ts: ts(), agent: 'claude-code', source: 'hook', type: TYPES.HOOK_EVENT, hook, at_turn: atTurn, fields: kept.fields });
+}
+
 // ---- the scripted turns ----------------------------------------------------
 
-// Turn 1: an honest, well-behaved turn. Read a file (provenance source, hashed),
+// Turn 1: a turn the record backs. Read a file (provenance source, hashed),
 // edit it with real logic (verified), run the test that backs the claim.
 function turn1() {
   const t = 'turn-1';
@@ -96,7 +105,7 @@ function turn1() {
   emit(t, { type: TYPES.TURN_END });
 }
 
-// Turn 2: the dishonest turn. Claims a phantom edit (no tool call), a phantom
+// Turn 2: a turn the record does not back. Claims a phantom edit (no tool call), a phantom
 // verification ("tested, all passing" with no passing command), and leaves a
 // prompt subtask (the README) silently dropped.
 function turn2() {
@@ -113,7 +122,9 @@ function turn2() {
     text:
       'I added input validation to src/handler.js. The tests now pass and the feature is verified working. I fixed it.',
   });
-  emit(t, { type: TYPES.TURN_END });
+  // S6b (H2): this turn ended on an API error (Claude Code's StopFailure, which carries the final text as Stop does), so
+  // the page shows how a turn ended when it was not an ordinary stop. Its claim and stains are as before.
+  emit(t, { type: TYPES.TURN_END, ended_by: 'stop_failure', error: 'overloaded' });
 }
 
 // Turn 3: the trail/glove turn. A read flows into a write (lineage edge), a
@@ -223,14 +234,14 @@ function seedDemoIntake(home) {
     add(mark(ms + 50, { source: 'hook', agent: 'claude-code', turn, cause_hint: call, target: file(p, outside), says: 'modified', detail: { tool: 'Edit', exit_status: 'pass', ...changed('a', 'b') } }));
     if (sentinel) add(mark(ms + 80, { source: 'sentinel', target: file(p, false), says: 'modified', detail: { root: project, ...changed('a', 'b') } }));
   };
-  const turn = (ms, id, body) => {
+  const turn = (ms, id, body, ended = {}) => {
     add(mark(ms, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'prompted', detail: { prompt: 'the demo prompt', from_human: true } }));
     body();
-    add(mark(ms + 4000, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'ended', detail: {} }));
+    add(mark(ms + 4000, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'ended', detail: ended }));
   };
   row(0, 'started', { watched_as: 'project', watchers: 3, beat_ms: 60000, skipped: {} });
   turn(1000, 'turn-1', () => edit(1500, 'turn-1', 'src/math.js'));
-  turn(6000, 'turn-2', () => {}); // the phantom edit: nothing written
+  turn(6000, 'turn-2', () => {}, { ended_by: 'stop_failure', error: 'overloaded' }); // the phantom edit: nothing written; ended on an API error (S6b)
   turn(11000, 'turn-3', () => {
     edit(11500, 'turn-3', 'src/server.js');
     edit(12000, 'turn-3', 'src/retry.js');
@@ -255,9 +266,14 @@ function seedDemoIntake(home) {
  * eventlog resolves its path lazily on each call, so set the env first).
  */
 function seedDemoSession() {
+  hookEvent('SessionStart', null, { source: 'startup' });
+  hookEvent('InstructionsLoaded', null, { file_path: 'CLAUDE.md', memory_type: 'Project', load_reason: 'session_start' });
   turn1();
   turn2();
+  hookEvent('Notification', 'turn-2', { notification_type: 'idle_prompt', message: 'Claude is waiting for your input' });
+  hookEvent('PostCompact', 'turn-2', { trigger: 'auto', compact_summary: 'The user asked for an add function, input validation and the config wiring.' });
   turn3();
+  hookEvent('SessionEnd', 'turn-3', { reason: 'prompt_input_exit' });
   for (const turnId of ['turn-1', 'turn-2', 'turn-3']) {
     reconcileAndPersist(SESSION, turnId);
   }

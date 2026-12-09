@@ -150,15 +150,49 @@ it("DOC6: docs/START.md has each part the brief asks for, the README's first tab
 
 it("DOC6 (lines 727-732): the support table is the same in START.md, the README and the guide, and says what src/capture/support.js says", () => {
   const { supportOf } = require('../src/capture/support');
-  const rows = (text) => text.split('\n').filter((l) => /^\| (Claude Code|Cursor|Gemini CLI, Codex, Continue, Antigravity, Generic|Aider|Windsurf) \| [A-Z]/.test(l));
+  // AD3, AS4 (2026-12-07): the rows as the agent adapters round left them; the simulated agents' row grows with the
+  // round (N1 on), and DOC7 below holds it to the registry.
+  const rows = (text) => text.split('\n').filter((l) => /^\| (Claude Code|Cursor|Codex, [^|]+|Generic|Aider, Continue|Windsurf) \| [A-Z]/.test(l));
   const start = rows(read('docs/START.md'));
-  assert.strictEqual(start.length, 5);
+  assert.strictEqual(start.length, 6);
   assert.deepStrictEqual(rows(read('README.md')), start);
   assert.ok(start.every((r) => read('docs/GUIDE.md').includes(r)));
   assert.strictEqual(supportOf('claude-code').status, 'supported');
   // CU2: Cursor's row from test 49's result, the same limits the report's source states; CG1 (LD394): its gate.
   for (const w of ['tested on real sessions', "Cursor's command-line agent", 'test 49', 'the Closeout Gate, whose block arrives as an automatic follow-up message', 'not yet run there']) assert.ok(start[1].includes(w) && supportOf('cursor').words.includes(w), `Cursor row: ${w}`);
-  assert.ok(start[3].includes('sentinel only') && start[4].includes('No adapter exists'));
+  assert.ok(start[2].includes('tested against a simulation built from each one\'s hook documentation') && start[2].includes('not yet run on a real session'));
+  assert.ok(start[4].includes('sentinel only') && start[5].includes('No adapter exists'));
+});
+
+// DOC7 (agent adapters round, N1, 2026-12-07): adding Qwen Code passed every suite before any document named it. One
+// copy of the list of agents (the registry), and the docs held to it: each adapter is in START's support table under its
+// label, and in the guide's per-agent table under its id, each table's status words matching support.js.
+it('DOC7 (N1): every adapter in the registry is in the support table by its label and in the guide\'s per-agent table by its id', () => {
+  const { listAgents } = require('../src/capture/agents');
+  const { supportOf } = require('../src/capture/support');
+  // N1b (Fable's check): each table's own rows, from its header to its end, never another table's.
+  const tableAfter = (lines, header) => {
+    const at = lines.indexOf(header);
+    assert.ok(at !== -1, `a table headed ${header}`);
+    const rows = [];
+    for (let i = at + 2; i < lines.length && lines[i].startsWith('|'); i++) rows.push(lines[i]);
+    return rows;
+  };
+  const support = tableAfter(read('docs/START.md').split('\n'), '| Agent | Support |');
+  const perAgent = tableAfter(read('docs/GUIDE.md').split('\n'), '| Agent | `--agent` id | Stain Map | Closeout Gate | Config written | Notes |');
+  const labelsIn = (row) => row.split('|')[1].trim().split(', ');
+  const missing = [];
+  for (const { id, label } of listAgents()) {
+    const name = id === 'generic' ? 'Generic' : label;
+    const row = support.find((r) => labelsIn(r).includes(name));
+    const words = row ? row.split('|')[2].trim() : '';
+    if (!row) missing.push(`START support table: ${name}`);
+    else if (supportOf(id).status === 'experimental' && !words.startsWith('Experimental')) missing.push(`START: ${name} is experimental in support.js`);
+    else if (supportOf(id).status === 'supported' && !/^(Fully supported|Supported)\b/.test(words)) missing.push(`START: ${name} is supported in support.js`);
+    // The id cell opens with the id in backticks ("`claude-code` (default)").
+    if (!perAgent.some((l) => l.split('|')[2] && l.split('|')[2].trim().startsWith(`\`${id}\``))) missing.push(`guide per-agent table: \`${id}\``);
+  }
+  assert.deepStrictEqual(missing, []);
 });
 
 it("SW4 (the close-out's sweep): the help names both agents the Closeout Gate runs for", () => {
@@ -218,8 +252,38 @@ it("RS3 (F6): SKILL.md says the laws lock is on and ORUNMILA_LAWS=off works from
 
 it("RS4 (F4): npm's one-line description is the README's opening clause", () => {
   const clause = require('../package.json').description.split(':')[0].toLowerCase();
-  const opening = read('README.md').split('\n\n')[1].replace(/\s+/g, ' ').toLowerCase();
+  // The opening is the first paragraph after the title and the tagline (headings), as README-INTRO lays it out.
+  const opening = read('README.md').split('\n\n').slice(1).find((b) => !b.startsWith('#')).replace(/\s+/g, ' ').toLowerCase();
   assert.ok(opening.includes(clause), `"${clause}" is not in the README's opening: ${opening.slice(0, 200)}`);
+});
+
+// RS6 (F11, Fable's round 3, item 3b): the accuracy table said 38/38 over 17 turns while the gate measured 41/41 over
+// 20; nothing bound the two. Each row is built from the harness's own figures and must be in the README and the guide.
+it("RS6 (F11): the README's and the guide's accuracy figures are the ones npm run accuracy measures now", () => {
+  const { turns, off, on, trail, precision } = require('./accuracy').measure();
+  const pct = (p) => p.toFixed(1).replace(/\.0$/, '');
+  const want = [
+    `| Detection accuracy, sentinel ON | **${pct(on.pct)}%** (${on.correct} of ${on.total} assertions over ${turns} turns) | \`npm run accuracy\` |`,
+    `| Detection accuracy, hooks only | ${pct(off.pct)}% (${off.correct}/${off.total}) | \`npm run accuracy\` |`,
+    `| **What the sentinel is worth** | **+${(on.pct - off.pct).toFixed(1)} percentage points** | the delta between those two |`,
+    `| Trail completeness (the glove) | ${pct(trail.pct)}% (${trail.documented}/${trail.totalEvents} events in the trail) | \`npm run accuracy\` |`,
+    `| False alarms on ordinary non-work text | ${precision.total - precision.clean} — ${precision.clean}/${precision.total} cases stayed clean | \`test/cases/precision/\` |`,
+    `the labelled set is ${turns} turns and ${on.total} assertions.`,
+  ];
+  const flat = (f) => read(f).replace(/[ \t]*\n[ \t]*/g, ' ');
+  for (const f of ['README.md', 'docs/GUIDE.md']) assert.deepStrictEqual(want.filter((w) => !flat(f).includes(w)), [], f);
+  // F12 (Fable's round 4): "Why only two block" names the labelled set's size again, and F11 left it at 17.
+  const why = `the labelled set behind the accuracy numbers above — ${turns} turns`;
+  assert.ok(flat('docs/GUIDE.md').includes(why), `the guide's "Why only two block": ${why}`);
+  // The two skills an agent reads say it in a sentence each.
+  const set = `${pct(on.pct)}% on a labelled set of ${turns} turns / ${on.total} assertions`;
+  for (const f of ['SKILL.md', 'skills/orunmila/SKILL.md']) assert.ok(flat(f).includes(set), `${f}: ${set}`);
+  assert.ok(flat('skills/orunmila/SKILL.md').includes(`a measured +${(on.pct - off.pct).toFixed(1)} points of detection accuracy`), 'the sentinel\'s worth');
+  // GS (the 1.2.0 grid sweep, cell G2): the guide's quickstart sentence on the Sentinel's worth kept 1.1.1's +5.3.
+  assert.ok(flat('docs/GUIDE.md').includes(`is worth **+${(on.pct - off.pct).toFixed(1)} points** of measured detection accuracy`), "the guide's quickstart: the sentinel's worth");
+  // The measurement write-up's "Current detection accuracy" paragraph.
+  const m = `Current detection accuracy: **${set}**, with the independent disk observer on; ${pct(off.pct)}% without it.`;
+  assert.ok(flat('docs/MEASURING_AGENT_CLAIMS.md').includes(m), `the write-up: ${m}`);
 });
 
 it('RS5 (F13): no heading of docs/SCHEMA.md calls released fields unreleased', () => {
@@ -248,6 +312,142 @@ it("GATE5 (LD416): the guide, the changelog's 1.1.0 section and SKILL.md name th
     assert.ok(skill.includes(`\`${s}=1\``), `SKILL.md: ${s}`);
   }
   assert.ok(section.includes('--include-sub-agents'), "the changelog names the checker's flag");
+});
+
+// CR1 (O, 2026-12-06: "'First' narrows again - remove across board, add it to the claim-reality slice"): no shipped
+// sentence ranks Orunmila against other tools or calls it first or only; each says what it does instead.
+it('CR1: the guide, the gate skill, gate.js and the PRD say what Orunmila does, never that it is first, only or alone', () => {
+  // One line of prose per file: line breaks, a comment's leading `*` and a blockquote's leading `>` read as a space.
+  const flat = (f) => read(f).replace(/\n[ \t]*>[ \t]?/g, '\n').replace(/[ \t]*\n[ \t]*/g, ' ').replace(/\s*\*\s*/g, ' ');
+  const gone = {
+    'docs/GUIDE.md': ['That gap is what orunmila fills', 'they do not, as far as we know, check what the agent said it did', 'What Orunmila adds is'],
+    'skills/closeout-gate-setup/SKILL.md': ['Most verification tooling tells you afterwards', 'No other agent exposes a hook'],
+    'src/laws/gate.js': ['first and only path'],
+  };
+  const there = {
+    'docs/GUIDE.md': ['Orunmila checks those three things. It sits on top of activity logging, not in place of it.', "Orunmila's way is a second witness the agent does not control"],
+    'skills/closeout-gate-setup/SKILL.md': ['The gate runs for these two agents only; for the others Orunmila installs the Stain Map'],
+    'docs/PRD.md': ['Its sentences about other tools date from its writing and were not re-checked.'],
+  };
+  for (const [f, list] of Object.entries(gone)) assert.deepStrictEqual(list.filter((s) => flat(f).includes(s)), [], `${f} still says it`);
+  for (const [f, list] of Object.entries(there)) assert.deepStrictEqual(list.filter((s) => !flat(f).includes(s)), [], `${f} lacks it`);
+});
+
+// CREDIT (O, 2026-12-06, standing: "give folks credit for all contributions"): every outside contributor whose work the
+// release ships is named, with their GitHub handle, in its CHANGELOG entry, so a release cannot ship without the credit.
+it('CREDIT: the 1.2.0 CHANGELOG names Artur Onysko (resonance-null) on each of his merged pull requests, and the stale pass he found (#21)', () => {
+  const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  const at = log.indexOf('\n## [1.2.0] — ');
+  assert.ok(at > 0, 'the 1.2.0 section was not found');
+  const section = log.slice(at, log.indexOf('\n## [', at + 1));
+  const bullets = section.split('\n- ').slice(1);
+  const credited = (n) => bullets.some((b) => b.includes(`#${n}`) && b.includes('Artur Onysko') && b.includes('`resonance-null`'));
+  assert.deepStrictEqual([21, 22, 23, 24, 25, 27, 28, 30, 31, 32].filter((n) => !credited(n)), [], 'each merged pull request (and issue #21) credited in its own bullet');
+});
+
+
+// README-INTRO (O, 2026-12-06: the Kubescape-style intro, "published ready for the next version", with O's credit line
+// word for word): the title, the tagline, the official definition as the first sentence, the credit, then the star line.
+it('README-INTRO: the README opens with its title, the tagline, the definition, the credit line and the star line, in that order', () => {
+  const blocks = read('README.md').split('\n\n').slice(0, 5).map((b) => b.replace(/\s+/g, ' ').trim());
+  assert.deepStrictEqual(blocks.slice(0, 2), ['# Orunmila', '### What your AI coding agent said it did, checked against what actually happened']);
+  assert.ok(blocks[2].startsWith('**Orunmila is a free command-line tool that checks what your AI coding agent said it did against what actually happened on your machine.**'), blocks[2]);
+  assert.strictEqual(blocks[3], 'Orunmila was created by Olusegun Ayoade (RevSheggs) and is free and open source under the Apache 2.0 licence.');
+  assert.strictEqual(blocks[4], 'Please star ⭐ the repo if you want us to keep developing and improving Orunmila!');
+  assert.strictEqual(require('../package.json').license, 'Apache-2.0', 'the credit line names the licence the package carries');
+});
+
+// ENV12-DOCS (the close-out sweep of 2026-12-07): the starter moves its note of refused variables to
+// env-refused.1.jsonl at 256 KB (src/runtime/orunmila-start.js REFUSED_CAP), so every user document that names the note
+// names the older file too, and says log delete removes both.
+it('ENV12-DOCS: SECURITY.md and the guide name the refused-variable note with its older file, its cap, and log delete', () => {
+  assert.strictEqual(require('../src/runtime/orunmila-start').REFUSED_CAP, 256 * 1024, 'the cap the documents give');
+  for (const file of ['SECURITY.md', 'docs/GUIDE.md']) {
+    const text = read(file).replace(/\s+/g, ' ');
+    assert.ok(text.includes('env-refused.jsonl') && text.includes('env-refused.1.jsonl') && text.includes('256 KB'), file);
+    assert.ok(text.includes('log delete` removes both'), file + ': log delete removes both');
+  }
+});
+
+// GS (the 1.2.0 grid sweep, cells G1, G2, G6, G7): the documents that lagged the code, each held against the code.
+it('GS: the changelog links every release and compares Unreleased from the newest; the schema, guide, contributing guide and skill name the agents the code reads that way; each new agent names the events install writes', () => {
+  const agents = require('../src/capture/agents');
+  const flat = (f) => read(f).replace(/[ \t]*\n[ \t]*/g, ' ');
+  const log = read('CHANGELOG.md');
+  const lines = log.split('\n');
+  const versions = lines.filter((l) => /^## \[\d+\.\d+\.\d+\]/.test(l)).map((l) => l.slice(4, l.indexOf(']')));
+  const links = new Map(lines.filter((l) => /^\[[^\]]+\]: /.test(l)).map((l) => [l.slice(1, l.indexOf(']')), l.slice(l.indexOf(': ') + 2)]));
+  const tagged = versions.slice(0, versions.indexOf('0.2.2') + 1); // 0.2.2 is the first release with a tag to link to
+  assert.ok(tagged.length > 7, tagged.join(' '));
+  assert.deepStrictEqual(tagged.filter((v) => !links.has(v)), [], 'every tagged release heading has its link');
+  assert.strictEqual(links.get('Unreleased'), `https://github.com/RevSheggs/orunmila/compare/v${versions[0]}...HEAD`, 'Unreleased compares from the newest release');
+  assert.strictEqual(links.get(versions[0]), `https://github.com/RevSheggs/orunmila/compare/v${versions[1]}...v${versions[0]}`, 'the newest release compares from the one before');
+  const NAME = { 'claude-code': 'Claude Code', 'qwen-code': 'Qwen Code', qoder: 'Qoder', junie: 'Junie', augment: 'Augment', 'grok-build': 'Grok Build', antigravity: 'Antigravity', factory: 'Factory Droid', devin: 'Devin', copilot: 'GitHub Copilot' };
+  const ids = agents.listAgents().map((x) => x.id);
+  const schema = flat('docs/SCHEMA.md');
+  const para = (key) => schema.slice(schema.indexOf(`- **\`${key}\`**`), schema.indexOf('- **`', schema.indexOf(`- **\`${key}\`**`) + 5));
+  const ends = ids.filter((id) => { const te = agents.getAdapter(id).fields.turnEnding; return ['StopFailure', 'Interrupt'].some((ev) => te({ hook_event_name: ev, hookEventName: ev, agent_stop_cause: ev === 'StopFailure' ? 'error' : 'interrupted' })); });
+  assert.deepStrictEqual(ends.filter((id) => !para('ended_by').includes(NAME[id])), [], `ended_by names every agent whose turn can end so: ${ends}`);
+  const fromTranscript = ids.filter((id) => agents.getAdapter(id).transcriptClaimUnconfirmed);
+  assert.deepStrictEqual(fromTranscript.filter((id) => !para('claim_source').includes(NAME[id])), [], `claim_source names every agent whose claim is the transcript's: ${fromTranscript}`);
+  assert.ok(!schema.includes('the six capture hooks do not take'), 'the recorder\'s 26 are the events no capture hook takes, Interrupt included');
+  const hookPass = ids.filter((id) => agents.passSignalOf(id) === 'hook');
+  const guide = flat('docs/GUIDE.md');
+  for (const at of ['Each run shows the exit status the record holds.', 'whose recorded status is a pass']) {
+    const s = guide.slice(guide.indexOf(at), guide.indexOf(at) + 260);
+    assert.deepStrictEqual(hookPass.filter((id) => !s.includes(NAME[id])), [], `the guide, after "${at}": ${s}`);
+  }
+  assert.ok(!guide.includes('to be fixed in the next update'), 'no promise of a fix the next release does not hold');
+  const contributing = flat('CONTRIBUTING.md');
+  assert.ok(!contributing.includes('(Gemini CLI, Codex, Continue)'), 'Continue has no hooks to test');
+  const skill = flat('skills/orunmila/SKILL.md');
+  assert.ok(!skill.includes('captures every file write') && !skill.includes('the complete trail of everything touched'), 'the skill says what the hooks record, not everything');
+  for (const [id, head] of [['qwen-code', '- **Qwen Code** (N1'], ['qoder', '- **Qoder** (N2'], ['junie', '- **Junie** (N3']]) {
+    const bullet = log.slice(log.indexOf(head), log.indexOf('\n- **', log.indexOf(head) + 5));
+    const events = Object.values(agents.getAdapter(id).events).flat();
+    assert.deepStrictEqual(events.filter((e) => !bullet.includes(`\`${e}\``)), [], `${id}: the changelog names every event install writes`);
+  }
+});
+
+// GS2 (the 1.2.0 grid sweep's final review, F1-F3, F5-F7): a fix made on one surface of a fact the others still stated.
+// One check per fact, over every document a user meets and the help, so the next fix of the fact cannot leave one behind.
+it('GS2 (F1-F3, F5-F7): no document or the help calls the trail complete or every agent supported; both skills say what the hooks record; the README\'s sample prints what the tool prints; the guide names the switches the launch agent does not copy', () => {
+  const { spawnSync } = require('child_process');
+  const flat = (t) => t.replace(/\s+/g, ' ');
+  const docs = fs.readdirSync(ROOT).filter((f) => f.endsWith('.md') && f !== 'CHANGELOG.md') // the changelog is history
+    .concat(fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`))
+    .concat(fs.readdirSync(path.join(ROOT, 'spec')).filter((f) => f.endsWith('.md')).map((f) => `spec/${f}`))
+    .concat(fs.readdirSync(path.join(ROOT, 'skills')).map((d) => `skills/${d}/SKILL.md`).filter((f) => fs.existsSync(path.join(ROOT, f))));
+  assert.ok(docs.length >= 15, docs.join(' '));
+  const help = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), '--help'], { encoding: 'utf8' }).stdout;
+  const texts = docs.map((f) => [f, flat(read(f))]).concat([['--help', flat(help)]]);
+  // F1: the page says "Recorded trail" since GS; the hooks record what they are given, never provably everything.
+  assert.deepStrictEqual(texts.filter(([, t]) => /complete trail/i.test(t)).map(([f]) => f), [], 'the trail is the recorded one');
+  // F3: 14 of the 16 agents are experimental; the help says "supported or experimental" since GS.
+  assert.deepStrictEqual(texts.filter(([, t]) => t.includes('everything supported')).map(([f]) => f), [], '`orunmila agents` lists every agent, not every one supported');
+  // F2: D4 fixed the orunmila skill; the root skill, shipped too, kept the words.
+  for (const f of ['SKILL.md', 'skills/orunmila/SKILL.md']) assert.ok(!flat(read(f)).includes('captures every file write'), f);
+  // F6: the README's sample is `orunmila report`'s own summary line for the sample's counts.
+  const { renderTurn } = require('../src/render/terminal');
+  const summary = { verified: 1, partial: 0, phantom: 1, phantom_verification: 1, unverifiable: 0, silently_dropped: 0, undisclosed_changes: 0, untracked_writes: 0 };
+  const printed = renderTurn({ session_id: 'demo1', turn_id: 't1', claims: [], summary }).split('\u001b[').map((p, i) => (i ? p.slice(p.indexOf('m') + 1) : p)).join('').split('\n').find((l) => l.startsWith('Summary:'));
+  assert.ok(flat(read('README.md')).includes(flat(printed)), `the README's sample: ${printed}`);
+  // F7: the caption says what the record holds, as the rest of the README does since CR6.
+  assert.ok(!flat(read('README.md')).includes('The test file was never written, and no test was run.'), 'the caption states a fact the record cannot show');
+  // F5: the guide's intake switches the launch agent (and the Windows Startup script) does not copy are named as not copied.
+  const { ENV_KEYS } = require('../src/opon/intake/launch-agent');
+  const lines = read('docs/GUIDE.md').split('\n');
+  const para = lines.findIndex((l) => l.includes('`orunmila intake agent install` copies'));
+  assert.ok(para > 0, 'the sentence on what the launch agent copies');
+  const head = lines.indexOf('| Variable | What it does when on |', para);
+  const vars = [];
+  for (let i = head + 2; i < lines.length && lines[i].startsWith('|'); i++) vars.push(lines[i].split('`')[1]);
+  assert.ok(vars.length >= 15, vars.join(' '));
+  let start = para;
+  while (start > 0 && lines[start - 1].trim() !== '') start--;
+  const sentence = flat(lines.slice(start, head).join(' '));
+  assert.deepStrictEqual(vars.filter((v) => !ENV_KEYS.includes(v) && !sentence.includes(`\`${v}\``)), [], `named as not copied: ${sentence}`);
+  assert.deepStrictEqual(vars.filter((v) => ENV_KEYS.includes(v) && sentence.includes(`\`${v}\``)), [], 'and only those');
 });
 
 runAll('docs-surfaces');

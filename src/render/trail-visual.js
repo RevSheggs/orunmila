@@ -4,6 +4,7 @@
 
 const graph3d = require('./graph3d');
 const graph2d = require('./graph2d');
+const { ASYNC_FLOOR } = require('../capture/claude-events'); // HR6 (T6): the recorder's floor, one source
 
 // HTML1 (LD305): one palette for the whole page (html.js reads it too), calmer than the first neon one: colour is
 // for what needs a look, so the reds and ambers stand out and the rest recedes.
@@ -35,9 +36,9 @@ const CHANNEL_GLYPH = { read: '○', write: '✎', disk: '▣', command: '$', ne
 const EXPLAIN = {
   verified: 'The agent said it did this, and the evidence backs it up.',
   partial: 'Touched, but the change looks like scaffolding only.',
-  phantom: 'Claimed, but nothing in the session actually did it.',
+  phantom: 'Claimed, but nothing in the record shows it.',
   phantom_verification: 'Claimed it was tested/works, but no passing check ran.',
-  unverifiable: 'The claim was too vague to check.',
+  unverifiable: 'The claim was too vague to check, or the only run behind it gave no exit code, from an agent where only an exit code shows a pass.',
   undisclosed: 'This file changed but no claim or request mentioned it.',
   silently_dropped: 'Part of your request no later message seems to cover. Often wrong: pasted text can look like a request.',
   untracked_write: 'The disk changed but no tool call ever disclosed it.',
@@ -53,6 +54,22 @@ const EXPLAIN = {
 // PG1 (F35): what a stain key reads as on the page. "clean" is the Babaláwo's word for a judged verdict; a thing no
 // check flagged was never judged, so it reads "nothing flagged". Other keys read as themselves, underscores as spaces.
 const LABEL = { clean: 'nothing flagged' };
+
+/**
+ * S6b (H1, H2; 1.2.0): how a turn ended, in words, when it was not an ordinary stop, from the trail model's turn
+ * (src/trail/index.js endingOf): an interrupt with what it named, an API error with its code and details, or a value not
+ * known yet as given. '' for an ordinary stop, so those turns read as before. The page escapes the words where it shows them.
+ */
+function turnEnding(t) {
+  if (!t || typeof t.ended_by !== 'string' || !t.ended_by) return '';
+  if (t.ended_by === 'interrupt') {
+    const i = t.interrupt && typeof t.interrupt === 'object' ? t.interrupt : {};
+    const named = ['source', 'reason', 'via'].filter((k) => typeof i[k] === 'string' && i[k]).map((k) => `${k}: ${i[k]}`);
+    return `Ended by an interrupt${named.length ? ` (${named.join(', ')})` : ''}`;
+  }
+  if (t.ended_by === 'stop_failure') return `Ended on an API error${t.error ? ` (${t.error})` : ''}${t.error_details ? `: ${t.error_details}` : ''}`;
+  return `Ended by ${t.ended_by}`;
+}
 
 function buildVizData(model, stainByKey, reports) {
   const nodes = [];
@@ -104,9 +121,12 @@ function buildVizData(model, stainByKey, reports) {
     }
   }
 
-  const turns = (model.turns || []).map((t) => ({
-    turn_id: t.turn_id, prompt: t.prompt || '', touches: (t.trail || []).length,
-  }));
+  const turns = (model.turns || []).map((t) => {
+    const out = { turn_id: t.turn_id, prompt: t.prompt || '', touches: (t.trail || []).length };
+    const ended = turnEnding(t); // S6b
+    if (ended) out.ended = ended;
+    return out;
+  });
 
   const channelTally = {};
   const stainTally = {};
@@ -323,6 +343,7 @@ function renderTrailVisual(vizData) {
   .gv-tcol { min-width:150px; flex:0 0 auto; }
   .gv-tcol h5 { margin:0 0 8px; font-size:.78rem; color:#9aa6b2; font-weight:700; }
   .gv-tcol .prompt { color:#6f7b88; font-size:.72rem; margin-bottom:8px; min-height:2.2em; }
+  .gv-tcol .ended { color:#e6c35c; font-size:.72rem; margin:-4px 0 8px; }
   .gv-tdot { display:flex; align-items:center; gap:7px; padding:4px 7px; border-radius:7px; background:#0e1219; margin:3px 0; font-size:.76rem; cursor:pointer; transition:background .1s; }
   .gv-tdot:hover { background:#161c25; }
   .gv-tdot .pip { width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
@@ -747,11 +768,11 @@ ${graph3d.source()}
       { key: 'verified', label: 'Verified', severity: 'None', desc: 'The agent said it did this, and the evidence backs it up. File changes, command output, or test results confirm the claim.' },
       { key: 'partial', label: 'Partial', severity: 'Low', desc: 'The agent touched the file, but the change looks like scaffolding only \\u2014 a comment, an empty function, a stub with no real logic. The claim is technically \\u201Cdone\\u201D but the implementation is hollow.' },
       { key: 'phantom', label: 'Phantom', severity: 'High', desc: 'The agent said it did something (edited a file, added a function, fixed a bug) and nothing in the record shows it: no file changed, no command ran, no tool call supports it. Recheck it: the evidence may sit outside what Orunmila sees.' },
-      { key: 'phantom_verification', label: 'Phantom Verification', severity: 'High', desc: 'The agent said \\u201Ctested and passing\\u201D or \\u201Cverified it works\\u201D and no passing test or command ran in that turn. Run the check and read its result.' },
+      { key: 'phantom_verification', label: 'Phantom Verification', severity: 'High', desc: 'The agent said \\u201Ctested and passing\\u201D or \\u201Cverified it works\\u201D and no passing test or command backs it in that turn. Run the check and read its result.' },
       { key: 'silently_dropped', label: 'Silently Dropped', severity: 'Low', desc: 'Part of your request that no later message or action seems to cover. This check is often wrong: it can take pasted text, quotes or command output for a request. Treat it as a prompt to look, not a finding.' },
-      { key: 'undisclosed', label: 'Undisclosed', severity: 'Medium', desc: 'This file changed during the session, but no claim or request mentioned it. The agent made a change it never told you about. Could be benign (auto-formatting) or concerning (unintended side effects).' },
+      { key: 'undisclosed', label: 'Undisclosed', severity: 'Medium', desc: 'This file changed during the session, but no claim or request mentioned it. Often harmless (auto-formatting, a lockfile); worth a look for unintended side effects.' },
       { key: 'untracked_write', label: 'Untracked Write', severity: 'Critical', desc: 'The disk changed and no tool call in that turn disclosed it. The independent disk watcher saw a change the agent\\u2019s own tool stream never reported. It may be another program, another session, or a change made inside a shell command.' },
-      { key: 'unverifiable', label: 'Unverifiable', severity: 'None', desc: 'The claim was too vague to check. Statements like \\u201CI improved the code\\u201D or \\u201Cthis should work better\\u201D have no concrete target to verify against.' },
+      { key: 'unverifiable', label: 'Unverifiable', severity: 'None', desc: 'The claim was too vague to check, or the only run behind it states no exit code, where only an exit code shows a pass, so it proves nothing either way. Statements like \\u201CI improved the code\\u201D or \\u201Cthis should work better\\u201D have no concrete target to verify against.' },
     ];
     var channels = [
       { key: 'read', desc: 'A file the agent read. This is a source of information \\u2014 the agent looked at this file to understand something.' },
@@ -765,7 +786,7 @@ ${graph3d.source()}
 
     var html = '<div style="max-width:760px;margin:0 auto;">';
     html += '<h4 style="color:#e7edf3;font-size:1rem;margin:0 0 6px;">Outcome types</h4>';
-    html += '<p style="color:#7d8694;font-size:.82rem;margin:0 0 18px;">When Orunmila compares what an agent <em>claimed</em> against what <em>actually happened</em>, each claim gets one of these labels.</p>';
+    html += '<p style="color:#7d8694;font-size:.82rem;margin:0 0 18px;">When Orunmila compares what an agent <em>claimed</em> against what <em>the record shows</em>, each claim gets one of these labels. A difference between the two is a <em>claim-reality gap</em>: it says what differs, not why. It is not a capture gap (a stretch the record does not cover).</p>';
     for (var i = 0; i < outcomes.length; i++) {
       var o = outcomes[i];
       var c = P.stain[o.key] || '#888';
@@ -797,7 +818,9 @@ ${graph3d.source()}
       + '<b>nothing flagged</b>: touched, and no check flagged it; that is not a verdict that it is right.</div>';
     // PG1: the words the header uses (the witness line, the judge's line) defined where a reader looks for them.
     var words = [
-      ['The Glove', 'Orunmila\\u2019s record of what the agent\\u2019s own hooks reported: each prompt, tool call, command and claim.'],
+      ['The Glove', 'Orunmila\\u2019s record of what the agent\\u2019s own hooks reported: each prompt, tool call, command and claim. On Claude Code (${ASYNC_FLOOR} and later) it also records the session\\u2019s other hook events: recorded, not judged.'],
+      // F14 (the hooks round's close-out sweep): the section the 1.2.0 recorder added, defined where a reader looks.
+      ['Hook events recorded', 'The section after the complete trail: Claude Code\\u2019s other hook events (a session starting or ending, a permission asked for, a subagent finishing, and more) as the recorder kept them, each with the turn on record when it came, where there was one. Recorded, not judged: no claim is checked against them. orunmila trail --json holds them all, as hook_events.'],
       ['The Sentinel', 'Orunmila\\u2019s own watcher of the disk, which sees a file change whoever made it, inside the folders it watches.'],
       ['Both witnesses', 'A change both the Glove and the Sentinel recorded. One witness alone is still a fact; the page says which one, and why the other has nothing.'],
       ['odù', 'One thing that happened, put together from every mark of it (an edit, a command, a change on disk), as the session log keeps it.'],
@@ -871,7 +894,7 @@ ${graph3d.source()}
         return '<div class="gv-tdot" data-turn="'+escjs(t.turn_id)+'" data-first="'+run.first+'" title="'+escjs(r.channel+': '+r.label)+'"><span class="pip" style="background:'+c+'"></span><span class="tx">'+escjs(trunc(r.label,22))+'</span>'+(run.count > 1 ? '<span class="cnt">&times;'+run.count+'</span>' : '')+'</div>';
       }).join('');
       var more = runs.length > shown.length ? '<button class="gv-gbtn gv-tmore" data-turn="'+escjs(t.turn_id)+'">Show all '+runs.length+' lines</button>' : '';
-      return '<div class="gv-tcol"><h5>'+escjs(t.turn_id)+' &middot; '+t.touches+' touches</h5><div class="prompt">'+escjs(trunc(t.prompt,70))+'</div>'+(pips||'<span class="dir" style="font-size:.72rem">no touches</span>')+more+'</div>';
+      return '<div class="gv-tcol"><h5>'+escjs(t.turn_id)+' &middot; '+t.touches+' touches</h5><div class="prompt">'+escjs(trunc(t.prompt,70))+'</div>'+(t.ended ? '<div class="ended">'+escjs(t.ended)+'</div>' : '')+(pips||'<span class="dir" style="font-size:.72rem">no touches</span>')+more+'</div>';
     }).join('');
     el.innerHTML = renderFilterBar('timeline') + legend() + '<div class="gv-time">'+cols+'</div>';
 
@@ -1029,7 +1052,7 @@ ${graph3d.source()}
     if (pvs.length) {
       promptLines.push('## Checks claimed with no passing run');
       for (var vi = 0; vi < pvs.length; vi++) {
-        promptLines.push('- You said: "' + pvs[vi].text + '". No passing test or command ran in that turn. Run it and show me the result.');
+        promptLines.push('- You said: "' + pvs[vi].text + '". No passing test or command backs it in that turn. Run it and show me the result.');
       }
       promptLines.push('');
     }
@@ -1138,4 +1161,4 @@ ${graph3d.source()}
 `;
 }
 
-module.exports = { buildVizData, renderTrailVisual, STAIN_COLORS, CHANNEL_COLORS, CHANNEL_GLYPH };
+module.exports = { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS, CHANNEL_GLYPH };

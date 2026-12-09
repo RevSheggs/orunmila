@@ -7,10 +7,11 @@
  *
  * orunmila's reconciler is SKEPTICAL: it stains only the mismatches between what
  * the agent claimed and what the evidence shows. The trail (the glove) is the
- * inverse lens on the same event log: it stains EVERYTHING the agent touched and
- * trails it. Where the reconciler answers "was the narrative honest", the trail
- * answers "what, exactly and completely, did it do" — one global truth from one
- * events.jsonl. "The glove" is the user-facing name; `trail` is the code name.
+ * inverse lens on the same event log: it stains every contact the record holds
+ * and trails it. Where the reconciler answers "does the record back the claim",
+ * the trail answers "what does the record show it did", from one events.jsonl
+ * (what the hooks and the Sentinel recorded, not everything the agent did).
+ * "The glove" is the user-facing name; `trail` is the code name.
  *
  * This module is the lineage (taint) engine. Given one turn's events it builds:
  *   - an artifact-centric trail: per file/command/network target, the full
@@ -124,6 +125,8 @@ function lineageForTurn(turnEvents) {
     if (e.read_kind) trailEntry.read_kind = e.read_kind;
     if (e.output_path) trailEntry.output_path = e.output_path;
     if (e.diff) trailEntry.diff_volume = diffVolume(e.diff);
+    // AS4b: a write whose before-state capture could not tell (Antigravity) says so wherever its lines are counted.
+    if (e.before_unknown === true) trailEntry.before_unknown = true;
     if (typeof e.exit_code === 'number') trailEntry.exit_code = e.exit_code;
     // Who actually made the touch: a sub-agent (Task/sidechain) when present,
     // else the main thread. Absent on main-thread events, so they read clean.

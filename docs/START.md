@@ -9,9 +9,12 @@ AI coding agents tell you what they did: "I fixed the bug and the tests pass."
 Sometimes that is true. Sometimes the test was never run, the file named was
 never touched, or a change was made that the agent never mentioned. Orunmila
 checks the agent's account against two witnesses. The **Glove** is the agent's
-own hooks: every file it read or changed, every command it ran and how it
-ended, every tool it called. The **Sentinel** watches your project folder on
-disk, whoever changes it. Fixed rules, never an AI model, compare what the agent
+own hooks: each file its file tools read or changed, each command it ran and
+how it ended, each tool it called; a file a command changes shows as that
+command. On Claude Code (2.1.64 and later) it also records
+the session's other hook events, such as a session starting or ending, a
+permission asked for or a subagent finishing: recorded, not judged. The
+**Sentinel** watches your project folder on disk, whoever changes it. Fixed rules, never an AI model, compare what the agent
 said with what the two witnesses recorded, and everything runs on your machine.
 
 ## Install, and your first session
@@ -113,12 +116,13 @@ How to read it:
 | Name | Plain name | What it is |
 |---|---|---|
 | Orunmila | The witness | The whole tool: it records, it never judges by itself |
-| Glove | The agent-side witness | What the agent's own hooks report: prompts, reads, writes, commands, tool calls, its closing claim |
+| Glove | The agent-side witness | What the agent's own hooks report: prompts, reads, writes, commands, tool calls, its closing claim; on Claude Code, its other hook events too (recorded, not judged) |
 | Sentinel | The disk watcher | Every change in the watched folder, whoever made it |
 | Mark (àmì) | A raw observation | One report from one witness about one thing at one moment |
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |
 | Odù | A reconciled event | One record per real event, naming both witnesses |
 | Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove reads Unproven) |
+| Claim-reality gap | A mismatch | Where what the agent claimed (or was asked) and what the record shows differ: what differs, never why |
 | Law gate | The turn checker | Reads each turn's closing words; two of its six laws can stop a turn |
 | Ọ̀pẹ̀lẹ̀ | The harness | Output 2, a paid product: not part of this release |
 
@@ -195,7 +199,8 @@ Everything stays on your machine, readable only by your account.
 
 **To stop recording,** `orunmila uninstall` takes Orunmila's own hooks out of the
 project's agent settings and names each one it removed, from the agent's next
-session; your other hooks and settings stay. The recorded data stays too, until `orunmila log delete` (it lists
+session; your other hooks and settings stay. Junie's hooks are in your user file: `orunmila uninstall --agent junie`
+takes them out. The recorded data stays too, until `orunmila log delete` (it lists
 what it would delete, then deletes with `--yes`).
 
 **Secrets.** Known secret formats (API keys, tokens, private keys, passwords in
@@ -210,9 +215,10 @@ your `.env` values and names where each one is, never the value.
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. |
-| Gemini CLI, Codex, Continue, Antigravity, Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider | Experimental, sentinel only (Aider has no hooks). |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Generic | Experimental: built, tested only with sample data; results may be wrong. |
+| Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
 An experimental adapter's session says so on the first line of `orunmila report`.

@@ -3,12 +3,12 @@
   "$id": "urn:orunmila:spec:v1:mark",
   "title": "Orunmila mark (raw observation), schema version 1",
   "description": "Every source's output is turned into marks of this one shape by its adapter, and intake appends them to the session's raw log (JSON Lines, one mark per line, never edited). Sources never write to the log themselves.",
-  "$comment": "brief v3 lines 209-268. Draft from Phase 1 slice A1: nothing writes or reads this format yet. Unknown fields are allowed, because the brief lets v1 add fields without a version bump (line 209); a reader must ignore what it does not know. Rules the brief states but a schema cannot hold (seq strictly increasing, the hash chain, redaction before hashing) are checked elsewhere (A3a, A4, A5, A6).",
+  "$comment": "brief v3 lines 209-268. Drafted in Phase 1 slice A1; the intake writes and reads it. Unknown fields are allowed, because the brief lets v1 add fields without a version bump (line 209); a reader must ignore what it does not know. Rules the brief states but a schema cannot hold (seq strictly increasing, the hash chain, redaction before hashing) are checked elsewhere (A3a, A4, A5, A6).",
   "type": "object",
   "required": ["schema_version", "session_id", "seq", "source", "agent", "turn", "sub_agent", "observed_at", "mono_ns", "target", "says", "detail", "cause_hint", "prev_hash", "hash"],
   "properties": {
     "schema_version": {
-      "description": "All carry a `schema_version`. Once v1 ships, fields may be added but never renamed or removed without a version bump.",
+      "description": "All carry a `schema_version`. Within v1, fields may be added but never renamed or removed without a version bump.",
       "$comment": "brief v3 line 209",
       "const": 1
     },
@@ -122,6 +122,16 @@
       "$comment": "brief v3 lines 257, 265: the claim stays a claimed mark, with its text",
       "if": { "properties": { "says": { "const": "claimed" } } },
       "then": { "properties": { "target": { "properties": { "kind": { "const": "claim" } } }, "detail": { "required": ["text"] } } }
+    },
+    {
+      "$comment": "agent's choice (H1, H2, 2026-12-06): how a turn ended is named only on that turn's ended mark",
+      "if": { "properties": { "detail": { "required": ["ended_by"] } } },
+      "then": { "properties": { "says": { "const": "ended" }, "target": { "properties": { "kind": { "const": "turn" } } } } }
+    },
+    {
+      "$comment": "agent's choice (H6, 2026-12-06): who sent a prompt is named only on its prompted mark",
+      "if": { "properties": { "detail": { "required": ["prompt_source"] } } },
+      "then": { "properties": { "says": { "const": "prompted" } } }
     },
     {
       "$comment": "brief v3 line 242: each check is a checked mark on the turn, with detail.result",
@@ -346,6 +356,12 @@
           "description": "A path outside the project root keeps its absolute real path, with `target.outside: true`.",
           "$comment": "brief v4 line 345 (open point P2, decided 2026-11-16)",
           "type": "boolean"
+        },
+        "as_written": {
+          "description": "Where the file system ignores case and `path` was folded to lower case, the path inside the project as the source wrote it (`README.md` beside `readme.md`), for showing it. Absent where nothing was folded, where case counts, and for a path outside the project, whose `path` keeps its spelling. `path` stays the key.",
+          "$comment": "agent's choice: CASE16 (2026-12-09)",
+          "type": "string",
+          "minLength": 1
         },
         "text": { "description": "A command targets `{ \"kind\": \"command\", \"text\": ... }`. Orunmila writes the command line exactly as the agent's tool was given it (Bash's `command`), redacted.", "$comment": "brief v3 line 259", "type": "string" },
         "id": {
@@ -643,11 +659,44 @@
         "tool_input": { "description": "What a called tool was given.", "$comment": "brief v3 line 263" },
         "tool_result_excerpt": { "description": "Only on a mark whose capture kept the tool's result; the intake's own adapter never writes it.", "$comment": "brief v3 line 263", "type": "string" },
         "tool_result_size": { "description": "Only on a mark whose capture kept the tool's result; the intake's own adapter never writes it.", "$comment": "brief v3 line 263", "type": "integer", "minimum": 0 },
-        "text": { "description": "The claim. Orunmila writes the turn's final message as the agent's Stop payload carries it (Claude Code's `last_assistant_message`), whole and redacted, or `''` with `claim_unconfirmed` when the payload carried none; a turn's claimed mark comes before its ended mark.", "$comment": "brief v3 line 265", "type": "string" },
+        "text": { "description": "The claim. Orunmila writes the turn's final message as the agent's Stop payload carries it (Claude Code's `last_assistant_message`; a StopFailure's too), whole and redacted, or `''` with `claim_unconfirmed` when the payload carried none; for a turn someone interrupted, whose hook carries none, the turn's own last text from the agent's transcript, with `claim_source`. A turn's claimed mark comes before its ended mark.", "$comment": "brief v3 line 265", "type": "string" },
         "claim_unconfirmed": {
           "description": "On a claimed mark: true when the agent's host gave no final text for the turn, so the claim's text could not be confirmed as the turn's own and is empty (N10). Absent otherwise.",
           "$comment": "agent's choice, LD85: today's turn_claim field (docs/SCHEMA.md), which the A8 adapter already carries",
           "const": true
+        },
+        "claim_source": {
+          "description": "On a claimed mark: `transcript` when the claim's text was read from the agent's own transcript because its hook carried none (Claude Code's Interrupt): the turn's last assistant text after its last prompt from a person, `''` when it had none. Always with claim_unconfirmed, since a transcript can lag its turn. Absent when the text is the hook's own.",
+          "$comment": "agent's choice (H1, the 1.2.0 hook round, 2026-12-06; decision D-H1b): today's turn_claim field (docs/SCHEMA.md)",
+          "enum": ["transcript"]
+        },
+        "ended_by": {
+          "description": "On a turn's ended mark: how the turn ended when it was not an ordinary stop: `stop_failure` when an API error ended it (Claude Code's StopFailure: a rate limit, an overload, an authentication or billing error), `interrupt` when someone or something stopped it (Claude Code's Interrupt). Absent for an ordinary stop.",
+          "$comment": "agent's choice (H1, H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md)",
+          "enum": ["stop_failure", "interrupt"]
+        },
+        "error": {
+          "description": "With ended_by `stop_failure`: the error the agent's hook names (Claude Code's `error`, such as `rate_limit` or `overloaded`), as given.",
+          "$comment": "agent's choice (H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md)",
+          "type": "string",
+          "minLength": 1
+        },
+        "error_details": {
+          "description": "With ended_by `stop_failure`: the hook's details of that error (Claude Code's `error_details`), as given and redacted like any mark.",
+          "$comment": "agent's choice (H2, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md)",
+          "type": "string",
+          "minLength": 1
+        },
+        "interrupt": {
+          "description": "With ended_by `interrupt`: what Claude Code's Interrupt hook says, each as given and only when given: `source`, who stopped the turn; `reason`, why; `via`, how (the Agent SDK 0.3.337's types name user, session or system; stop, permission_denied, rewind or other; terminal or client). Kept as text, not a fixed list, so a value a later version adds is still recorded.",
+          "$comment": "agent's choice (H1, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md); values from the Agent SDK 0.3.337 types",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": { "description": "Who stopped the turn, as the hook names it.", "$comment": "agent's choice (H1, 2026-12-06)", "type": "string", "minLength": 1 },
+            "reason": { "description": "Why it was stopped, as the hook names it.", "$comment": "agent's choice (H1, 2026-12-06)", "type": "string", "minLength": 1 },
+            "via": { "description": "How it was stopped, as the hook names it.", "$comment": "agent's choice (H1, 2026-12-06)", "type": "string", "minLength": 1 }
+          }
         },
         "prompt": { "description": "The user prompt's text.", "$comment": "brief v3 line 257", "type": "string" },
         "result": {
@@ -709,7 +758,7 @@
         },
         "asked": {
           "description": "On a tampered mark for an intake stop: `socket` when the stop was asked over the intake's own socket, the line `orunmila intake stop` sends and the line any other process running as the same user can send. The mark says the record ends here by a stop that was asked for; it never says who asked, because the intake cannot tell.",
-          "$comment": "agent's proposal (SEC1, LD415, 2026-12-01): the fix for the red team's A2, pending O's decision on disclosure",
+          "$comment": "agent's proposal (SEC1, LD415, 2026-12-01)",
           "enum": ["socket"]
         },
         "channel": {
@@ -727,6 +776,12 @@
           "description": "On a prompted mark: false for a prompt the agent's tool wrote itself (a task notification, a sub-agent hand-back), which does not refill the gate's block budget.",
           "$comment": "brief v4 line 276 (open question 2, decided 2026-11-16)",
           "type": "boolean"
+        },
+        "prompt_source": {
+          "description": "On a prompted mark: who the agent's hook payload says sent the prompt, kept as given (Claude Code's `source`: `user`, `sdk`, `system`, `loop_wakeup`, `schedule_wakeup`, `poll_event`, or a value added later). Of those six, `user` and `sdk` make from_human true and the other four false; a value Orunmila does not know leaves from_human to the prompt's opening tag, as no value does. Absent when the payload names no one.",
+          "$comment": "agent's choice (H6, the 1.2.0 hook round, 2026-12-06): today's user_prompt field (docs/SCHEMA.md)",
+          "type": "string",
+          "minLength": 1
         },
         "redactions": {
           "description": "Noting the redaction: the kinds of secret replaced with [REDACTED:<kind>], never the values. Sorted in UTF-16 code-unit order, each kind once.",
@@ -764,6 +819,11 @@
           "$comment": "brief v4 line 247; the name is the agent's choice, B1b, wording approved by O 2026-11-17",
           "type": "integer",
           "minimum": 0
+        },
+        "sender_lookup": {
+          "description": "On a tampered mark for a foreign sender with no sender_pid: why the lookup of the sending process named none. `not_loopback`: it did not come from 127.0.0.1; `no_tool`: the system has no lookup tool (lsof, or netstat on Windows); `timed_out`: the lookup did not answer in time (5 s); `failed`: it could not run, or a signal other than its timeout stopped it; `no_row`: it ran and named no open connection from the sender (lsof exits the same way on some errors of its own). Absent when the cause was not recorded (a mark from before the field existed). Only intake writes it.",
+          "$comment": "agent's slice FV1 (2026-12-07): the false Violation found by session 4df40313's close-out; LD139 keeps an unnamed sender tampered",
+          "enum": ["not_loopback", "no_tool", "timed_out", "failed", "no_row"]
         },
         "exists": {
           "description": "On a fingerprinted mark: whether a file was at the target's path when the Opon fingerprinted it. False is a known absence, never an unknown.",
@@ -873,6 +933,11 @@
           "$comment": "brief v3 line 261: pattern for a search",
           "if": { "required": ["read_kind"], "properties": { "read_kind": { "const": "pattern" } } },
           "then": { "required": ["pattern"] }
+        },
+        {
+          "$comment": "agent's choice (H1, decision D-H1b, 2026-12-06): a claim read from the transcript is always unconfirmed",
+          "if": { "required": ["claim_source"] },
+          "then": { "required": ["claim_unconfirmed"] }
         }
       ]
     }

@@ -28,6 +28,10 @@ const ROOT = path.resolve(__dirname, '..');
 // network unless the test sets ORUNMILA_UPDATES itself (test/update-auto.js sets it empty and points the registry at
 // a port nothing answers on).
 if (process.env.ORUNMILA_UPDATES === undefined) process.env.ORUNMILA_UPDATES = '0';
+// S4 (hook round 1.2.0, D-VER): install and status take the Claude Code version from `claude --version` on PATH, which
+// differs between machines (none in CI); every test, and every child it starts, reads it as unknown unless the test
+// sets ORUNMILA_CLAUDE_VERSION or passes --claude-version itself.
+if (process.env.ORUNMILA_CLAUDE_VERSION === undefined) process.env.ORUNMILA_CLAUDE_VERSION = 'unknown';
 
 function freshTmp(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -131,14 +135,19 @@ function buildMachineOnly(suite, what) {
 // --- tiny test collector ----------------------------------------------------
 
 const tests = [];
+let started = false;
 function it(name, fn) {
-  tests.push({ name, fn });
+  // OWE1 (LD497): runAll walks this list while it grows, so a test registered after runAll ran only because an await
+  // let the rest of the file run first. Such a test now fails, naming the fix, instead of running by luck.
+  if (started) tests.push({ name, fn: () => { throw new Error(`registered after runAll: move "${name}" above runAll`); } });
+  else tests.push({ name, fn });
 }
 
 /** Tests may be sync or return a Promise (for real fs.watch / timer paths). */
 async function runAll(suiteName) {
   let pass = 0;
   let fail = 0;
+  started = true;
   if (suiteName) console.log(`\n# ${suiteName}`);
   for (const t of tests) {
     try {

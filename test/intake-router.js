@@ -167,6 +167,76 @@ it(
   },
 );
 
+// S5a (H1, H2; the 1.2.0 hook round): Claude Code sends no Stop for an interrupted turn or one an API error ended; it
+// sends Interrupt or StopFailure. Each closes its turn here, as in the capture (S3), so the next prompt is a new turn.
+const asst = (content) => ({ type: 'assistant', message: { role: 'assistant', content } });
+const usr = (content) => ({ type: 'user', message: { role: 'user', content } });
+const transcriptAt = (file, lines) => fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+/** A mark's detail without the two fields the intake's engine adds to every Glove mark (channel, stamped_by). */
+const own = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'channel' && k !== 'stamped_by'));
+
+it(
+  "S5a (H1): an Interrupt closes its turn: the claim is the turn's own text read from its transcript, unconfirmed; the next prompt opens a new turn, never folding into the interrupted one",
+  withRouter(({ router, project, dir }) => {
+    const tr = path.join(path.dirname(project), 'transcript.jsonl');
+    transcriptAt(tr, [usr('an earlier ask'), asst([{ type: 'text', text: 'an earlier answer' }]), usr('fix it'), asst([{ type: 'text', text: 'Editing a.ts now' }, { type: 'tool_use', id: 'a', name: 'Bash', input: {} }])]);
+    const p = cc(project);
+    const send = (x) => assert.strictEqual(router.payload({ ...x, transcript_path: tr }, { channel: 'command' }).ok, true, x.hook_event_name);
+    send(p.prompt('fix it'));
+    send(p.pre('Bash', { command: 'true' }, 'a'));
+    send({ ...p.end(), hook_event_name: 'Interrupt', reason: 'stop', source: 'user', via: 'terminal' });
+    send(p.prompt('now the docs'));
+    send(p.stop('Docs done.'));
+    const ms = marks(dir('ses_r1'));
+    assert.deepStrictEqual(ms.filter((m) => m.turn === 't1').map((m) => m.says), ['prompted', 'started', 'claimed', 'ended']);
+    assert.deepStrictEqual(ms.filter((m) => m.turn === 't2').map((m) => m.says), ['prompted', 'claimed', 'ended']);
+    const [claim, end] = ms.filter((m) => m.turn === 't1').slice(-2);
+    assert.deepStrictEqual(own(claim.detail), { text: 'Editing a.ts now', claim_unconfirmed: true, claim_source: 'transcript' });
+    assert.deepStrictEqual(own(end.detail), { ended_by: 'interrupt', interrupt: { source: 'user', reason: 'stop', via: 'terminal' } });
+    assert.deepStrictEqual(own(ms.filter((m) => m.turn === 't2').pop().detail), {}, 'an ordinary stop names nothing more');
+    assert.strictEqual(verifySessionLog(dir('ses_r1')).ok, true);
+  }),
+);
+
+it(
+  'S5a (H2): a StopFailure closes its turn with the error named; its claim is its own last text, as a Stop\'s; the next payload opens a new turn',
+  withRouter(({ router, project, dir }) => {
+    const p = cc(project);
+    router.payload(p.prompt('go'), { channel: 'command' });
+    const r = router.payload({ ...p.stop('Half done.'), hook_event_name: 'StopFailure', error: 'rate_limit', error_details: '429' }, { channel: 'command' });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    router.payload(p.pre('Bash', { command: 'true' }, 'b'), { channel: 'command' });
+    const ms = marks(dir('ses_r1'));
+    assert.deepStrictEqual(ms.map((m) => [m.turn, m.says]), [['t1', 'prompted'], ['t1', 'claimed'], ['t1', 'ended'], ['t2', 'started']]);
+    assert.deepStrictEqual([own(ms[1].detail), own(ms[2].detail)], [{ text: 'Half done.' }, { ended_by: 'stop_failure', error: 'rate_limit', error_details: '429' }]);
+    assert.strictEqual(verifySessionLog(dir('ses_r1')).ok, true);
+  }),
+);
+
+it(
+  "S5a (D-S5-READ): an Interrupt whose transcript is over the cap gives '' unconfirmed and a gap naming the lost text; one with no transcript, '' and no gap; either way the turn closes",
+  withRouter(
+    ({ router, project, dir }) => {
+      const big = path.join(path.dirname(project), 'big.jsonl');
+      transcriptAt(big, [usr('fix it'), asst([{ type: 'text', text: 'x'.repeat(400) }])]);
+      const p = cc(project);
+      const interrupt = (tp) => ({ ...p.end(), hook_event_name: 'Interrupt', source: 'user', reason: 'stop', transcript_path: tp });
+      router.payload(p.prompt('fix it'), { channel: 'command' });
+      router.payload(interrupt(big), { channel: 'command' });
+      router.payload(p.prompt('again'), { channel: 'command' });
+      router.payload(interrupt(path.join(path.dirname(project), 'none.jsonl')), { channel: 'command' });
+      const ms = marks(dir('ses_r1'));
+      assert.deepStrictEqual(ms.map((m) => [m.turn, m.says]), [['t1', 'prompted'], ['t1', 'claimed'], ['t1', 'ended'], [null, 'gap'], ['t2', 'prompted'], ['t2', 'claimed'], ['t2', 'ended']]);
+      assert.deepStrictEqual(own(ms[1].detail), { text: '', claim_unconfirmed: true, claim_source: 'transcript' });
+      assert.deepStrictEqual([ms[3].source, ms[3].target], ['process', null]);
+      assert.ok(ms[3].detail.lost.includes("the interrupted turn's own text") && ms[3].detail.lost.includes('over 300 bytes'), ms[3].detail.lost);
+      assert.deepStrictEqual(own(ms[5].detail), { text: '', claim_unconfirmed: true, claim_source: 'transcript' });
+      assert.strictEqual(verifySessionLog(dir('ses_r1')).ok, true);
+    },
+    { transcriptMaxBytes: 300 },
+  ),
+);
+
 it(
   'test 76: a Stop for a turn whose prompt hook never fired writes no prompted mark',
   withRouter(({ router, project, dir }) => {
@@ -225,6 +295,21 @@ it(
     const want = isCaseInsensitive(project) ? 'src/a.ts' : 'src/A.ts';
     assert.deepStrictEqual([a.target.path, b.target.path], [want, want]);
     assert.deepStrictEqual(o.target, { kind: 'file', path: slash(fs.realpathSync(out)), outside: true }); // its real path, with `/` on every OS
+  }),
+);
+
+it(
+  'CASE16 at the router: where case is folded, the mark keeps the path as the agent wrote it beside the folded key; where case counts, there is no such field',
+  withRouter(({ router, project, dir }) => {
+    fs.writeFileSync(path.join(project, 'src', 'A.ts'), 'x\n');
+    const p = cc(project);
+    router.payload(p.post('Read', { file_path: './src/A.ts' }, {}, 'r1'));
+    router.payload(p.post('Read', { file_path: './src/a.ts' }, {}, 'r2'));
+    const [a, b] = marks(dir('ses_r1'));
+    if (isCaseInsensitive(project)) {
+      assert.deepStrictEqual(a.target, { kind: 'file', path: 'src/a.ts', as_written: 'src/A.ts' });
+      assert.deepStrictEqual(b.target, { kind: 'file', path: 'src/a.ts' }, 'written as the key: no field');
+    } else assert.deepStrictEqual([a.target, 'as_written' in b.target], [{ kind: 'file', path: 'src/A.ts' }, false]);
   }),
 );
 

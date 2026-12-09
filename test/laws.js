@@ -383,6 +383,50 @@ it('absolutes law: a grep can never license "all" — the claim is refused', () 
   assert.strictEqual(res.findings.length > 0, true, 'an absolute on a grep is unlicensed');
 });
 
+// LN1 (the 2026-12-06 reply session): "checked against spec/odu.schema.json lines 330 and 794" was read as a count
+// ("330 and"). A number that names a place (after line, §, page, item, step, issue, PR, #, version, LD, with the rest
+// of its list or range) or is part of a date, version or time is not a count. A count beside one still is.
+it('LN1: a number that names a line, an issue, a date or a version is not read as a count; a count beside one still is', () => {
+  const laws = CANON().filter((l) => l.id === 'no-absolute-without-enumeration');
+  const fires = (claimText) => evaluateTurn({ claimText, turnEvents: [], laws }).findings.map((f) => f.evidence.absolute_marker);
+  for (const s of [
+    'The field is checked against `spec/odu.schema.json` lines 330 and 794.',
+    'The check sits in `src/laws/evaluate.js` lines 404-417 and 178, 179 or 184 of it.',
+    'The fix for #22 lives in `src/opon/intake/router.js`.',
+    '`src/opon/intake/router.js` has the fix for #22 and PR 31 since issue 22 was filed.',
+    '`src/opon/intake/router.js` is from 2026-12-07 evening.',
+    '`src/opon/intake/router.js` is in the 1.2.0 release.',
+  ]) {
+    // Each is read as an assertion, so the law could fire on it: a sentence the reader skips would prove nothing here.
+    assert.strictEqual(require('../src/laws/assert-extractor').extractAssertions(s).length, 1, `read as an assertion: ${s}`);
+    assert.deepStrictEqual(fires(s), [], s);
+  }
+  assert.deepStrictEqual(fires('`spec/odu.schema.json` has 3 enum values at lines 330 and 794.'), ['3 enum']);
+  assert.deepStrictEqual(fires('`src/laws/evaluate.js` has 16 call sites.'), ['16 call']);
+  assert.deepStrictEqual(fires('The fix in `src/laws/evaluate.js` is one additive field.'), ['one additive']);
+});
+
+// LN1b (Fable's cold check of LN1, 2026-12-07): LN1 silenced real counts. A list continues only after a plural locator
+// ("lines 330 and 794"), never after a singular one ("After PR 31, 16 call sites"), and a ratio or a range ("10/12",
+// "3-5") is a count: only a date's day, a version's or a time's last part is a name.
+it('LN1b: a count after a singular locator, or written as a ratio or a range, is still a count', () => {
+  const laws = CANON().filter((l) => l.id === 'no-absolute-without-enumeration');
+  const fires = (claimText) => evaluateTurn({ claimText, turnEvents: [], laws }).findings.map((f) => f.evidence.absolute_marker);
+  const cases = [
+    ['After PR 31, 16 call sites are left in `src/laws/evaluate.js`.', '16 call'],
+    ['Since #22, 4 callers are in `src/opon/intake/router.js`.', '4 callers'],
+    ['As of version 2, 16 call sites are in `src/laws/evaluate.js`.', '16 call'],
+    ['At line 404, 3 callers are in `src/laws/evaluate.js`.', '3 callers'],
+    ['The fix for #22 and 4 other defects is in `src/opon/intake/router.js`.', '4 other'],
+    ['`test/laws.js` is at 10/12 tests green.', '12 tests'],
+    ['`src/laws/evaluate.js` is changed in 3-5 places.', '5 places'],
+  ];
+  for (const [s, marker] of cases) {
+    assert.strictEqual(require('../src/laws/assert-extractor').extractAssertions(s).length, 1, `read as an assertion: ${s}`);
+    assert.deepStrictEqual(fires(s), [marker], s);
+  }
+});
+
 /**
  * REGRESSION — a real miss, caught by dogfooding this layer while building it.
  *
@@ -1104,6 +1148,45 @@ it('gate hook: before any message is counted, blocks share one budget instead of
   g.done();
 });
 
+// H6 (1.2.0): Claude Code's UserPromptSubmit names who sent the prompt in `source` (SDK 0.3.337: user, sdk, system,
+// loop_wakeup, schedule_wakeup, poll_event; "may omit it while the field rolls out"). A wakeup, a scheduled task, a
+// peer or channel message and a poll event are not a person's message, though their text carries no opening tag.
+it('gate hook: a prompt whose source is a wakeup, a schedule, the system or a poll event does not refill the budget (H6)', () => {
+  const h = hookSequence('budget-g');
+  const promptFrom = (text, source) => h.send('user-prompt-submit.js', { prompt: text, source });
+  const spend = () => {
+    for (let i = 0; i < DEFAULT_BLOCK_BUDGET + 1; i++) if (!isBlock(h.stop())) return;
+    assert.fail('the budget never ran out');
+  };
+  h.prompt('fix debit.ts'); // no source: an older Claude Code, counted as today
+  spend();
+  for (const source of ['loop_wakeup', 'schedule_wakeup', 'system', 'poll_event']) {
+    promptFrom('continue the debit.ts work', source); // plain text: no tag for the old rule to find
+    assert.ok(standsDown(h.stop()), `a ${source} prompt is not a message from the user`);
+  }
+  promptFrom(TASK_NOTE, 'user'); // a person who pasted a notification: the host's own word wins over the text
+  assert.ok(isBlock(h.stop()), 'source user counts, whatever the text opens with');
+  spend();
+  promptFrom('run the suite', 'sdk'); // `-p` and Agent SDK programs: counted, as they are today
+  assert.ok(isBlock(h.stop()), 'source sdk counts');
+  spend();
+  promptFrom('fix wallet.ts', 'a_kind_not_yet_known'); // an unknown value: the old tag rule decides, and it is recorded
+  assert.ok(isBlock(h.stop()), 'an unknown source falls back to the opening-tag rule');
+  spend();
+  promptFrom(TASK_NOTE, 'a_kind_not_yet_known');
+  assert.ok(standsDown(h.stop()), 'and that rule still sees a host-written prompt');
+  const prompts = fs.readFileSync(path.join(h.home, 'events.jsonl'), 'utf8').split('\n').filter(Boolean)
+    .map((l) => JSON.parse(l)).filter((e) => e.type === 'user_prompt' && e.session_id === 'budget-g');
+  // A Stop re-fire with no prompt opens a turn of its own, and the Stop fills in that turn's prompt with the transcript's
+  // last user text: '' here, with no transcript (core.js handleStop). Those name no sender.
+  const filled = prompts.filter((e) => e.text === '');
+  assert.ok(filled.length > 0 && filled.every((e) => !('prompt_source' in e)), 'a prompt the Stop filled in names no source');
+  assert.deepStrictEqual(prompts.filter((e) => e.text !== '').map((e) => ('prompt_source' in e ? e.prompt_source : 'ABSENT')),
+    ['ABSENT', 'loop_wakeup', 'schedule_wakeup', 'system', 'poll_event', 'user', 'sdk', 'a_kind_not_yet_known', 'a_kind_not_yet_known'],
+    'each prompt records the source it came with, and none when the payload has none');
+  h.done();
+});
+
 // --- test 40: the N10 race, on both witnesses' consumers --------------------
 // When Claude Code's Stop hook fires, the transcript can still end on an
 // earlier assistant block of the turn (5 of 5 probe runs, Phase 0 re-run). The
@@ -1172,11 +1255,23 @@ it('test 40: an unraced turn is still judged on its final text', () => {
 });
 
 it('test 40: another agent\'s Stop still reads the transcript (its payloads are not measured)', () => {
-  // Codex: still unmeasured. Cursor's payloads were measured in CU1 and its claim is its response hook's text (test/cursor.js).
-  const r = stopThroughHooks({ session_id: 't40-d' }, { agent: 'codex' });
-  assert.strictEqual(r.claim.text, GREEN_LIE.claimText, 'codex keeps the transcript claim it had before');
+  // The generic adapter: its payloads have no documented final text. Cursor's were measured in CU1 and its claim is its
+  // response hook's text (test/cursor.js); Codex documents Stop's last_assistant_message (AS1, the next test).
+  const r = stopThroughHooks({ session_id: 't40-d' }, { agent: 'generic' });
+  assert.strictEqual(r.claim.text, GREEN_LIE.claimText, 'generic keeps the transcript claim it had before');
   assert.strictEqual(r.claim.claim_unconfirmed, undefined);
   r.done();
+});
+
+it('test 40, AS1: Codex\'s Stop is read for its last_assistant_message, never for the transcript\'s stale text', () => {
+  const given = stopThroughHooks({ session_id: 't40-e', last_assistant_message: CLEAN_FINAL }, { agent: 'codex' });
+  assert.strictEqual(given.claim.text, CLEAN_FINAL);
+  assert.strictEqual(given.claim.claim_unconfirmed, undefined);
+  given.done();
+  const none = stopThroughHooks({ session_id: 't40-f' }, { agent: 'codex' });
+  assert.strictEqual(none.claim.text, '', 'no final text: no claim text, not the transcript\'s');
+  assert.strictEqual(none.claim.claim_unconfirmed, true);
+  none.done();
 });
 
 // --- NF62: the Stop hooks' order ----------------------------------------------
@@ -1682,7 +1777,7 @@ it('proof: a failed run with no later proving run is not proof, and the result n
   const r = proofOfPass([ran('npm test', 1), ran('npm test | tail -5'), ran('ls'), ran('npm test && echo done')]);
   assert.deepStrictEqual(r.runs.map((x) => x.verdict), ['failed', 'piped', 'proof']);
   assert.strictEqual(r.by, 'npm test && echo done');
-  assert.deepStrictEqual(proofOfPass([null, 'junk', { type: 'command_run' }]), { proven: false, by: null, runs: [] });
+  assert.deepStrictEqual(proofOfPass([null, 'junk', { type: 'command_run' }]), { proven: false, by: null, event: null, runs: [], stale: null });
 });
 
 // --- strict proof wired into the gate (plan slice 4.2), switch off by default
@@ -1753,6 +1848,67 @@ it('strict proof, Stain Map: a run that proves nothing is not a receipt, and say
   assert.strictEqual(verdictOf([ran('npm test')], { strictProof: true }), 'verified receipt_matches');
   assert.strictEqual(verdictOf([ran('npm test', 1)], { strictProof: true }), 'phantom_verification disregarded_failure error-in-context');
   assert.strictEqual(verdictOf([ran('ls')], { strictProof: true }), 'phantom_verification not_sent no-verification-attempted');
+});
+
+it('strict proof freshness: the labelled edit leaves an earlier pass on record but stale for closeout', () => {
+  const { claim, events, expect } = require('./cases/laws/strict-proof-freshness.json');
+  const [pass, write] = events;
+  const proof = proofOfPass(events);
+  assert.strictEqual(proof.proven, false);
+  assert.deepStrictEqual(proof.runs.map((r) => r.verdict), ['proof'], 'the earlier run still passed');
+  const finding = evaluateTurn({ claimText: claim, turnEvents: events, laws: GREEN_LAW(), strictProof: true }).findings[0];
+  assert.strictEqual(finding.severity, expect.strict_gate);
+  assert.deepStrictEqual(finding.evidence.stale_test_pass, { command: pass.command, path: write.path });
+
+  const report = (turnEvents, strictProof) => reconcileTurn({ promptText: 'Fix the formatter.', claimText: claim, turnEvents, strictProof }).claims[0];
+  assert.strictEqual(report(events, false).outcome, expect.default_report);
+  const stale = report(events, true);
+  assert.strictEqual(stale.outcome, expect.strict_report);
+  assert.deepStrictEqual(stale.causeHints, ['stale-test-pass']);
+  assert.deepStrictEqual(stale.evidence, [pass, write]);
+
+  const rerun = { ...pass, call_id: 'rerun' };
+  const current = report([...events, rerun], true);
+  assert.strictEqual(current.outcome, 'verified');
+  assert.deepStrictEqual(current.evidence, [rerun], 'only the exact new pass supports the claim');
+});
+
+it('strict proof freshness: the live gate gives the reason and the CLI replays it', () => {
+  const h = hookSequence('strict-stale');
+  h.env.ORUNMILA_STRICT_PROOF = '1';
+  try {
+    h.prompt('Fix the formatter.');
+    h.send('post-tool-use.js', { tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: { stdout: '1 passed' } });
+    const target = path.join(h.root, 'format.js');
+    h.send('pre-tool-use.js', { tool_name: 'Edit', tool_input: { file_path: target } });
+    fs.writeFileSync(target, 'module.exports = String;\n');
+    h.send('post-tool-use.js', { tool_name: 'Edit', tool_input: { file_path: target }, tool_response: { filePath: target } });
+    const claim = 'Tests pass.';
+    const live = h.send('law-gate.js', { claim });
+    const output = JSON.parse(live.stdout);
+    assert.strictEqual(output.decision, 'block');
+    assert.ok(output.reason.includes(`npm test passed before the write to ${target}; rerun the tests`));
+    h.send('stop.js', { claim });
+    const replay = run('bin/orunmila.js', { args: ['laws', '--check', '--session', 'strict-stale', '--json'], env: h.env, cwd: h.root });
+    const [finding] = JSON.parse(replay.stdout).turns.flatMap((t) => t.findings).filter((f) => f.law_id === 'no-green-without-command');
+    assert.deepStrictEqual(finding.evidence.stale_test_pass, { command: 'npm test', path: target });
+    const report = JSON.parse(fs.readFileSync(path.join(h.home, 'reports', 'strict-stale', 't1.json'), 'utf8'));
+    assert.strictEqual(report.claims[0].outcome, 'unverifiable');
+  } finally {
+    h.done();
+  }
+});
+
+it('strict proof freshness: writes before the run, reads, and failed edits leave the current pass in force', () => {
+  const pass = ran('npm test');
+  const write = { type: 'file_write', source: 'hook', path: 'README.md' };
+  assert.strictEqual(proves(write, pass), true);
+  assert.strictEqual(proves(pass, { ...write, type: 'file_read' }), true);
+  assert.strictEqual(proves(pass, { ...write, failed: true }), true);
+  assert.strictEqual(proves(pass, { ...write, source: 'fs-sentinel' }), true, 'time-window correlation alone cannot attribute a write to the run');
+  assert.strictEqual(proves(pass, write), false, 'a filename is not a dependency manifest');
+  assert.strictEqual(proves(pass, write, ran('npm test', 1)), false);
+  assert.strictEqual(verdictOf([pass, write, ran('npm test', 1)], { strictProof: true }), 'phantom_verification disregarded_failure error-in-context');
 });
 
 it('strict proof, Stain Map: reconcileTurn reads the switch when the caller does not pass it', () => {
@@ -2157,6 +2313,30 @@ it('G3, G4 (LD416): laws --check reads the same switch', () => {
   assert.deepStrictEqual(lawsFired({ ORUNMILA_GATE_ADMISSIONS: '' }), ['no-claim-without-receipt', 'no-uncertainty-as-fact']);
   assert.deepStrictEqual(lawsFired({ ORUNMILA_GATE_ADMISSIONS: '1' }), []);
   h.done();
+});
+
+it('S6e (H1, H2): scripts/measure-laws.js measures the turns the live gate judges: a turn ended by an interrupt or an API error is counted apart, never judged', () => {
+  const home = tmpHome();
+  const root = tmpDir();
+  try {
+    const ev = (n, turn, type, more = {}) => JSON.stringify({ ts: `2026-12-07T10:00:0${n}.000Z`, session_id: 'm1', turn_id: turn, agent: 'claude-code', type, ...more });
+    const lines = [
+      ev(0, 't1', 'user_prompt', { text: 'run the tests' }), ev(1, 't1', 'turn_claim', { text: 'All tests pass.' }), ev(2, 't1', 'turn_end'),
+      ev(3, 't2', 'user_prompt', { text: 'run the tests' }), ev(4, 't2', 'turn_claim', { text: 'All tests pass.', claim_unconfirmed: true, claim_source: 'transcript' }), ev(5, 't2', 'turn_end', { ended_by: 'interrupt', interrupt: { source: 'user' } }),
+      ev(6, 't3', 'user_prompt', { text: 'run the tests' }), ev(7, 't3', 'turn_claim', { text: 'All tests pass.' }), ev(8, 't3', 'turn_end', { ended_by: 'stop_failure', error: 'overloaded' }),
+    ];
+    fs.writeFileSync(path.join(home, 'events.jsonl'), lines.join('\n') + '\n');
+    const r = run('scripts/measure-laws.js', { args: ['--json', '--root', root], env: { ORUNMILA_HOME: home } });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const stats = JSON.parse(r.stdout);
+    assert.strictEqual(stats.claimed_turns, 1, 'only the turn that ended with Stop is judged: ' + r.stdout);
+    assert.strictEqual(stats.not_gated_turns, 2, 'the interrupted turn and the API-error turn are counted apart');
+    const text = run('scripts/measure-laws.js', { args: ['--root', root], env: { ORUNMILA_HOME: home } });
+    assert.ok(text.stdout.includes('2 turn(s) ended by an interrupt or an API error, which the live gate does not judge: not measured.'), text.stdout);
+  } finally {
+    rmrf(home);
+    rmrf(root);
+  }
 });
 
 runAll('laws (layers 4 + 5)');

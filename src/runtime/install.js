@@ -114,12 +114,22 @@ function starterTarget(starter, rel) {
   }
   if (!/^[0-9A-Za-z][0-9A-Za-z._+-]*$/.test(version) || typeof rel !== 'string') return { ok: false, file: path.join(runtime, 'current'), words: 'the current version is not a folder name' };
   const file = path.join(runtime, version, ...rel.split('/'));
-  return fs.existsSync(file) ? { ok: true, file, words: null } : { ok: false, file, words: `version ${version} has no ${rel}` };
+  if (fs.existsSync(file)) return { ok: true, file, words: null };
+  // F3 (Fable's D3, LD445): the copy is there but lacks the script (an install of another version replaced the copy the
+  // hook was written for), told apart from a copy that is gone.
+  const there = fs.existsSync(path.join(runtime, version));
+  return { ok: false, file, words: `version ${version} has no ${rel}`, ...(there && { version, current: path.join(runtime, 'current') }) };
 }
 
 /** The first 12 hex of a folder's fingerprint over `files`, as a version folder's name holds it (PM2c1 names a download so). */
 const fingerprintFolder = (from, files) => fingerprintOf(from, files).slice(0, 12);
 /** Every script the starter runs, from the starter itself (PM2c1's self-check). */
 const STARTER_SCRIPTS = [...require('./orunmila-start').SCRIPTS];
+/**
+ * F7 (Fable's round 2, N1): the first version to ship each hook script added after 1.1.1. `status` names it as the version
+ * to install when a home's copy lacks the script, and `scripts/version-floor.js` (first in prepublishOnly) refuses to
+ * publish while package.json is below any of them. A hook script added later is added here.
+ */
+const SCRIPT_SINCE = Object.freeze({ 'src/capture/claude-code/record-event.js': '1.2.0' });
 
-module.exports = { shippedFiles, installRuntime, hookCommand, starterTarget, fingerprintFolder, STARTER, STARTER_SCRIPTS };
+module.exports = { shippedFiles, installRuntime, hookCommand, starterTarget, fingerprintFolder, STARTER, STARTER_SCRIPTS, SCRIPT_SINCE };

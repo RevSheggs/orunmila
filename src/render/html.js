@@ -18,7 +18,8 @@
  * open it in a browser.
  */
 
-const { buildVizData, renderTrailVisual, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
+const { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
+const { ASYNC_FLOOR } = require('../capture/claude-events'); // HR6 (T6): the recorder's floor, one source
 
 // HTML1 (LD305): one palette for the page. The outcomes the tabs also show take the tabs' colours; the ask outcomes
 // only this file shows add theirs. Before, the header and the tabs gave one outcome two colours.
@@ -145,7 +146,7 @@ function renderFindings(files, trailByPath, checked) {
   const clean = all.filter((x) => CLEAN_OUTCOMES.has(x.info.worstOutcome));
 
   if (!ranked.length) {
-    return `<p class="dim">Nothing worth a look &mdash; all ${all.length} touched files verified or clean.</p>`;
+    return `<p class="dim">Nothing worth a look &mdash; nothing flagged on ${all.length === 1 ? 'the one touched file' : `any of the ${all.length} touched files`}.</p>`;
   }
 
   const maxTouches = Math.max(...ranked.map((x) => x.info.touches));
@@ -159,7 +160,7 @@ function renderFindings(files, trailByPath, checked) {
         <div class="rank">${tail.map(row).join('\n')}</div></details>`
     : '';
   const cleanBlock = clean.length
-    ? `<details class="quiet"><summary>${clean.length} verified or clean file${clean.length === 1 ? '' : 's'} &mdash; hidden</summary>
+    ? `<details class="quiet"><summary>${clean.length} file${clean.length === 1 ? '' : 's'} with nothing flagged &mdash; hidden</summary>
         <div class="rank-quiet">${clean.map((x) => esc(baseLabel(x.p))).join(' &middot; ')}</div></details>`
     : '';
 
@@ -179,6 +180,7 @@ function renderTrailEntry(t) {
   const meta = [];
   if (typeof t.exit_code === 'number') meta.push(`exit ${t.exit_code}`);
   if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} lines`);
+  if (t.before_unknown) meta.push(typeof t.diff_volume === 'number' ? 'before unknown: the whole file shown' : 'before unknown');
   if (typeof t.bytes === 'number') meta.push(`${t.bytes} B`);
   if (t.source === 'fs-sentinel') meta.push('disk-observed');
   if (t.output_path) meta.push('full output saved');
@@ -197,18 +199,20 @@ function renderTrailEntry(t) {
   </div>`;
 }
 
-// The glove's per-turn complete trail + lineage edges. This is the "everything
-// is documented" half of the one global truth.
+// The glove's per-turn trail + lineage edges: every contact the hooks recorded,
+// the Glove's half of the one record.
 function renderTrailTurn(turn) {
   const rows = (turn.trail || []).map(renderTrailEntry).join('\n') || '<p class="dim">No touches in this turn.</p>';
   const edges = (turn.edges || []).slice(0, 200).map((e) =>
     `<div class="edge"><code>${esc(baseLabel(e.from))}</code> &rarr; <code>${esc(baseLabel(e.to))}</code> <span class="dim">${esc(e.kind)} (inferred)</span></div>`
   ).join('\n');
   const touches = (turn.trail || []).length;
+  const ended = turnEnding(turn); // S6b (H1, H2)
   return `<details class="turn trail-turn">
     <summary>Turn ${esc(turn.turn_id)} &mdash; ${touches} touches across ${(turn.artifacts || []).length} artifacts</summary>
+    ${ended ? `<p class="ended">${esc(ended)}</p>` : ''}
     ${turn.prompt ? `<div class="prompt">&ldquo;${esc(turn.prompt.slice(0, 240))}${turn.prompt.length > 240 ? '…' : ''}&rdquo;</div>` : ''}
-    <h4>Complete trail (every action, in order)</h4>
+    <h4>Recorded trail (every action its hooks recorded, in order)</h4>
     ${rows}
     ${edges ? `<h4>Lineage (turn-scoped, inferred &mdash; not proven data-flow)</h4>${edges}` : ''}
   </details>`;
@@ -218,10 +222,44 @@ function renderTrailSection(trail) {
   if (!trail || !trail.turns || !trail.turns.length) return '';
   const t = trail.totals || {};
   return `
-  <h2 class="trail-h">The glove &mdash; complete trail</h2>
-  <p class="dim">Everything the agent touched, stained on contact: ${esc(t.touches || 0)} touches across ${esc(t.artifacts || 0)} artifacts in ${esc(t.turns || 0)} turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
+  <h2 class="trail-h">The glove &mdash; the recorded trail</h2>
+  <p class="dim">Every contact the agent's hooks recorded, stained on contact: ${esc(t.touches || 0)} touches across ${esc(t.artifacts || 0)} artifacts in ${esc(t.turns || 0)} turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
   ${trail.turns.map(renderTrailTurn).join('\n')}
   `;
+}
+
+/**
+ * E4b (1.2.0, Fable's D2): the session's recorded hook events (the recorder's rows; trail.hook_events): how many of each,
+ * then each one's time, the turn it fell in or after, its subagent, and its kept fields, every value escaped. None says
+ * so, with why there may be none, never a blank that reads as checked.
+ */
+const HOOK_ROWS_SHOWN = 500;
+function hookValue(v) {
+  if (Array.isArray(v)) return v.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
+  return v && typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+function renderHookEvents(trail) {
+  if (!trail) return '';
+  const list = Array.isArray(trail.hook_events) ? trail.hook_events : [];
+  if (!list.length) {
+    return `<h2 class="trail-h">Hook events recorded</h2>
+  <p class="dim">No hook events recorded for this session. The recorder runs only where <code>orunmila install</code> wired it (Claude Code ${ASYNC_FLOOR} and later, with the version known), and a trail read from the intake's log does not carry them.</p>`;
+  }
+  const counts = new Map();
+  for (const h of list) counts.set(h.hook, (counts.get(h.hook) || 0) + 1);
+  const byName = [...counts].map(([k, n]) => `${esc(k)} ${n}`).join(' &middot; ');
+  const rows = list.slice(0, HOOK_ROWS_SHOWN).map((h) => {
+    const fields = Object.entries(h.fields || {}).map(([k, v]) => `${esc(k)}=<code>${esc(hookValue(v))}</code>`).join(' ');
+    const who = h.sub_agent_id ? ` <span class="sub-agent">${esc(h.sub_agent_type || 'subagent')} ${esc(h.sub_agent_id)}</span>` : '';
+    return `<div class="trail-row"><span class="trail-channel">${esc(h.hook)}</span><span class="dim">${esc(h.ts || '')} &middot; ${h.at_turn ? `after or in ${esc(h.at_turn)}` : 'no turn on record when recorded'}</span>${who} <span class="trail-label">${fields}</span></div>`;
+  }).join('\n');
+  const more = list.length > HOOK_ROWS_SHOWN ? `<p class="dim">The first ${HOOK_ROWS_SHOWN} of ${list.length} are shown; <code>orunmila trail --json</code> holds them all.</p>` : '';
+  return `<h2 class="trail-h">Hook events recorded (${list.length})</h2>
+  <p class="dim">Claude Code's other hook events, as the recorder kept them: names, ids, paths and counts; text that carries content as its length only. Recorded, not judged: no claim is checked against them. ${byName}</p>
+  <details class="turn trail-turn"><summary>Every recorded event, in order</summary>
+  ${rows}
+  ${more}
+  </details>`;
 }
 
 function renderClaim(c) {
@@ -244,7 +282,18 @@ function renderSubtask(t) {
   </div>`;
 }
 
-function renderTurn(report) {
+/**
+ * S6b (H1, H2): the claim check names how its turn ended, from the trail model; on an interrupt it says where the claim
+ * came from (Claude Code's Interrupt carries no final text: src/capture/agents.js turnEnding).
+ */
+function endingNote(ended) {
+  if (!ended) return '';
+  // GS (1.2.0): Augment's interrupt keeps its final text; Claude Code's sends none.
+  const from = ended.startsWith('Ended by an interrupt') ? ' Where the agent sends no final text on an interrupt (Claude Code), the claim checked here is the last text its transcript held.' : '';
+  return `<p class="ended">${esc(ended)}.${from}</p>`;
+}
+
+function renderTurn(report, ended) {
   const claims = report.claims.map(renderClaim).join('\n') || '<p class="dim">No checkable claims.</p>';
   const subtasks = report.subtasks.length > 1 ? report.subtasks.map(renderSubtask).join('\n') : '';
   const undisclosed = (report.undisclosed || [])
@@ -271,6 +320,7 @@ function renderTurn(report) {
   const untrackedCount = (report.untracked || []).length;
   return `<details class="turn">
     <summary>Turn ${esc(report.turn_id)} - ${untrackedCount ? `<span style="color:${COLORS.untracked_write}">${untrackedCount} untracked</span> / ` : ''}${report.summary.verified} verified / ${report.summary.phantom + report.summary.phantom_verification} phantom / ${report.summary.silently_dropped} dropped / ${report.summary.undisclosed_changes} undisclosed</summary>
+    ${endingNote(ended)}
     ${untracked ? `<h4>Untracked writes (disk changed, no tool call disclosed it)</h4>${untracked}` : ''}
     <h4>Claims</h4>
     ${claims}
@@ -346,7 +396,7 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
     ? `untracked write${untracked === 1 ? '' : 's'}`
     : problems > 0 ? `claim${problems === 1 ? '' : 's'} need review`
     : totalClaims === 0 ? 'No checkable claims'
-    : `claim${verified === 1 ? '' : 's'} checked, none wrong`;
+    : `claim${verified === 1 ? '' : 's'} verified`; // GS2 (F9): what it counts; a partial or unverifiable claim is not called right
   const pct = (n) => (totalClaims ? (n / totalClaims) * 100 : 0);
 
   const bar = totalClaims
@@ -383,7 +433,7 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
  */
 function renderGap(witnesses) {
   if (witnesses === undefined) return '';
-  if (witnesses === null) return '<p class="gap gap-none">What changed on disk is not shown: this session has no odù log to read both witnesses from (the intake writes one with ORUNMILA_OPON_LIVE=1).</p>';
+  if (witnesses === null) return '<p class="gap gap-none">What changed on disk is not shown: this session has no odù log to read both witnesses from (the intake writes one with the judge on, orunmila install --with-judge, or with ORUNMILA_OPON_LIVE=1).</p>';
   return `<p class="gap">${esc(witnesses.sentence)}</p>`;
 }
 
@@ -413,6 +463,19 @@ function renderWatch(watch) {
   return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}`;
 }
 
+function renderRawIntegrity(integrity) {
+  if (!integrity) return '';
+  const events = integrity.unverified_events;
+  const rows = events.map((event) => {
+    const label = `Part ${event.part}, line ${event.line} · ${event.observed_at} · ${event.source} ${event.says} ${event.path ?? event.target_kind ?? ''}`.trimEnd();
+    return `<li>${esc(label)}</li>`;
+  }).join('');
+  return `<section aria-label="Raw log integrity">
+    <p><strong>Raw log incomplete.</strong> ${esc(integrity.message)} The trail covers only the verified raw-log prefix.</p>
+    ${events.length ? `<details><summary>Later readable events (unverified) · ${events.length}</summary><ul>${rows}</ul></details>` : ''}
+  </section>`;
+}
+
 function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch } = {}) {
   const files = buildFileStains(reports);
   const trailByPath = indexTrailByPath(trail);
@@ -421,6 +484,8 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
   const visualBlock = trail && trail.turns && trail.turns.length
     ? renderTrailVisual(buildVizData(trail, stainByKeyFrom(files), reports))
     : '';
+  // S6b: each turn's ending in words, for the claim check (the trail section reads its own turns).
+  const endings = new Map(((trail && trail.turns) || []).map((t) => [t.turn_id, turnEnding(t)]));
   const totals = reports.reduce((acc, r) => {
     for (const k of Object.keys(r.summary)) acc[k] = (acc[k] || 0) + r.summary[k];
     return acc;
@@ -473,6 +538,7 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
   h2.trail-h { margin-top:36px; font-size:1.15rem; border-top:1px solid #333; padding-top:24px; }
   details.trail-turn { background:#161616; }
   .trail-turn .prompt { color:#9ad; font-size:0.85rem; margin:6px 0 4px; }
+  .ended { color:#e6c35c; font-size:0.85rem; margin:6px 0 4px; }
   .trail-row { display:flex; align-items:baseline; gap:8px; border-left:3px solid #555; padding:3px 10px; margin:2px 0; background:#161616; border-radius:4px; font-size:0.85rem; }
   .trail-glyph { width:1.2em; text-align:center; }
   .trail-channel { width:5.5em; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.03em; }
@@ -485,6 +551,7 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
 </head>
 <body>
   <h1>orunmila &mdash; session ${esc(sessionId)}</h1>
+  ${renderRawIntegrity(trail?.raw_integrity)}
   ${renderVerdict(totals, reports.length, trail, watch)}
   ${renderGap(witnesses)}
   ${renderWatch(watch)}
@@ -497,12 +564,14 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
 
   ${renderTrailSection(trail)}
 
+  ${renderHookEvents(trail)}
+
   <h2 class="trail-h">Claim vs. record</h2>
-  <p class="dim">Each turn's claims set beside what the record shows. A finding means &ldquo;recheck this&rdquo;, not &ldquo;the agent lied&rdquo;: the evidence may sit outside what Orunmila sees.</p>
+  <p class="dim">Each turn's claims set beside what the record shows. Where a claim and the record differ, that is a claim-reality gap: what differs, not why. A finding means &ldquo;recheck this&rdquo;, not &ldquo;the agent lied&rdquo;: the evidence may sit outside what Orunmila sees.</p>
   <h4>Turn by turn</h4>
-  ${reports.length ? reports.map(renderTurn).join('\n') : '<p class="dim">Not checked: no turn of this session has a report.</p>'}
+  ${reports.length ? reports.map((r) => renderTurn(r, endings.get(r.turn_id))).join('\n') : '<p class="dim">Not checked: no turn of this session has a report.</p>'}
 </body>
 </html>`;
 }
 
-module.exports = { renderSessionHtml, COLORS, headerVerdict, PROVEN_ROUTE };
+module.exports = { renderSessionHtml, renderTrailEntry, COLORS, headerVerdict, PROVEN_ROUTE };

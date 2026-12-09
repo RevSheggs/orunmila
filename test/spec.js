@@ -204,8 +204,13 @@ it('LD85: every mark the A8 adapter writes, of every kind it translates, names o
     { ...c, call_id: 'c6', type: 'network_call', tool_name: 'WebFetch', host: 'h.example', target: 'https://h.example/' },
     { ...c, call_id: 'c7', type: 'file_write', path: 'b.js', failed: true },
     { ...c, type: 'user_prompt', text: 'go' },
+    { ...c, type: 'user_prompt', text: 'go on', prompt_source: 'loop_wakeup' }, // S5c (H6)
     { ...c, type: 'turn_claim', text: '', claim_unconfirmed: true },
     { ...c, type: 'turn_end' },
+    // S5a (H1, H2): how a turn ended when it was not an ordinary stop, and where an interrupted turn's claim was read.
+    { ...c, type: 'turn_claim', text: 'part', claim_unconfirmed: true, claim_source: 'transcript' },
+    { ...c, type: 'turn_end', ended_by: 'interrupt', interrupt: { source: 'user', reason: 'stop', via: 'terminal' } },
+    { ...c, type: 'turn_end', ended_by: 'stop_failure', error: 'rate_limit', error_details: 'x', redactions: ['aws_access_key'] },
     { ...c, type: 'git_state', branch: 'main', head_sha: 'b'.repeat(40) },
     { ts: '2026-11-16T09:00:01.000Z', session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: 'file_write', path: '/w/a.js', rel_path: 'a.js', change_kind: 'modify', hash_before: 'c'.repeat(64), hash_after: 'd'.repeat(64), binary: false, diff: '-a\n+b\n', failed: false },
   ];
@@ -227,6 +232,7 @@ it('F21: every mark the Claude Code adapter writes, of every kind it translates,
   const fileFacts = { existedBefore: true, existsAfter: true, size: 3, fingerprintBefore: 'sha256:' + 'a'.repeat(64), fingerprint: 'sha256:' + 'b'.repeat(64), linesAdded: 1, linesRemoved: 1 };
   const cases = [
     [{ ...b, hook_event_name: 'UserPromptSubmit', prompt: 'go' }],
+    [{ ...b, hook_event_name: 'UserPromptSubmit', prompt: 'go on', source: 'loop_wakeup' }], // S5c (H6)
     [{ ...b, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' } }],
     [post('Bash', { command: 'npm test' }, { stdout: 'ok', stderr: '', interrupted: false })],
     [post('Bash', { command: 'npm run soak', run_in_background: true }, { stdout: '', stderr: '' })],
@@ -240,6 +246,8 @@ it('F21: every mark the Claude Code adapter writes, of every kind it translates,
     [post('mcp__db__q', { sql: 'x' }, {})],
     [{ ...post('Edit', { file_path: 'a.js' }, {}), hook_event_name: 'PostToolUseFailure', error: 'refused' }],
     [{ ...b, hook_event_name: 'Stop', last_assistant_message: 'done' }],
+    [{ ...b, hook_event_name: 'StopFailure', error: 'rate_limit', error_details: 'x', last_assistant_message: 'half' }],
+    [{ ...b, hook_event_name: 'Interrupt', source: 'user', reason: 'stop', via: 'client' }, { turnText: 'part' }],
     [{ ...b, hook_event_name: 'SessionEnd', reason: 'exit' }],
   ];
   const sealed = (m) => ({ ...m, seq: 1, mono_ns: '1', prev_hash: 'sha256:' + '0'.repeat(64), hash: 'sha256:' + '0'.repeat(64) });
@@ -252,7 +260,7 @@ it('F21: every mark the Claude Code adapter writes, of every kind it translates,
       assert.deepStrictEqual(check(sealed(mark)), [], `${mark.source} ${mark.says} ${JSON.stringify(mark.detail)}`);
     }
   }
-  assert.strictEqual(n, cases.length + 1, 'Stop writes two marks');
+  assert.strictEqual(n, cases.length + 3, 'Stop, StopFailure and Interrupt write two marks each');
 });
 
 it("the brief's own example mark (v4 lines 215-232), with its shortened hashes written out in full, is a valid mark", () => {
@@ -425,6 +433,81 @@ it('SP2 test 27: a session record a developer wrote from spec/ alone is intact b
   } finally {
     rmrf(path.dirname(copy));
   }
+});
+
+// SPEC-NOTE (O, 2026-12-07: "i love go"; the correlation run on RevSheggs/orunmila#34): spec/correlating.md tells
+// another tool how to join its own record with Orunmila's. Each fact it gives is held here against the code or the
+// schema it comes from, so the note cannot drift from them (one copy of each fact; the code is that copy).
+it('SPEC-NOTE: spec/correlating.md gives the join key, the verdicts a join never upgrades and the statuses exactly as the code and schemas have them', () => {
+  const file = path.join(SPEC, 'correlating.md');
+  assert.ok(fs.existsSync(file), 'spec/correlating.md');
+  const note = fs.readFileSync(file, 'utf8').replace(/[ \t]*\n[ \t]*/g, ' ');
+  // The join key: a plain SHA-256 of the bytes anyone holding them can recompute; a keyed one for a file on the redaction list.
+  const crypto = require('crypto');
+  const { fingerprint } = require('../src/opon/intake/redact');
+  const bytes = Buffer.from('const a = 1;\n');
+  assert.strictEqual(fingerprint('src/a.js', bytes), 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex'));
+  assert.ok(fingerprint('.env', bytes, Buffer.alloc(32, 7)).startsWith('hmac-sha256:'));
+  for (const s of [
+    "`sha256:` followed by the 64 lowercase hex digits of the SHA-256 of the file's bytes",
+    '`hmac-sha256:`, keyed with a secret only Orunmila holds',
+    'Join such a file by path and time only.',
+  ]) assert.ok(note.includes(s), s);
+  // A join never upgrades a verdict: Unproven replaces only Clean (the watch proof), and Incomplete has three causes.
+  const { provenVerdict } = require('../src/opon/watch/proof');
+  for (const v of ['clean', 'look_at_this', 'violation', 'incomplete']) assert.strictEqual(provenVerdict(v, null), v === 'clean' ? 'unproven' : v, v);
+  assert.strictEqual(provenVerdict('clean', { proven: true }), 'clean');
+  // One sealed odù that gives each cause the judge has: a gap, a hook's mark with no law gate in the session, and the
+  // Sentinel seeing a change inside the project while the Glove saw nothing. (A cause added later is not seen here until
+  // a test gives it; the note's sentence must then name it.)
+  const { judgeOdus } = require('../src/babalawo/verdict');
+  const rules = { verdict: new Proxy({}, { get: () => 'look_at_this' }), protect: [] };
+  const odu = { odu_id: 'o1', state: 'sealed', action: 'gap', mark_seqs: [2], witnesses: ['hook', 'sentinel'], target: { kind: 'file', path: 'a.js' },
+    witness_status: { glove: { status: 'saw_nothing' }, sentinel: { status: 'saw', mark_seqs: [2] } } };
+  const { session } = judgeOdus({ header: {}, odus: [odu], rules });
+  assert.strictEqual(session.verdict, 'incomplete');
+  assert.deepStrictEqual(session.reasons.map((r) => `${r.reason} ${r.rule}`).sort(), ['gap R9', 'glove_silent R14', 'law_gate_silent R13'], 'the judge\'s reasons for Incomplete');
+  for (const s of [
+    'Unproven replaces only Clean',
+    'a gap (R9), a silent law gate (R13) or a silent Glove (R14)',
+    'A join never upgrades either.',
+  ]) assert.ok(note.includes(s), s);
+  // The witness statuses, as the odù schema has them.
+  const statuses = load(path.join(SPEC, 'odu.schema.json')).definitions.witness.properties.status.enum;
+  assert.deepStrictEqual(statuses, ['saw', 'saw_nothing', 'out_of_scope', 'down']);
+  for (const s of statuses) assert.ok(note.includes('`' + s + '`'), s);
+  // What a valid chain shows, quoted from hash-chain.md, which must still say it.
+  const quote = 'Anyone can compute a new valid chain.';
+  assert.ok(fs.readFileSync(path.join(SPEC, 'hash-chain.md'), 'utf8').replace(/\s+/g, ' ').includes(quote), 'hash-chain.md');
+  assert.ok(note.includes(quote), 'the note quotes it');
+});
+
+// GS (the 1.2.0 grid sweep, cell G3): the published formats said what was true while they were drafts, or carried the
+// project's own status words. Every description and $comment of every schema, and the format list, read now.
+it('GS: no schema calls its format unwritten, v1 unshipped, itself provisional or the single trustworthy record, or waits on a decision; the format list says what the verdict header holds', () => {
+  const stale = ['nothing writes or reads this format yet', 'Once v1 ships', "pending O's decision", 'Provisional (Phase', 'The single trustworthy record'];
+  const found = [];
+  const walk = (file, n) => {
+    if (!n || typeof n !== 'object') return;
+    for (const k of ['description', '$comment']) if (typeof n[k] === 'string') for (const w of stale) if (n[k].includes(w)) found.push(`${file}: ${w}`);
+    for (const v of Object.values(n)) walk(file, v);
+  };
+  const files = fs.readdirSync(SPEC).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 15, files.join(' '));
+  for (const f of files) walk(f, load(path.join(SPEC, f)));
+  assert.deepStrictEqual(found, []);
+  const row = fs.readFileSync(path.join(SPEC, 'README.md'), 'utf8').split('\n').find((l) => l.startsWith('| `verdict-header.schema.json` |'));
+  assert.ok(row && row.includes("the hash of the odù log's header it judges") && !row.includes('naming the odù log line it judged up to'), row);
+});
+
+// GS2 (the final review, F10): the format list's note on the targets the brief does not shape said a process target
+// keeps only `kind`, while the mark schema gives it a `name` and the intake writes one.
+it('GS2 (F10): the format list says a process target may carry a name, as the mark schema does', () => {
+  const target = load(path.join(SPEC, 'mark.schema.json')).definitions.target.properties;
+  assert.ok(target.name && target.name.description.includes('A process target may name the process'), 'the schema');
+  const bullet = fs.readFileSync(path.join(SPEC, 'README.md'), 'utf8').replace(/\s+/g, ' ').split('- **Targets the brief does not shape.**')[1].split(' - **')[0];
+  assert.ok(!bullet.includes('`process` and `claim` targets keep only `kind`'), bullet);
+  assert.ok(bullet.includes('A `process` target may carry `name`'), bullet);
 });
 
 runAll('spec');

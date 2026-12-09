@@ -5,8 +5,8 @@
 /**
  * task-extractor.js
  *
- * Forensic gap #3: agents rarely lie about a dropped requirement, they just
- * stop mentioning it. If reconciliation only checks "claim vs diff", a
+ * Forensic gap #3: a dropped requirement need not show up as a false claim;
+ * it can show up as silence. If reconciliation only checks "claim vs diff", a
  * silently-dropped third of a three-part ask never gets caught, because no
  * false claim was ever made about it. So we also parse the *original ask*
  * into subtasks, independent of what the agent later says it did.
@@ -135,7 +135,7 @@ function basename(p) {
 }
 
 function pushUnique(arr, target) {
-  if (!arr.some((t) => t.kind === target.kind && t.value === target.value)) arr.push(target);
+  if (!arr.some((t) => t.kind === target.kind && (target.kind === 'path' ? t.raw === target.raw : t.value === target.value))) arr.push(target);
 }
 
 /**

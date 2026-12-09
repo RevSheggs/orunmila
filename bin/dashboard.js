@@ -38,9 +38,10 @@ function loadSessions() {
       const e = JSON.parse(line);
       if (!e.session_id) continue;
       if (!sessionMap.has(e.session_id))
-        sessionMap.set(e.session_id, { id: e.session_id, firstTs: e.ts, lastTs: e.ts, events: 0, turns: new Set(), agent: e.agent || '?' });
+        sessionMap.set(e.session_id, { id: e.session_id, firstTs: e.ts, lastTs: e.ts, lastWork: null, events: 0, turns: new Set(), agent: e.agent || '?' });
       const s = sessionMap.get(e.session_id);
       s.events++; s.lastTs = e.ts;
+      if (e.type !== 'hook_event') s.lastWork = e.ts; // F5: a recorded hook event is not activity (as F1 ranks sessions)
       if (e.turn_id) s.turns.add(e.turn_id);
     } catch { /* skip */ }
   }
@@ -79,12 +80,14 @@ function loadSessions() {
     const sev = turnReports.length
       ? headerVerdict({ verified: totV, partial: totPa, unverifiable: totUnv, phantom: totPh, phantom_verification: totPhv, silently_dropped: totDr, undisclosed_changes: totUnd, untracked_writes: totWild }, facts.watch)
       : null;
-    sessions.push({ id, agent: s.agent, firstTs: s.firstTs, lastTs: s.lastTs,
+    sessions.push({ id, agent: s.agent, firstTs: s.firstTs, lastTs: s.lastTs, lastWork: s.lastWork,
       eventCount: s.events, turnCount: s.turns.size, reportedTurns: turnReports.length,
       turnReports, verified: totV, partial: totPa, phantom: totPh, phv: totPhv,
-      dropped: totDr, wild: totWild, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
+      dropped: totDr, wild: totWild, unv: totUnv, und: totUnd, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
   }
-  return sessions.sort((a, b) => (b.lastTs || '').localeCompare(a.lastTs || ''));
+  // F5 (Fable's D1): sessions with work first, by their last row that is not a recorded hook event; a session holding
+  // only recorded hook events (Claude Code opened and closed, no prompt) after them, by its last row.
+  return sessions.sort((a, b) => (!a.lastWork !== !b.lastWork ? (a.lastWork ? -1 : 1) : (b.lastWork || b.lastTs || '').localeCompare(a.lastWork || a.lastTs || '')));
 }
 
 // ── verdict helpers ──
@@ -248,7 +251,7 @@ function html() {
   <div class="sub">Claim vs. reality reconciliation for AI coding agents</div>
   <p style="color:var(--text2);font-size:13px;max-width:680px;margin-top:8px;line-height:1.6;">
     Orunmila records what AI coding agents do, then checks what they claim against that record with fixed rules.
-    When an agent says <em>"I fixed the bug and ran the tests"</em>, Orunmila checks: was the file changed? Did a test run and pass?
+    When an agent says <em>"I fixed the bug and ran the tests"</em>, Orunmila checks: was the file changed? Did a test run and pass? Where a claim and the record differ, that is a <em>claim-reality gap</em>: it says what differs, not why.
     A claim worded in a way the rules do not expect can be missed, so a finding means &ldquo;recheck this&rdquo;.
     <strong>Monitor</strong> shows live and recent work sessions.
   </p>
@@ -263,7 +266,7 @@ function html() {
   </div>
   <p class="section-desc">
     Real coding sessions captured by Orunmila hooks. Each row is one conversation with an AI agent —
-    click to open the full report with Graph, Tree, Timeline, and Dashboard views.
+    click to open the full report with its Timeline, Tree, Graph, 3D Map, Dashboard, Report and Glossary views.
   </p>
 
   <div class="legend">
@@ -303,22 +306,26 @@ setInterval(() => {
 
 function narrativeFor(s) {
   const parts = [];
-  const phantoms = s.phantom + s.phv;
-  if (phantoms > 0) {
-    parts.push(`${phantoms} claim${phantoms === 1 ? '' : 's'} with no evidence behind ${phantoms === 1 ? 'it' : 'them'}`);
+  // GS2 (F4): a false "tested" claim is said once, below; a test may have run and failed, so it is not called evidence-free.
+  if (s.phantom > 0) {
+    parts.push(`${s.phantom} claim${s.phantom === 1 ? '' : 's'} with no evidence behind ${s.phantom === 1 ? 'it' : 'them'}`);
   }
   if (s.phv > 0) {
-    parts.push(`claimed "tested and works" ${s.phv} time${s.phv === 1 ? '' : 's'} without running a test`);
+    // GS (1.2.0): a false "tested" claim has no passing run behind it; a test may have run and failed, or passed too early.
+    parts.push(`claimed "tested and works" ${s.phv} time${s.phv === 1 ? '' : 's'} with no passing test or command behind it`);
   }
   if (s.dropped > 0) {
     parts.push(`${s.dropped} part${s.dropped === 1 ? '' : 's'} of the original request no later message seems to cover (this check is often wrong)`);
   }
   if (s.wild > 0) {
-    parts.push(`${s.wild} file${s.wild === 1 ? '' : 's'} changed on disk without disclosure`);
+    // GS (1.2.0): an untracked write is a change no agent action explains; it may not be the agent's.
+    parts.push(`${s.wild} change${s.wild === 1 ? '' : 's'} on disk no agent action explains`);
   }
+  // GS (1.2.0): "nothing flagged" only when nothing is: no partial or unverifiable claim, no undisclosed change either.
   if (!parts.length && s.verified > 0) {
-    parts.push(`all ${s.verified} claims verified — nothing flagged`);
+    parts.push(s.verified === s.claims && !s.und ? `all ${s.verified} claims verified, nothing flagged` : `${s.verified} of ${s.claims} claims verified`);
   }
+  if (s.und > 0) parts.push(`${s.und} change${s.und === 1 ? '' : 's'} the agent made and never mentioned`);
   return parts.join('. ') + (parts.length ? '.' : '');
 }
 

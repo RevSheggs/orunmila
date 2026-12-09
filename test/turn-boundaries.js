@@ -151,5 +151,95 @@ it('ORUNMILA_TURN_BOUNDARIES=legacy restores the old collapsing behaviour', () =
   rmrf(home);
 });
 
+
+it('RN-F10: replay never uses a command after the claim even in a legacy turn', () => {
+  const home = tmpHome();
+  const env = { ORUNMILA_HOME: home, ORUNMILA_TURN_BOUNDARIES: 'legacy', ORUNMILA_STRICT_PROOF: '1' };
+  const invoke = (file, data) => run(HOOK(file), { env, input: JSON.stringify({ session_id: 'rn10', cwd: home, ...data }) });
+  try {
+    invoke('user-prompt-submit.js', { prompt: 'check tests' });
+    invoke('stop.js', { last_assistant_message: 'Tests pass.' });
+    invoke('post-tool-use.js', { tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: { stdout: '1 passed', exit_code: 0 } });
+    invoke('stop.js', { last_assistant_message: 'Tests now pass.' });
+    const replay = run('bin/orunmila.js', { args: ['laws', '--check', '--session', 'rn10', '--json'], env });
+    assert.strictEqual(replay.status, 0, replay.stderr);
+    const rows = JSON.parse(replay.stdout).turns;
+    assert.strictEqual(rows.length, 1, 'only the first claim is unsupported at its own position');
+    assert.ok(rows[0].findings.some(f => f.law_id === 'no-green-without-command'));
+  } finally { rmrf(home); }
+});
+
+// H1, H2 (1.2.0): Stop "does not run if the stoppage occurred due to a user interrupt", and "API errors fire StopFailure
+// instead" (Claude Code's hooks reference). Shapes from SDK 0.3.337: InterruptHookInput { source, reason, via? } with no
+// final text; StopFailureHookInput { error, error_details?, last_assistant_message? }. Made-up text throughout.
+const endHook = (home, payload) => run(HOOK('stop.js'), { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ session_id: S, ...payload }) });
+const transcriptAt = (home, lines) => {
+  const p = path.join(home, 'transcript.jsonl');
+  fs.writeFileSync(p, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  return p;
+};
+const tUser = (text) => ({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } });
+const tAsst = (content) => ({ type: 'assistant', message: { role: 'assistant', content } });
+
+it("H1: an Interrupt closes its own turn, its claim the turn's own text read from the transcript and marked unconfirmed, and the next prompt opens a new turn", () => {
+  const home = tmpHome();
+  try {
+    prompt(home, 'first ask');
+    tool(home, 'echo work');
+    const tp = transcriptAt(home, [tUser('an earlier ask'), tAsst([{ type: 'text', text: 'earlier answer' }]), tUser('first ask'),
+      tAsst([{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'echo work' } }])]);
+    const res = endHook(home, { hook_event_name: 'Interrupt', transcript_path: tp, source: 'user', reason: 'stop', via: 'terminal' });
+    assert.strictEqual(res.status, 0);
+    assert.strictEqual(res.stdout, '', 'nothing printed on an event whose output handling is not documented');
+    prompt(home, 'second ask');
+    tool(home, 'echo more');
+    stop(home, 'did the second thing');
+    const ev = readEvents(home);
+    const claims = ev.filter((e) => e.type === 'turn_claim');
+    assert.deepStrictEqual(claims.map((c) => c.turn_id), ['t1', 't2']);
+    assert.strictEqual(claims[0].text, '', "stopped before any text: none, never the earlier turn's answer");
+    assert.strictEqual(claims[0].claim_unconfirmed, true);
+    assert.strictEqual(claims[0].claim_source, 'transcript');
+    const ends = ev.filter((e) => e.type === 'turn_end');
+    assert.strictEqual(ends[0].ended_by, 'interrupt');
+    assert.deepStrictEqual(ends[0].interrupt, { source: 'user', reason: 'stop', via: 'terminal' });
+    assert.ok(!('ended_by' in ends[1]) && !('claim_source' in claims[1]), 'an ordinary Stop writes exactly what it wrote before');
+    assert.deepStrictEqual(ev.filter((e) => e.type === 'command_run').map((e) => e.turn_id), ['t1', 't2'], 'each turn keeps its own work');
+    // A turn that had written text before it was stopped: that text, still unconfirmed (the transcript can lag, N10).
+    prompt(home, 'third ask');
+    const tp3 = transcriptAt(home, [tUser('third ask'), tAsst([{ type: 'text', text: 'I am updating debit.ts now.' }])]);
+    endHook(home, { hook_event_name: 'Interrupt', transcript_path: tp3, source: 'session', reason: 'permission_denied' });
+    const third = readEvents(home).filter((e) => e.type === 'turn_claim' && e.turn_id === 't3');
+    assert.deepStrictEqual(third.map((c) => [c.text, c.claim_unconfirmed, c.claim_source]), [['I am updating debit.ts now.', true, 'transcript']]);
+    const end3 = readEvents(home).filter((e) => e.type === 'turn_end' && e.turn_id === 't3');
+    assert.deepStrictEqual(end3.map((e) => e.interrupt), [{ source: 'session', reason: 'permission_denied' }], 'via absent when not given');
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('H2: a StopFailure closes its turn with the payload\'s own last text, names the error, prints nothing, and keeps no secret from the error text', () => {
+  const home = tmpHome();
+  try {
+    prompt(home, 'first ask');
+    tool(home, 'echo work');
+    const res = endHook(home, { hook_event_name: 'StopFailure', error: 'rate_limit', error_details: '429 for key AKIAABCDEFGHIJKLMNOP', last_assistant_message: 'I fixed debit.ts and' });
+    assert.strictEqual(res.status, 0);
+    assert.strictEqual(res.stdout, '', 'Claude Code ignores this event\'s output: nothing printed');
+    prompt(home, 'second ask');
+    endHook(home, { hook_event_name: 'StopFailure', error: 'overloaded' });
+    const ev = readEvents(home);
+    const claims = ev.filter((e) => e.type === 'turn_claim');
+    assert.deepStrictEqual(claims.map((c) => [c.turn_id, c.text, c.claim_unconfirmed]), [['t1', 'I fixed debit.ts and', undefined], ['t2', '', true]]);
+    const ends = ev.filter((e) => e.type === 'turn_end');
+    assert.deepStrictEqual(ends.map((e) => [e.turn_id, e.ended_by, e.error]), [['t1', 'stop_failure', 'rate_limit'], ['t2', 'stop_failure', 'overloaded']]);
+    assert.ok(typeof ends[0].error_details === 'string' && ends[0].error_details.startsWith('429 for key'), ends[0].error_details);
+    assert.ok(!('error_details' in ends[1]), 'absent when not given');
+    assert.ok(!fs.readFileSync(path.join(home, 'events.jsonl'), 'utf8').includes('AKIAABCDEFGHIJKLMNOP'), 'the key in the error text is redacted');
+  } finally {
+    rmrf(home);
+  }
+});
+
 if (require.main === module) runAll();
 module.exports = { runAll };

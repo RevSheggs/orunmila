@@ -63,7 +63,7 @@ function statePath(sessionId) {
 function readState(sessionId) {
   try {
     const raw = JSON.parse(fs.readFileSync(statePath(sessionId), 'utf8'));
-    return { turn: raw.turn || 1, closed: raw.closed === true, prompt: raw.prompt || 0, stop: typeof raw.stop === 'string' ? raw.stop : null };
+    return { turn: raw.turn || 1, closed: raw.closed === true, prompt: raw.prompt || 0, stop: typeof raw.stop === 'string' ? raw.stop : null, ending: typeof raw.ending === 'string' ? raw.ending : null };
   } catch {
     return { turn: 1, closed: false, prompt: 0, stop: null };
   }
@@ -132,11 +132,12 @@ function writeTurnId(sessionId) {
  * the closing Stop's stopKey, so the law gate can tell whether capture has run
  * for the Stop it is judging.
  */
-function closeTurn(sessionId, { stop = null } = {}) {
+function closeTurn(sessionId, { stop = null, ending = null } = {}) {
   if (legacy()) return currentTurn(sessionId);
   const state = readState(sessionId);
   const next = { turn: state.turn, closed: true, prompt: state.prompt };
   if (stop) next.stop = stop;
+  if (ending) next.ending = ending; // FV: which kind of ending closed it (an adapter with repeatEndingOnce)
   return writeState(sessionId, next).turn;
 }
 
@@ -179,9 +180,42 @@ function bumpTurn(sessionId, { countPrompt = true } = {}) {
   return writeState(sessionId, { turn, closed: false, prompt: state.prompt + (countPrompt ? 1 : 0) }).turn;
 }
 
+/**
+ * N2b (Fable's check of N2): the stopKey of the Stop that closed the session's turn, while nothing has opened another
+ * (a prompt or a write would); null while a turn is open, or when its closing Stop gave no key.
+ */
+function closedStopKey(sessionId) {
+  const state = readState(sessionId);
+  return state.closed ? state.stop : null;
+}
+
+/**
+ * FV (Fable's check of N2b): the kind of ending ('stop' or 'failure') that closed the session's turn, while nothing
+ * has opened another (a prompt or a write would); null while a turn is open, or when its closing ending named no kind.
+ */
+function closedEnding(sessionId) {
+  const state = readState(sessionId);
+  return state.closed ? state.ending : null;
+}
+
 /** CU1: whether the session's turn is not closed by a stop (true too before any turn record: tools alone write none). */
 function isTurnOpen(sessionId) {
   return !readState(sessionId).closed;
 }
 
-module.exports = { currentTurn, bumpTurn, turnId, promptId, writeTurnId, closeTurn, advanceIfClosed, stopKey, stopTurnId, isTurnOpen };
+/**
+ * E2 (1.2.0): the turn a hook event happened in or after, for the recorder: 't3', or null when the session has no turn
+ * record yet. It reads only. It never advances a closed turn (writeTurnId would, and a recorded event is not evidence
+ * that a new turn began), and it makes no folder or file, so a session that only ever fired recorded events has no turn
+ * state, as before.
+ */
+function peekTurnId(sessionId) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(dataDir(), 'cache', sessionId || 'unknown', 'turn.json'), 'utf8'));
+    return `t${raw.turn || 1}`;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { currentTurn, bumpTurn, turnId, promptId, writeTurnId, closeTurn, advanceIfClosed, stopKey, stopTurnId, isTurnOpen, closedStopKey, closedEnding, peekTurnId };

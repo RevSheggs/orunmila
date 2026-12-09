@@ -31,6 +31,10 @@
  * - Today's write and read records name no tool: `detail.tool` is null. A
  *   command is the Bash tool for Claude Code.
  * - A failed tool call other than a command ends `ended`.
+ * - A turn_end that names how the turn ended (ended_by, error, error_details,
+ *   interrupt: an API error or an interrupt, S3) carries it to the turn's
+ *   ended mark, and a turn_claim its claim_source (S5a). A user_prompt's
+ *   prompt_source (H6) goes on its prompted mark (S5c).
  * - git, pull-request and CI records join their command's `exited` mark as
  *   `detail.vcs`, by call id, with today's field names.
  * - A plain fingerprint of a file on the redaction list (`.env`, `.env.*`) is
@@ -92,7 +96,8 @@ function translateGlove(e) {
     case 'command_run': {
       m.target = { kind: 'command', text: e.command };
       m.says = 'exited';
-      m.detail = { tool: e.agent === 'claude-code' ? 'Bash' : null, exit_status: status, output_excerpt: e.stdout_excerpt || '', ...redactions };
+      // H4a (1.2.0): a row names its tool when it is not Bash (PowerShell); a Claude Code row that names none is Bash.
+      m.detail = { tool: typeof e.tool_name === 'string' && e.tool_name ? e.tool_name : e.agent === 'claude-code' ? 'Bash' : null, exit_status: status, output_excerpt: e.stdout_excerpt || '', ...redactions };
       if (Number.isInteger(e.exit_code) && !(e.failed && e.exit_code === 1)) m.detail.exit_code = e.exit_code;
       if (e.output_path) keep.push({ slot: 'output_ref', fromFile: e.output_path });
       break;
@@ -141,6 +146,7 @@ function translateGlove(e) {
       m.says = 'prompted';
       m.cause_hint = null;
       m.detail = { prompt: e.text, ...redactions };
+      if (typeof e.prompt_source === 'string' && e.prompt_source) m.detail.prompt_source = e.prompt_source; // S5c (H6)
       break;
     case 'turn_claim':
       m.source = 'agent_claim';
@@ -149,13 +155,19 @@ function translateGlove(e) {
       m.cause_hint = null;
       m.detail = { text: e.text, ...redactions };
       if (e.claim_unconfirmed) m.detail.claim_unconfirmed = true;
+      if (typeof e.claim_source === 'string' && e.claim_source) m.detail.claim_source = e.claim_source; // S5a (H1)
       break;
-    case 'turn_end':
+    case 'turn_end': {
       m.target = { kind: 'turn', id: e.turn_id };
       m.says = 'ended';
       m.cause_hint = null;
-      m.detail = {};
+      // S5a (H1, H2): how the turn ended when it was not an ordinary stop, as the capture wrote it (S3); the schema judges it.
+      const ending = {};
+      for (const k of ['ended_by', 'error', 'error_details']) if (typeof e[k] === 'string' && e[k]) ending[k] = e[k];
+      if (e.interrupt && typeof e.interrupt === 'object' && !Array.isArray(e.interrupt)) ending.interrupt = e.interrupt;
+      m.detail = { ...ending, ...redactions };
       break;
+    }
     default:
       return null;
   }

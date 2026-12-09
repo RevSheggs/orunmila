@@ -13,7 +13,10 @@
  *                  diff?, tickMs?, releaseMs?, sentinel?, baseline?, judge?,
  *                  peerBusy?, vcsMarks? })
  *       vcsMarks (VC1, LD372; test 60): a git or gh command's exited mark
- *       carries detail.vcs, as today's capture derives it; off by default
+ *       carries detail.vcs, as today's capture derives it; off unless given
+ *       (the intake gives it on unless ORUNMILA_VCS_MARKS=0: DF1, LD395)
+ *       transcriptMaxBytes (S5a): the most of a transcript read for an
+ *       interrupted turn's text; the closeout count's cap (128 MiB) unless given
  *       sentinelMaxPending (T32, LD374; test 32): the Sentinel's limit on paths
  *       waiting at once, past which a flood is dropped and named in a gap
  *       judge (BB6, with baseline): the rules file's text in each new
@@ -108,8 +111,12 @@
  * Turns (test 63; D-Q2): a turn opens at the first payload after the previous
  * turn's Stop, or at the session's first: a prompt, or, for a continuation, a
  * tool call or a Stop. A prompt while a turn is open joins it (a prompt sent
- * mid-turn). Stop closes the turn; SessionEnd has none. Ids are t1, t2, ... per
- * session, recovered from the log when it is reopened.
+ * mid-turn). Stop closes the turn, and so do StopFailure and Interrupt, which
+ * Claude Code sends in its place when an API error ends the turn or someone
+ * stops it (S5a; an Interrupt's claim is read from the transcript, by the
+ * closeout count's rule and cap, transcriptMaxBytes, at the payload's arrival;
+ * over the cap, a gap names the text lost); SessionEnd has none. Ids are t1,
+ * t2, ... per session, recovered from the log when it is reopened.
  *
  * File facts: a file on the redaction list (`.env`, `.env.*`) is fingerprinted
  * with the install key and never diffed (line 249, test 54); a binary file has
@@ -127,7 +134,7 @@ const { spawnSync } = require('child_process');
 const { createIntake } = require('./engine');
 const { createSessionLog, openSessionLog } = require('../ledger/session-log');
 const { checkLog } = require('../../verify/session');
-const { buildHeader } = require('./header');
+const { buildHeader, DEFAULT_CONFIG } = require('./header');
 const { translatePayload } = require('./adapters/claude-code');
 const { translateCheck } = require('./adapters/law-gate');
 const { normalisePath, isCaseInsensitive, sessionFolderName } = require('./paths');
@@ -145,19 +152,23 @@ const { prepareOffThread } = require('./start-worker');
 const { canonicalize } = require('../../verify/canonical');
 const { installManager, readLock, lockChange } = require('../../capture/package-lock');
 const { tripwirePaths, tripwireFingerprints, tripwireChanges } = require('../../capture/outside-tripwire');
-const { readTranscriptCalls, completeness } = require('../../capture/completeness');
+const { readTranscriptCalls, readTranscriptText, completeness, MAX_BYTES: TRANSCRIPT_MAX_BYTES } = require('../../capture/completeness');
+const { turnAssistantTextOf } = require('../../capture/transcript');
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
 
 /**
  * W2 (fix round 3): a folder too broad for the Sentinel to follow: the file system's root (a drive's on Windows), the
  * home folder or one above it, the project or one above it. Watching one would read every file in it at the start.
+ * #22: on a file system that ignores case (`caseInsensitive`, the session's own probe), paths are compared folded, so
+ * the home folder or the project written in another case is still found.
  */
-function tooBroad(dir, { root, home }) {
-  const r = path.resolve(dir);
+function tooBroad(dir, { root, home, caseInsensitive = false }) {
+  const fold = (p) => (caseInsensitive ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const r = fold(dir);
   const holds = (outer, inner) => inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : outer + path.sep);
   if (path.parse(r).root === r) return true;
-  if (home && holds(r, path.resolve(home))) return true;
-  if (root && holds(r, path.resolve(root))) return true;
+  if (home && holds(r, fold(home))) return true;
+  if (root && holds(r, fold(root))) return true;
   return false;
 }
 const crypto = require('crypto');
@@ -272,10 +283,12 @@ function createRouter(o) {
   const sessionsDir = path.join(home, 'sessions');
   const intakeDir = path.join(home, 'intake');
   const states = new Map(); // session id -> { log, root, ci, n, open, pre, last, limit }
-  const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, tickMs: o.tickMs, resumes: Boolean(o.judge) }); // LD286
+  // SG2c (LD470): the tick a session was owed comes before a mark that ends a hole longer than its lag grace (the stall rule's
+  // own threshold, settle/engine.js), so replay sees the stall whichever record the intake handles first after it.
+  const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, tickMs: o.tickMs, resumes: Boolean(o.judge), owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }); // LD286
   // The Ọpọ́n live (slice L1c, LD200), with the live path's flag only: one engine per session it starts.
-  // BB6 (plan section 5): with `judge` too (ORUNMILA_JUDGE_LIVE=1, off by default), the closeout writes the verdict log.
-  // AT1b (LD330): with `peerBusy` (ORUNMILA_PEER_BUSY=1, off by default), each session's log notes when a peer sharing its folder works.
+  // BB6 (plan section 5): with `judge` too (the judge on: orunmila install --with-judge, or ORUNMILA_JUDGE_LIVE=1; off by default), the closeout writes the verdict log.
+  // AT1b (LD330): with `peerBusy` (on unless ORUNMILA_PEER_BUSY=0, PB1), each session's log notes when a peer sharing its folder works.
   const live = o.baseline ? createLive({ key: o.installKey, clock, judge: o.judge || false, peerBusy: o.peerBusy === true, receive: (m) => engine.receive(m, {}), error: (reason, payload) => error(reason, payload) }) : null;
   let heldText = null;
   // Q12 (a) (LD212, LD289): extra folders the Sentinel watches for every held session (ORUNMILA_WATCH_EXTRA; none by
@@ -291,6 +304,7 @@ function createRouter(o) {
         key: o.installKey,
         diffOf,
         maxPending: o.sentinelMaxPending, // T32 (LD374): no limit unless set
+        debounceMs: o.sentinelDebounceMs, // SG1's tests: a change held in its debounce; 150 ms unless set
         emit: (root, mark, keep) => {
           for (const [id, s] of [...states].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
             if (s.watched && s.root !== root && ((s.extras || []).includes(root) || (s.follows && s.follows.has(root)))) {
@@ -381,7 +395,7 @@ function createRouter(o) {
     }
     const mem = memoryDir(s);
     if (o.watchMemory === true && mem && (abs === mem || abs.startsWith(mem + path.sep))) return follow(id, s, mem, 'memory');
-    if (o.followOutside === true && !tooBroad(path.dirname(abs), { root: s.root, home: o.outsideHome || os.homedir() })) follow(id, s, path.dirname(abs), 'followed');
+    if (o.followOutside === true && !tooBroad(path.dirname(abs), { root: s.root, home: o.outsideHome || os.homedir(), caseInsensitive: s.ci })) follow(id, s, path.dirname(abs), 'followed');
   }
 
   const ensureDir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 });
@@ -605,7 +619,9 @@ function createRouter(o) {
       lawPacks: lawPacksFor(root),
       hookSettings: hookSettingsFor(root),
       // SEC5c (R3-4): with the laws lock on, the header says so, and the judge reads the repo's rules file under it.
-      config: { ...(sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config || {}), ...(o.lawsLock === true ? { laws_lock: true } : {}) },
+      // SG2: the stall rule (settle/engine.js: a hole ended by the intake's own tick) applies to this session's replay; a
+      // header without it replays as before.
+      config: { ...(sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config || {}), ...(o.lawsLock === true ? { laws_lock: true } : {}), stall_hold: true },
       observedAt: now.wall,
       monoNs: now.mono,
       envValues: entries.map((e) => e.value),
@@ -646,6 +662,8 @@ function createRouter(o) {
     const target = { ...m.target, path: n.path };
     if (n.outside) target.outside = true;
     else delete target.outside;
+    if (n.as_written) target.as_written = n.as_written; // CASE16: the spelling as written, beside the folded key
+    else delete target.as_written;
     return { ...m, target };
   }
 
@@ -677,8 +695,19 @@ function createRouter(o) {
     return apply(p, from, null);
   }
 
+  /**
+   * S5a (H1, D-S5-READ): an Interrupt carries no final text, so the turn's own text is read from its transcript, by the
+   * closeout count's rule and cap (CF5, src/capture/completeness.js): a regular file only, up to transcriptMaxBytes.
+   * { turnText: the text, '' or null, tooLarge }.
+   */
+  function turnTextNow(p) {
+    const r = readTranscriptText(CC.fields.transcriptPath(p), o.transcriptMaxBytes);
+    return { turnText: r.transcript === 'read' ? turnAssistantTextOf(r.text) : null, tooLarge: r.transcript === 'too_large' };
+  }
+
   /** The file a write's or read's payload names, and its state now (a queued payload's facts are its arrival's). */
   function factsNow(root, p) {
+    if (p.hook_event_name === 'Interrupt') return turnTextNow(p); // S5a: the transcript as it was when the payload arrived
     const toolName = CC.fields.toolName(p);
     const input = CC.fields.toolInput(p) || {};
     const kind = toolName ? CC.classifyTool(toolName, input) : null;
@@ -846,7 +875,8 @@ function createRouter(o) {
     }
 
     const now = item ? item.at : clock(); // SN1: a queued payload keeps the time it arrived
-    const t = translatePayload(p, { turn, observedAt: now.wall, monoNs: from.monoNs !== undefined ? from.monoNs : item ? item.at.mono : undefined, facts: o.commandFacts === true, packages, file, vcs: o.vcsMarks === true });
+    const read = ev === 'Interrupt' ? (item ? item.snap : turnTextNow(p)) : null; // S5a (H1)
+    const t = translatePayload(p, { turn, observedAt: now.wall, monoNs: from.monoNs !== undefined ? from.monoNs : item ? item.at.mono : undefined, facts: o.commandFacts === true, packages, file, vcs: o.vcsMarks === true, turnText: read ? read.turnText : undefined });
     const results = [];
     for (const { mark, keep } of t.marks) results.push(engine.receive(normalise(s, mark), from, keep));
     for (const r of t.rejects) results.push(engine.receive({ session_id: id, adapter_reject: r.reason, payload: p }, from));
@@ -866,8 +896,14 @@ function createRouter(o) {
       };
       results.push(engine.receive(normalise(s, gap), {}));
     }
+    if (read && read.tooLarge) {
+      // S5a (D-S5-READ): the interrupted turn's text was not read, so its claim is '': the record says why, never silence.
+      const max = o.transcriptMaxBytes === undefined ? TRANSCRIPT_MAX_BYTES : o.transcriptMaxBytes;
+      const lost = `the interrupted turn's own text: its transcript is over ${max} bytes, so it was not read, and the turn's claim is empty`;
+      results.push(engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, target: null, says: 'gap', detail: { lost }, cause_hint: null }, {}));
+    }
     if (abs && kind === 'write' && ev === 'PostToolUse') followWrite(id, s, abs); // W2: follow the agent
-    if (ev === 'Stop') s.open = false;
+    if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') s.open = false; // S5a: each ends its turn
     if (ev === 'SessionEnd') {
       rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
       s.ended = true;
@@ -894,6 +930,9 @@ function createRouter(o) {
     for (const [id, s] of states) {
       if (s.sweeping) continue; // SN2: released only once its sweep has ended
       if (now - s.last < releaseNs) continue;
+      // SG1b (Fable's cold check): a change still in its debounce reaches this session's log before its watch row ends
+      // and it is unwatched; unwatchFor marks it unwatched first, so the Sentinel's own close would record it to no one.
+      if (sentinels && s.watched) sentinels.flush(watchedRoots(s).map(([r]) => r));
       if (held.has(id)) {
         // LD286 (LD249's open point), with the judge's flag (Leopard rule 2): a session not swept since its last prompt
         // (it never ended, or resumed after its closeout and never ended again) is closed out before it is released, so
@@ -950,6 +989,7 @@ function createRouter(o) {
    */
   function stop(reason, { signal, socket } = {}) {
     const held = new Set(engine.held());
+    if (sentinels) sentinels.flush(); // SG1: a change still in its debounce is recorded before the watch rows end
     for (const [id, s] of states) if (held.has(id)) rowsEnd(id, s, 'the intake stopped'); // W1: before the closing note
     if (sentinels) sentinels.stop();
     const detail = signal ? { what: 'intake_stop', signal } : socket ? { what: 'intake_stop', asked: 'socket' } : null;

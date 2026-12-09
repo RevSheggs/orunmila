@@ -124,4 +124,68 @@ it('R3-11: the demo page shows what the intake\'s record gives a real session: t
   }
 });
 
+it('S6b (H2): the demo shows a turn that ended on an API error, in both logs and on the page; the other turns end with an ordinary stop', () => {
+  const home = tmpHome();
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-demoout-'));
+  try {
+    const { seedDemoSession, seedDemoIntake } = require('../src/demo/seed');
+    const { trailForSession } = require('../src/trail');
+    const { trailFromSessionFolder } = require('../src/trail/from-marks');
+    const sessionId = seedDemoSession();
+    const ending = (t) => ({ id: t.turn_id, ended_by: t.ended_by, error: t.error });
+    const want = [
+      { id: 'turn-1', ended_by: undefined, error: undefined },
+      { id: 'turn-2', ended_by: 'stop_failure', error: 'overloaded' },
+      { id: 'turn-3', ended_by: undefined, error: undefined },
+    ];
+    assert.deepStrictEqual(trailForSession(sessionId).turns.map(ending), want, 'the event log');
+    assert.deepStrictEqual(trailFromSessionFolder(seedDemoIntake(home)).turns.map(ending), want, "the intake's record");
+    const out = path.join(outDir, 'demo.html');
+    const res = run('bin/orunmila.js', { args: ['demo', '--out', out], env: { ORUNMILA_HOME: home } });
+    assert.strictEqual(res.status, 0, res.stderr || 'demo exits 0');
+    const html = fs.readFileSync(out, 'utf8');
+    assert.strictEqual(html.split('<p class="ended">Ended on an API error (overloaded)</p>').length - 1, 1, 'the trail section, once');
+    assert.strictEqual(html.split('<p class="ended">Ended on an API error (overloaded).</p>').length - 1, 1, 'the claim check, once');
+    assert.ok(!html.includes('Ended by an interrupt'), 'no interrupt in the demo');
+  } finally {
+    rmrf(home);
+    rmrf(outDir);
+  }
+});
+
+it('GS (the 1.2.0 grid sweep, G3 and G9): the demo shows Claude Code\'s other hook events filled, as a recorded session does, and they change no claim\'s outcome', () => {
+  const home = tmpHome();
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-demoout-'));
+  try {
+    const { seedDemoSession } = require('../src/demo/seed');
+    const { trailForSession } = require('../src/trail');
+    const { listSessionReports } = require('../src/reconcile');
+    const sessionId = seedDemoSession();
+    const trail = trailForSession(sessionId);
+    const hooks = trail.hook_events.map((h) => h.hook);
+    assert.deepStrictEqual(hooks, ['SessionStart', 'InstructionsLoaded', 'Notification', 'PostCompact', 'SessionEnd'], 'five kinds, in log order');
+    assert.strictEqual(trail.totals.hook_events, hooks.length, 'the totals count them');
+    assert.ok(trail.hook_events.every((h) => h.fields && typeof h.fields === 'object'), 'each with its kept fields');
+    assert.strictEqual(trail.totals.turns, 3, 'still three turns');
+    const total = listSessionReports(sessionId).reduce((acc, r) => {
+      for (const [k, v] of Object.entries(r.summary)) acc[k] = (acc[k] || 0) + v;
+      return acc;
+    }, {});
+    assert.deepStrictEqual(
+      { verified: total.verified, phantom: total.phantom, undisclosed_changes: total.undisclosed_changes, untracked_writes: total.untracked_writes },
+      { verified: 2, phantom: 1, undisclosed_changes: 1, untracked_writes: 1 },
+      'the hook events change no outcome',
+    );
+    const out = path.join(outDir, 'demo.html');
+    const res = run('bin/orunmila.js', { args: ['demo', '--out', out], env: { ORUNMILA_HOME: home } });
+    assert.strictEqual(res.status, 0, res.stderr || 'demo exits 0');
+    const html = fs.readFileSync(out, 'utf8');
+    assert.ok(html.includes(`Hook events recorded (${hooks.length})`), 'the page shows the section filled');
+    assert.ok(!html.includes('No hook events recorded for this session.'), 'not its empty state');
+  } finally {
+    rmrf(home);
+    rmrf(outDir);
+  }
+});
+
 runAll('demo');

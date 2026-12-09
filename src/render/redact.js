@@ -295,14 +295,28 @@ function redactTrail(trail, R) {
   if (!trail) return trail;
   return {
     ...trail,
+    ...(trail.raw_integrity && {
+      raw_integrity: {
+        ...trail.raw_integrity,
+        unverified_events: trail.raw_integrity.unverified_events.map((event) =>
+          event.path === undefined ? event : { ...event, path: R.path(event.path) }
+        ),
+      },
+    }),
     turns: (trail.turns || []).map((t) => ({
       ...t,
       prompt: t.prompt != null ? R.text(t.prompt) : t.prompt,
+      // S6b (H2): an API error's code and details are text Claude Code wrote; only a turn that has them gets them back.
+      ...(t.error != null && { error: R.text(t.error) }),
+      ...(t.error_details != null && { error_details: R.text(t.error_details) }),
       trail: (t.trail || []).map((row) => redactRow(row, R)),
       edges: (t.edges || []).map((e) => ({ ...e, from: R.path(e.from), to: R.path(e.to) })),
       artifacts: (t.artifacts || []).map((a) => redactArtifact(a, R)),
     })),
     artifacts: (trail.artifacts || []).map((a) => redactArtifact(a, R)),
+    // E4a (Fable's D2): the recorded hook events hold paths (cwd, file_path, new_cwd) and names; every string in them
+    // through the text redactor, as the session facts are, so none rides out unredacted.
+    ...(Array.isArray(trail.hook_events) && { hook_events: trail.hook_events.map((h) => redactDeep(h, R)) }),
   };
 }
 

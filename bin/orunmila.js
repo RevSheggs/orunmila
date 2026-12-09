@@ -61,7 +61,7 @@ function mergeClaudeHook(settings, eventName, matcher, command) {
  * words with their quotes taken off; and every command hook in a settings object whose script is not there (a package
  * runner's cache cleared, a copy moved), as [{ event, script }]. Such a hook runs nothing, so it records nothing.
  */
-const ORUNMILA_SCRIPTS = ['orunmila-start.js', 'user-prompt-submit.js', 'pre-tool-use.js', 'post-tool-use.js', 'stop.js', 'law-gate.js', 'intake-send.js', 'connector.js'];
+const ORUNMILA_SCRIPTS = ['orunmila-start.js', 'user-prompt-submit.js', 'pre-tool-use.js', 'post-tool-use.js', 'stop.js', 'law-gate.js', 'intake-send.js', 'connector.js', 'record-event.js'];
 /** The command's words, quotes taken off, and the index of the first that names one of Orunmila's scripts (or -1). */
 function scriptOf(command) {
   const words = [];
@@ -102,7 +102,7 @@ function missingHookScripts(settings) {
         else if (path.basename(s) === STARTER) {
           // PM2b (LD331): the starter is there; the script it runs is the current version's.
           const t = starterTarget(s, words[at + 1]);
-          if (!t.ok) out.push({ event, script: t.file });
+          if (!t.ok) out.push({ event, script: t.file, ...(t.version && { rel: words[at + 1], version: t.version, current: t.current }) });
         }
       }
     }
@@ -110,7 +110,7 @@ function missingHookScripts(settings) {
   return out;
 }
 
-// The four purpose-named Claude-Code capture scripts. We detect an existing
+// The purpose-named Claude-Code capture scripts (E3a, 1.2.0: the recorder too). We detect an existing
 // install by SCRIPT BASENAME (not full command string) so that a second install
 // pointing at a DIFFERENT copy of orunmila (e.g. ~/.claude/orunmila/... vs
 // tools/orunmila/...) is caught. Two live registrations double every captured
@@ -121,6 +121,7 @@ const CLAUDE_HOOK_BASENAMES = [
   'pre-tool-use.js',
   'post-tool-use.js',
   'stop.js',
+  'record-event.js',
 ];
 
 // Find any already-registered orunmila capture hook in a Claude settings object,
@@ -179,7 +180,7 @@ const LENSES = {
   'stain-map': {
     name: 'The Stain Map',
     verb: 'observes',
-    one_line: 'Records everything the agent touched, then checks its story against the evidence.',
+    one_line: "Records what the agent's hooks and the Sentinel saw, then checks its story against that record.",
     refuses: false,
     agents: 'all supported agents',
     install: 'orunmila install',
@@ -245,7 +246,7 @@ function lensState({ agentId = 'claude-code', global = false } = {}) {
 const orunmilaHome = () => process.env.ORUNMILA_HOME || path.join(os.homedir(), '.orunmila');
 const hookFor = (rel) => require('../src/runtime/install').hookCommand(orunmilaHome(), rel);
 
-function installClaudeCode(root, p, { tolerateExisting = false } = {}) {
+function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: [] }, recorded = { known: false, wire: [], lacks: [] } } = {}) {
   const settings = readJson(p, {});
   const existing = findExistingClaudeHooks(settings);
   if (existing.length) {
@@ -270,32 +271,229 @@ function installClaudeCode(root, p, { tolerateExisting = false } = {}) {
   // inside double quotes for the shell that runs the hook command on every platform.
   const s = (name) => hookFor(`src/capture/claude-code/${name}`);
   mergeClaudeHook(settings, 'UserPromptSubmit', '*', s('user-prompt-submit.js'));
-  mergeClaudeHook(settings, 'PreToolUse', 'Write|Edit|MultiEdit', s('pre-tool-use.js'));
+  mergeClaudeHook(settings, 'PreToolUse', getAdapter('claude-code').preToolMatcher, s('pre-tool-use.js')); // H5a: + NotebookEdit
   mergeClaudeHook(settings, 'PostToolUse', '*', s('post-tool-use.js'));
   mergeClaudeHook(settings, 'PostToolUseFailure', '*', s('post-tool-use.js'));
   mergeClaudeHook(settings, 'Stop', '*', s('stop.js'));
+  // S4b (D-INST): StopFailure and Interrupt, each to stop.js (D-WIRE), only for a Claude Code known to have it.
+  for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', s('stop.js'));
+  syncRecordedEvents(settings, recorded); // E3a: the recorder, on each recorded event this version has
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
   return { installed: true };
 }
 
-// Antigravity: { "orunmila": { "EventName": [{ "matcher": "...", "hooks": [{ "type": "command", "command": "..." }] }] } }
-function installAntigravity(adapter, root, p) {
-  const settings = readJson(p, {});
-  settings.orunmila = settings.orunmila || {};
-  for (const [phase, eventName] of Object.entries(adapter.events)) {
-    const matcher = phase === 'preTool' ? (adapter.preToolMatcher || '*') : '*';
-    settings.orunmila[eventName] = [
-      { matcher, hooks: [{ type: 'command', command: `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}` }] },
-    ];
+/**
+ * E3a (1.2.0, all 34 hooks; LD438, LD439): the recorder's entries. Each runs record-event.js through the starter with
+ * `async: true`, so it never slows or steers the agent, but PostCompact's (HR7, LD463: in the foreground, as Claude Code
+ * can exit right after it; no decision control, so it still cannot steer); FileChanged's has no matcher (one would name files for Claude
+ * Code to watch). syncRecordedEvents makes them match a known version: each recorded event it has and the recorder is
+ * not on gets one; each it lacks (or the async hooks the recorder needs, before 2.1.64) loses the recorder's own
+ * entries only, never another Orunmila hook or the user's; each it has and the recorder is on keeps it, with `async` made
+ * what asyncFor gives (HR7b). An unknown version changes nothing. Returns { added, removed, foreground, background }.
+ */
+const RECORDER = 'record-event.js';
+const isRecorder = (h) => ourHook(h) && hookScript(h) === RECORDER;
+function recorderEntry(ev) {
+  const { matcherFor, asyncFor } = require('../src/capture/claude-events');
+  const matcher = matcherFor(ev);
+  // HR7 (LD463): async, but for an event written in the foreground (FOREGROUND: PostCompact).
+  const hook = { type: 'command', command: hookFor(`src/capture/claude-code/${RECORDER}`), ...(asyncFor(ev) && { async: true }) };
+  return matcher === null ? { hooks: [hook] } : { matcher, hooks: [hook] };
+}
+function syncRecordedEvents(settings, recorded) {
+  const added = [];
+  const removed = [];
+  const foreground = [];
+  const background = [];
+  if (!recorded.known) return { added, removed, foreground, background };
+  const { asyncFor } = require('../src/capture/claude-events');
+  settings.hooks = settings.hooks || {};
+  for (const ev of recorded.wire) {
+    const list = Array.isArray(settings.hooks[ev]) ? settings.hooks[ev] : [];
+    const own = list.flatMap((e) => ((e && e.hooks) || []).filter(isRecorder));
+    if (own.length) {
+      // HR7b: an entry an earlier build wrote keeps the recorder, but its `async` is made what this version writes
+      // (asyncFor), both ways; only the recorder's own entries, never the user's hooks on the same event.
+      const want = asyncFor(ev);
+      const off = own.filter((h) => (h.async === true) !== want);
+      for (const h of off) {
+        if (want) h.async = true;
+        else delete h.async;
+      }
+      if (off.length) (want ? background : foreground).push(ev);
+      continue;
+    }
+    settings.hooks[ev] = [...list, recorderEntry(ev)];
+    added.push(ev);
   }
+  for (const ev of recorded.lacks) {
+    if (!Array.isArray(settings.hooks[ev])) continue;
+    let out = 0;
+    const kept = settings.hooks[ev]
+      .map((e) => {
+        if (!e || !Array.isArray(e.hooks)) return e;
+        const left = e.hooks.filter((h) => !isRecorder(h));
+        out += e.hooks.length - left.length;
+        return { ...e, hooks: left };
+      })
+      .filter((e) => !e || !Array.isArray(e.hooks) || e.hooks.length);
+    if (!out) continue;
+    if (kept.length) settings.hooks[ev] = kept;
+    else delete settings.hooks[ev];
+    removed.push(ev);
+  }
+  return { added, removed, foreground, background };
+}
+
+/** E3a: what install says about the recorder; `cmd`, the install to run again. */
+function sayRecordedEvents(cv, recorded, cmd = 'orunmila install') {
+  const ce = require('../src/capture/claude-events');
+  const all = ce.RECORDED.length;
+  if (!recorded.known) {
+    console.log(`The recorder for Claude Code's other ${all} hook events is not written either, for the same reason. To add it: ${cmd} --claude-version X.Y.Z`);
+  } else {
+    if (recorded.wire.length) {
+      // F6 (D5, S-4): all of them said so; FileChanged's limit and where the rows show, said where they are written.
+      const share = recorded.wire.length === all ? `all ${all} of Claude Code's other hook events` : `${recorded.wire.length} of Claude Code's other ${all} hook events`;
+      console.log(`The recorder takes ${share} (async: it never slows or steers the agent;`);
+      console.log('it keeps names, ids, paths and counts, and text that carries content as its length only).');
+      for (const ev of Object.keys(ce.FOREGROUND)) if (recorded.wire.includes(ev)) console.log(`${ev} is recorded in the foreground: ${ce.FOREGROUND[ev]}. It has no decision control, so it still cannot steer the agent.`);
+      if (recorded.wire.includes('FileChanged')) console.log('FileChanged records only a file something else names for Claude Code to watch (another hook\'s matcher or watchPaths); the recorder names none.');
+      console.log('The rows show on the trail page ("Hook events recorded"), in orunmila trail --json (hook_events), and in orunmila status and orunmila stats (their count).');
+    }
+    if (recorded.lacks.length) {
+      const why = ce.atLeast(cv.version, ce.ASYNC_FLOOR) ? 'does not have them' : `runs no hook in the background (from ${ce.ASYNC_FLOOR}), which the recorder needs`;
+      console.log(`Not recorded, as Claude Code ${cv.version} ${why}: ${recorded.lacks.join(', ')}. Install again after updating Claude Code to add them.`);
+    }
+  }
+  console.log(`${Object.keys(ce.NOT_WIRED).join(' and ')} are never hooked: ${ce.NOT_WIRED.WorktreeCreate}.\n`);
+}
+
+/**
+ * S4b (D-SYNC): an install run again makes Orunmila's own StopFailure and Interrupt entries match a known Claude Code
+ * version: each event it has and Orunmila does not hook yet gets stop.js through the starter; each it lacks loses every
+ * Orunmila entry (ourHook), the user's own kept. An unknown version changes nothing. Returns { added, removed }.
+ */
+function syncGatedEvents(settings, gated) {
+  const added = [];
+  const removed = [];
+  if (!gated.known) return { added, removed };
+  settings.hooks = settings.hooks || {};
+  const runsStop = (h) => {
+    if (!h || h.type !== 'command') return false;
+    const { words, at } = scriptOf(h.command);
+    if (at < 0) return false;
+    const script = path.basename(words[at]) === 'orunmila-start.js' ? String(words[at + 1] || '') : words[at];
+    return path.basename(script) === 'stop.js' && ourCommand(h.command);
+  };
+  for (const ev of gated.wire) {
+    const list = Array.isArray(settings.hooks[ev]) ? settings.hooks[ev] : [];
+    if (list.some((e) => ((e && e.hooks) || []).some(runsStop))) continue;
+    mergeClaudeHook(settings, ev, '*', hookFor('src/capture/claude-code/stop.js'));
+    added.push(ev);
+  }
+  for (const ev of gated.lacks) {
+    if (!Array.isArray(settings.hooks[ev])) continue;
+    let out = 0;
+    const kept = settings.hooks[ev]
+      .map((e) => {
+        if (!e || !Array.isArray(e.hooks)) return e;
+        const left = e.hooks.filter((h) => !ourHook(h));
+        out += e.hooks.length - left.length;
+        return { ...e, hooks: left };
+      })
+      .filter((e) => !e || !Array.isArray(e.hooks) || e.hooks.length);
+    if (!out) continue;
+    if (kept.length) settings.hooks[ev] = kept;
+    else delete settings.hooks[ev];
+    removed.push(ev);
+  }
+  return { added, removed };
+}
+
+/**
+ * H5a (1.2.0): an install run again gives Orunmila's own PreToolUse entry the matcher this version writes, when it
+ * holds exactly the one 1.1.x wrote (`Write|Edit|MultiEdit`), so a NotebookEdit's before-snapshot is taken. An entry
+ * whose matcher the user changed, and every entry that is not Orunmila's pre-tool-use.js, are left as they are.
+ * Returns whether anything changed.
+ */
+const OLD_PRE_TOOL_MATCHER = 'Write|Edit|MultiEdit';
+function syncPreToolMatcher(settings) {
+  const now = getAdapter('claude-code').preToolMatcher;
+  let changed = false;
+  for (const e of (settings && settings.hooks && Array.isArray(settings.hooks.PreToolUse) ? settings.hooks.PreToolUse : [])) {
+    if (!e || e.matcher !== OLD_PRE_TOOL_MATCHER || !Array.isArray(e.hooks)) continue;
+    if (!e.hooks.some((h) => ourHook(h) && hookScript(h) === 'pre-tool-use.js')) continue;
+    e.matcher = now;
+    changed = true;
+  }
+  return changed;
+}
+
+/** S4b (D-INST): what install says about the Claude Code version and the two events it decides; `cmd`, the install to run again. */
+function sayGatedEvents(cv, gated, cmd = 'orunmila install') {
+  const { FLOORS } = require('../src/capture/claude-events');
+  const named = (evs) => evs.map((e) => `${e} (from ${FLOORS[e]})`).join(' and ');
+  if (!gated.known) {
+    console.log(`Claude Code's version: ${cv.words}.`);
+    console.log('StopFailure and Interrupt, which close a turn that ends on an API error or an interrupt, are not written:');
+    console.log('a Claude Code without them warns about each and skips it. To add them, give your Claude Code\'s version');
+    console.log(`(claude --version prints it): ${cmd} --claude-version X.Y.Z\n`);
+    return;
+  }
+  if (gated.wire.length) console.log(`Claude Code ${cv.words} has ${named(gated.wire)}: ${gated.wire.length === 1 ? 'it is' : 'both are'} recorded.`);
+  if (gated.lacks.length) console.log(`Claude Code ${cv.words} has no ${named(gated.lacks)}, so ${gated.lacks.length === 1 ? 'it is' : 'they are'} not written; install again after updating Claude Code to add ${gated.lacks.length === 1 ? 'it' : 'them'}.`);
+  console.log('');
+}
+
+/**
+ * N3 (agent adapters round, 2026-12-07): an agent's hooks file as install may change it: the parsed object, {} when there
+ * is none or it is empty, or null when it is there and is not a JSON object (a comment, a trailing comma), said, with exit
+ * 1 and nothing written. Before, readJson's fallback ({}) had install write its hooks over the user's whole file.
+ */
+function readAgentConfig(adapter, p) {
+  let text;
+  try {
+    text = fs.readFileSync(p, 'utf8');
+  } catch {
+    return {};
+  }
+  if (!text.trim()) return {};
+  try {
+    const v = JSON.parse(text);
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch {
+    /* said below */
+  }
+  console.log(`${adapter.label}: ${p} is not a JSON object Orunmila can read (a comment, or a trailing comma?), so it was left exactly as it is and nothing was written. Fix it, or add Orunmila's hooks by hand, then install again.`);
+  process.exitCode = 1;
+  return null;
+}
+
+// Antigravity: { "<hook name>": { "<Event>": [...] } } (antigravity.google/docs/hooks). AS3: Orunmila's block is
+// "orunmila", written whole each time (so an install run twice is the same file, and an earlier install's PreToolUse and
+// wrapped events go); PreToolUse and PostToolUse take [{ matcher, hooks: [handler] }], the other events a bare list of
+// handlers. The user's own blocks are kept.
+function installAntigravity(adapter, root, p) {
+  const settings = readAgentConfig(adapter, p);
+  if (!settings) return false;
+  const grouped = new Set(adapter.groupedEvents || []);
+  const block = {};
+  for (const [phase, eventName] of Object.entries(adapter.events)) {
+    const handler = { type: 'command', command: `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}` };
+    block[eventName] = grouped.has(eventName) ? [{ matcher: '*', hooks: [handler] }] : [handler];
+  }
+  settings.orunmila = block;
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
 }
 
 // CU1: Cursor reads { version: 1, hooks: { <event>: [{ command }] } } (its docs, and measured on its command-line
 // agent 2026.11.22). Each of Orunmila's entries, in either the list form or the one string an earlier install wrote, is
 // taken out of every event, the user's own entries kept, and one entry per measured event added.
 function installCursor(adapter, root, p) {
-  const settings = readJson(p, {});
+  const settings = readAgentConfig(adapter, p);
+  if (!settings) return false;
   const hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
   const ours = (c) => scriptOf(c).words.some((w) => path.basename(w) === 'connector.js');
   for (const ev of Object.keys(hooks)) {
@@ -312,6 +510,7 @@ function installCursor(adapter, root, p) {
   settings.version = settings.version || 1;
   settings.hooks = hooks;
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
 }
 
 // CG1 (LD394): the Closeout Gate's two Cursor hooks, by the script they run (src/capture/cursor/law-gate.js).
@@ -339,11 +538,135 @@ function installCursorGate(p) {
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
 }
 
+/**
+ * AS1 (agent adapters round, 2026-12-07): an agent that reads Claude Code's layout, { hooks: { <Event>: [{ matcher,
+ * hooks: [{ type: 'command', command, timeout }] }] } } (Codex first). Orunmila's entries, in a group or as the one
+ * string an earlier install wrote, are taken out of every event and the user's own kept (removeOurHooks), then one group
+ * per phase event is added: a matcher only on the before-tool event (the adapter's preToolMatcher), a timeout in the
+ * agent's own unit when the adapter names one. Run twice, it writes the same file.
+ */
+function installGroups(adapter, root, p) {
+  const read = readAgentConfig(adapter, p);
+  if (!read) return false;
+  const settings = removeOurHooks(read).settings;
+  const hooks = settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
+  for (const [phase, eventNames] of Object.entries(adapter.events)) {
+    for (const ev of [].concat(eventNames)) {
+      const hook = { type: 'command', command: `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}` };
+      if (adapter.hookName) hook.name = `orunmila-${phase}`; // AS2: Gemini CLI's /hooks names a hook by this
+      if (adapter.timeout) hook.timeout = adapter.timeout;
+      const group = phase === 'preTool' && adapter.preToolMatcher ? { matcher: adapter.preToolMatcher, hooks: [hook] } : { hooks: [hook] };
+      // N4: a group field an agent reads beside the hooks (Augment's metadata, which asks for the Stop's final text).
+      if (adapter.groupExtra && adapter.groupExtra[phase]) Object.assign(group, JSON.parse(JSON.stringify(adapter.groupExtra[phase])));
+      // AS1b (the cold verify's item 4): something of the user's under this event that is not a list is kept as it is,
+      // never replaced in silence; Orunmila's hook for the event is not written, and install says so.
+      if (hooks[ev] !== undefined && !Array.isArray(hooks[ev])) {
+        console.log(`${adapter.label}: "${ev}" in ${p} holds something that is not a list of hook groups, so it is left as it is and Orunmila's ${phase} hook is not written there. Make it a list and install again.`);
+        process.exitCode = 1;
+        continue;
+      }
+      hooks[ev] = (Array.isArray(hooks[ev]) ? hooks[ev] : []).concat([group]);
+    }
+  }
+  settings.hooks = hooks;
+  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  sayShadowed(adapter, p);
+  return true;
+}
+
+/**
+ * N4 (agent adapters round, 2026-12-07; AD16): a file beside the hooks file whose events replace the same events in it
+ * (Factory's hooks.json over its settings.json). Each of Orunmila's events defined there is named, with exit 1: those
+ * hooks of Orunmila's do not run. The file itself is never written (it may hold the user's own hooks for those events).
+ * FV (Fable's check of N4-N6): an event whose entry there already runs Orunmila's hook (the user followed this advice)
+ * is not named, so install can end at exit 0 again; uninstall names what is left there (sayLeftIn).
+ */
+function shadowFile(adapter, p) {
+  if (!adapter.shadowedBy) return null;
+  const sib = path.join(path.dirname(p), adapter.shadowedBy);
+  try {
+    const read = JSON.parse(fs.readFileSync(sib, 'utf8'));
+    return read && typeof read === 'object' && !Array.isArray(read) ? { sib, read } : null;
+  } catch {
+    return null; // none, or not JSON the agent would read either
+  }
+}
+// The events a hooks file beside it gives to the agent, each with its value (its own events at the top, or under `hooks`).
+function shadowEvents(read) {
+  const events = {};
+  for (const [k, v] of Object.entries(read)) if (k !== 'hooks') events[k] = v;
+  if (read.hooks && typeof read.hooks === 'object' && !Array.isArray(read.hooks)) Object.assign(events, read.hooks);
+  return events;
+}
+function sayLeftIn(adapter, p) {
+  const f = shadowFile(adapter, p);
+  if (!f) return 0;
+  const left = removeOurHooks({ hooks: shadowEvents(f.read) }).removed;
+  if (!left.length) return 0;
+  const events = [...new Set(left.map((x) => x.event))];
+  console.log(`${adapter.label}: ${f.sib} still holds Orunmila's ${left.length === 1 ? 'hook' : 'hooks'} for ${events.join(', ')}, which the agent runs. Orunmila never writes that file, so remove ${left.length === 1 ? 'it' : 'them'} from it by hand.`);
+  process.exitCode = 1;
+  return left.length;
+}
+function sayShadowed(adapter, p) {
+  const f = shadowFile(adapter, p);
+  if (!f) return;
+  const { sib } = f;
+  const events = shadowEvents(f.read);
+  const holdsOurs = (v) => removeOurHooks({ hooks: { e: v } }).removed.length > 0;
+  const ours = [...new Set([].concat(...Object.values(adapter.events)))].filter((ev) => events[ev] !== undefined && !holdsOurs(events[ev]));
+  if (!ours.length) return;
+  console.log(`${adapter.label}: ${sib} defines ${ours.join(', ')}, which replaces the same ${ours.length === 1 ? 'event' : 'events'} in ${p}, so Orunmila's ${ours.length === 1 ? 'hook' : 'hooks'} there will not run. Add Orunmila's entries to ${sib} as well (the same groups), or move your own into ${p}.`);
+  process.exitCode = 1;
+}
+
+/**
+ * C1 (agent adapters round, 2026-12-07): an agent whose hooks are entries, not groups (GitHub Copilot): { version: 1,
+ * hooks: { <event>: [{ type: 'command', bash, powershell, timeoutSec, matcher }] } }. Orunmila's entries are taken out
+ * and the user's kept (removeOurHooks reads an entry's bash command too), then one per phase event is added, the same
+ * command for bash and PowerShell (it opens with a bare `node`, which both run), a matcher on the before-tool event only.
+ */
+function installEntries(adapter, root, p) {
+  const read = readAgentConfig(adapter, p);
+  if (!read) return false;
+  // FV2 (Fable's check of C1): Copilot rejects a whole file whose version is not 1, so such a file is left as it is.
+  if (read.version !== undefined && read.version !== 1) {
+    console.log(`${adapter.label}: ${p} says version ${JSON.stringify(read.version)}; Copilot reads version 1 only and rejects the whole file otherwise, so it was left as it is and Orunmila's hooks were not written. Set "version": 1 and install again.`);
+    process.exitCode = 1;
+    return false;
+  }
+  if (read.disableAllHooks === true) {
+    console.log(`${adapter.label}: ${p} sets disableAllHooks, so Copilot runs none of its hooks, Orunmila's included, until it is removed.`);
+    process.exitCode = 1;
+  }
+  const settings = removeOurHooks(read).settings;
+  const hooks = settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
+  for (const [phase, eventNames] of Object.entries(adapter.events)) {
+    for (const ev of [].concat(eventNames)) {
+      const command = `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}`;
+      const entry = { type: 'command', bash: command, powershell: command };
+      if (adapter.timeout) entry.timeoutSec = adapter.timeout;
+      if (phase === 'preTool' && adapter.preToolMatcher) entry.matcher = adapter.preToolMatcher;
+      if (hooks[ev] !== undefined && !Array.isArray(hooks[ev])) {
+        console.log(`${adapter.label}: "${ev}" in ${p} holds something that is not a list of hooks, so it is left as it is and Orunmila's ${phase} hook is not written there. Make it a list and install again.`);
+        process.exitCode = 1;
+        continue;
+      }
+      hooks[ev] = (Array.isArray(hooks[ev]) ? hooks[ev] : []).concat([entry]);
+    }
+  }
+  settings.version = settings.version || 1;
+  settings.hooks = hooks;
+  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
+}
+
 // Generic agents: a flat { hooks: { <theirEventName>: "node connector.js <agent> <phase>" } }
 // JSON. Each adapter's `events` map declares which of its hook names maps to
 // which lifecycle phase; we expand array values (e.g. two postTool variants).
 function installGeneric(adapter, root, p) {
-  const settings = readJson(p, {});
+  const settings = readAgentConfig(adapter, p);
+  if (!settings) return false;
   settings.hooks = settings.hooks || {};
   for (const [phase, eventNames] of Object.entries(adapter.events)) {
     for (const eventName of [].concat(eventNames)) {
@@ -351,6 +674,7 @@ function installGeneric(adapter, root, p) {
     }
   }
   fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  return true;
 }
 
 /**
@@ -468,7 +792,65 @@ function cmdInstall() {
   }
 
   const global = args.includes('--global');
+  // S4b (D-VER): the Claude Code version decides StopFailure and Interrupt: --claude-version, else
+  // ORUNMILA_CLAUDE_VERSION, else `claude --version` from PATH. A --claude-version that is not a version is refused here,
+  // before anything is written. S5b (D-S5-INST): --intake looks it up too, for the same two events.
+  let cv = null;
+  let gated = { known: false, wire: [], lacks: [] };
+  let recorded = { known: false, wire: [], lacks: [] }; // E3a: the recorder's events for this version
+  const vi = args.indexOf('--claude-version');
+  if (vi !== -1 || (adapter.id === 'claude-code' && !args.includes('--gate-only'))) {
+    const ce = require('../src/capture/claude-events');
+    cv = ce.findClaudeVersion({ given: vi === -1 ? undefined : args[vi + 1] || '' });
+    if (cv.error) {
+      console.error(`Refusing: ${cv.error}. Nothing was written.`);
+      process.exitCode = 2;
+      return;
+    }
+    gated = ce.gatedFor(cv.version);
+    recorded = ce.recordedFor(cv.version);
+    if (adapter.id !== 'claude-code') console.log(`--claude-version is for claude-code; ${adapter.label}'s hooks do not depend on it.`);
+  }
+  // F3 (Fable's D3, LD445): every project whose hooks name this home runs the one copy `runtime/current` names, so an
+  // install moves all of them. Moving them back to an older version leaves the hooks a newer one wrote naming scripts
+  // the older copy lacks (each then fails at every event); refused before anything is written, unless asked for.
+  {
+    const { compareVersions, SEMVER } = require('../src/runtime/update');
+    const own = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+    let inUse = null;
+    try {
+      inUse = fs.readFileSync(path.join(orunmilaHome(), 'runtime', 'current'), 'utf8').trim().split('_')[0];
+    } catch {
+      /* no copy in use yet: inUse stays null */
+    }
+    if (inUse && SEMVER.test(inUse) && SEMVER.test(own) && compareVersions(inUse, own) > 0 && !args.includes('--allow-older')) {
+      console.error(`Refusing: this Orunmila home (${orunmilaHome()}) runs Orunmila ${inUse}, newer than this copy (${own}). Every project whose hooks name this home runs that one copy, so installing ${own} would move each of them back, and a hook ${inUse} wrote that ${own} does not have would fail at every event. Nothing was written.`);
+      console.error(`Install with Orunmila ${inUse} or later instead (npm i -g orunmila@latest, then orunmila install), or move every project on this home back to ${own} with: orunmila install --allow-older`);
+      process.exitCode = 1;
+      return;
+    }
+  }
   const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
+  // AS4 (agent adapters round, 2026-12-07): an agent with no hooks gets no hooks file (an earlier install's was read by
+  // nothing). What it does is still seen on disk, by the Sentinel; nothing is written here.
+  if (adapter.hookless) {
+    console.log(`${adapter.label}: ${adapter.hookless}, so there is nothing for Orunmila to install into, and nothing was written.`);
+    console.log("Its file changes are still recorded by the Sentinel, which watches the project's files on disk. Keep this running in the");
+    console.log(`project folder while ${adapter.label} works:`);
+    console.log('  orunmila watch-fs');
+    console.log(`It records what changed, not what ${adapter.label} asked or said, so there is no claim to check against the changes.`);
+    // AS4b (Fable's check): an agent-specific note (Continue's command-line tool), and the uninstall hint only while the
+    // file still holds an Orunmila hook (the connector), not after uninstall has emptied it.
+    if (adapter.hooklessNote) console.log(adapter.hooklessNote);
+    let holdsOurs;
+    try {
+      holdsOurs = JSON.stringify(JSON.parse(fs.readFileSync(p, 'utf8'))).includes('connector.js');
+    } catch {
+      holdsOurs = false;
+    }
+    if (holdsOurs) console.log(`An earlier Orunmila wrote hooks into ${p}, which nothing reads; take them out with: orunmila uninstall --agent ${adapter.id}${global ? ' --global' : ''}`);
+    return;
+  }
   fs.mkdirSync(path.dirname(p), { recursive: true });
 
   // F19 (LD336): Orunmila's capture hooks already here. Each runs this home's starter: installing again is an upgrade
@@ -541,7 +923,25 @@ function cmdInstall() {
     }
   }
   if (capturing && upgrade) {
-    console.log(`Orunmila is already installed in ${p}: its hooks run that starter, which now runs ${rt.version}. No hook was added.`);
+    // S4b (D-SYNC): StopFailure and Interrupt made to match a known Claude Code version; nothing else is added.
+    const settings = readJson(p, {});
+    const sync = syncGatedEvents(settings, gated);
+    const matcherMoved = syncPreToolMatcher(settings); // H5a
+    const rec = syncRecordedEvents(settings, recorded); // E3a
+    if (sync.added.length || sync.removed.length || matcherMoved || rec.added.length || rec.removed.length || rec.foreground.length || rec.background.length) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    sayGatedEvents(cv, gated);
+    sayRecordedEvents(cv, recorded);
+    if (matcherMoved) console.log("Orunmila's PreToolUse hook now also snapshots a NotebookEdit's notebook before it runs, so its change is recorded as a file write.");
+    const plural = (n) => `${n} event${n === 1 ? '' : 's'}`;
+    const added = [...sync.added, ...(rec.added.length ? [`the recorder on ${plural(rec.added.length)}`] : [])];
+    const did = [
+      added.length ? `Added: ${added.join(', ')}.` : 'No hook was added.',
+      sync.removed.length ? `Taken out (this Claude Code has no such event): Orunmila's ${sync.removed.join(', ')}.` : '',
+      rec.removed.length ? `Taken out: the recorder from ${plural(rec.removed.length)} this Claude Code cannot record.` : '',
+      rec.foreground.length ? `Now in the foreground: the recorder on ${rec.foreground.join(', ')}.` : '', // HR7b
+      rec.background.length ? `Now async: the recorder on ${rec.background.join(', ')}.` : '',
+    ].filter(Boolean).join(' ');
+    console.log(`Orunmila is already installed in ${p}: its hooks run that starter, which now runs ${rt.version}. ${did}`);
     return;
   }
 
@@ -571,13 +971,20 @@ function cmdInstall() {
     // Any earlier intake hook, sender or HTTP, is replaced, never doubled.
     const ours = (h) => h && ((h.type === 'command' && String(h.command || '').includes('intake-send.js')) || (h.type === 'http' && /^http:\/\/127\.0\.0\.1:[0-9]+\/hook$/.test(String(h.url || ''))));
     settings.hooks = settings.hooks || {};
-    for (const ev of INTAKE_EVENTS) {
+    // S5b (D-S5-INST, D-S5-CH): StopFailure and Interrupt go by the command sender, as LD140 sends every event not
+    // measured over HTTP, and only for a known version: each it has is rewritten as the seven are; each it lacks loses
+    // every Orunmila hook (the Stain Map's too), the user's own kept. An unknown version leaves both as they are.
+    const { GATED } = require('../src/capture/claude-events');
+    for (const ev of gated.known ? [...INTAKE_EVENTS, ...gated.wire] : INTAKE_EVENTS) {
       const kept = (settings.hooks[ev] || []).map((e) => ({ ...e, hooks: (e.hooks || []).filter((h) => !ours(h)) })).filter((e) => e.hooks.length);
       if (kept.length) settings.hooks[ev] = kept;
       else delete settings.hooks[ev];
     }
+    const out = syncGatedEvents(settings, { known: gated.known, wire: [], lacks: gated.lacks }).removed;
     for (const ev of INTAKE_COMMAND_EVENTS) mergeClaudeHook(settings, ev, '*', sender);
     for (const ev of INTAKE_HTTP_EVENTS) (settings.hooks[ev] = settings.hooks[ev] || []).push({ matcher: '*', hooks: [{ type: 'http', url, timeout: 2 }] });
+    for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', sender);
+    const sent = [...INTAKE_COMMAND_EVENTS, ...(gated.known ? gated.wire : GATED.filter((ev) => Array.isArray(settings.hooks[ev]) && settings.hooks[ev].some((e) => ((e && e.hooks) || []).some(ours))))];
     // BB5b (LD276; brief v4 line 678): an installed Closeout Gate sends its checks to the intake too, by an argument,
     // never an environment prefix (not every shell a hook runs in reads one). The gate is never installed from here.
     let gates = 0;
@@ -589,9 +996,15 @@ function cmdInstall() {
       }
     }
     fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    if (cv) sayGatedEvents(cv, gated, 'orunmila install --intake'); // none with --gate-only, which skips the lookup
+    // F6 (Fable's round 2, N3): the recorder is the plain install's alone; said here, so its absence is not a surprise.
+    // F9 (Fable's round 3): how a plain install would add it, for the version found (none before 2.1.64).
+    const ce = require('../src/capture/claude-events');
+    console.log(`The recorder (Claude Code's other ${ce.RECORDED.length} hook events) is not part of the intake's hooks: ${ce.recorderAddWords(cv && cv.version)}.`);
     console.log(`The intake is registered in ${p}, beside any hooks already there:`);
     console.log(`  HTTP hooks to ${url} for ${INTAKE_HTTP_EVENTS.join(', ')} (every tool; each session pinned to the claude process)`);
-    console.log(`  the command sender for ${INTAKE_COMMAND_EVENTS.join(', ')}`);
+    console.log(`  the command sender for ${sent.join(', ')}`);
+    if (out.length) console.log(`  Taken out (this Claude Code has no such event): Orunmila's ${out.join(', ')}.`);
     if (gates) console.log("  the Closeout Gate's checks go to the intake too (--marks), so each session's record shows the law gate");
     else console.log('The Closeout Gate is not installed here: with no law-gate checks, every session\'s record will be Incomplete (law gate silent). Add it with: orunmila install --gate-only');
     console.log("Nothing is recorded while no intake runs: start it with");
@@ -638,7 +1051,11 @@ function cmdInstall() {
   }
 
   if (adapter.id === 'claude-code') {
-    const res = installClaudeCode(root, p, { tolerateExisting: wantsGate });
+    const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, gated, recorded });
+    if (res && res.installed) {
+      sayGatedEvents(cv, gated);
+      sayRecordedEvents(cv, recorded);
+    }
     if (res && res.installed === false) {
       captureInstalled = false;
       if (!wantsGate) {
@@ -648,15 +1065,19 @@ function cmdInstall() {
       console.log(`${LENSES['stain-map'].name} is already installed here — leaving it exactly as it is.`);
       console.log('Adding the second lens only.\n');
     }
-  } else if (adapter.id === 'antigravity') {
-    installAntigravity(adapter, root, p);
-  } else if (adapter.id === 'cursor') {
-    installCursor(adapter, root, p);
   } else {
-    installGeneric(adapter, root, p);
+    // N3: each returns false, having said why, when the file is there and cannot be read; nothing was written.
+    let wrote;
+    if (adapter.id === 'antigravity') wrote = installAntigravity(adapter, root, p);
+    else if (adapter.id === 'cursor') wrote = installCursor(adapter, root, p);
+    else if (adapter.layout === 'groups') wrote = installGroups(adapter, root, p);
+    else if (adapter.layout === 'entries') wrote = installEntries(adapter, root, p);
+    else wrote = installGeneric(adapter, root, p);
+    if (!wrote) return;
   }
 
   if (captureInstalled) console.log(`${LENSES['stain-map'].name} installed for ${adapter.label} into ${p}`);
+  if (captureInstalled && adapter.installNote) console.log(adapter.installNote);
 
   // The law layer is opt-in and, when it goes in, it is READ OUT. A rule that
   // can interrupt someone's work must never be something they discover by being
@@ -669,7 +1090,7 @@ function cmdInstall() {
       console.log("follow-up message (Cursor's stop hook takes nothing else); advice is kept in the gate's record, not shown.\n");
       printLawsForReview({ root: process.cwd() });
     } else if (adapter.id !== 'claude-code') {
-      console.log(`\nThe ${LENSES['closeout-gate'].name} is for claude-code and cursor; the Stain Map is installed, the gate is not.`);
+      console.log(`\n${LENSES['closeout-gate'].name} is for claude-code and cursor; the Stain Map is installed, the gate is not.`);
     } else {
       const settings = readJson(p, {});
       const gate = hookFor('src/capture/claude-code/law-gate.js');
@@ -678,6 +1099,8 @@ function cmdInstall() {
       console.log(`${LENSES['closeout-gate'].name} installed on the Stop hook.\n`);
       printLawsForReview({ root: process.cwd() });
     }
+  } else if (adapter.id !== 'claude-code' && adapter.id !== 'cursor') {
+    console.log(`\n${LENSES['closeout-gate'].name} runs for claude-code and cursor only; ${adapter.label} gets the Stain Map.`);
   } else {
     console.log(`\nThe second lens, ${LENSES['closeout-gate'].name}, is available and NOT installed.`);
     console.log('The Stain Map you just installed only ever reports. The gate can REFUSE a turn whose');
@@ -687,7 +1110,8 @@ function cmdInstall() {
     console.log('Compare the two lenses any time with:  orunmila lenses');
   }
 
-  console.log(`\nRestart ${adapter.label} (or start a new session) for these to take effect.`);
+  if (adapter.reloadsHooks) console.log(`\n${adapter.label} picks these up in open sessions.`);
+  else console.log(`\nRestart ${adapter.label} (or start a new session) for these to take effect.`);
 }
 
 /**
@@ -706,10 +1130,18 @@ function ourCommand(command) {
   if (at < 0) return false;
   return path.basename(words[at]) === 'orunmila-start.js' || /(^|[\\/])src[\\/]capture[\\/]/.test(words[at]);
 }
+/** S5b: the base name of the script a command hook runs, through the starter when it names one; else null. */
+function hookScript(h) {
+  if (!h || h.type !== 'command' || typeof h.command !== 'string') return null;
+  const { words, at } = scriptOf(h.command);
+  if (at < 0) return null;
+  return path.basename(path.basename(words[at]) === 'orunmila-start.js' ? String(words[at + 1] || '') : words[at]);
+}
 function ourHook(h) {
   if (!h || typeof h !== 'object') return false;
   if (h.type === 'http') return /^http:\/\/127\.0\.0\.1:[0-9]+\/hook$/.test(String(h.url || ''));
-  return typeof h.command === 'string' && ourCommand(h.command);
+  if (typeof h.command === 'string') return ourCommand(h.command);
+  return typeof h.bash === 'string' && ourCommand(h.bash); // C1: a Copilot entry's command is its bash and powershell
 }
 function removeOurHooks(settings) {
   const removed = [];
@@ -738,7 +1170,7 @@ function removeOurHooks(settings) {
             return false;
           });
           if (left.length) kept.push({ ...entry, hooks: left });
-        } else if (ourHook(entry)) removed.push({ event: ev, command: entry.command });
+        } else if (ourHook(entry)) removed.push({ event: ev, command: entry.command || entry.bash });
         else kept.push(entry);
       }
       if (kept.length) hooks[ev] = kept;
@@ -758,9 +1190,14 @@ function cmdUninstall() {
   }
   const ids = asked ? [asked] : listAgents().map((a) => a.id);
   let total = 0;
+  let left = 0;
   for (const id of ids) {
     const adapter = getAdapter(id);
+    // N3: an agent whose hooks live in the user's file (Junie) is changed only when named or with --global, so a plain
+    // uninstall in one project never takes out hooks every project runs.
+    if (!asked && !global && adapter.userConfig) continue;
     const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
+    left += sayLeftIn(adapter, p); // FV: Orunmila's hooks a user copied into Factory's hooks.json
     if (!fs.existsSync(p)) continue;
     let settings;
     try {
@@ -777,8 +1214,9 @@ function cmdUninstall() {
     console.log(`${adapter.label}: removed ${r.removed.length} of Orunmila's hook ${r.removed.length === 1 ? 'entry' : 'entries'} from ${p}:`);
     for (const x of r.removed) console.log(`  [${x.event}] ${x.command}`);
   }
-  if (!total) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${global ? os.homedir() : process.cwd()}${global ? '' : ' (run with --global for the ones in your home folder)'}.`);
-  else console.log('Every other hook and setting in those files is kept. Restart the agent (or start a new session) for this to take effect.');
+  const inHome = global || Boolean(asked && getAdapter(asked).userConfig); // N3: Junie's hooks are only in the home folder
+  if (!total && !left) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${inHome ? os.homedir() : process.cwd()}${inHome ? '' : ' (run with --global for the ones in your home folder)'}.`);
+  else if (total) console.log('Every other hook and setting in those files is kept. Restart the agent (or start a new session) for this to take effect.');
   console.log(`Your recorded data is kept in ${orunmilaHome()}. To delete it: orunmila log delete (it lists what it would delete and asks for --yes).`);
   console.log('The intake, if you started it, keeps running until: orunmila intake stop; and orunmila intake agent uninstall if it starts at login.');
 }
@@ -902,6 +1340,13 @@ function cmdLenses() {
 
   for (const st of states) {
     const who = st.adapter.id === 'claude-code' ? '' : ` for ${st.adapter.label}`;
+    // AS4b (Fable's check): an agent with no hooks has no hooks file to wait for; it says so, and names the Sentinel.
+    if (st.adapter.hookless) {
+      console.log(`\n${bold(`Installed right now${who}`)}`);
+      console.log(`  none: ${st.adapter.hookless}; orunmila watch-fs records its file changes.`);
+      if (st.exists && st.stainMap.length) console.log(dim(`  An earlier Orunmila left hooks in ${st.configPath} that nothing reads: orunmila uninstall --agent ${st.adapter.id}`));
+      continue;
+    }
     console.log(`\n${bold(`Installed right now${who}`)} ${dim(`(${st.configPath})`)}`);
     if (!st.exists) {
       console.log('  neither — no config file at that path yet.');
@@ -966,20 +1411,37 @@ function cmdStatus() {
     if (String(process.env.ORUNMILA_LAWS || '').toLowerCase() === 'off') {
       console.log('  \x1b[33mORUNMILA_LAWS=off is set in this shell — the gate is disabled regardless of install.\x1b[0m');
     }
-    console.log(`  config: ${ls.configPath}`);
+    // AS4b: an agent with no hooks has no config Orunmila writes.
+    console.log(ls.adapter.hookless ? `  config: none (${ls.adapter.hookless}; orunmila watch-fs records its file changes)` : `  config: ${ls.configPath}`);
     // PM3 (LD291): a hook whose script is gone runs nothing; name each one, and exit 1 so a self-check can rely on it.
     const missing = ls.exists ? missingHookScripts(readJson(ls.configPath, {})) : [];
     if (missing.length) {
       console.log(`  \x1b[31m${missing.length} ${missing.length === 1 ? 'hook names a script that is' : 'hooks name a script that is'} not there\x1b[0m, so ${missing.length === 1 ? 'it records' : 'they record'} nothing:`);
       for (const m of missing) console.log(`    [${m.event}] ${m.script}`);
-      console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\'s cache can be cleared.');
+      // F3 (Fable's D3, LD445): a copy that is there but lacks the script was put there by another version's install.
+      const moved = missing.filter((m) => m.version);
+      const { SCRIPT_SINCE } = require('../src/runtime/install');
+      const { compareVersions } = require('../src/runtime/update');
+      for (const v of [...new Set(moved.map((m) => m.version))]) {
+        const of = moved.filter((m) => m.version === v);
+        const rels = [...new Set(of.map((m) => m.rel))];
+        // F7 (N1): the version that first ships the scripts, never the reader's own (which may predate them).
+        const since = rels.map((r) => SCRIPT_SINCE[r]).filter(Boolean).sort(compareVersions).pop() || require('../package.json').version;
+        console.log(`  This home's copy of Orunmila is ${v.split('_')[0]} (${of[0].current}), and it has no ${rels.join(', ')}: an install by another version on this home replaced the copy these hooks were written for, and every project on this home runs that one copy. Run orunmila install with Orunmila ${since} or later, in any project on this home.`);
+      }
+      if (moved.length < missing.length) console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\'s cache can be cleared.');
       process.exitCode = 1;
     }
+    // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file. S5b: for the intake's hooks
+    // too, so a file with the intake alone is read.
+    if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(readJson(ls.configPath, {}));
     if (ls === shown[shown.length - 1]) console.log('  detail: orunmila lenses\n');
   }
 
   console.log(`Event log: ${eventlog.logPath()}`);
-  console.log(`Events captured: ${all.length}`);
+  // E4b (Fable's D2): the recorder's rows are captured too, but are not a turn's evidence; say how many.
+  const recordedRows = all.filter((e) => e.type === eventlog.TYPES.HOOK_EVENT).length;
+  console.log(`Events captured: ${all.length}${recordedRows ? ` (${recordedRows} of them recorded hook events)` : ''}`);
   console.log(`Log size: ${logSizeKB()} KB`);
   console.log(`Sessions seen: ${sessions.size}`);
   if (sessions.size) console.log(`Most recent session: ${eventlog.latestSessionId()}`);
@@ -1003,13 +1465,18 @@ function cmdStatus() {
     }
   }
   // R3-9 (Q1): each time the starter did not use a variable a project's .claude settings may have set (laws lock on).
+  // #12: the starter moves a full file to env-refused.1.jsonl (one older file kept), so both are counted and named.
   const refusedFile = path.join(orunmilaHome(), 'runtime', 'env-refused.jsonl');
-  let refusedLines;
-  try {
-    refusedLines = fs.readFileSync(refusedFile, 'utf8').split('\n').filter(Boolean);
-  } catch {
-    refusedLines = []; // none written: the starter never refused one
-  }
+  const olderFile = path.join(orunmilaHome(), 'runtime', 'env-refused.1.jsonl');
+  const linesOf = (f) => {
+    try {
+      return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean);
+    } catch {
+      return []; // none written: the starter never refused one, or never filled a file
+    }
+  };
+  const olderLines = linesOf(olderFile);
+  const refusedLines = [...olderLines, ...linesOf(refusedFile)];
   if (refusedLines.length) {
     let last;
     try {
@@ -1018,7 +1485,9 @@ function cmdStatus() {
       last = null;
     }
     const names = last && Array.isArray(last.refused) ? last.refused.map((r) => r.name).join(', ') : 'unreadable';
-    console.log(`\x1b[33mThe starter did not use a variable a project's .claude settings may have set, ${refusedLines.length} ${refusedLines.length === 1 ? 'time' : 'times'}\x1b[0m (last: ${last && last.at ? last.at : 'unknown'}, ${names}); each is named in ${refusedFile}.`);
+    // ENV12b: the count is of the notes kept (older ones drop at the starter's cap), and only a file holding any is named.
+    const files = [olderLines.length ? `${olderFile} (the older ones)` : null, refusedLines.length > olderLines.length ? refusedFile : null].filter(Boolean);
+    console.log(`\x1b[33mThe starter did not use a variable a project's .claude settings may have set, ${refusedLines.length} ${refusedLines.length === 1 ? 'time' : 'times'} in the notes kept\x1b[0m (last: ${last && last.at ? last.at : 'unknown'}, ${names}); each is named in ${files.join(' and ')}.`);
   }
   if (sessions.size > 50) {
     console.log(`\nThe log holds ${sessions.size} sessions. To cap it: orunmila prune [--keep N] (default 20).`);
@@ -1031,6 +1500,83 @@ function cmdStatus() {
   console.log(`\nFilesystem Sentinel ignore list (root: ${root}):`);
   for (const entry of ignore) console.log(`  - ${entry}`);
   console.log('Override in .orunmila/ignore (one path per line; "!entry" un-ignores a default).');
+}
+
+/**
+ * S4c (D-STAT): one line on the Claude Code version (as install finds it) and Orunmila's hooks: the gated events wired,
+ * those this version has and Orunmila does not hook (install adds them), and Orunmila's hooks on an event this version
+ * lacks, which exit 1: Claude Code checks the hook map against its own events, and such a file may be refused whole.
+ * S5b: the Stain Map (its four capture scripts) and the intake (its sender or HTTP hook) are each read alone, so an
+ * event one route takes and the other does not is named with that route's install. Only StopFailure and Interrupt are
+ * ever taken out by an install; PostToolUseFailure is written at every install, so for it the line says to update.
+ * A file with neither route (the Closeout Gate alone) says nothing here.
+ */
+function sayClaudeEvents(settings) {
+  const ce = require('../src/capture/claude-events');
+  const hooks = (settings && settings.hooks) || {};
+  const on = (ev, test) => Array.isArray(hooks[ev]) && hooks[ev].some((e) => ((e && e.hooks) || []).some((h) => ourHook(h) && test(h)));
+  const intake = (h) => h.type === 'http' || hookScript(h) === 'intake-send.js';
+  const stain = (h) => CLAUDE_HOOK_BASENAMES.includes(hookScript(h));
+  const routes = [
+    { on: Object.keys(hooks).some((ev) => on(ev, stain)), test: stain, has: 'Orunmila does not hook', cmd: 'orunmila install' },
+    { on: Object.keys(hooks).some((ev) => on(ev, intake)), test: intake, has: 'the intake does not receive', cmd: 'orunmila install --intake' },
+  ].filter((r) => r.on);
+  if (!routes.length) return;
+  const cv = ce.findClaudeVersion({});
+  const ours = Object.keys(hooks).filter((ev) => on(ev, () => true));
+  const wired = ce.GATED.filter((ev) => ours.includes(ev));
+  const wiredWords = wired.length ? `${wired.join(' and ')} wired` : 'StopFailure and Interrupt not wired';
+  // E3b (1.2.0; LD438): the recorder's events, against the version: those it has that the recorder is not on (install
+  // adds them), and those the recorder is on that it cannot record (install takes the recorder out; exit 1, since
+  // Claude Code warns about an event it lacks, a settings warning, and skips it: F4, Fable's D10). Said with the Stain
+  // Map's route, or any recorder.
+  const recOn = Object.keys(hooks).filter((ev) => on(ev, (h) => hookScript(h) === RECORDER));
+  const sayRecorder = (v) => {
+    if (!recOn.length && !routes.some((r) => r.test === stain)) {
+      // F6 (Fable's round 2, N3): the intake's hooks alone carry none of the recorder's events; said, not left silent.
+      // F9 (Fable's round 3): with how a plain install would add it for this version, never "adds it" where it would not.
+      console.log(`  Recorder: not in this file (the intake's hooks carry none of the ${ce.RECORDED.length} events it records): ${ce.recorderAddWords(v)}`);
+      return;
+    }
+    const words = `on ${recOn.length} event${recOn.length === 1 ? '' : 's'}`;
+    const all = ce.RECORDED.length;
+    if (!v) console.log(`  Recorder: ${words}, not checked against a version`);
+    else {
+      const has = ce.recordedFor(v);
+      console.log(`  Recorder: ${words}; this Claude Code has ${has.wire.length === all ? `all ${all}` : `${has.wire.length} of the ${all}`} it records`);
+      const unwired = has.wire.filter((ev) => !recOn.includes(ev));
+      if (unwired.length) console.log(`  This version has ${unwired.join(', ')}, which the recorder is not on here: orunmila install adds them.`);
+      const off = has.lacks.filter((ev) => recOn.includes(ev));
+      if (off.length) {
+        const why = ce.atLeast(v, ce.ASYNC_FLOOR) ? 'it does not have them, and warns about each in this settings file' : `before ${ce.ASYNC_FLOOR} it runs no hook in the background, and it lacks some of them`;
+        console.log(`  \x1b[31mThe recorder is on ${off.join(', ')}, which Claude Code ${v} cannot record\x1b[0m (${why}): orunmila install takes the recorder out of them.`);
+        process.exitCode = 1;
+      }
+    }
+    console.log(`  ${Object.keys(ce.NOT_WIRED).join(' and ')}: never hooked (a hook there replaces Claude Code's own worktree handling)`);
+  };
+  if (!cv.version) {
+    console.log(`  Claude Code: ${cv.words}; ${wiredWords}, not checked against a version (${routes[0].cmd} --claude-version X.Y.Z)`);
+    sayRecorder(null);
+    return;
+  }
+  sayRecorder(cv.version);
+  console.log(`  Claude Code: ${cv.words}; ${wiredWords}`);
+  for (const r of routes) {
+    const unwired = ce.gatedFor(cv.version).wire.filter((ev) => !on(ev, r.test));
+    if (unwired.length) console.log(`  This version has ${unwired.join(' and ')}, which ${r.has} here: ${r.cmd} adds ${unwired.length === 1 ? 'it' : 'them'}.`);
+  }
+  const lacking = ours.filter((ev) => ce.lacksEvent(cv.version, ev));
+  if (lacking.length) {
+    const gatedOut = lacking.filter((ev) => ce.GATED.includes(ev));
+    const kept = lacking.filter((ev) => !ce.GATED.includes(ev));
+    const fix = [
+      gatedOut.length ? `${routes[0].cmd} takes ${gatedOut.length === lacking.length ? (gatedOut.length === 1 ? 'it' : 'them') : gatedOut.join(' and ')} out.` : '',
+      kept.length ? `${kept.join(' and ')} ${kept.length === 1 ? 'is' : 'are'} written at every install: update Claude Code to ${kept.map((ev) => ce.FLOORS[ev]).join(' and ')} or later.` : '',
+    ].filter(Boolean).join(' ');
+    console.log(`  \x1b[31mOrunmila hooks ${lacking.join(' and ')}, which Claude Code ${cv.version} does not have\x1b[0m: it warns about each in this settings file and skips it. ${fix}`);
+    process.exitCode = 1;
+  }
 }
 
 /**
@@ -1115,7 +1661,7 @@ function cmdReportVerdicts() {
   if (!raw.ok) return refuse(`session ${id} has no raw log here, or it does not verify (orunmila verify ${dir})`);
   const recs = raw.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec);
   const oduFile = path.join(dir, 'odu.jsonl');
-  if (!fs.existsSync(oduFile)) return refuse(`session ${id} has no odù log (the intake writes one only with ORUNMILA_OPON_LIVE=1)`);
+  if (!fs.existsSync(oduFile)) return refuse(`session ${id} has no odù log (the intake writes one only with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1)`);
   const oduText = fs.readFileSync(oduFile, 'utf8');
   if (!verifyText(oduText).ok) return refuse(`the odù log of ${id} does not verify (orunmila verify ${dir})`);
   const { testDiffsFromMarks, oduRecords } = require('../src/opon/ledger/beside');
@@ -1237,7 +1783,20 @@ function keptTrail(sessionId, say) {
   const dir = sessionLogDir(sessionId);
   if (!dir) return old;
   say(fromLogNote(dir));
-  return require('../src/trail/from-marks').trailFromSessionFolder(dir);
+  const trail = require('../src/trail/from-marks').trailFromSessionFolder(dir);
+  sayRawIntegrity(trail.raw_integrity, say);
+  return trail;
+}
+
+/**
+ * A broken record is named, and makes the trail exit 1, as `orunmila verify` does (O, 2026-12-06): a script that reads
+ * only the exit code must not take a trail cut short at a broken line for a whole one. Everything is still written.
+ * What the trail finds (phantoms, untracked writes) never changes the exit code; only the record's own integrity does.
+ */
+function sayRawIntegrity(integrity, say) {
+  if (!integrity) return;
+  process.exitCode = 1;
+  say(`Raw log incomplete. ${integrity.message} The trail covers only the verified raw-log prefix. Later readable events (unverified): ${integrity.unverified_events.length}.`);
 }
 
 function cmdTrail() {
@@ -1245,7 +1804,7 @@ function cmdTrail() {
   // <home>/sessions/<id>/, both witnesses on every row. --json only.
   if (args.includes('--marks')) return cmdTrailMarks();
   // The unified report: orunmila's skeptical stain PLUS the glove's complete
-  // trail + lineage, both built from the one events.jsonl — one global truth.
+  // trail + lineage, both built from the one events.jsonl, the record the hooks and the Sentinel wrote.
   const sessionId = keptSessionId();
   if (!sessionId) return console.log('No sessions captured yet.');
   const rawTrail = keptTrail(sessionId, args.includes('--json') ? (s) => process.stderr.write(s + '\n') : (s) => console.log(s));
@@ -1323,6 +1882,7 @@ function cmdTrailMarks() {
   }
   const home2 = !args.includes('--no-redact-home');
   const { trail } = redactForRender([], trailFromSessionFolder(dir), { home: home2, root: process.cwd() });
+  sayRawIntegrity(trail.raw_integrity, (s) => process.stderr.write(s + '\n'));
   const json = renderTrailJson(trail, { factsOnly: args.includes('--facts-only') });
   const out = flag('out', null);
   if (out) {
@@ -1758,9 +2318,10 @@ function cmdLaws() {
     const res = evaluateTurn({
       claimText: String(claim.text),
       promptText: prompt && prompt.text ? String(prompt.text) : '',
-      turnEvents,
+      turnEvents: turnEvents.slice(0, turnEvents.indexOf(claim)),
       laws: active,
       strictProof,
+      claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1',
       priorEvents: sessionReceipts ? priorTurnEvents(events, turnId) : null, // G1 (LD416)
       contentReader: reader, // GATE3b (LD416)
       admissions, // G3, G4 (LD416)
@@ -1807,11 +2368,17 @@ function cmdLaws() {
 }
 
 function cmdAgents() {
-  console.log('Supported agents (use with: orunmila install --agent <id>):\n');
+  // AS4b: not every agent listed is supported (two have no hooks); each line says how far.
+  console.log('Agents Orunmila knows (use with: orunmila install --agent <id>):\n');
+  const { supportOf } = require('../src/capture/support');
   for (const a of listAgents()) {
     const adapter = getAdapter(a.id);
-    console.log(`  ${a.id.padEnd(12)} ${a.label}  (config: ${adapter.config.dir}/${adapter.config.file})`);
+    // AS4: an agent with no hooks has no config Orunmila writes; AD3: each line says how far the adapter is supported.
+    // N3: an agent whose hooks go in the user's file says so (~/), whichever folder install runs in.
+    const where = adapter.hookless ? 'no hooks: orunmila watch-fs records its file changes' : `config: ${adapter.userConfig ? '~/' : ''}${adapter.config.dir}/${adapter.config.file}`;
+    console.log(`  ${a.id.padEnd(12)} ${a.label}  (${where}; ${supportOf(a.id).status})`);
   }
+  console.log('\nHow far each is supported, and what was tested: the support table in docs/START.md.');
 }
 
 // Parse --include (and the --include-text shorthand). Comma-separated.
@@ -1827,17 +2394,15 @@ function parseIncludes() {
   return Array.from(out);
 }
 
-// Look up the agent id captured by the install hooks — best-effort. The
-// event log carries `agent_id` when available; fall back to the most
-// recently installed adapter on disk, then to null.
-function detectAgent() {
+// F10 (Fable's round 3, item 3e): the agent the session's own rows name (`agent`, never a Sentinel's), else the
+// session header's (`header`, the intake's log), else null. Before, it looked for `agent_id` on any row of the whole
+// log, which no row carries, so every session's was null.
+function detectAgent(sessionId, header = null) {
+  let rows = [];
   try {
-    const all = eventlog.readAll();
-    for (let i = all.length - 1; i >= 0; i--) {
-      if (all[i] && all[i].agent_id) return String(all[i].agent_id);
-    }
-  } catch { /* ok */ }
-  return null;
+    rows = eventlog.readSession(sessionId);
+  } catch { /* an unreadable log names no agent; the header still may */ }
+  return require('../src/capture/agents').agentOf(rows, header);
 }
 
 function cmdJson() {
@@ -1865,20 +2430,23 @@ function cmdJson() {
   const oldJson = () => {
     const { reports } = loadReportsForRead(sessionId);
     const events = eventlog.readSession(sessionId);
-    return renderJson({ sessionId, agent: detectAgent(), reports, events, turn, include, redactOpts: { home, root: process.cwd() } });
+    return renderJson({ sessionId, agent: detectAgent(sessionId), reports, events, turn, include, redactOpts: { home, root: process.cwd() } });
   };
   const oduJson = () => {
     const { feedbackFromOdu } = require('../src/opon/feedback/from-odu');
     const { sessionFolderName } = require('../src/opon/intake/paths');
     const file = path.join(eventlog.dataDir(), 'sessions', sessionFolderName(sessionId), 'odu.jsonl');
     if (!fs.existsSync(file)) {
-      console.error(`No odù log for session ${sessionId} (${file}): the intake writes one only with ORUNMILA_OPON_LIVE=1.`);
+      console.error(`No odù log for session ${sessionId} (${file}): the intake writes one with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1.`);
       process.exit(1);
     }
     // F7 (LD248): the old path's generated_at is its latest event's time; here, the latest observed_at of the raw log beside
     // the odù log. F15 (LD287): read a line at a time, never as one string (a raw log can pass V8's longest, about 512 MB).
-    const generatedAt = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ? require('../src/verify/session').latestObservedAt(path.dirname(file)) : null;
-    return feedbackFromOdu({ sessionId, agent: detectAgent(), oduText: fs.readFileSync(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
+    // F12, F13, HR6 (LD454, LD455, LD458): the agent as the verdicts' feedback names it: the old log's rows, else the session
+    // header, the raw log's first record. One chain-checked read (rawSummary) gives both that and the latest observed_at,
+    // so a header whose own line the check refuses names no agent.
+    const { header, latest: generatedAt } = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ? require('../src/verify/session').rawSummary(path.dirname(file)) : { header: null, latest: null };
+    return feedbackFromOdu({ sessionId, agent: detectAgent(sessionId, header), oduText: fs.readFileSync(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
   };
   // BB9 (LD273): the verdicts' feedback with ORUNMILA_FEEDBACK_FROM_VERDICTS=1, in the same 1.0 shape; with --side-by-side, beside the old path's.
   const fromVerdicts = process.env.ORUNMILA_FEEDBACK_FROM_VERDICTS === '1' || fallback;
@@ -1890,7 +2458,7 @@ function cmdJson() {
     const raw = checkLog(dir, 'raw');
     const oduFile = path.join(dir, 'odu.jsonl');
     if (!raw.ok || !fs.existsSync(oduFile)) {
-      console.error(`No verified raw log and odù log for session ${sessionId} in ${dir}: the verdicts' feedback needs both (ORUNMILA_OPON_LIVE=1).`);
+      console.error(`No verified raw log and odù log for session ${sessionId} in ${dir}: the verdicts' feedback needs both, and the intake writes the odù log with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1.`);
       process.exit(1);
     }
     const recs = raw.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec);
@@ -1907,7 +2475,7 @@ function cmdJson() {
       verdictText = j.text;
     } else verdictText = fs.readFileSync(vFile, 'utf8');
     const generatedAt = recs.reduce((a, r) => (typeof r.observed_at === 'string' && (a === null || r.observed_at > a) ? r.observed_at : a), null);
-    return feedbackFromVerdicts({ sessionId, agent: detectAgent(), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, generatedAt, turn, include, redactOpts: { home, root: process.cwd() } });
+    return feedbackFromVerdicts({ sessionId, agent: detectAgent(sessionId, recs[0]), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, generatedAt, turn, include, redactOpts: { home, root: process.cwd() } });
   };
   let json;
   if (both) {
@@ -1940,7 +2508,7 @@ function cmdFeedback() {
   if (!events.length && sessionLogDir(sessionId)) process.stderr.write(`This session is only in its session log, and feedback reads the old event log, so it has no cases here. The same cases from its verdicts: ORUNMILA_FEEDBACK_FROM_VERDICTS=1 orunmila json --session ${sessionId}\n`);
   const { file, payload } = feedback.writeFeedback({
     sessionId,
-    agent: detectAgent(),
+    agent: detectAgent(sessionId),
     reports,
     events,
     dir,
@@ -2499,7 +3067,7 @@ async function cmdJudge() {
   const raw = checkLog(dir, 'raw');
   if (!raw.ok) return refuse(`not judged: the raw log of ${id} is missing or does not verify (orunmila verify ${dir})`);
   const oduFile = path.join(dir, 'odu.jsonl');
-  if (!fs.existsSync(oduFile)) return refuse(`not judged: session ${id} has no odù log (the intake writes one only with ORUNMILA_OPON_LIVE=1)`);
+  if (!fs.existsSync(oduFile)) return refuse(`not judged: session ${id} has no odù log (the intake writes one only with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1)`);
   const file = path.join(dir, 'verdict.jsonl');
   let prior = [];
   if (fs.existsSync(file)) {
@@ -2676,12 +3244,30 @@ const COMMANDS = {
 // process.exit drops what it has not taken: the help (8.5 KB) reached its reader without its last lines. The exit code is
 // set, and the process ends once stdout has taken it all.
 const HELP = cmd === '--help' || cmd === '-h' || cmd === 'help';
+// HP1 (LD464; O, 2026-12-07: "why is orunmila install --help installing orunmila?"): a command followed by --help or -h
+// prints its own lines of the usage and runs nothing, so it writes nothing. Before, every command ran: install --help
+// installed, update --help asked the registry, watch --help watched. No command reads either flag itself.
+const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help' || a === '-h');
+
+/** HP1: the lines of the usage that start `  orunmila <name>`, each with the indented lines that continue it. */
+function usageOf(usage, name) {
+  const out = [];
+  let on = false;
+  for (const line of usage.split('\n')) {
+    if (line.startsWith('  orunmila ')) on = line.slice('  orunmila '.length).split(' ')[0] === name;
+    else if (!line.startsWith('   ')) on = false;
+    if (on) out.push(line);
+  }
+  return `Usage:\n${out.join('\n')}\n\nNothing was run. Every command: orunmila --help. Every switch and limit: docs/GUIDE.md`;
+}
+
 if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
   console.log(require('../package.json').version);
-} else if (!cmd || HELP || !COMMANDS[cmd]) {
+} else if (!cmd || HELP || !COMMANDS[cmd] || ASKS_HELP) {
   // R3-8 (2026-12-02): asking for help is not an error. `--help`, `-h` and `help` print the usage and exit 0, as most
   // tools do; an unknown command prints it and exits 1.
-  console.log(`orunmila - claim-vs-reality verification for AI coding agents
+  const USAGE = `orunmila - claim-vs-reality verification for AI coding agents
+(a claim-reality gap is where what an agent claimed and what the record shows differ: what differs, not why)
 
 Usage: orunmila <command> [options]
 
@@ -2694,9 +3280,17 @@ THREE LENSES, installed separately (orunmila lenses — which do I have?):
 
 Install
   orunmila install [--agent ID] [--global]        the Stain Map alone (default agent: claude-code)
+  orunmila install --claude-version X.Y.Z | unknown
+                                                  the Claude Code version, where claude is not on PATH: StopFailure,
+                                                  Interrupt and the recorder's 26 events are written only for a
+                                                  version that has them
+  orunmila install --allow-older                  install over a home that runs a newer Orunmila (refused without it):
+                                                  every project on the home moves back to this copy
   orunmila install --with-gate [--agent ID]       both lenses, for claude-code or cursor (--with-laws is the original spelling)
   orunmila install --gate-only                    add the Closeout Gate to an existing Stain Map install
-  orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first)
+  orunmila install --intake                       send the Stain Map's hook payloads to the intake too (claude-code; start
+                                                  it first); StopFailure and Interrupt by the Claude Code version, as
+                                                  above; the recorder's 26 are not sent
   orunmila install --with-judge | --without-judge  the Babaláwo on or off (from the intake's next start)
   orunmila install --with-updates | --without-updates  the daily update check on or off (a plain install turns it on; orunmila update by hand, always)
   orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one
@@ -2709,17 +3303,21 @@ Install
   orunmila uninstall [--agent ID] [--global]      take Orunmila's own hooks out of every agent's config here (or one agent's),
                                                   saying what it removed; every other hook and all recorded data kept
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now
-  orunmila agents                                 list supported agents and their config locations
+  orunmila agents                                 every agent Orunmila knows and its config location,
+                                                  and whether each is supported or experimental
   orunmila --version                              the installed version
   orunmila --help                                 this text (exit 0)
+  orunmila <command> --help                       that command's own lines of this text; it runs nothing (exit 0)
 
-The Stain Map — read what happened
+The Stain Map — read what the record shows
   orunmila trail [--session ID] [--out path] [--archive STAMP] [--no-redact-home]
-                                                  THE REPORT: complete trail (the glove) + lineage + stains
+                                                  THE REPORT: recorded trail (the glove) + lineage + stains
   orunmila trail --json [--facts-only] [--session ID] [--out path]
                                                   machine-readable trail; --facts-only drops the inferred lineage layer
   orunmila trail --json --marks [--facts-only] [--session ID]
                                                   the same, from the intake's session log: both witnesses on every row
+                                                  (each trail exits 1 when the record is broken, as verify does;
+                                                  what it finds never changes the exit code)
   orunmila report [--session ID] [--turn ID] [--archive STAMP]   terminal stain report (live, or a pinned snapshot)
   orunmila html [--session ID] [--out path] [--archive STAMP]    the old mismatch-only page (report --verdicts --html replaces it; removed no sooner than 2.0.0)
   orunmila json [--session ID] [--turn ID] [--include claim_text]   per-turn stain output (schema_version 1.0)
@@ -2771,7 +3369,8 @@ Both lenses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify proves the record)
 
-Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: review/ISSUES.md
-`);
-  process.exitCode = cmd && !HELP ? 1 : 0;
+Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md
+`;
+  console.log(ASKS_HELP ? usageOf(USAGE, cmd === 'glove' ? 'trail' : cmd) : USAGE);
+  process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;
 } else COMMANDS[cmd]();

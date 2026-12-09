@@ -5,7 +5,8 @@
 /**
  * src/opon/intake/launch-agent.js — the per-user launch agent that keeps one
  * intake running (slice LA, LD143; design D-I 4.1: started by a per-user launch
- * agent until Phase 5's separate user). macOS only; on any other platform every
+ * agent; output 1 has no separate user: LD257, LD261, LD366). macOS only; on
+ * any other platform every
  * action refuses and says so (Linux's per-user service is not built).
  *
  *   plistFor({ node, script, home, env })   the property list, as text

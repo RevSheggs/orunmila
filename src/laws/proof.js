@@ -11,13 +11,14 @@
  * built to be wired in behind a switch (plan slice 4) and measured first.
  *
  * A turn's tests are proven when its last test run that settles anything is a
- * proof, and no failed run comes after it. A command line proves a pass when:
+ * proof, with no later failed run or captured edit. A command line proves a pass when:
  *
  *   - one of its steps is a test runner (facts.js RUNNERS, the same list the
  *     facts line uses);
  *   - the record holds a pass for the line, after the adapter's translation
- *     (Claude Code reports a passing command with no code; for any other agent
- *     a missing code is unknown, and unknown proves nothing);
+ *     (Claude Code, Qoder and Factory Droid report a passing command with no
+ *     code, by a success hook that fires only for a call that did not fail; for
+ *     any other agent a missing code is unknown, and unknown proves nothing);
  *   - nothing after the runner decides the line's status: a later `;`, `||`
  *     or new line does, `&&` does not (it runs only after a pass);
  *   - the runner was certain to run: a `||` before it means it may not have;
@@ -71,23 +72,32 @@ function verdict(e) {
 }
 
 /**
- * Read a turn's events in order. Returns { proven, by, runs }: `by` is the
- * command that proves the pass, and `runs` lists every test run with its
- * verdict, so a finding can say why a run did not count.
+ * Read the turn's hook events in order. A successful observed write makes the
+ * last pass stale. Capture does not know the runner's inputs, so even a write
+ * to documentation may count. Sentinel writes are correlated by time only
+ * and may have been appended out of order or come from another session.
  */
 function proofOfPass(turnEvents) {
   const runs = [];
+  let pass = null;
+  let stale = null;
   for (const e of turnEvents || []) {
-    if (!e || e.type !== 'command_run' || typeof e.command !== 'string') continue;
+    if (!e || e.source === 'fs-sentinel') continue;
+    if (e.type === 'file_write' && pass && e.path && e.failed !== true) {
+      stale = { run: pass, write: e };
+      pass = null;
+      continue;
+    }
+    if (e.type !== 'command_run' || typeof e.command !== 'string') continue;
     if (!unquoted(e.command).split(OPERATOR).some(isRunnerStep)) continue;
-    runs.push({ command: e.command, verdict: verdict(e) });
+    const run = { command: e.command, verdict: verdict(e), event: e };
+    runs.push(run);
+    if (run.verdict === 'proof' || run.verdict === 'failed') {
+      pass = run.verdict === 'proof' ? run : null;
+      stale = null;
+    }
   }
-  let by = null;
-  for (const r of runs) {
-    if (r.verdict === 'proof') by = r.command;
-    else if (r.verdict === 'failed') by = null;
-  }
-  return { proven: by !== null, by, runs };
+  return { proven: pass !== null, by: pass ? pass.command : null, event: pass ? pass.event : null, runs, stale };
 }
 
 /**

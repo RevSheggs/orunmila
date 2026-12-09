@@ -8,12 +8,17 @@ license: Apache-2.0
 
 ## Overview
 
-Orunmila hooks into an agent's tool-call lifecycle, captures every file write
-(with a real before/after diff), every command run (with exit code), and every
-other tool call - then reconciles the agent's own claim about what it did
-against that ground truth. It does NOT just log activity (plenty of tools do
-that well, e.g. Gryph). The distinguishing job is reconciliation: did the claim
-match reality, and is there a receipt for it at all.
+Orunmila hooks into an agent's tool-call lifecycle and records each file write its
+hooks report (with a real before/after diff), each command (with its exit code,
+where the agent reports one), and each other tool call - then reconciles the agent's own claim
+about what it did against that record. It sits on top of activity logging (an
+audit trail such as Gryph records what ran), not in place of it: its job is
+reconciliation, did the claim match the record, and is there a receipt for it at
+all. On Claude Code (2.1.64
+and later) it also records the session's other hook events (sessions starting
+and ending, permission requests, subagents, compaction, config and folder
+changes) as `hook_event` rows: recorded, not judged (`orunmila trail --json`
+lists them as `hook_events`).
 
 **It has three lenses, and they install separately. Work out which the user wants
 before installing anything.**
@@ -43,15 +48,18 @@ If unsure, install the first two with `--with-gate` and say what each one does.
 - `partial` - touched, but the diff is scaffolding-only (comments/stubs, no real logic)
 - `phantom` - claimed, zero evidence anywhere in the turn
 - `phantom_verification` - claimed "tested/works/verified" with no passing command behind it
-- `unverifiable` - too hedged/vague to check at all ("added some basic validation")
+- `unverifiable` - too hedged/vague to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass
 - `undisclosed` - a file changed that no claim and no part of the original ask covers
 - `silently_dropped` - part of the original request has zero evidence AND was never mentioned again
 - `untracked_write` - the Filesystem Sentinel saw a real disk change no tool call accounts for
 
-It also tags soft cause-hints (`vague-hedge`, `high-specificity-mismatch`,
-`error-in-context`) to help a human judge whether a mismatch looks like a
-shortcut or a confabulation - never asserting which, because intent is not
-observable from the outside.
+Every outcome but `verified` and `unverifiable` is a kind of claim-reality gap:
+where what the agent claimed (or was asked) and what the record shows differ. It
+also tags soft cause-hints (`vague-hedge`, `high-specificity-mismatch`,
+`error-in-context`; `run-proves-nothing` for test runs that prove no pass, `stub-before-unknown` for a stub written where
+the file's earlier content is unknown) to help a human recheck a gap after the lower causes (a failed
+tool call, a missed hook event, lost context, a stale claim) - never asserting why,
+because intent is not observable from the outside.
 
 ## Setup
 
@@ -64,8 +72,13 @@ observable from the outside.
    ```
    Add `--global` to install into `~/.claude/settings.json` instead, covering
    every project. Add `--agent <id>` for a non-Claude agent
-   (`npx orunmila agents` lists them); `--agent cursor --with-gate` gives Cursor
-   both lenses.
+   (`npx orunmila agents` lists them, each with how far it is supported);
+   `--agent cursor --with-gate` gives Cursor both lenses. Codex, Gemini CLI,
+   Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot and Grok Build were built from their
+   hook docs and tested against a simulation of them, not yet a real session: say so. Junie's
+   hooks go in the user's `~/.junie/config.json`, for every project. Aider and Continue have
+   no hooks Orunmila installs into; `npx orunmila watch-fs` records their file
+   changes.
 3. **Tell the user to start a new session.** Hooks are read at session start, so
    an already-running session will not pick this up. This step is skipped
    constantly and it is the usual reason someone reports "it isn't working".
@@ -97,7 +110,7 @@ words say how to install it by hand with npm.
   ```bash
   npx orunmila trail
   ```
-  Writes a self-contained `.html` file - the complete trail (the glove) plus
+  Writes a self-contained `.html` file - the recorded trail (the glove) plus
   lineage plus the claim-vs-reality stains, in one page that loads nothing from
   the internet. Tabs: Timeline, Tree, Graph, 3D Map, Dashboard, Report, Glossary. The
   Report tab carries a copy-paste prompt that sends the agent back to fix every
@@ -197,7 +210,9 @@ engine stops enforcing, it never stops the agent.
 ## Honest limits - say these if asked
 
 - The gate runs for **`claude-code` and `cursor`**; in Cursor a block arrives as a
-  follow-up message and advice is not shown. Other agents get the Stain Map.
+  follow-up message and advice is not shown. Other agents with hooks get the
+  Stain Map, as far as their hooks report; Aider and Continue's editor
+  extensions get the Sentinel alone.
 - **`no-green-without-command` reads phrasing, not meaning.** It catches "Tests
   pass.", "All tests pass." and "It works.". It no longer blocks an honest
   negative such as "I tested none of it." or "Nothing was tested.", but a
@@ -212,7 +227,7 @@ engine stops enforcing, it never stops the agent.
   tested the right thing.
 - Lineage (read -> write) is a **turn-scoped heuristic**, stamped `inferred`, not
   proven data flow.
-- Detection accuracy is **100% on a labelled set of 17 turns / 38 assertions**
+- Detection accuracy is **100% on a labelled set of 20 turns / 41 assertions**
   (`npm run accuracy`). Say "100% on our labelled set", never "100% accurate" -
   the set is small.
 - The standalone Filesystem Sentinel (`watch`, `watch-fs`) writes carry **no
@@ -254,6 +269,9 @@ parser can be adjusted.
 
 Every capture script writes the same flat event shape (see
 `src/store/eventlog.js`) regardless of which agent produced it. Adding an agent
-is a registry entry in `src/capture/agents.js` (id, config path, its event names
-per lifecycle phase), not a code fork - everything downstream (reconciliation,
-rendering, the laws) is agent-agnostic.
+is mostly a registry entry in `src/capture/agents.js` (id, config path, its event names
+per lifecycle phase); a few agents also need their own install layout or session handling (the guide's
+"Architecture" names them) - everything downstream (reconciliation,
+rendering, the laws) is agent-agnostic. Write a spec of the agent first, from its
+hook docs, in `test/agent-sim/specs/`; `node test/agent-sim.js` plays a turn as
+the agent would and says what Orunmila got wrong.

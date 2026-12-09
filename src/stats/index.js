@@ -17,9 +17,10 @@
 const fs = require('fs');
 const path = require('path');
 const { readAll, dataDir, TYPES } = require('../store/eventlog');
+const { agentOf } = require('../capture/agents');
 
 // --- outcome weights for the reliability score ---
-// A single 0-100 number that answers "how much can I trust this agent's claims?"
+// A single 0-100 number: how much of this agent's claims the record backs.
 // Verified = full credit, partial = half, everything stained = zero or negative.
 const OUTCOME_WEIGHT = {
   verified: 1.0,
@@ -47,11 +48,10 @@ function loadAllReports() {
   return reports;
 }
 
+// F10 (Fable's round 3): the agent the session's rows name, never a Sentinel row's `fs-sentinel` (before, the first
+// row with any `agent`, so a session whose record opened on a Sentinel row was counted under the Sentinel).
 function agentForSession(sessionId, eventsBySession) {
-  const events = eventsBySession.get(sessionId);
-  if (!events || !events.length) return 'unknown';
-  const agentEvent = events.find((e) => e.agent);
-  return agentEvent ? agentEvent.agent : 'unknown';
+  return agentOf(eventsBySession.get(sessionId)) || 'unknown';
 }
 
 function toolProfile(events) {
@@ -141,8 +141,10 @@ function computeStats() {
     eventsBySession.get(sid).push(e);
   }
 
+  // F6 (Fable's round 2, N2): the recorder's rows are events too, but no claim is judged against them; say how many.
+  const recordedEvents = allEvents.filter((e) => e.type === TYPES.HOOK_EVENT).length;
   const reports = loadAllReports();
-  if (!reports.length) return { agents: [], totalSessions: 0, totalTurns: 0, totalEvents: allEvents.length };
+  if (!reports.length) return { agents: [], totalSessions: 0, totalTurns: 0, totalEvents: allEvents.length, recordedEvents };
 
   const agents = aggregate(reports, eventsBySession);
   return {
@@ -150,6 +152,7 @@ function computeStats() {
     totalSessions: new Set(reports.map((r) => r.session_id)).size,
     totalTurns: reports.length,
     totalEvents: allEvents.length,
+    recordedEvents,
   };
 }
 
@@ -158,11 +161,13 @@ function formatStats(stats) {
 
   if (!stats.agents.length) {
     lines.push('No reconciled sessions yet. Run an agent with orunmila hooks installed, then check back.');
+    // F9 (Fable's round 3): events held with no reconciled turn, recorded hook events among them, are still counted.
+    if (stats.totalEvents) lines.push(`Events captured: ${stats.totalEvents}${stats.recordedEvents ? ` (${stats.recordedEvents} of them recorded hook events)` : ''}`);
     return lines.join('\n');
   }
 
   lines.push(`=== orunmila cross-agent statistics ===\n`);
-  lines.push(`Sessions: ${stats.totalSessions}  |  Turns: ${stats.totalTurns}  |  Events: ${stats.totalEvents}\n`);
+  lines.push(`Sessions: ${stats.totalSessions}  |  Turns: ${stats.totalTurns}  |  Events: ${stats.totalEvents}${stats.recordedEvents ? ` (${stats.recordedEvents} of them recorded hook events)` : ''}\n`);
 
   for (const a of stats.agents) {
     const o = a.outcomes;
@@ -219,7 +224,8 @@ function formatStats(stats) {
     lines.push('');
   }
 
-  lines.push('Sample sizes shown. Statistical significance requires 30+ turns per agent.');
+  // GS (1.2.0): what the figures are, not a rule of thumb printed as a fact.
+  lines.push('Counts, with the sample sizes shown; no significance test is run, so with few turns a difference between agents may be chance.');
   return lines.join('\n');
 }
 

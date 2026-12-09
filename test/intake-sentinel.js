@@ -18,7 +18,7 @@ const SRC = path.join(__dirname, '..', 'src');
 const KEY = crypto.randomBytes(32);
 const sha = (buf) => 'sha256:' + crypto.createHash('sha256').update(buf).digest('hex');
 
-function setup({ releaseMs, sentinelMaxPending } = {}) {
+function setup({ releaseMs, sentinelMaxPending, sentinelDebounceMs, watchRows } = {}) {
   const home = fs.realpathSync(tmpDir());
   const root = fs.realpathSync(tmpDir());
   const router = createRouter({
@@ -32,6 +32,8 @@ function setup({ releaseMs, sentinelMaxPending } = {}) {
     sentinel: true,
     releaseMs,
     sentinelMaxPending,
+    sentinelDebounceMs,
+    watchRows,
   });
   const dirOf = (id) => path.join(home, 'sessions', id);
   const marks = (id) => checkLog(dirOf(id), 'raw').records.map((r) => r.rec).slice(1);
@@ -315,6 +317,431 @@ it('R3c-1: health(root) says how many folders the watch holds, how many paths wa
   } finally {
     s.stop();
     rmrf(root);
+  }
+});
+
+// SG1 (the Sentinel stop-gap experiment, 2026-12-07, research/sentinel-stop-gap-2026-12-07/; O: "When the intake is
+// stopped, a write from its last split second is dropped. It should be recorded first."): close() cleared every path
+// still waiting out its debounce without recording it. A stop now records each one first, and the router does it before
+// each session's watch row says the watch exited; the server lets file events already queued reach the Sentinel first.
+it('SG1: a Sentinel stopped with a change still in its debounce records the change first', async () => {
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const { unifiedDiff } = require('../src/reconcile/difftool');
+  const root = fs.realpathSync(tmpDir());
+  const out = [];
+  const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: KEY, diffOf: unifiedDiff, emit: (r, m) => out.push(m), debounceMs: 2000 });
+  try {
+    s.watch(root, 1 << 20);
+    assert.ok(await awaitWatching(root, () => s.health(root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    assert.ok(await until(() => s.health(root).pending === 0, 15000), 'the probes drained');
+    out.length = 0;
+    fs.writeFileSync(path.join(root, 'last.txt'), 'last\n');
+    assert.ok(await until(() => s.health(root).pending > 0, 15000), 'the change is waiting out its debounce');
+    s.stop();
+    const m = out.find((x) => x.source === 'sentinel' && x.target.path === 'last.txt');
+    assert.ok(m, 'recorded at the stop: ' + JSON.stringify(out));
+    assert.strictEqual(m.says, 'created');
+    assert.strictEqual(m.detail.fingerprint, sha(Buffer.from('last\n')));
+    assert.deepStrictEqual(s.roots(), [], 'and the watch closed');
+  } finally {
+    s.stop();
+    rmrf(root);
+  }
+});
+
+it("SG1: the router's stop records a pending change in the session's log before the watch row says the watch exited", async () => {
+  const t = setup({ sentinelDebounceMs: 2000, watchRows: true });
+  try {
+    open(t, 'sg1');
+    assert.ok(await awaitWatching(t.root, () => t.router.watchHealth(t.root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    assert.ok(await until(() => t.router.watchHealth(t.root).pending === 0, 15000), 'the probes drained');
+    fs.writeFileSync(path.join(t.root, 'last.txt'), 'last\n');
+    assert.ok(await until(() => t.router.watchHealth(t.root).pending > 0, 15000), 'the change is waiting out its debounce');
+    t.router.stop('stopped right after a write');
+    const ms = t.marks('sg1');
+    const at = ms.findIndex((m) => m.source === 'sentinel' && m.target.path === 'last.txt');
+    const exited = ms.findIndex((m) => m.target && m.target.kind === 'process' && m.target.name === 'sentinel' && m.says === 'exited');
+    assert.ok(at >= 0, 'recorded: ' + JSON.stringify(ms.map((m) => [m.source, m.says, m.target && m.target.path])));
+    assert.ok(exited > at, `before the watch exited (${at}, ${exited})`);
+    assert.strictEqual(verifySession(t.dirOf('sg1')).ok, true);
+  } finally {
+    rmrf(t.home);
+    rmrf(t.root);
+  }
+});
+
+it("SG1: the intake server's stop lets a file event already queued reach the Sentinel, so a write made just before the stop is recorded", async () => {
+  const { createServer } = require('../src/opon/intake/server');
+  const t = setup({ watchRows: true });
+  const server = createServer({ home: t.home, router: t.router, stopSettleMs: 1000 });
+  try {
+    const started = await server.start();
+    assert.strictEqual(started.ok, true, JSON.stringify(started));
+    open(t, 'sg1s');
+    assert.ok(await awaitWatching(t.root, () => t.router.watchHealth(t.root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    assert.ok(await until(() => t.router.watchHealth(t.root).pending === 0, 15000), 'the probes drained');
+    fs.writeFileSync(path.join(t.root, 'last.txt'), 'last\n');
+    await server.stop('stopped in the same moment as a write'); // the same tick: the file event is still queued
+    const ms = t.marks('sg1s');
+    const at = ms.findIndex((m) => m.source === 'sentinel' && m.target.path === 'last.txt');
+    const exited = ms.findIndex((m) => m.target && m.target.kind === 'process' && m.target.name === 'sentinel' && m.says === 'exited');
+    assert.ok(at >= 0 && exited > at, `recorded before the watch exited (${at}, ${exited})`);
+  } finally {
+    await server.stop('test over');
+    rmrf(t.home);
+    rmrf(t.root);
+  }
+});
+
+// SG2 end to end (the experiment's 5 s run, research/sentinel-stop-gap-2026-12-07/starve.js): the intake's own thread
+// blocked right after a write, its heartbeat due during the block and run before the file event is delivered. Before,
+// the write's odù sealed with the Sentinel at saw_nothing (R11) and the late Sentinel mark opened an unexplained one (R6).
+it("SG2: a write whose Sentinel mark the intake could only deliver after a 5 s stall of its own thread is one odù, both witnesses saw it; the stall is still named at the closeout", async () => {
+  const home = fs.realpathSync(tmpDir());
+  const root = fs.realpathSync(tmpDir());
+  const router = createRouter({ home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: KEY, hookSettingsFor: () => [], sentinel: true, baseline: true, judge: true, watchRows: true }); // the judge: BB5a names the stall
+  const send = (p) => router.payload({ session_id: 'sg2', cwd: root, transcript_path: path.join(home, 't.jsonl'), ...p }, { channel: 'command' });
+  const pollFor = async (ms, every = 100) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(every)) router.poll();
+  };
+  try {
+    send({ hook_event_name: 'SessionStart', source: 'startup' });
+    send({ hook_event_name: 'UserPromptSubmit', prompt: 'write x.txt' });
+    assert.ok(await awaitWatching(root, () => router.watchHealth(root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    await pollFor(2000); // the probes' marks settle and seal
+    const header = checkLog(path.join(home, 'sessions', 'sg2'), 'raw').records[0].rec;
+    assert.strictEqual(header.config.stall_hold, true, 'the header says the stall rule applies');
+    const file = path.join(root, 'x.txt');
+    const call = { tool_name: 'Write', tool_input: { file_path: file, content: 'hello\n' }, tool_use_id: 'toolu_sg2_1' };
+    send({ hook_event_name: 'PreToolUse', ...call });
+    fs.writeFileSync(file, 'hello\n');
+    send({ hook_event_name: 'PostToolUse', ...call, tool_response: { success: true } });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); // the intake's own thread, busy
+    router.poll(); // the heartbeat due during the block runs before the file event is delivered
+    await pollFor(2000);
+    send({ hook_event_name: 'Stop' });
+    send({ hook_event_name: 'SessionEnd', reason: 'exit' });
+    await pollFor(6000, 200); // the lag grace, then the closeout
+    const dir = path.join(home, 'sessions', 'sg2');
+    const odus = fs.readFileSync(path.join(dir, 'odu.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.record === 'odu' && o.target && o.target.kind === 'file' && o.target.path === 'x.txt');
+    assert.deepStrictEqual(odus.map((o) => [o.witness_status.glove.status, o.witness_status.sentinel.status, o.attribution, o.conflicts.map((c) => c.kind)]), [['saw', 'saw', 'explained', []]]);
+    const raw = checkLog(dir, 'raw').records.map((r) => r.rec);
+    assert.ok(raw.some((m) => m.says === 'gap' && m.detail && /^no record for [0-9]+ ms while the intake held this session/.test(m.detail.lost)), 'the closeout still names the stall');
+    assert.strictEqual(verifySession(dir).ok, true, verifySession(dir).words);
+  } finally {
+    router.stop('test over');
+    rmrf(home);
+    rmrf(root);
+  }
+});
+
+// SG2c (the close-out cold verify of 61122f6, 2026-12-07): the same stall, but a hook's payload is the first thing the
+// intake handles after it, before its heartbeat runs. Before, that mark moved time across the hole and sealed the write's
+// odù (the stall rule needs the intake's own tick), so the one write split in two again (R11, R6).
+it("SG2c: when a hook's payload is the first thing the intake handles after a 5 s stall of its own thread, the tick it owed comes first, and the write is still one odù", async () => {
+  const home = fs.realpathSync(tmpDir());
+  const root = fs.realpathSync(tmpDir());
+  const router = createRouter({ home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: KEY, hookSettingsFor: () => [], sentinel: true, baseline: true, judge: true, watchRows: true });
+  const send = (p) => router.payload({ session_id: 'sg2c', cwd: root, transcript_path: path.join(home, 't.jsonl'), ...p }, { channel: 'command' });
+  const pollFor = async (ms, every = 100) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(every)) router.poll();
+  };
+  try {
+    send({ hook_event_name: 'SessionStart', source: 'startup' });
+    send({ hook_event_name: 'UserPromptSubmit', prompt: 'write x.txt' });
+    assert.ok(await awaitWatching(root, () => router.watchHealth(root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    await pollFor(2000);
+    const file = path.join(root, 'x.txt');
+    const call = { tool_name: 'Write', tool_input: { file_path: file, content: 'hello\n' }, tool_use_id: 'toolu_sg2c_1' };
+    send({ hook_event_name: 'PreToolUse', ...call });
+    fs.writeFileSync(file, 'hello\n');
+    send({ hook_event_name: 'PostToolUse', ...call, tool_response: { success: true } });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); // the intake's own thread, busy
+    send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'true' }, tool_use_id: 'toolu_sg2c_2' }); // before any heartbeat
+    await pollFor(2000);
+    send({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'true' }, tool_use_id: 'toolu_sg2c_2', tool_response: { stdout: '', stderr: '', interrupted: false } });
+    send({ hook_event_name: 'Stop' });
+    send({ hook_event_name: 'SessionEnd', reason: 'exit' });
+    await pollFor(6000, 200);
+    const dir = path.join(home, 'sessions', 'sg2c');
+    const raw = checkLog(dir, 'raw').records.map((r) => r.rec);
+    const bash = raw.findIndex((m) => m.cause_hint === 'toolu_sg2c_2');
+    assert.ok(bash > 0 && raw[bash - 1].says === 'tick' && raw[bash - 1].source === 'process' && !raw[bash - 1].target, 'the owed tick is written before the hook\'s mark: ' + JSON.stringify(raw.slice(Math.max(0, bash - 2), bash + 1).map((m) => [m.source, m.says])));
+    const odus = fs.readFileSync(path.join(dir, 'odu.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.record === 'odu' && o.target && o.target.kind === 'file' && o.target.path === 'x.txt');
+    assert.deepStrictEqual(odus.map((o) => [o.witness_status.glove.status, o.witness_status.sentinel.status, o.attribution, o.conflicts.map((c) => c.kind)]), [['saw', 'saw', 'explained', []]]);
+    assert.ok(raw.some((m) => m.says === 'gap' && m.detail && /^no record for [0-9]+ ms while the intake held this session/.test(m.detail.lost)), 'the closeout still names the stall');
+    assert.strictEqual(verifySession(dir).ok, true, verifySession(dir).words);
+  } finally {
+    router.stop('test over');
+    rmrf(home);
+    rmrf(root);
+  }
+});
+
+it('RN-F01: a replaced watched directory captures later edits with both Sentinel entry points', async () => {
+  const { startSentinel } = require('../src/capture/fs-sentinel');
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const { readAll } = require('../src/store/eventlog');
+  for (const mode of ['standalone', 'intake']) {
+    const base = tmpDir();
+    const previous = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = path.join(base, 'home');
+    const root = path.join(base, 'project');
+    const dir = path.join(root, 'src');
+    const file = path.join(dir, 'value.txt');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, 'original\n');
+    const marks = [];
+    const s = mode === 'standalone' ? startSentinel({ root, log: () => {} }) : createSentinels({
+      clock: () => ({ wall: new Date().toISOString(), mono: String(process.hrtime.bigint()) }),
+      key: Buffer.alloc(32, 1), diffOf: require('../src/reconcile/difftool').unifiedDiff, emit: (_root, mark) => marks.push(mark),
+    });
+    if (mode === 'intake') s.watch(root, 1024 * 1024);
+    const rel = 'src/value.txt';
+    const observations = () => mode === 'standalone'
+      ? readAll().filter((e) => e.type === 'file_write' && slash(e.rel_path) === rel)
+        .map((e) => ({ kind: e.change_kind, hash: e.hash_after }))
+      : marks.filter((m) => m.source === 'sentinel' && m.target?.path === rel)
+        .map((m) => ({ kind: m.says === 'deleted' ? 'delete' : 'write', hash: m.detail.fingerprint?.slice(7) }));
+    async function observed(after, predicate, stage) {
+      for (let i = 0; i < 160; i++) {
+        const index = observations().findIndex((row, index) => index > after && predicate(row));
+        if (index >= 0) return index;
+        await sleep(25);
+      }
+      assert.fail(`${mode}: expected ${stage} for ${rel}`);
+    }
+    const writes = (bytes) => {
+      const expected = require('crypto').createHash('sha256').update(bytes).digest('hex');
+      return (row) => row.hash === expected;
+    };
+    try {
+      // RNF01b: the first edit waits until the watch delivers events, as every other Sentinel test here does; fs.watch can
+      // return before the OS delivers them, and under load the edit was lost (2 of 3 loaded runs).
+      const probeRel = (p) => slash(path.relative(root, p));
+      const probeSeen = (p) => (mode === 'standalone' ? readAll().some((e) => e.type === 'file_write' && slash(e.rel_path) === probeRel(p)) : marks.some((m) => m.source === 'sentinel' && m.target?.path === probeRel(p)));
+      assert.ok(await awaitWatching(dir, probeSeen, { everyMs: 300, deadlineMs: 15000 }), `${mode}: the watch is live`);
+      fs.writeFileSync(file, 'normal edit\n');
+      const initial = await observed(-1, writes('normal edit\n'), 'initial edit');
+      fs.rmSync(dir, { recursive: true });
+      const removed = await observed(initial, (row) => row.kind === 'delete', 'deletion');
+      fs.mkdirSync(dir);
+      fs.writeFileSync(file, 'recreated\n');
+      const recreated = await observed(removed, writes('recreated\n'), 'recreated content');
+      fs.writeFileSync(file, 'later edit\n');
+      await observed(recreated, writes('later edit\n'), 'edit after reattachment');
+    } finally {
+      s.stop();
+      if (previous === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = previous;
+      rmrf(base);
+    }
+  }
+});
+
+
+it('RN-F01: a parent deletion notification leaves the child watcher time to report its file', () => {
+  const { EventEmitter } = require('events');
+  const { createWalker } = require('../src/capture/fs-sentinel/walker');
+  const root = tmpDir();
+  const dir = path.join(root, 'src');
+  const file = path.join(dir, 'value.txt');
+  const calls = new Map();
+  const seen = [];
+  const originalWatch = fs.watch;
+  const originalStat = fs.statSync;
+  fs.mkdirSync(dir);
+  fs.writeFileSync(file, 'first');
+  // Model immediate reuse of a directory's device and inode.
+  fs.statSync = (entry, ...options) => {
+    const stat = originalStat(entry, ...options);
+    if (entry === dir) Object.assign(stat, { dev: 1, ino: 1, birthtimeMs: 1 });
+    return stat;
+  };
+  fs.watch = (dir, _options, callback) => {
+    const watcher = new EventEmitter();
+    let closed = false;
+    watcher.close = () => { closed = true; watcher.emit('close'); };
+    calls.set(dir, (name) => { if (!closed) callback('rename', name); });
+    return watcher;
+  };
+  const walker = createWalker({ root, isIgnored: () => false, onPath: (p) => seen.push(p), onError: (err) => { throw err; } });
+  try {
+    assert.deepStrictEqual(walker.start(), [file]);
+    const oldChild = calls.get(dir);
+    fs.rmSync(dir, { recursive: true });
+    calls.get(root)('src');
+    calls.get(dir)('value.txt');
+    assert.deepStrictEqual(seen, [dir, file], 'a queued child deletion must still reach the hash store');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(file, 'recreated');
+    calls.get(root)('src');
+    assert.notStrictEqual(calls.get(dir), oldChild, 'a reported deletion invalidates even a recycled directory identity');
+    oldChild('value.txt');
+    assert.deepStrictEqual(seen, [dir, file, file], 'the old watcher retires after reattachment');
+    calls.get(dir)('value.txt');
+    assert.deepStrictEqual(seen, [dir, file, file, file], 'the new watcher reports the next file event');
+  } finally {
+    walker.close();
+    fs.watch = originalWatch;
+    fs.statSync = originalStat;
+    rmrf(root);
+  }
+});
+
+// RN-F01w (the 1.2.0 release's first Windows run, 2026-12-09: RN-F01 failed on all six Windows jobs, "standalone:
+// expected deletion"): on Windows a watched folder's own watch can end, when the folder is removed, before it reports the
+// files in it; only the parent's "src" arrives. Each Sentinel then records the deletion of every file it held under the
+// vanished folder. Modelled here with a watch that never reports the child, so it runs on every OS.
+it('RN-F01w: a removed folder whose own watch reports nothing still records each file it held as deleted, in both Sentinels', async () => {
+  const { EventEmitter } = require('events');
+  const { startSentinel } = require('../src/capture/fs-sentinel');
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const { readAll } = require('../src/store/eventlog');
+  const originalWatch = fs.watch;
+  for (const mode of ['standalone', 'intake']) {
+    const base = tmpDir();
+    const previous = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = path.join(base, 'home');
+    fs.mkdirSync(path.join(base, 'project'));
+    const root = fs.realpathSync(path.join(base, 'project'));
+    const dir = path.join(root, 'src');
+    fs.mkdirSync(path.join(dir, 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'value.txt'), 'original\n');
+    fs.writeFileSync(path.join(dir, 'deep', 'more.txt'), 'more\n');
+    fs.writeFileSync(path.join(root, 'srcfile.txt'), 'a neighbour whose name starts the same\n');
+    const calls = new Map();
+    fs.watch = (d, _options, callback) => {
+      const watcher = new EventEmitter();
+      watcher.close = () => watcher.emit('close');
+      calls.set(d, (name) => callback('rename', name));
+      return watcher;
+    };
+    const marks = [];
+    let s;
+    try {
+      s = mode === 'standalone' ? startSentinel({ root, log: () => {} }) : createSentinels({
+        clock: () => ({ wall: new Date().toISOString(), mono: String(process.hrtime.bigint()) }),
+        key: Buffer.alloc(32, 1), diffOf: require('../src/reconcile/difftool').unifiedDiff, emit: (_root, mark) => marks.push(mark),
+      });
+      if (mode === 'intake') s.watch(root, 1024 * 1024);
+      fs.rmSync(dir, { recursive: true });
+      calls.get(root)('src'); // the only event: the folder's own watch reports nothing
+      await sleep(400);
+      const deleted = mode === 'standalone'
+        ? readAll().filter((e) => e.type === 'file_write' && e.change_kind === 'delete').map((e) => slash(e.rel_path))
+        : marks.filter((m) => m.source === 'sentinel' && m.says === 'deleted').map((m) => m.target.path);
+      assert.deepStrictEqual(deleted.sort(), ['src/deep/more.txt', 'src/value.txt'], `${mode}: each file the folder held, and nothing beside it`);
+    } finally {
+      if (s) s.stop();
+      fs.watch = originalWatch;
+      if (previous === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = previous;
+      rmrf(base);
+    }
+  }
+});
+
+// SG1b, SG2b (Fable's cold check of e7105d7, 2026-12-07): a session's release flushes too, a change that cannot be
+// recorded at the stop is named and the stop goes on, two stops share one, and the stall rule needs the intake's own tick.
+it("SG1b: a session's release records a change still in its debounce in that session's log, before its watch row exits and its release note", async () => {
+  const t = setup({ releaseMs: 2000, sentinelDebounceMs: 30000, watchRows: true });
+  try {
+    open(t, 'sg1r');
+    assert.ok(await awaitWatching(t.root, () => t.router.watchHealth(t.root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    // the probes wait out the long debounce too: write the change, then let the release come
+    fs.writeFileSync(path.join(t.root, 'last.txt'), 'last\n');
+    assert.ok(await until(() => t.router.watchHealth(t.root).pending > 0, 15000), 'the change is waiting out its debounce');
+    await sleep(2100);
+    t.router.poll(); // quiet past releaseMs: released
+    const ms = t.marks('sg1r');
+    const at = ms.findIndex((m) => m.source === 'sentinel' && m.target.path === 'last.txt');
+    const exited = ms.findIndex((m) => m.target && m.target.kind === 'process' && m.target.name === 'sentinel' && m.says === 'exited');
+    const note = ms.findIndex((m) => m.target && m.target.kind === 'process' && m.target.name === 'intake' && m.says === 'exited');
+    assert.ok(at >= 0, 'recorded: ' + JSON.stringify(ms.map((m) => [m.source, m.says, m.target && (m.target.path || m.target.name)])));
+    assert.ok(exited > at && note > exited, `before the watch exited and the release note (${at}, ${exited}, ${note})`);
+    assert.deepStrictEqual(t.router.watching(), [], 'and the watch closed');
+  } finally {
+    t.done();
+  }
+});
+
+it('SG1b: a change that cannot be recorded at the stop is named in a gap, and every other waiting change is still recorded', async () => {
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const { unifiedDiff } = require('../src/reconcile/difftool');
+  const root = fs.realpathSync(tmpDir());
+  const out = [];
+  const diffOf = (a, b, rel) => {
+    if (rel === 'bad.txt') throw new Error('made-up failure');
+    return unifiedDiff(a, b, rel);
+  };
+  const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: KEY, diffOf, emit: (r, m) => out.push(m), debounceMs: 30000 });
+  try {
+    fs.writeFileSync(path.join(root, 'bad.txt'), 'one\n');
+    fs.writeFileSync(path.join(root, 'good.txt'), 'one\n');
+    s.watch(root, 1 << 20);
+    assert.ok(await awaitWatching(root, () => s.health(root).raw > 0, { everyMs: 300, deadlineMs: 15000 }), 'the watch is live');
+    s.stop(); // the probes, recorded
+    out.length = 0;
+    s.watch(root, 1 << 20);
+    fs.writeFileSync(path.join(root, 'bad.txt'), 'two\n');
+    fs.writeFileSync(path.join(root, 'good.txt'), 'two\n');
+    assert.ok(await until(() => s.health(root).pending >= 2, 15000), 'both wait out their debounce');
+    s.stop();
+    const gap = out.find((m) => m.says === 'gap');
+    assert.ok(gap && gap.detail.lost.startsWith('a change to bad.txt still waiting when the watch ended: it could not be recorded (made-up failure)'), JSON.stringify(out));
+    assert.ok(out.some((m) => m.source === 'sentinel' && m.target.path === 'good.txt' && m.says === 'modified'), 'the other change is recorded: ' + JSON.stringify(out));
+    assert.deepStrictEqual(s.roots(), [], 'and the watch closed');
+  } finally {
+    s.stop();
+    rmrf(root);
+  }
+});
+
+it("SG1b: a second stop while the first waits out its settle shares it: one closing note, the same answer; the heartbeat goes on through the wait", async () => {
+  const { createServer } = require('../src/opon/intake/server');
+  const t = setup({});
+  const server = createServer({ home: t.home, router: t.router, stopSettleMs: 1200, pollMs: 10 });
+  try {
+    assert.strictEqual((await server.start()).ok, true);
+    open(t, 'sg1d');
+    t.router.payload({ session_id: 'sg1d', hook_event_name: 'UserPromptSubmit', prompt: 'hold me', cwd: t.root }, { channel: 'command' }); // a mark written: the session is held
+    const [a, b] = await Promise.all([server.stop('first'), server.stop('second')]);
+    assert.ok(a && a === b, 'the same answer: ' + JSON.stringify([a, b]));
+    const notes = t.marks('sg1d').filter((m) => m.target && m.target.kind === 'process' && m.target.name === 'intake' && m.says === 'exited');
+    assert.deepStrictEqual(notes.map((m) => m.detail.reason), ['first'], 'one closing note, the first stop\'s reason');
+    const ticks = t.marks('sg1d').filter((m) => m.source === 'process' && m.says === 'tick' && !m.target);
+    assert.ok(ticks.length >= 1, 'the session ticked while the stop waited (its prompt was the last mark before it)');
+    assert.strictEqual(await server.stop('third'), null, 'once stopped, a stop finds nothing to stop');
+  } finally {
+    await server.stop('test over');
+    rmrf(t.home);
+    rmrf(t.root);
+  }
+});
+
+// SG1c (the close-out cold verify of 61122f6): a second stop during the settle wait was shared, its signal dropped, so a
+// stop no one asked for (TE2) that came while an asked stop settled left no intake_stop tampered mark.
+it("SG1c: a stop by a signal that comes while an asked stop waits out its settle is still recorded: the tampered mark names the signal, before the one closing note", async () => {
+  const { createServer } = require('../src/opon/intake/server');
+  const t = setup({});
+  const server = createServer({ home: t.home, router: t.router, stopSettleMs: 800, pollMs: 10 });
+  try {
+    assert.strictEqual((await server.start()).ok, true);
+    open(t, 'sg1c');
+    t.router.payload({ session_id: 'sg1c', hook_event_name: 'UserPromptSubmit', prompt: 'hold me', cwd: t.root }, { channel: 'command' });
+    await Promise.all([server.stop('asked'), server.stop('stopped by SIGTERM', { signal: 'SIGTERM' })]);
+    const ms = t.marks('sg1c');
+    const stop = ms.findIndex((m) => m.says === 'tampered' && m.detail.what === 'intake_stop');
+    const note = ms.findIndex((m) => m.target && m.target.kind === 'process' && m.target.name === 'intake' && m.says === 'exited');
+    assert.ok(stop >= 0, 'the signal is recorded: ' + JSON.stringify(ms.map((m) => [m.says, m.detail && m.detail.what])));
+    assert.strictEqual(ms[stop].detail.signal, 'SIGTERM');
+    assert.ok(note > stop, 'before the closing note');
+    assert.deepStrictEqual(ms.filter((m) => m.says === 'exited' && m.target && m.target.name === 'intake').map((m) => m.detail.reason), ['asked'], 'one closing note, the first stop\'s reason');
+  } finally {
+    await server.stop('test over');
+    rmrf(t.home);
+    rmrf(t.root);
   }
 });
 

@@ -201,4 +201,16 @@ it('cli: orunmila stats runs without error', () => {
   rmrf(home);
 });
 
+it('GS (the 1.2.0 grid sweep, G3): the closing line says what the figures are, a count with no significance test run, never a rule of thumb as fact', () => {
+  const home = tmpHome();
+  try {
+    seedSession(home, 's1', 'claude-code', [{ id: 't1', prompt: 'do it', summary: { verified: 1 } }]);
+    const text = stats.formatStats(stats.computeStats());
+    const last = text.split('\n').pop();
+    assert.strictEqual(last, 'Counts, with the sample sizes shown; no significance test is run, so with few turns a difference between agents may be chance.');
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll('stats');

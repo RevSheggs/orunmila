@@ -35,7 +35,7 @@ The text of this specification and its schema files are licensed under the Apach
 | `baseline.schema.json` | One line of `baseline.jsonl`, the snapshot of the project at session start; the header's `baseline.fingerprint` covers the file |
 | `odu-header.schema.json` | The odù log's header: its first line, naming the raw log it came from |
 | `odu.schema.json` | The odù record: one real event, reconciled from the marks behind it, with both witnesses' accounts |
-| `verdict-header.schema.json` | The verdict log's header: its first line, naming the odù log line it judged up to and the judge |
+| `verdict-header.schema.json` | The verdict log's header: its first line, holding the hash of the odù log's header it judges, and the judge |
 | `verdict.schema.json` | The verdict record: one verdict on one sealed odù, Clean, Look at this or Violation, with the rule and the marks behind it |
 | `session-verdict.schema.json` | The session verdict: the verdict log's last record, Incomplete, Clean, Look at this or Violation, with its reasons and the law gate's counts |
 | `session-footer.schema.json` | `footer.json`, written at the closeout's end: the last line of the raw, odù and verdict logs by seq and hash |
@@ -44,6 +44,7 @@ The text of this specification and its schema files are licensed under the Apach
 | `updates-header.schema.json` | The update log's header: the first line of `updates.jsonl` in Orunmila's home |
 | `update.schema.json` | One update of Orunmila by itself: from and to, npm's integrity hash, the self-check, whether it switched |
 | `claims-block.md` | The claims block: the fenced `orunmila-claims` block an agent may end a turn with (`changed:`, `proved:`, `not done:`) |
+| `correlating.md` | Joining another tool's record with Orunmila's: what to join on, how to keep the records apart, and what a join cannot show. It adds no format |
 
 ## A session folder
 
@@ -113,5 +114,5 @@ bytes it hashes (`hash-chain.md`), redaction before hashing, and path normalisat
 - **`mono_ns` above 2^53.** JSON numbers are IEEE doubles, so integers are exact only up to 2^53. In nanoseconds that
   is about 104 days of uptime. `mono_ns` is written as a decimal string of the integer, compared as a big integer.
 - **Writes outside the project.** The absolute real path, with `target.outside: true`.
-- **Targets the brief does not shape.** A `renamed` mark carries `detail.from`, the old path. `process` and `claim`
-  targets keep only `kind` until a source that writes them needs more.
+- **Targets the brief does not shape.** A `renamed` mark carries `detail.from`, the old path. A `process` target may carry
+  `name` (`intake`, `closeout` or `sentinel`); a `claim` target carries only `kind`.

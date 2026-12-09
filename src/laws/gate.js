@@ -7,9 +7,11 @@
  *
  * Everything else in src/laws/ reads history. This is the part that speaks
  * while the agent is still working, on the Stop hook, before a turn is allowed
- * to end. It is orunmila's first and only path that can refuse anything, and it
- * is deliberately built OUTSIDE src/capture/, which remains observe-only and
- * exits zero forever. Nothing here changes what the capture layer does.
+ * to end, and it decides whether a turn is refused (Claude Code's Stop hook here;
+ * Cursor's stop hook through src/capture/cursor/law-gate.js, which calls it). It
+ * is deliberately built OUTSIDE src/capture/, whose capture hooks stay
+ * observe-only and exit zero forever (the two law-gate.js hooks there call this
+ * and exit zero too, refusing by their answer). Nothing here changes what the capture layer does.
  *
  * ── What it emits ──────────────────────────────────────────────────────────
  *
@@ -21,9 +23,12 @@
  *                                                     act on, without stopping it
  *
  * Almost everything here takes the SECOND form, and that is the central design
- * decision, made on measurement rather than taste. Only one law —
- * verification_without_command — has proved precise enough to be worth stopping
- * a turn over. The rest are useful as a nudge and unusable as a wall: a false
+ * decision, made on measurement rather than taste. Two laws have proved precise
+ * enough to be worth stopping a turn over, each on its own measurement:
+ * verification_without_command (below) and pattern_read_only (no-grep-as-basis;
+ * its note in packs/canon.json: over 194 real sessions its first cut fired 12
+ * times with about 2 genuine; narrowed to targets written as a path, 12 firings
+ * became 1, the genuine one). The rest are useful as a nudge and unusable as a wall: a false
  * advisory costs the agent a sentence of attention, while a false block costs
  * the whole session, and the agent that learns the gate is usually wrong learns
  * to route around it.
@@ -35,7 +40,7 @@
  * both bare-`tested` matches ("SIDE_NOT_MINE — tested first, wins any
  * overlap"), the false-positive family assert-extractor.js documents. Across
  * the whole canon the evidentiary laws touch 414 of 796 turns, which is why
- * only this one blocks.
+ * the four warn laws advise rather than block.
  *
  * An earlier version of this note quoted "18% of claimed turns" and "8 firings
  * in 1,174 turns, every one genuine", measured over a different corpus (194
@@ -326,6 +331,10 @@ function renderFindings(findings, { blocking }) {
     if (ev.test_runs && ev.test_runs.length) {
       lines.push(`  test runs that prove no pass: ${ev.test_runs.slice(0, 3).join(' | ')}`);
     }
+    if (ev.stale_test_pass) {
+      const { command, path } = ev.stale_test_pass;
+      lines.push(`  earlier pass is stale: ${command} passed before the write to ${path}; rerun the tests on the current state.`);
+    }
     if (f.remedy) lines.push(`  → ${f.remedy}`);
   }
   if (blocking) {
@@ -342,7 +351,7 @@ function renderFindings(findings, { blocking }) {
  * null when there is nothing to say — the overwhelmingly common case, and the
  * one that must cost nothing.
  */
-function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null, lock, budget: budgetGiven, envNotes = [] }) {
+function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, proofEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null, lock, budget: budgetGiven, envNotes = [] }) {
   // With the switch on, the facts line comes first, ahead of any finding, and
   // stands alone on a turn with none. Everything after it is unchanged, and a
   // fault in the facts line drops the line, never a finding.
@@ -369,7 +378,7 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   // G1 (LD416): priorEvents, the session's earlier turns, only with ORUNMILA_GATE_SESSION_RECEIPTS=1 (runGate reads them).
   // GATE3b (LD416): the content reader, only with ORUNMILA_GATE_READ_CONTENT=1.
   // G3, G4 (LD416): admissions, only with ORUNMILA_GATE_ADMISSIONS=1.
-  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null, admissions: admissionsEnabled() });
+  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), proofEvents, receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null, admissions: admissionsEnabled() });
   if (!res.findings.length) {
     onCheck({ findings: [], lawErrors });
     return factsOnly;
@@ -474,6 +483,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
     const promptEvent = turnEvents.find((e) => e.type === 'user_prompt');
     let promptText = promptEvent ? String(promptEvent.text || '') : '';
     let receipts = null;
+    let proofEvents;
     let open = 0; // T66: the turn's tool calls with no outcome in the intake's log yet
     // B9 (LD148), off by default: the turn's receipts and prompts from the
     // intake's marks (open questions 2 and 3); no log for the session, or no
@@ -491,6 +501,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
         turnEvents = t.marks
           .filter((m) => m.source === 'hook' && m.says === 'exited' && m.target && m.target.kind === 'command')
           .map((m) => ({ type: 'command_run', command: String(m.target.text || ''), exit_code: Number.isInteger(m.detail && m.detail.exit_code) ? m.detail.exit_code : null, failed: (m.detail || {}).exit_status === 'fail', stdout_excerpt: String((m.detail || {}).output_excerpt || '') }));
+        if (strictProofEnabled()) proofEvents = require('../opon/gate/receipts').proofEventsFromMarks(t.marks);
       }
     }
 
@@ -501,6 +512,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
       claimText: String(claimText),
       promptText,
       turnEvents,
+      proofEvents,
       sentinelWrites: factsLineEnabled() ? sentinelWritesSince(turnEvents) : [],
       root: root || process.cwd(),
       onCheck: report,

@@ -9,6 +9,530 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-09
+
+A minor release: eight more agents (experimental), Claude Code's other hook events recorded, and Codex, Gemini CLI and
+Antigravity recording again. No command, flag or output field is removed; every change in what one means is below.
+
+### Upgrading from 1.1.x
+
+**What changes**
+
+- **An existing home gets the cap on the refused-variable note (ENV12, below) only at its next `orunmila install`.**
+  `orunmila update` switches the copy the hooks run, but not the starter every hook names
+  (`~/.orunmila/bin/orunmila-start.js`), and the cap lives in the starter.
+- **`orunmila trail` exits 1 when the session's record is broken**, as `orunmila verify` does. Before, it exited 0
+  and, since the fix below, warned. Everything is still written (the JSON, the page, the warning); what the trail finds
+  (a phantom, an untracked write) still never changes its exit code. A script that treated any non-zero exit from
+  `trail` as "Orunmila failed to run" should now read it as "the record is broken" and run `orunmila verify`.
+- **A `/loop` wakeup, a scheduled task, a peer or channel message and a poll event no longer refill the Closeout
+  Gate's block budget** (H6). Claude Code's prompt payload now says who sent each prompt (`source`); where it does,
+  only a message from the user or from a `-p` or Agent SDK program counts as one. Before, any prompt without a
+  `<task-notification>` or `<agent-message>` opening counted, so a wakeup gave the agent a fresh budget. Where the
+  payload names no source, or one Orunmila does not know, the opening-tag rule decides, as before. The intake's
+  prompt marks follow the same rule (`from_human`).
+- **`orunmila install` run again can add two hooks, and take Orunmila's own out of an event your Claude Code lacks.**
+  Before, an install over Orunmila's own hooks added none. Now it adds StopFailure and Interrupt when the Claude Code
+  version it finds has them (`claude --version`, or `--claude-version X.Y.Z`), and takes Orunmila's own entries out of
+  either when the version found lacks it; your own hooks are never touched. With no version known it changes neither,
+  and says how to give one. To get the two new events on an existing install: update, then run `orunmila install`.
+- **`orunmila install` writes up to 26 more hook events** (E3): the recorder, on each Claude Code event the version it
+  finds has (from 2.1.64), each entry `async: true` but PostCompact's, which runs in the foreground: a print-mode
+  `/compact` exits right after it, before a background hook writes its row (HR7). Run again, it adds the recorder where
+  the version now has an event and takes only the recorder's own entries out where it lacks one, and gives an entry an
+  earlier build wrote the `async` this version writes (HR7b: one written before HR7 kept PostCompact in the background);
+  your own hooks and Orunmila's capture hooks are not touched. With no version known it writes none and changes none,
+  and says how to give one. To get them on an existing install: update, then run `orunmila install`. `orunmila
+  uninstall` takes them out with the rest. Only a plain `orunmila install` writes them: `--intake` sends none of the 26
+  to the intake, and `--with-gate` over an existing install leaves that install exactly as it is.
+- **`orunmila install` refuses to move an Orunmila home back to an older version** (F3, Fable's D3): every project on
+  one home runs the one copy `runtime/current` names, so an older copy leaves the hooks a newer one wrote naming
+  scripts it lacks, each failing at every event. Over a home that runs a newer Orunmila, install now writes nothing and
+  exits 1, naming both versions, unless given `--allow-older`. An install by a version before this one cannot be
+  stopped (its own code does not check): one by 1.1.1 or earlier on a home 1.2.0 wired leaves the recorder's 26 hooks
+  failing until `orunmila install` of 1.2.0 or later runs again. `orunmila status` now names that cause, the copy in
+  use, what it lacks and the first version that ships it, where before it blamed a cleared package-runner cache.
+- **`orunmila status`'s `Events captured: N` line, and `orunmila stats`' `Events: N`, can end in ` (M of them recorded
+  hook events)`** when the log holds any. N still counts every event. A script reading the number should read the digits after the colon, not the rest of
+  the line. `orunmila stats` with no reconciled turn now adds `Events captured: N`, with the same ending, after "No
+  reconciled sessions yet" when the log holds any event (F9).
+- **`orunmila install` run again changes the matcher of Orunmila's own PreToolUse hook** from `Write|Edit|MultiEdit` to
+  `Write|Edit|MultiEdit|NotebookEdit`, and says so, so a NotebookEdit's notebook is snapshotted before it changes. Only an
+  entry running Orunmila's `pre-tool-use.js` with exactly the old matcher is changed; one you edited is left as it is.
+- **`orunmila install --intake` now looks up the Claude Code version too**, as a plain install does, and does the same
+  with the two events for the intake: it sends each the version has to the intake (by the command sender), and takes
+  Orunmila's own entries out of either the version lacks, the Stain Map's included. A `--claude-version` that is not a
+  version is refused before anything is written. To get the two events on an existing intake: run
+  `orunmila install --intake` again.
+- **`orunmila status` can exit 1 for a new reason:** an Orunmila hook on an event the Claude Code version it finds does
+  not have (Claude Code checks a settings file's events against its own list, and warns about each event it lacks and
+  skips it: a settings warning). It reads a
+  settings file holding only the intake's hooks too, and names the install that fixes each route.
+- **Codex, Gemini CLI and Antigravity users: run `orunmila install --agent <id>` again** (the agent adapters round,
+  AS1-AS3). Their earlier installs wrote hooks under event names or in a layout the agent does not read, so those
+  sessions recorded nothing, or one prompt a session (Gemini CLI). Install again rewrites Orunmila's own entries and
+  keeps yours. Codex: trust the new hooks with `/hooks`. Gemini CLI with `--global`: the user file is now
+  `~/.gemini/settings.json`; an earlier `~/.gemini/config/settings.json` is not read by Gemini CLI and can be deleted.
+- **`orunmila install --agent aider` and `--agent continue` write nothing** (AS4): Aider has no hooks; Continue's
+  editor extensions have none, and its command-line tool's hooks are in its source but not its docs (AS4b). The hooks
+  file an earlier install wrote was read by nothing. Install names the Sentinel (`orunmila watch-fs`) instead, and
+  says when an earlier install's hooks are still there to take out with `orunmila uninstall --agent <id>`. Continue's
+  command-line tool (cn) reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions,
+  stamped `claude-code` (not yet run).
+- **`orunmila agents` adds each agent's support status**, is headed "Agents Orunmila knows", and for Aider and
+  Continue says they have no hooks; `orunmila status` and `orunmila lenses` name no hooks file for them (AS4b).
+- **A failed Codex, Gemini CLI or Antigravity command with no stated code is recorded `exit_code: null`**, not `1`
+  (AS3b): `failed: true` still says it failed, and that is what the Stain Map and the laws read; the laws' findings say
+  "exit unknown" for it (AS4b). A script that took `exit_code: 1` as "failed" should read `failed` (docs/SCHEMA.md).
+  Qwen Code and Qoder, new in this release, record such a command the same way.
+- **A Codex, Gemini CLI or Antigravity test run that states no exit code no longer counts as a pass**
+  (N2b, D1a). These agents signal a pass only by a stated code: Codex's hook fires for a failed command too, with no
+  code, so before, a failed Codex test run read as a receipt for "tests pass". Such a run now proves nothing: the
+  claim is `unverifiable` (cause hint `run-proves-nothing`), and the green law's finding lists it under
+  `exit_unknown_commands` (in the finding's JSON; its block text is the finding's sentence only). A run with a stated code reads as before. The agents new in this release that state no code
+  (Qwen Code, Junie when a command times out, Devin, Augment, GitHub Copilot, Grok Build) are read the same way. Claude
+  Code's success hook fires only for a call that did not fail, so its code-less runs pass as before. Qoder and Factory
+  Droid, new in this release, are read as Claude Code is, a code-less run passing the strict proof
+  (`ORUNMILA_STRICT_PROOF=1`) too; Factory Droid's docs say its success hook does not fire for a call that ends in an
+  error (assumed: a command that exits non-zero).
+- **`orunmila report --verdicts --json` names a file as it was written in `witnesses.joint.unexplained`, `.missed`,
+  `.down` and `.unproven`** (CASE16, below), on a file system that ignores case (macOS, Windows): `README.md`, where
+  before it gave the key folded to lower case, `readme.md`. The joint sentence does the same; the findings still name
+  the key. A script that matched these names against an odù's `target.path` should fold both to lower case, or read
+  `target.as_written`. Records written before 1.2.0 have no `as_written` and read as before.
+
+**What to do**
+
+1. Upgrade the package the way you installed it (`npm install -g orunmila`, or as a dev dependency).
+2. Run `orunmila install` again in each project whose sessions you record. It adds the hooks your Claude Code version
+   has (StopFailure, Interrupt, the recorder's 26 events) and the cap on the refused-variable note; with no version
+   found, give one with `--claude-version X.Y.Z`. With the intake, run `orunmila install --intake` again too: it sends
+   StopFailure and Interrupt to the intake, not the 26.
+3. Codex, Gemini CLI and Antigravity: run `orunmila install --agent <id>` again (Codex: then trust the hooks with
+   `/hooks`). Aider and Continue: use `orunmila watch-fs`, and take an earlier install's hooks out with
+   `orunmila uninstall --agent <id>`.
+4. Scripts: read `trail`'s exit 1 as a broken record; read `Events captured: N` by its digits; read `failed`, not
+   `exit_code: 1`, for a failed command.
+
+**What still works**
+
+Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses`, `status`, `trail` (and its alias
+`glove`), `report`, `html`, `json`, `feedback`, `feedback-import`, `laws`, `stats`, `prune`, `rescore`, `archives`,
+`demo`, `watch`, `watch-fs`, `debug-transcript`, `verify`, `update`, `intake`, `retention`, `replay`, `judge`,
+`trailer`, `leak-check` and `log`. New: `orunmila <command> --help`, which runs nothing, and `orunmila install
+--claude-version` and `--allow-older`. The full list of this release's changes follows.
+
+### Added
+
+- **A command Claude Code runs with its PowerShell tool (Windows) is recorded as a command** (H4): its exit code from
+  a failure, its output, and git and CI evidence, as a Bash command's are; before, it was a generic tool call. Its
+  `command_run` names the tool (`tool_name: "PowerShell"`), and so does the intake's mark. The laws read PowerShell's
+  own forms: `Select-String` (and `sls`) and Windows' `findstr` are pattern matches, as `grep` is, so a claim resting
+  on one alone is not taken as read; and `Start-Process ... -Verb RunAs` is recorded as asking for administrator
+  rights, as `sudo` is (the intake's `elevated`).
+- **A NotebookEdit is recorded as a file write of the notebook** (H5), with its diff, on both routes; before, it was a
+  generic tool call with no path and no diff. Its file is the tool's `notebook_path`.
+- **A recorder for the other 26 Claude Code hook events** (E2): `src/capture/claude-code/record-event.js` writes one
+  `hook_event` row per event (session start and end, setup, permission requests and denials, subagents, tasks,
+  compaction, config and folder changes, model switches, MCP elicitations and the rest), with the event's names, ids,
+  paths and counts; text that carries content is kept as its length only (docs/SCHEMA.md). A row has no `turn_id`, so no
+  claim is judged on it, and recording never starts a turn. It prints nothing. A recorded event is not activity: a
+  session holding only recorded rows (Claude Code opened and closed with no prompt) is never the "most recent session"
+  while one with work exists, `orunmila prune` drops it before any session with work, and the dashboard lists it after
+  them (each session with work ranked by its last row that is not a recorded event). `orunmila trail --json` lists a
+  session's recorded events as `hook_events`, with their count in `totals`; the trail page has a "Hook events recorded"
+  section after the recorded trail, with how many of each, then each event's time, turn, subagent and kept fields (the
+  first 500; a session with none says so, and why there may be none), and its Glossary tab defines the section and names
+  the recorder in its Glove (F14), and `orunmila status` and `orunmila stats` say how many of the events captured are
+  recorded hook events (E4, F6). In `trail --json` an event keeps the payload's `prompt_id` and `permission_mode` where
+  it gave them. `orunmila install` says where the rows show; `install --intake`, and `status` on a settings file holding
+  only the intake's hooks, say the recorder is not there and how a plain install adds it for the Claude Code version
+  found (F9): none before 2.1.64, and with no version known, only with `--claude-version X.Y.Z`. `orunmila install`
+  wires it (E3) to each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the
+  agent (but PostCompact's, in the foreground so a print-mode `/compact` keeps its row; it cannot steer the agent either
+  way, HR7); from Claude Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are
+  never hooked: a hook there replaces Claude Code's own worktree handling. Limits (docs/GUIDE.md): FileChanged records
+  only a file something else names for Claude Code to watch (the recorder's entry, with no matcher, adds none);
+  MessageDisplay starts the recorder for each batch of streamed lines and keeps only the message's last; in `claude -p`
+  a SessionEnd row can be lost when Claude Code stops background hooks at the session's end.
+- `prompt_source` on a Claude Code `user_prompt` event: who the prompt payload says sent it, kept as given
+  (docs/SCHEMA.md); the intake's `prompted` mark carries it too (spec/mark.schema.json, spec/FIELDS.md).
+- **A turn that ends on an API error or that is stopped now closes its own turn** (H1, H2). Claude Code's Stop hook
+  does not run for either, so before, such a turn's work and its next prompt's folded into one turn, judged against
+  the next claim, and its own words were never judged. Through the StopFailure hook (Claude Code 2.1.78 and later) and
+  the Interrupt hook (2.1.335 and later), its `turn_end` now says how it ended (`ended_by`: `stop_failure` with `error`
+  and `error_details`, or `interrupt` with `interrupt: { source, reason, via }`). An interrupted turn's claim is its own
+  last text from the transcript (`claim_source: "transcript"`, always `claim_unconfirmed`). Neither prints a report.
+  Each hook is written only for a Claude Code version that has it (docs/SCHEMA.md, docs/GUIDE.md). The intake records
+  both the same way: its `ended` mark carries `ended_by`, `error`, `error_details` and `interrupt`, and an interrupted
+  turn's `turn_claim` carries `claim_source` (spec/mark.schema.json, spec/FIELDS.md); a transcript over 128 MiB is not
+  read, and a gap mark says the turn's claim is empty. `orunmila trail --json` names it on the turn, from either log
+  (`ended_by`, with `error` and `error_details` or `interrupt`; kept in `--facts-only`); a turn that ended with an
+  ordinary Stop has none of them. The Babaláwo does not read an interrupted turn's claim, as it reads no unconfirmed
+  claim, so neither that claim nor the turn's changes are judged as unmentioned there; the Stain Map judges it. The
+  trail page says it too, in the turn's Timeline column, its trail and its claim check ("Ended by an interrupt (source:
+  user, reason: stop)", "Ended on an API error (rate_limit): ..."); on an interrupt the claim check says its claim is
+  the last text the transcript held. A shared page and `trail --json` redact an error's code and details as they
+  redact other text. `orunmila demo` shows one: its second turn ended on an API error.
+- `orunmila install --claude-version X.Y.Z | unknown`: the Claude Code version, where `claude` is not on your PATH.
+- `orunmila status` names the Claude Code version, where it came from, and whether StopFailure and Interrupt are
+  wired; it names PostToolUseFailure too for a Claude Code before 2.0.56, which does not have it, and says to update
+  Claude Code for that one (every install writes it). It names the recorder's events too (E3): how many it is on, those
+  the version has that it is not on (install adds them), and those it is on that the version cannot record (install
+  takes it out; exit 1), and says WorktreeCreate and WorktreeRemove are never hooked.
+- **`spec/correlating.md`: joining another tool's record with Orunmila's** (SPEC-NOTE, #34). For a tool that keeps
+  its own record of a session, such as one that approves actions, a sandbox or an audit log, it says the following:
+  - Join on the file's path and its fingerprint (`net_change.after`: a plain SHA-256 anyone holding the bytes can
+    recompute; a `.env` file's is keyed, so join it by path and time only).
+  - Time narrows the candidates but never settles a match, and a join has a third answer, "possible".
+  - Keep the link in your own record, never in Orunmila's logs.
+  - A join never upgrades Unproven or Incomplete.
+  - A join cannot show which process wrote a file, that a session was live, or which of two disagreeing records is
+    wrong.
+  It adds no format. `npm test` holds each fact in it against the code or schema it comes from (spec, SPEC-NOTE).
+- **On a file system that ignores case (macOS, Windows), the joint sentence names a file as it was written**
+  (CASE16): `README.md`, not `readme.md`. Orunmila still folds the path to lower case to key the file, so two
+  spellings stay one target, and now keeps the spelling it was given beside the key, in a new optional
+  `target.as_written` on marks and odù. It is absent where nothing was folded, where case counts (Linux), and for a
+  path outside the project, which keeps its real path already; an editor's temp file (`README.md.tmp`) gives the file
+  it stands for its own spelling, never the temp file's. Through a symbolic link it is the spelling of the path the
+  link resolves to. Records written before it read as before, by their key.
+- **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `PostToolUseFailure`, `Stop` and `StopFailure` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
+  claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code asks you to approve a project's hooks
+  first. Its hooks docs give no exit-code field, so a code is recorded only where a result's `Exit Code: N` line
+  states one; a failed call is flagged.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Qoder** (N2, `--agent qoder`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
+  `Stop` and `StopFailure` in `.qoder/settings.json`, which Qoder's command-line tool and its IDE both read, in the group layout,
+  timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. The IDE's own tool names
+  (`search_replace`, `grep_code`, `search_file`, `run_in_terminal`) and its text `tool_response` are read. A failed
+  command's code is read from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N", the form
+  in its docs' example); any other text leaves it unknown. Qoder runs a project's hooks only in a folder it trusts.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Junie** (N3, `--agent junie`, JetBrains' command-line agent, early access): hooks on `UserPromptSubmit`,
+  `PreToolUse`, `PostToolUse`, `Stop` and `StopFailure` in your user file, `~/.junie/config.json`, since Junie ignores
+  the hooks in a project's `.junie/config.json` by default; they run in every Junie session, in every project, and a
+  plain `orunmila uninstall` in one project leaves them (`orunmila uninstall --agent junie` takes them out). Group
+  layout, timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. Junie gives a
+  command's real exit code (`tool_response.exit_code`; none after a timeout, so unknown there). Only its prompt's payload
+  names the session, so its tool and Stop events take the last prompt's session for their folder. `apply_patch`'s files
+  are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
+  `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
+  session.
+- **GitHub Copilot** (C1, `--agent copilot`, its command-line tool): hooks on
+  `userPromptSubmitted`, `preToolUse`, `postToolUse`, `postToolUseFailure` and `agentStop` in Orunmila's own file,
+  `.github/hooks/orunmila.json` (`--global`: `~/.copilot/hooks/orunmila.json`), in Copilot's own layout: one entry per
+  hook with the same command for `bash` and `powershell`, `timeoutSec`, a matcher on `preToolUse` only. A user's
+  entries in that file are kept. No exit code is given: `postToolUseFailure`'s `error`, or a `toolResult` that is not
+  `success`, is a failure, and a run with no code proves no pass. `agentStop` has no final text (only a transcript path, in a
+  format not stated), so the claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable a hook could
+  tell it by: where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice (named, not fixed).
+  Copilot denies the tool call when a `preToolUse` command hook crashes or exits non-zero (a timeout lets it through),
+  so the file is kept out of commits (it names this machine's Orunmila folder), and `orunmila uninstall --agent copilot`
+  comes before removing Orunmila. Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Grok Build (terminal)** (C1, `--agent grok-build`, Grok Build's terminal UI): hooks on `UserPromptSubmit`,
+  `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure` in `.grok/hooks/orunmila.json`
+  (`--global`: `~/.grok/hooks/orunmila.json`), group layout, seconds, no tool matcher (Grok's own tool names are not
+  stated), no hook prints anything. Project hooks run once the folder is trusted (`/hooks-trust`). No exit code,
+  final text or transcript is stated: `PostToolUseFailure` is a failure, a run with no code proves no pass, the claim
+  is empty and unconfirmed, and a turn ended by `StopFailure` says so. Grok Build also runs `.claude/settings.json`'s
+  and `.cursor/hooks.json`'s hooks; it sets `GROK_WORKSPACE_ROOT` in every hook, so where it has Orunmila's own hooks,
+  Orunmila's Claude Code and Cursor hooks step aside while it runs them and a turn is recorded once. Its Agents
+  Window reads `.cursor/hooks.json`, the `cursor` adapter's file. Experimental: tested against a simulation of its
+  documentation, not yet a real session.
+- **Augment (Auggie)** (N6, `--agent augment`, Augment's command-line agent): hooks on `PromptSubmit`, `PreToolUse`,
+  `PostToolUse` and `Stop` under `hooks` in `.augment/settings.json` (`--global`: `~/.augment/settings.json`), group
+  layout, timeouts in milliseconds, an anchored write matcher, no hook prints anything. Install asks Stop's group for
+  the turn's final text (`metadata: { includeConversationData: true }`), which is the claim. The session is
+  `conversation_id`; the tool's result is read from the payload's top level. No exit code is given: `tool_is_error`
+  is a failure, with its `tool_error`, and a run with no code proves no pass. A turn whose `agent_stop_cause` names an
+  error ends `stop_failure`, an interrupted one `interrupt`. Both 1.x's tool names and the earlier ones are read.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Devin** (N5, `--agent devin`, Devin's command-line tool): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`
+  and `Stop` under `hooks` in `.devin/config.json` (`--global`: `~/.config/devin/config.json`), group layout, timeouts
+  in seconds, an anchored write matcher (Devin's is an unanchored regular expression), no hook prints anything. No exit
+  code is given: `success: false` is a failure, with its error, and a run with no code proves no pass. No payload
+  carries the final text or a transcript, so the claim is empty and unconfirmed. Devin also runs the hooks in
+  `.claude/settings.json`: where Orunmila's Claude Code hooks are there and Devin has Orunmila's own hooks, the Claude
+  Code ones step aside while Devin runs them (it sets `DEVIN_PROJECT_DIR`), so a Devin turn is recorded once, as
+  Devin's. The Closeout Gate's and the intake's Claude Code hooks are not told apart yet. Experimental: tested against
+  a simulation of its documentation, not yet a real session.
+- **Factory Droid** (N4, `--agent factory`, Factory's command-line agent): hooks on `UserPromptSubmit`, `PreToolUse`,
+  `PostToolUse` and `Stop` under `hooks` in `.factory/settings.json`, group layout, timeouts in seconds, no hook prints
+  anything. Not in `.factory/hooks.json`, where Droid's `/hooks` saves: an event defined there replaces the same event
+  in `settings.json`, so Orunmila's would switch a user's own off. The other way round, install names each of Orunmila's
+  events that `hooks.json` defines and exits 1. Droid's tool names (`Create`, `Edit`, `ApplyPatch`, `Execute`, `LS`,
+  `FetchUrl`) are read. A call that ends in an error fires no `PostToolUse`, so a failing command is not seen by the
+  hooks, and a command that is seen passed. Stop carries no final text: the claim is the transcript's, unconfirmed.
+  Droid runs a project's hooks once the folder is trusted. Experimental: tested against a simulation of its
+  documentation, not yet a real session.
+
+### Fixed
+
+- **The Closeout Gate no longer reads a line number, an issue number, a date or a version as a count** (LN1). The
+  "all and none need an enumeration" law (`no-absolute-without-enumeration`) took any number followed by a word for a
+  count, so "checked against `spec/odu.schema.json` lines 330 and 794" read "330 and" as a count and drew the
+  advisory. A number after line, section, chapter, page, item, step, issue, PR, `#`, `§`, version or LD (or their short
+  forms: `l.`, `ll.`, `p.`, `pp.`, `v`), after a plural one the rest of its list or range too ("lines 330 and
+  794"), and a date's day or a version's or a time's last part (`2026-12-07`, `1.2.0`, `18:26`) is now read as a name.
+  A count is still one: beside a locator ("3 enum values at lines 330 and 794"), after a singular one's number ("After
+  PR 31, 16 call sites"), or as a ratio or a range ("10/12 tests", "3-5 places"). Not caught: a locator word used as a
+  plain noun before a count ("has lines 3 callers reach"). The law still only advises.
+- **The note of variables the starter did not use no longer grows without end, and `orunmila log delete` lists it**
+  (ENV12). With the laws lock on, a project that keeps setting a refused variable added a line to
+  `runtime/env-refused.jsonl` at every hook. At 256 KB the file now moves to `runtime/env-refused.1.jsonl`, replacing
+  an older one, so about twice that is kept (each file can pass the cap by one line); `orunmila status` counts the
+  notes kept in both and names each file that holds any. `orunmila log delete` now lists and removes both, and still keeps the rest of `runtime/`, which holds the installed copy. The
+  starter is a copy in Orunmila's home (`bin/orunmila-start.js`), which `orunmila update` does not replace: an
+  existing home gets the cap at its next `orunmila install`.
+- **A Violation for a sender the intake could not name now says so, and why** (FV1; found by a session's own close-out,
+  2026-12-07). When the lookup of the process behind an HTTP hook payload names none, a session already pinned to its
+  first sender records the payload as tampered, never as its own (LD139), and the judge gives R17, a Violation. The
+  report said the payload "came from another process (; the session is pinned to pid ...)", which the record does not
+  show. Now the tampered mark says why the lookup named no process (`detail.sender_lookup`: `timed_out`, `failed`,
+  `no_row`, `no_tool` or `not_loopback`; spec/mark.schema.json), and the report says the payload came from a process the
+  intake could not name, with that reason, and that the record cannot show whether it was the pinned process. The
+  verdict is unchanged: an unnamed sender stays tampered. A lookup that names no process is no longer kept for the
+  connection, so one that timed out no longer makes every later payload on the same keep-alive connection tampered: the
+  next is looked up again (FV1c). A lookup stopped by a signal other than its own timeout now reads `failed` (FV1b).
+- **A stop of the intake, or a session's release, records a change still waiting in the Sentinel** (SG1; found by the
+  Sentinel stop-gap experiment, 2026-12-07). Before, the Sentinel dropped unread every change still in its 150 ms
+  debounce when it stopped watching, so a write in the last moment before an intake stop or a session's release (30
+  quiet minutes) had the Glove's record only. Now the stop waits one debounce, so file events already queued reach the
+  Sentinel, and the stop and the release record each change still waiting before the session's watch row says the watch
+  exited; one that cannot be read is named in a gap, and the stop goes on. The heartbeat goes on through the wait, and a
+  second stop asked during it shares the first: one closing note, with the first stop's reason; a signal it came with
+  is still recorded as a stop no one asked for (SG1c). A write after that wait,
+  or an event the operating system holds longer, is still not recorded; the next start's downtime gap covers the time the
+  intake was not running.
+- **A write the intake could only see after its own thread stalled is one odù, not two** (SG2; the same experiment).
+  When the intake could not run for longer than the lag grace (3 s), its first heartbeat after the stall moved the
+  session's time across all of it, so the write's odù sealed before its Sentinel mark arrived: one write read as two
+  flags (R11 on the write, R6 on an unexplained change). A session the intake starts now has `config.stall_hold: true`
+  in its header (spec/session-header.schema.json), and replay does not count stalled time toward a group's quiet window,
+  ceiling or lag grace, so the late mark joins its write. Only the intake's own heartbeat ends a stall: a hole any other
+  record ends is not one, so a session the intake does not tick is grouped as before. After a stall the intake can handle
+  a hook's payload or a file event before its heartbeat's timer runs, so it now writes the heartbeat the session was owed
+  first, at that moment, whenever a session it ticks went longer than its lag grace with nothing written (SG2c). The
+  stall is still named in a gap at the closeout (with the judge on). A session recorded before replays as it did.
+- **`orunmila <command> --help` runs nothing** (HP1; found while measuring what the hooks see). A command followed by
+  `--help` or `-h` ran as if the flag were not there: `orunmila install --help` performed a real install into
+  `~/.orunmila` and the current project, `orunmila update --help` asked the registry, `orunmila watch --help` started
+  watching. Each now prints its own lines of `orunmila --help` and exits 0, writing nothing; `orunmila glove --help`
+  shows `trail`'s. `orunmila --help` names it. No command read either flag before, so nothing else changes.
+- **`orunmila json` and `orunmila feedback` name the session's agent** (F10, from Fable's round 3). Their `agent` was
+  `null` for every session: it was looked for as `agent_id` on any row of the whole log, and rows carry `agent`. It is
+  now the agent the session's own rows name (never the Sentinel's `fs-sentinel`), else the session header's when no row of
+  the session names an adapter (a session only in the intake's log, or one the old log holds only Sentinel rows of),
+  on both the verdicts' and the odù log's path (F12): an adapter's id, from a header whose own line passes the log's
+  chain check (F13). `orunmila stats` no longer
+  counts a session whose record opens on a Sentinel row under `fs-sentinel`, and counts one whose rows name only an
+  agent Orunmila has no adapter for under `unknown`, where before it used that name.
+- **The accuracy figures in the README, the guide, both skills an agent reads and the measurement write-up are the
+  corpus's** (F11, from Fable's round 3). They gave 1.1.1's (38 of 38 assertions over 17 turns, 94.7% hooks only,
+  +5.3 points, 21/21 in the trail) after the labelled set grew to 41 assertions over 20 turns (95.1% hooks only, +4.9
+  points, 28/28). `npm test` now fails when any of them differs from what `npm run accuracy` measures (RS6).
+- **With `--with-follow-outside`, the home folder and the project are never followed, whatever case a path writes
+  them in** (CASE22). The intake will not follow a folder that is too broad to watch: the home folder or one above it,
+  or the project or one above it. It compared paths by their case. So on a file system that ignores case (Windows,
+  and macOS by default), the home folder written in another case was not seen as too broad, and the agent's write
+  there could start a watch of the home folder (its own files). The check now compares paths by the session's own probe of
+  whether its file system ignores case. Where case counts (Linux by default), another case is another folder, as
+  before.
+- Read all valid raw-log continuation parts in `trail --marks`. Reports identify an incomplete verified prefix and list
+  later readable events separately as unverified (#23, by Artur Onysko, `resonance-null`).
+- Apply the claims-block switch to `laws --check`, matching the live gate (#24, by Artur Onysko, `resonance-null`).
+- Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn (#25, by
+  Artur Onysko, `resonance-null`).
+- Keep distinct full file paths in compound claims even when their basenames match (#27, by Artur Onysko, `resonance-null`).
+- Preserve standalone Sentinel disk writes needed by sessions retained by `prune` (#31, by Artur Onysko, `resonance-null`).
+- Reattach Sentinel watches after a subtree is replaced, even if its inode is reused, and preserve queued child
+  deletions (#30, by Artur Onysko, `resonance-null`).
+- Separate a torn flat-log tail from the next appended record without rewriting the existing fragment (#32, by
+  Artur Onysko, `resonance-null`).
+- A compound file-change and PR-delivery claim requires evidence for both
+  parts. An OPEN or CLOSED PR contradicts delivery even after a local edit (#28, by Artur Onysko, `resonance-null`).
+- Match qualified pull-request claims to the captured host and repository, while retaining number-only legacy receipts
+  for bare claims (#28, by Artur Onysko, `resonance-null`).
+- With strict proof enabled, a passing test run remains in the record, but a
+  later hook-recorded write in the same turn makes it stale for closeout.
+  The gate names the write and the Stain Map shows both pieces of evidence. Found and fixed by Artur Onysko, `resonance-null` (issue #21,
+  #22).
+- **Codex** (AS1, AS1b): hooks on the four events Codex documents (`UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `Stop`) in `.codex/hooks.json`'s group layout, timeouts in seconds; each file one `apply_patch` adds, updates,
+  deletes or moves is its own `file_write`, against its own before-snapshot; the claim is Stop's
+  `last_assistant_message`; no hook prints anything. Codex's hook payload gives a command's output, not its exit code,
+  so the code is recorded unknown, never invented. A patch on a remote target is recorded as a tool call (its files
+  are not this machine's), and a review-only call takes no snapshot.
+- **Gemini CLI** (AS2, AS2b): a turn runs from `BeforeAgent` to `AfterAgent` (before, from `SessionStart` to
+  `SessionEnd`: one prompt and one claim a session); hooks as lists of groups in `.gemini/settings.json`, named
+  `orunmila-<phase>` for `/hooks`, timeouts in milliseconds; the claim is `prompt_response`; a tool whose response
+  carries `error` is recorded failed; `replace`, `run_shell_command`, `list_directory`, `search_file_content` and
+  `google_web_search` are recognised, and `read_many_files` is a pattern read of its globs. No hook prints anything.
+- **Antigravity** (AS3): `PreInvocation` and `Stop` hooks are bare handler lists, as its docs give them (before,
+  wrapped in groups, so they never ran). The ask is recorded once a turn, though `PreInvocation` fires before every
+  model call. No `PreToolUse` hook, since it requires a decision: an `edit_file`'s before-state is rebuilt from the
+  edit. A failed command is flagged (no exit code is given); the claim comes from the transcript, marked unconfirmed.
+  Each hook answers the JSON its docs give for deciding nothing, Stop's even when its input cannot be read (AS3b).
+- **What the cold verify of AS3, AS1b and AS2b found** (AS3b): an Antigravity `edit_file` that failed is no longer
+  rebuilt into a diff of a change that never happened; a write whose before-state cannot be told (a `write_file`, a
+  deletion, a Replacement found twice, a failed call) says so (`before_unknown`) and is not graded as a stub in a new
+  file; a different ask arriving while an Antigravity turn is open is recorded (before, dropped), in that turn, as any
+  agent's mid-turn message is. Gemini CLI's `grep_search`, `glob` and `search_file_content` keep their pattern as the
+  read's path (AS2b had replaced it with their `dir_path`), and a pattern comes before a `read_many_files`-style
+  `include`.
+- **What the cold verify of AS4 and AS3b found** (AS4b): an Antigravity ask holding a secret was recorded again at
+  every model call (it was compared before redaction with the log's redacted copy); it is recorded once. A failed
+  Antigravity write whose before-state is unknown now shows no change, not the whole file as added. `before_unknown`
+  reaches `orunmila trail --json` and the trail page's complete-trail rows ("before unknown").
+- **`orunmila install --agent <id>` no longer writes over a hooks file it cannot read** (N3). A Codex, Gemini CLI,
+  Qwen Code, Qoder, Cursor, Antigravity or generic hooks file (and, new in this release, the other agents' files) holding a comment or a trailing comma was replaced
+  whole by Orunmila's hooks, the user's settings lost. Install now leaves such a file exactly as it is, says so, and
+  exits 1; an empty file is written as before.
+- **What the cold verify of N1 and AS4b found** (N1b): a Qwen Code `notebook_edit` is a file write, snapshotted
+  before it runs (before, a generic tool call); a Qwen turn that ends on an API error or a loop_detected stop closes on
+  `StopFailure`, which runs instead of `Stop` (before, it never closed), with `ended_by: "stop_failure"` and its claim
+  from the transcript, unconfirmed; the ask is `submitted_prompt`, the text the user typed, when Qwen Code gives it.
+  The laws' "exit unknown" is held at each of their three findings, not only in its helper.
+- **What the cold verify of N2 and N1b found** (N2b): the Qoder IDE's `edit_file` and `delete_file`, which have no
+  Claude-style name, are snapshotted before they run and recorded as file writes (before, `edit_file` showed the whole
+  file as new and `delete_file` was a generic tool call), and its `search_web` and `fetch_content` are network calls.
+  A Qoder turn that ends on an error closes on `StopFailure` (`ended_by: "stop_failure"`, with `error_type`, `error`
+  and `error_details`); were Qoder to fire Stop too for that ending, the turn still ends once. A `success: true` in a
+  Qoder tool's response is no longer taken for exit code 0.
+- **What the cold checks of N2b and N4-N6 found** (FV): Orunmila's Claude Code and Cursor hooks step aside for Devin
+  or Grok Build only where that agent runs them: its variable names a folder that exists, the hook runs in it or below
+  it, and the agent is one documented to run those files (before, the variable set to anything, with Devin's hooks
+  installed with `--global`, made every hook of every other agent record nothing, wherever it ran). A Qoder Stop after
+  the Stop that closed a turn, or a StopFailure after a StopFailure, is recorded as its own ending; only an ending of
+  the other kind is taken for the same one (before, a second ending with the same text was dropped, and a second
+  error was lost). D2's stub rule no longer grades a short function that branches or loops, or a file that declares
+  nothing, as a stub, and finds a one-line empty or stub declaration. `install --agent factory` no longer names a
+  `hooks.json` event whose entry already runs Orunmila's hook, and `uninstall --agent factory` names Orunmila's hooks
+  left in `hooks.json` and exits 1 (Orunmila never writes that file). An Auggie write whose payload gives no folder
+  and a workspace root that is not a string is recorded against the hook's folder (before, it was dropped).
+- **What the cold check of C1 and FV found** (FV2): a relative `DEVIN_PROJECT_DIR` or `GROK_WORKSPACE_ROOT` (`.`,
+  `..`) or the root names no project, so Orunmila's hooks record (before FV2, `.` with a global Devin install made every
+  Claude Code turn record nothing). After a Qoder Stop and the StopFailure paired with it, a further ending is its own.
+  D2: a call that passes an empty callback (`server.listen(3000, () => {`) is not a declaration; `def f(x: int): pass`,
+  a stub body with a comment at its end, an empty body holding a comment and C#'s `NotImplementedException` are stubs.
+  `install --agent copilot` says the file names this machine's Orunmila folder, to be kept out of commits (Copilot's
+  cloud coding agent cannot run it), leaves a file whose `version` is not 1 as it is (Copilot rejects it), exit 1, and
+  names `disableAllHooks`, exit 1.
+- **What Fable's final check of FV2 found** (OWE2): D2 again finds a stub that FV2's narrower rule had stopped finding:
+  an exported default arrow function (`export default async (req, res) => {`), an arrow with type parameters or a
+  return type, a function assigned to a typed name (`const f: Handler = ...`) and a C++ method defined outside its
+  class (`void Foo::bar() {`, `Foo::~Foo() {`); a call that passes a callback is still no declaration. A
+  `DEVIN_PROJECT_DIR` or `GROK_WORKSPACE_ROOT` that resolves to the root (`//`, `/.`, `/..`, or a project followed by
+  enough `..`) names no project, so Orunmila's Claude Code hooks record there (before, with that agent's hooks installed
+  with `--global`, they stepped aside in every folder).
+- **A stub written where the file's earlier content is unknown is graded `partial` again** (N2b, D2). An Antigravity
+  `write_file` (`before_unknown`) shows the whole file, so since AS3b no such write was graded a stub. Now the file
+  itself is graded, strictly: a file of ten or fewer lines of code that declares something (a function, method, class
+  or arrow function) and holds nothing but stub bodies, closing brackets and declarations that open their body, or a
+  whole declaration on one line whose body is empty or a stub body, makes the claim on it `partial`, marked
+  `stub-before-unknown`. A line that branches or loops is logic, and a file that declares nothing (`{}`, a config
+  call, a declared value) is not a stub. A file of comments alone is one when a comment says it is not done.
+  For every agent, `throw new Error('not implemented')`, `raise NotImplementedError`, `todo!()` and `unimplemented!()`
+  are stub bodies now, as `return null` and `pass` are.
+- **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
+  file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
+  marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
+  plays apart from Cursor (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot, Grok
+  Build) is still experimental, not yet run on a real session. If you use one of these agents, a first real run is the
+  help that matters most: would you run it once in a small test project (not under /tmp: Orunmila does not grade files there) and open an issue with what Orunmila recorded (its
+  shape, not your code)? Your name goes in the release notes.
+
+- **A pasted shell prompt is dropped by its shape, whoever's it is** (GS, the 1.2.0 grid sweep). The rule that keeps a
+  pasted terminal line out of the claims and asks read had one user's name in it. Any `user@host:folder$` (bash) or
+  `user@host folder %` (zsh) line is now dropped, and prose that names an address is kept.
+- **A session's turns are listed in their number order** (GS): turn 2 before turn 10, on the trail page, `orunmila html`
+  and an archived report's list; before, they sorted as text.
+- **`orunmila report --verdicts` names an agent experimental only as `orunmila agents` does** (GS), in its words: a
+  Cursor session's report called it experimental. A report judged now no longer gives a reason it cannot know ("the
+  judge was off when it closed"), nor says a verdict log holds the hidden Clean events when there is none.
+- **The dashboard's cards say what the record holds** (GS): "nothing flagged" only when nothing is (a card with a partial
+  claim or an undisclosed change said it); a "tested" claim has no passing test or command behind it (it said "without
+  running a test"); an untracked write is a change no agent action explains (it said "without disclosure"); an
+  undisclosed change is counted; and the page names its seven views.
+- **On Windows, a removed folder's files are recorded as deleted** (RN-F01w, found by this release's first Windows
+  run). When a watched folder was removed, its own watch could end before it reported the files in it, so the Sentinel
+  recorded nothing for them. Both Sentinels (`orunmila watch-fs` and the intake's) now record each file they held under
+  a folder that vanished.
+
+### Changed
+
+- **The README opens with a tagline, who made Orunmila, and an invitation to star it** (README-INTRO). The order is:
+  - the title;
+  - the line "What your AI coding agent said it did, checked against what actually happened";
+  - the definition, still the first sentence and still npm's description;
+  - "Orunmila was created by Olusegun Ayoade (RevSheggs) and is free and open source under the Apache 2.0 licence";
+  - an invitation to star the repository.
+  `npm test` holds the order and the words (docs-surfaces, README-INTRO). "What it cannot see" is rewrapped to the
+  README's width, with no word changed, so the README stays under its 260-line limit.
+- **No shipped sentence ranks Orunmila against other tools any more** (CR1). The guide's "That gap is what orunmila
+  fills" and its prior-art line that container and kernel tools "do not, as far as we know, check what the agent said it
+  did", and the gate skill's "Most verification tooling tells you afterwards" and "No other agent exposes a hook that
+  can answer a turn's end", and the law gate's own note (`src/laws/gate.js`) that it was "the first and only path that
+  can refuse anything" (Cursor's gate refuses too), now say what Orunmila does and for which agents. The PRD's header
+  says its sentences about other tools were not re-checked. `npm test` holds each of them (docs-surfaces, CR1).
+- **The trail page and two messages say what the record shows** (CR2a). The complete trail is "every contact the
+  agent's hooks recorded", not "everything the agent touched"; a phantom is "nothing in the record shows it", not
+  "nothing in the session actually did it"; the Glossary compares a claim with "the record", not with what "actually
+  happened". The page's note when a session has no odù log, and `orunmila json`'s errors with
+  `ORUNMILA_FEEDBACK_FROM_ODU=1` or `ORUNMILA_FEEDBACK_FROM_VERDICTS=1`, name `orunmila install --with-judge` beside
+  `ORUNMILA_OPON_LIVE=1`: with the variable unset, the judge's switch turns the odù log on.
+- **Why two laws block, in every place that explains it** (CR2b). The guide's "Why only two block", the gate skill,
+  the custom-laws skill and the law gate's own notes gave the reason for one blocking law, `no-green-without-command`,
+  while the canon blocks with two. Each now names `no-grep-as-basis` too, with its own measurement from its note in the
+  canon: 194 real sessions, a different corpus from the other law's 111; narrowed to targets written as a path, 12
+  firings became 1, the genuine one. `npm test` holds them against the canon's severities (claim-reality, CR2b).
+- **The session header's schema gives the laws lock its real default** (CR3). `spec/session-header.schema.json`'s
+  `frozen.law_packs`, and `spec/FIELDS.md` made from it, said the lock (ORUNMILA_LAWS_LOCK) is off by default; it is
+  on unless `ORUNMILA_LAWS_LOCK=0`, as it already was in 1.1.1. Only the description changed: the field and its values
+  are as they were. `npm test` holds the words (claim-reality, CR3). The intake's unused `oponLive` export is gone (no
+  code called it); `switches.js` `livePathOn` was and is the one reader of `ORUNMILA_OPON_LIVE`.
+- **"Claim-reality gap" is defined where you meet the outcomes** (CR4). Every outcome but `verified` and
+  `unverifiable` is a kind of claim-reality gap: where what the agent claimed (or was asked) and what the record shows
+  differ. It says what differs, never why, and it is not a capture gap (a stretch the record does not cover). The trail
+  page's Glossary and its "Claim vs. record" section, the dashboard, `orunmila --help`, the guide's outcome table,
+  START's glossary and both skills say so. No outcome, key or id is renamed: `orunmila json` is unchanged.
+- **No shipped text says why a gap happened** (CR4). The Glossary's `undisclosed` no longer says "the agent made a
+  change it never told you about"; the guide and both skills no longer weigh a gap as "a shortcut or a confabulation",
+  and say to rule out the lower causes first (a failed tool call, a missed hook event, lost context, a stale claim);
+  `spec/session-verdict.schema.json` (and `spec/FIELDS.md`) says the two rules "find a phantom claim", not "catch a
+  lie". `npm test` holds each (claim-reality, CR4a and CR4b).
+- **Every skill, the guide and the code's own notes hold to the same** (CR5). The review skill no longer says a red
+  stain may be "a confabulation" or that agents "rarely lie" about a dropped requirement, and names the lower causes;
+  the orunmila skill reconciles a claim against "that record", not "ground truth", and says it sits on top of activity
+  logging rather than that other tools only log. The guide's complete trail stains "everything the record holds", not
+  "everything the agent touches"; its "Why this exists" says what a tool-call log records, not what other tools fail to
+  check; its Closeout Gate section no longer calls the gate "the only path in the tool that can refuse anything": the
+  gate can refuse a turn's end, its laws live in `src/laws/`, and its hook exits zero and refuses by its answer. `npm
+  test` reads every skill in `skills/`, so a skill added later is held too (claim-reality, CR5).
+- **The Glove is described as what it records** (CR6). The README and START said it records "every file it read or
+  changed"; a file a script changes reaches it as the command, not as a file, so they now say each file its file tools
+  read or changed, and that a file a command changes shows as that command. The guide's Stain Map "stains everything
+  the record holds of the agent's work" (it said "everything the agent touched", and "what your agents are actually
+  doing"), `orunmila --help` heads it "read what the record shows", and its one-line description in the code says what
+  the hooks and the Sentinel saw. Found when this release's own record showed 231 of 298 commands run in scratch folders
+  no witness watched. `npm test` reads every shipped document for it (claim-reality, CR6).
+- **Words that said more than the record holds** (GS, the 1.2.0 grid sweep). The trail page's "Complete trail (every
+  action, in order)" is "Recorded trail (every action its hooks recorded, in order)". Its glossary's Unverifiable
+  names a run that states no exit code where only an exit code shows a pass, and its Phantom Verification and fix-it
+  prompt say no passing run backs the claim (they said none ran). Its interrupt note names Claude Code as the agent that
+  sends no final text. `orunmila stats` ends with what its figures are (it printed a 30-turn rule as fact). `orunmila
+  report --verdicts` and `orunmila judge` say an odù log comes with the judge on (`orunmila install --with-judge`) or
+  with `ORUNMILA_OPON_LIVE=1` (they named only the variable). `orunmila --help` describes `agents` as it prints, and
+  links the known issues on GitHub. `orunmila demo` shows five of Claude Code's other hook events, between turns. The
+  published spec drops words from its drafts ("nothing writes or reads this format yet", "Once v1 ships"). The trail
+  page calls a file no check flagged "nothing flagged" (it said "verified or clean"), and its header counts verified
+  claims as verified (it said "checked, none wrong", beside partial claims). A dashboard card names a false "tested"
+  claim once (it counted it again as a claim with no evidence). A report on an agent with no adapter says so in a
+  sentence. The guide, the help and the skills call the trail the recorded one, and the guide names the five switches
+  the intake's launch agent does not copy yet (GS2, the final review). `npm test` holds each.
+
 ## [1.1.1] — 2026-12-04
 
 A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.
@@ -1365,7 +1889,9 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/RevSheggs/orunmila/compare/v1.1.1...v1.2.0
+[1.1.1]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/RevSheggs/orunmila/compare/v0.2.4...v1.0.0

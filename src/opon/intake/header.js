@@ -32,8 +32,8 @@
  *
  * Frozen files are fingerprinted with plain SHA-256; an absent file, or one
  * that is not a regular file (a FIFO, a folder; NF83), is null.
- * Accounts: the agent's and Orunmila's are the same until the separate-user
- * setup in Phase 5 (line 587).
+ * Accounts: the agent's and Orunmila's are the same (output 1 has no separate
+ * user: LD257, LD261, LD366).
  */
 
 const fs = require('fs');

@@ -32,7 +32,10 @@
  *                           (.git, node_modules, .hg, .svn, the build folders, the user's own) has one shallow watch of
  *                           its own, its changes counted, never hashed or diffed; for .git, what HEAD names now and
  *                           the refs under refs/heads (and packed-refs) that changed, at most 20 named
- *     .stop()               close every watcher
+ *     .flush(roots?)        SG1: record every change still waiting out its debounce now (in `roots` only, when given:
+ *                           SG1b), each stamped at its last raw event, as its timer would have; one that cannot be
+ *                           recorded is named in a gap (SG1b); the watches stay open
+ *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
  * Each content change becomes one `sentinel` mark (created, modified or
  * deleted; a touch that changes no byte is no mark), stamped at the last raw
@@ -114,7 +117,15 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   function change(root, w, abs, at) {
     const prev = w.store.get(abs);
     const next = snap(abs, w.limit);
-    if (!prev && !next) return; // never known, now gone (or not a file)
+    if (!prev && !next) {
+      // RN-F01w (the 1.2.0 release's first Windows run): a path never held that is gone may be a removed folder whose
+      // own watch ended before it reported its files (Windows); each file held under it is recorded as deleted.
+      if (!fs.existsSync(abs)) {
+        const prefix = abs + path.sep;
+        for (const k of [...w.store.keys()]) if (k.startsWith(prefix) && !fs.existsSync(k)) change(root, w, k, at);
+      }
+      return; // never known, now gone (or not a file)
+    }
     if (prev && next && prev.fingerprint === next.fingerprint) return; // touch without a change
     if (next) w.store.set(abs, next);
     else w.store.delete(abs);
@@ -253,9 +264,31 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return { skipped, git };
   }
 
+  /**
+   * SG1: each path still waiting out its debounce is read and recorded now, as its timer would have done. SG1b: one that
+   * cannot be read or recorded is named in a gap, and the rest are still recorded; if the gap cannot be written either,
+   * nothing more is said of it, and the stop goes on.
+   */
+  function flushRoot(root, w) {
+    for (const [abs, p] of [...w.pending]) {
+      clearTimeout(p.timer);
+      w.pending.delete(abs);
+      try {
+        change(root, w, abs, p.at);
+      } catch (e) {
+        const rel = path.relative(root, abs).split(path.sep).join('/');
+        try {
+          gap(root, `a change to ${rel} still waiting when the watch ended: it could not be recorded (${e.message})`, p.at);
+        } catch {
+          /* the gap could not be written either: the stop goes on */
+        }
+      }
+    }
+    w.dropping = false;
+  }
+
   function close(root, w) {
-    for (const p of w.pending.values()) clearTimeout(p.timer);
-    w.pending.clear();
+    flushRoot(root, w); // SG1: a change from the watch's last moment is recorded, never cleared unread
     w.walker.close();
     for (const { fw } of w.skipWatchers) {
       try {
@@ -284,11 +317,16 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return { watchers: w.walker.watcherCount(), pending: w.pending.size, dropping: Boolean(w.dropping), raw: w.raw };
   }
 
+  /** SG1; SG1b: `only`, the roots to flush (a session's own, at its release); every root without it. */
+  function flush(only = null) {
+    for (const [root, w] of [...watched]) if (!only || only.includes(root)) flushRoot(root, w);
+  }
+
   function stop() {
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, stop, ignoreFor, health, summary };
+  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS };

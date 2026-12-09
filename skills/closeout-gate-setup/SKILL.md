@@ -6,9 +6,8 @@ license: Apache-2.0
 
 # Stop an agent finishing on a claim it can't back up
 
-Most verification tooling tells you afterwards. The Closeout Gate runs on the
-Stop hook, **before a turn is allowed to end**, and can refuse it — the agent
-must fix what was flagged and respond again.
+The Closeout Gate runs on the Stop hook, **before a turn is allowed to end**,
+and can refuse it — the agent must fix what was flagged and respond again.
 
 This is one of orunmila's three lenses. The Stain Map records and reports and
 never refuses (that's the free `orunmila` skill); the Babaláwo judges a whole
@@ -18,8 +17,9 @@ Map underneath it, because it judges the events the Stain Map records.
 **Claude Code and Cursor.** Claude Code's Stop hook can refuse a turn; Cursor's
 stop hook can only send a follow-up message, so in Cursor a block arrives as an
 automatic message, marked as Orunmila's, that the agent then answers, and advice
-is not shown. No other agent exposes a hook that can answer a turn's end. Say
-this up front — do not install and let them discover it.
+is not shown. The gate runs for these two agents only; for the others Orunmila
+installs the Stain Map, which records and never refuses (`orunmila agents`
+lists them). Say this up front — do not install and let them discover it.
 
 ## Steps
 
@@ -80,8 +80,9 @@ test`). A miss is `no-green-without-command`'s finding. Prose is still read.
 ## Tuning block vs advise
 
 The defaults are set on measurement, not taste, and it is worth explaining why
-before changing them. On real sessions only `no-green-without-command` proved
-precise enough to be worth stopping a turn over. The current figures are in the
+before changing them. On real sessions two laws proved precise enough to be worth
+stopping a turn over: `no-green-without-command`, and `no-grep-as-basis` once it
+was narrowed to targets written as a path. The current figures for each are in the
 guide (`docs/GUIDE.md`), under "Why only two block".
 
 The asymmetry drives everything: a false advisory costs the agent a sentence of

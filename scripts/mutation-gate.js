@@ -76,6 +76,9 @@ const PEM_RE = "new RegExp(String.raw`${PEM_HEADER}(?:${NOT_BEGIN}*?${PEM_FOOTER
 const KEEP = '(prefix, value) => BARE_NUMBER.test(value) && COUNT_WORD.test(prefix),';
 
 const MUTANTS = [
+  { id: 'strict proof freshness: later writes have no effect', file: 'src/laws/proof.js', test: 'test/laws.js',
+    from: "    if (e.type === 'file_write' && pass && e.path && e.failed !== true) {",
+    to: '    if (false) {', fails: ['strict proof freshness: the labelled edit', 'strict proof freshness: writes before the run'] },
   { id: 'M1 cache folder mode (core.js ensureCacheSlot)', file: 'src/capture/core.js',
     from: `${MK}\n  return path.join(dir, encodeURIComponent(filePath) + '.before');`,
     to: `${MK_OPEN}\n  return path.join(dir, encodeURIComponent(filePath) + '.before');`, fails: [T.folders] },
@@ -124,7 +127,7 @@ const MUTANTS = [
   { id: 'M24 last-turn report written without mode 0600', file: 'src/capture/core.js',
     from: "fs.writeFileSync(lastTurnReportPath(), out + '\\n', { mode: 0o600 });", to: "fs.writeFileSync(lastTurnReportPath(), out + '\\n');", fails: [T.newFiles] },
   { id: 'M25 events.jsonl appended without mode 0600', file: 'src/store/eventlog.js',
-    from: "fs.appendFileSync(logPath(), JSON.stringify(record) + '\\n', { mode: FILE_MODE });", to: "fs.appendFileSync(logPath(), JSON.stringify(record) + '\\n');", fails: [T.newLog] },
+    from: "const fd = fs.openSync(logPath(), 'a+', FILE_MODE);", to: "const fd = fs.openSync(logPath(), 'a+');", fails: [T.newLog] },
   { id: 'M26 existing laws.json not tightened', file: 'src/store/eventlog.js',
     from: OWNED_FILES, to: OWNED_FILES.replace(", 'laws.json'", ''), fails: [T.tightenFiles] },
   { id: 'M27 existing last-turn report not tightened', file: 'src/store/eventlog.js',
@@ -164,7 +167,7 @@ const MUTANTS = [
   { id: 'M42 log redact skips the last-turn report', file: 'src/store/legacy.js',
     from: 'if (fs.existsSync(lastTurn)) scrub(lastTurn);', to: 'void 0;', fails: [T.redact] },
   { id: 'M43 log delete skips the last-turn report', file: 'src/store/legacy.js',
-    from: "const CONTENT_FILES = ['events.jsonl', 'last-turn-report.txt'];", to: "const CONTENT_FILES = ['events.jsonl'];", fails: [T.remove] },
+    from: "const CONTENT_FILES = ['events.jsonl', 'last-turn-report.txt', ", to: "const CONTENT_FILES = ['events.jsonl', ", fails: [T.remove] },
   { id: 'M44 log redact and log delete skip laws-state/', file: 'src/store/legacy.js',
     from: CONTENT_DIRS, to: CONTENT_DIRS.replace(", 'laws-state'", ''), fails: [T.redact, T.remove] },
   { id: 'M45 secret_assignment drops the PRIVATE_KEY name', file: 'src/store/secrets.js',
@@ -602,7 +605,7 @@ const MUTANTS = [
     from: "m.detail = { ...m.detail, stamped_by: 'intake' };", to: 'void 0;',
     fails: ['a mark with no mono_ns is stamped with the intake clock'] },
   { id: 'B4 a tick stamped with the last write, not now', file: 'src/opon/intake/engine.js', test: 'test/intake-engine.js',
-    from: 'mono_ns: now.mono,\n        target: null,', to: 'mono_ns: String(s.last),\n        target: null,',
+    from: 'if (write(s, tickAt(id, now), now).ok) written++;', to: 'if (write(s, { ...tickAt(id, now), mono_ns: String(s.last) }, now).ok) written++;',
     fails: ['a tick is a process mark'] },
   { id: "B5 the caller's mark changed in place", file: 'src/opon/intake/engine.js', test: 'test/intake-engine.js',
     from: 'const m = JSON.parse(JSON.stringify(input));', to: 'const m = input;',
@@ -1109,7 +1112,7 @@ const MUTANTS = [
     from: '      if (!s.open) {\n        s.n++;', to: '      if (true) {\n        s.n++;',
     fails: ['test 63: two prompts, three tool calls'] },
   { id: 'B1d-2 Stop never closes the turn', file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
-    from: "if (ev === 'Stop') s.open = false;", to: 'void 0;',
+    from: "if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') s.open = false;", to: "if (ev === 'StopFailure' || ev === 'Interrupt') s.open = false;", // S5a: the line names three ends now
     fails: ['test 63: two prompts, three tool calls'] },
   { id: "B1d-3 a .env file's diff kept", file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
     from: 'if (onRedactionList(abs)) return f;', to: 'void 0;',
@@ -1195,10 +1198,10 @@ const MUTANTS = [
   // Slice H1 (LD139): the HTTP channel, pinned to the posting process. Not covered by
   // a mutant: the error-log line for a tampered mark the log refuses (no test makes one).
   { id: 'H1-1 HTTP payloads labelled as the command channel', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
-    from: "const out = router.payload(payload, { channel: 'http', pid });", to: "const out = router.payload(payload, { channel: 'command', pid });",
+    from: "router.payload(payload, { channel: 'http', pid: who.pid,", to: "router.payload(payload, { channel: 'command', pid: who.pid,",
     fails: ['H1: a POST to the HTTP port', 'test 82 (over HTTP)'] },
   { id: 'H1-2 the posting pid is never looked up', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
-    from: 'if (!pids.has(sock)) pids.set(sock, lookups.peerPid(sock));', to: 'if (!pids.has(sock)) pids.set(sock, Promise.resolve(null));',
+    from: 'lookup = lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null }));', to: 'lookup = Promise.resolve({ pid: null, why: null });',
     fails: ['H1: a POST to the HTTP port'] },
   { id: 'H1-3 an unnamed HTTP sender passes a pinned session', file: 'src/opon/intake/engine.js', test: 'test/intake-server.js',
     from: "} else if (glove && from.channel === 'http' && pid === null && s.pin !== null) {", to: '} else if (false) {',
@@ -1401,7 +1404,7 @@ const MUTANTS = [
     from: "          g.settledAt = at;\n", to: "          g.settledAt = t;\n",
     fails: ['rules 1 and 7:'] },
   { id: 'R1-3 sealed with no lag grace', file: 'src/opon/settle/engine.js', test: 'test/replay.js',
-    from: "if (g.state === 'settled' && t - g.settledAt >= grace) {", to: "if (g.state === 'settled') {",
+    from: "if (g.state === 'settled' && t - g.settledAt >= grace + stalledAfter(g.settledAt)) {", to: "if (g.state === 'settled') {",
     fails: ['rules 1 and 7:'] },
   { id: 'R1-4 replay uses the default settings', file: 'src/opon/replay/index.js', test: 'test/replay.js',
     from: "const config = configFromHeader(header);", to: "const config = require('../intake/header').DEFAULT_CONFIG;",
@@ -1482,9 +1485,10 @@ const MUTANTS = [
   { id: 'N1b-3 the intake never passes the flag', file: 'bin/orunmila.js', test: 'test/baseline.js',
     from: '      baseline: livePath.on,', to: '      baseline: false,',
     fails: ['N1b: `orunmila intake run`'] },
-  { id: 'N1b-4 any value turns the live path on', file: 'src/opon/intake/server.js', test: 'test/baseline.js',
-    from: "env.ORUNMILA_OPON_LIVE === '1';", to: 'Boolean(env.ORUNMILA_OPON_LIVE);',
-    fails: ['N1b: ORUNMILA_OPON_LIVE=1, and nothing else'] },
+  { id: 'N1b-4 any value turns the live path on', file: 'src/opon/intake/switches.js', test: 'test/baseline.js',
+    from: "if (v === '1' || v === '0') return { on: v === '1', from: 'environment' }; // set: it decides",
+    to: "if (v) return { on: v !== '0', from: 'environment' }; // set: it decides",
+    fails: ['N1b: with the judge off'] },
   { id: "N1b-5 a baseline path not redacted", file: 'src/opon/net/baseline.js', test: 'test/baseline.js',
     from: 'const r = redactText(name, envValues);', to: "const r = { text: name, kinds: [] };",
     fails: ['N1b: with the baseline on'] },
@@ -1851,7 +1855,7 @@ const MUTANTS = [
     from: "hold === 'call' || hold === 'sweep' || (g.isCommand", to: "hold === 'sweep' || (g.isCommand",
     fails: ['C3b, the late report'] },
   { id: 'C3b-8 the ceiling not restarted after a wait that outlasted it', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: 'released !== null && released > g.first + ceiling ? released + ceiling : g.first + ceiling', to: 'g.first + ceiling',
+    from: 'released !== null && released > g.first + ceiling ? released + ceiling + stalledAfter(released) : g.first + ceiling + stalledAfter(g.first)', to: 'g.first + ceiling',
     fails: ['C3b, the late report'] },
   { id: 'C3b-9 a released group does not wait from its release', file: 'src/opon/settle/engine.js', test: 'test/settle.js',
     from: 'released !== null && released > fromMarks ? released : fromMarks', to: 'fromMarks',
@@ -1909,7 +1913,7 @@ const MUTANTS = [
     from: "if ([...unsealed.values()].some((u) => u.key.startsWith('file:') &&", to: "if (false && [...unsealed.values()].some((u) => u.key.startsWith('file:') &&",
     fails: ['C3d1: a change this session'] },
   { id: 'C3d1-3 a bare name matches no path', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: "(t === p || t.endsWith('/' + p))", to: '(t === p)',
+    from: "target === p || target.endsWith('/' + p)", to: 'target === p',
     fails: ['C3d1: a change this session'] },
   { id: 'C3d1-4 an absolute path under the root is not made relative', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
     from: "if (ci === true ? p.toLowerCase().startsWith(r.toLowerCase() + '/') : p.startsWith(r + '/')) p = p.slice(r.length + 1);", to: '', // W3b: claimPath
@@ -2462,7 +2466,7 @@ const MUTANTS = [
     fails: ['Q25 (LD233)'] },
   // W3b, W3e (LD342): Windows paths in claims, the lost session's root, the Windows peer lookups.
   { id: 'W3b-1 a claim path written with \\ is not read as /', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: "const fwd = (s) => String(s).replace(/\\\\/g, '/');", to: 'const fwd = (s) => String(s);',
+    from: "const forward = String(value).replace(/\\\\/g, '/');", to: 'const forward = String(value);',
     fails: ['W3b: a claim path'] },
   { id: 'W3b-2 a path still absolute is lower-cased on a folding root', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
     from: " && !/^[A-Za-z]:\\//.test(p)) p = p.toLowerCase();", to: ') p = p.toLowerCase();',
@@ -2756,7 +2760,7 @@ const MUTANTS = [
     from: 'if (!fs.existsSync(s)) out.push({ event, script: s });', to: 'if (false) out.push({ event, script: s });', // PM2b reshaped the line
     fails: ['PM3 (LD291)'] },
   { id: 'PM3-2 status exits 0 with a missing script', file: 'bin/orunmila.js', test: 'test/status-hooks.js',
-    from: "      console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\\'s cache can be cleared.');\n      process.exitCode = 1;", to: "      console.log('  Install again from a copy that stays (npm i -g orunmila, then orunmila install): a package runner\\'s cache can be cleared.');",
+    from: "a package runner\\'s cache can be cleared.');\n      process.exitCode = 1;", to: "a package runner\\'s cache can be cleared.');", // F3 (LD445) put a condition before the line
     fails: ['PM3 (LD291)'] },
   { id: "PM3-3 a quoted script path keeps its quotes", file: 'bin/orunmila.js', test: 'test/status-hooks.js',
     from: 'words.push(m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3]);', to: 'words.push(m[0]);',
@@ -2840,12 +2844,26 @@ const MUTANTS = [
     from: "process.env.ORUNMILA_EDIT_VERBS === '1' ? EDIT_VERBS : []", to: 'EDIT_VERBS',
     fails: ['the verb list (LD203 (b), LD288)'] },
   // F15 and the one-string odù log (LD287).
-  { id: "F15-1 the raw log's latest observed_at is not read", file: 'src/verify/session.js', test: 'test/scale.js',
-    from: '  return at;\n}\n\nmodule.exports = { verifySession', to: '  return null;\n}\n\nmodule.exports = { verifySession',
-    fails: ['F15 (LD287)'] },
-  { id: "F15-2 orunmila json's generated_at is null", file: 'bin/orunmila.js', test: 'test/closeout.js',
-    from: "require('../src/verify/session').latestObservedAt(path.dirname(file))", to: 'null',
-    fails: ['F7 (LD248)'] },
+  {
+  "id": "F15-1 the raw log's latest observed_at is not read",
+  "file": "src/verify/session.js",
+  "test": "test/scale.js",
+  "from": "return { header: recs.length ? recs[0] : null, latest };",
+  "to": "return { header: recs.length ? recs[0] : null, latest: null };",
+  "fails": [
+    "F15 (LD287)"
+  ]
+},
+  {
+  "id": "F15-2 orunmila json's generated_at is null",
+  "file": "bin/orunmila.js",
+  "test": "test/closeout.js",
+  "from": "const { header, latest: generatedAt } =",
+  "to": "const generatedAt = null; const { header } =",
+  "fails": [
+    "F7 (LD248)"
+  ]
+},
   { id: 'OS1-1 the resume reads the odù log as one string', file: 'src/opon/intake/live.js', test: 'test/scale.js',
     from: 'disk = fs.readFileSync(st.file);', to: "disk = Buffer.from(fs.readFileSync(st.file, 'utf8'));",
     fails: ['the one-string odù log (LD287)'] },
@@ -3023,7 +3041,7 @@ const MUTANTS = [
     from: "    beat = setInterval(() => row('tick'), rows.beatMs);", to: '    beat = setInterval(() => {}, rows.beatMs);',
     fails: ['W-D1/W-D2: startSentinel with rows'] },
   { id: 'WS-6 prune drops the watch rows of the kept sessions', file: 'src/store/eventlog.js', test: 'test/watch-standalone.js',
-    from: 'kept.has(e.session_id) || (e.type === TYPES.SENTINEL_WATCH && from !== null && (e.ts >= from || openers.has(e)))', to: 'kept.has(e.session_id)',
+    from: '(e.type === TYPES.SENTINEL_WATCH && (from === null || !e.ts || e.ts >= from || openers.has(e)))', to: 'false',
     fails: ['W-D9: prune keeps the watch rows'] },
   { id: 'WS-7 a failed write decides the proof', file: 'src/opon/watch/from-events.js', test: 'test/watch-standalone.js',
     from: "e.source === 'hook' && !e.failed && typeof e.path", to: "e.source === 'hook' && typeof e.path",
@@ -3032,11 +3050,909 @@ const MUTANTS = [
     from: '  if (watchRoute && project) {', to: '  if (false && project) {',
     fails: ['W-D11: on the watch route a command the agent ran'] },
   { id: 'WS-10 prune drops the row that opens the kept window', file: 'src/store/eventlog.js', test: 'test/watch-standalone.js',
-    from: '(e.ts >= from || openers.has(e))', to: '(e.ts >= from)',
+    from: 'e.ts >= from || openers.has(e)', to: 'e.ts >= from',
     fails: ['W-D9 (corrected): after a prune the kept session stays proven', 'W-D9: prune keeps the watch rows'] },
   { id: 'WS-8 orunmila watch-fs writes no rows', file: 'bin/orunmila.js', test: 'test/watch-standalone.js',
     from: '  const sentinel = startSentinel({ root, verbose: true, rows: choice.rows });', to: '  const sentinel = startSentinel({ root, verbose: true, rows: null });',
     fails: ['the Quickstart route end to end'] },
+  // H6 (1.2.0): the UserPromptSubmit payload's `source` says who sent the prompt.
+  { id: 'HK6-1 the source is ignored and the opening tags decide', file: 'src/capture/agents.js', test: 'test/laws.js',
+    from: '        if (source !== undefined) return source;\n', to: '',
+    fails: ['gate hook: a prompt whose source is a wakeup'] },
+  { id: 'HK6-2 the intake ignores the source', file: 'src/capture/agents.js', test: 'test/prompts.js',
+    from: '        if (source !== undefined) return source;\n', to: '',
+    fails: ["H6: the intake marks a prompt from_human by the payload's source"] },
+  { id: 'HK6-3 capture does not record the source', file: 'src/capture/core.js', test: 'test/laws.js',
+    from: '  if (source) event.prompt_source = source;', to: '',
+    fails: ['gate hook: a prompt whose source is a wakeup'] },
+  { id: 'HK6-4 an sdk prompt is not counted as a message', file: 'src/capture/agents.js', test: 'test/laws.js',
+    from: '  sdk: true,', to: '  sdk: false,',
+    fails: ['gate hook: a prompt whose source is a wakeup'] },
+  // H1 (1.2.0), its transcript part: the turn's own last text, never an earlier turn's.
+  { id: "HK1-T1 the turn's text is read from the whole file", file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: '  for (let i = lines.length - 1; i > start; i--) {', to: '  for (let i = lines.length - 1; i >= 0; i--) {',
+    fails: ['H1: turnAssistantText is the last assistant text'] },
+  { id: "HK1-T2 a sub-agent's lines count as the turn's", file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: "  const lines = parsed.filter((l) => typeof l === 'object' && l.isSidechain !== true);\n  let start = -1;", // S5a: lastTurnIn takes parsed lines
+    to: "  const lines = parsed.filter((l) => typeof l === 'object');\n  let start = -1;",
+    fails: ['H1: turnAssistantText is the last assistant text'] },
+  { id: 'HK1-T3 a tool result starts the turn', file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: '  for (let i = lines.length - 1; i >= 0 && start === -1; i--) if (isPersonPrompt(lines[i])) start = i;',
+    to: "  for (let i = lines.length - 1; i >= 0 && start === -1; i--) if (roleOf(lines[i]) === 'user') start = i;",
+    fails: ['H1: turnAssistantText is the last assistant text'] },
+  // H1, H2 (1.2.0): an Interrupt and a StopFailure close their turn, each said so on its turn_end.
+  { id: "HK1-1 an interrupted turn's claim is the whole file's last text", file: 'src/capture/core.js', test: 'test/turn-boundaries.js',
+    from: "const read = typeof transcript.turnAssistantText === 'function' ? transcript.turnAssistantText : defaultTranscript.turnAssistantText;",
+    to: 'const read = defaultTranscript.lastAssistantText;',
+    fails: ['H1: an Interrupt closes its own turn'] },
+  { id: "HK1-2 an interrupted turn's claim is not marked unconfirmed", file: 'src/capture/core.js', test: 'test/turn-boundaries.js',
+    from: '    claim.claim_unconfirmed = true;\n    claim.claim_source', to: '    claim.claim_source',
+    fails: ['H1: an Interrupt closes its own turn'] },
+  { id: 'HK1-3 the turn_end does not say how the turn ended', file: 'src/capture/core.js', test: 'test/turn-boundaries.js',
+    from: 'type: TYPES.TURN_END }, ending ? ending.fields : {}));', to: 'type: TYPES.TURN_END }, {}));',
+    fails: ['H1: an Interrupt closes its own turn', 'H2: a StopFailure closes its turn'] },
+  { id: 'HK1-4 the report is printed on an interrupt or an API error', file: 'src/capture/core.js', test: 'test/turn-boundaries.js',
+    from: "if (!adapter.silent && !(phase === 'stop' && adapter.fields.turnEnding(payload))) process.stdout.write(out + '\\n');", to: "if (!adapter.silent) process.stdout.write(out + '\\n');",
+    fails: ['H1: an Interrupt closes its own turn', 'H2: a StopFailure closes its turn'] },
+  // AS1 (agent adapters round, 2026-12-07): Codex's hooks print nothing, and one apply_patch is every file it touches.
+  { id: 'AS1-1 a silent adapter prints its report', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "if (!adapter.silent && !(phase === 'stop'", to: "if (!(phase === 'stop'",
+    fails: ['AS1 connector: one Codex apply_patch that adds, updates, deletes and moves gives one file_write per file, each against its own before'] },
+  { id: 'AS1-2 a patch is only its first file', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "return Array.isArray(list) ? list.filter((f) => typeof f === 'string' && f) : [];", to: "return Array.isArray(list) ? list.filter((f) => typeof f === 'string' && f).slice(0, 1) : [];",
+    fails: ['AS1 connector: one Codex apply_patch that adds, updates, deletes and moves gives one file_write per file, each against its own before'] },
+  { id: 'AS1-3 an exit code read from anywhere in the text', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'const m = /^Exit code: (\\d{1,9})\\s*(?:\\r?\\n|$)/.exec(r);', to: 'const m = /Exit code: (\\d{1,9})\\s*(?:\\r?\\n|$)/.exec(r);',
+    fails: ['AS1 agents: codexResponse reads an "Exit code: N" opening, and invents no code without one'] },
+  // AS2: Gemini CLI's exit code is a line of its own in llmContent, and its hooks are named for /hooks.
+  { id: 'AS2-1 a Gemini exit code read from inside a line', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'const m = /^Exit Code: (\\d{1,9})\\s*$/m.exec(text);', to: 'const m = /Exit Code: (\\d{1,9})/.exec(text);',
+    fails: ['AS2 agents: geminiResponse reads an "Exit Code: N" line of llmContent, keeps error as stderr, and invents no code'] },
+  // AS1b, AS2b (the cold verifies of AS1 and AS2): Codex's remote and review-only calls, a user's non-list value kept,
+  // Gemini's tool error as a failure, and a retried AfterAgent's ask from its payload.
+  { id: 'AS1b-1 a remote patch read as a local one', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'if (payload && (payload.review_only === true || payload.tool_target_is_remote === true)) return [];', to: 'if (false) return [];',
+    fails: ['AS1b connector: a Codex patch on a remote target is a tool call, not a local diff; a review-only call takes no snapshot; a rendered output states no code'] },
+  { id: "AS1b-2 a user's non-list value replaced", file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: "      // never replaced in silence; Orunmila's hook for the event is not written, and install says so.\n      if (hooks[ev] !== undefined && !Array.isArray(hooks[ev])) {",
+    to: "      // never replaced in silence; Orunmila's hook for the event is not written, and install says so.\n      if (false) {",
+    fails: ["AS1b cli: install --agent codex keeps a user's value that is not a list, writes no hook there, and says so"] },
+  { id: "AS2b-1 a Gemini tool's error not a failure", file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "if (typeof adapter.fields.toolFailed === 'function' && adapter.fields.toolFailed(payload)) return true;", to: '',
+    fails: ['AS2b connector: a Gemini tool that errs is failed; list_directory and read_many_files name what they read; web_fetch names its host; a retried AfterAgent takes its ask from the payload'] },
+  { id: "AS2b-2 a retried AfterAgent's ask from the transcript", file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "(typeof adapter.fields.stopPrompt === 'function' && adapter.fields.stopPrompt(payload)) || ", to: '',
+    fails: ['AS2b connector: a Gemini tool that errs is failed; list_directory and read_many_files name what they read; web_fetch names its host; a retried AfterAgent takes its ask from the payload'] },
+  // AS4: an agent with no hooks gets no hooks file.
+  { id: 'AS4-1 a hooks file written for an agent with no hooks', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '  if (adapter.hookless) {\n    console.log(', to: '  if (false) {\n    console.log(',
+    fails: ["AS4 cli: install --agent aider or continue writes nothing, names the Sentinel, and points at uninstall for an earlier install's file"] },
+  // AS3: Antigravity's ask once a turn, an edit's before-state from the edit, its JSON answers, its unconfirmed claim.
+  { id: 'AS3-1 every PreInvocation records the ask', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: 'if (adapter.promptOncePerTurn && isTurnOpen(sessionId)', to: 'if (false && isTurnOpen(sessionId)',
+    fails: ['AS3 connector: Antigravity records its ask once a turn though PreInvocation fires before every model call, answers JSON, and marks its transcript claim unconfirmed'] },
+  { id: 'AS3-2 no before-state from the edit', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "if (before === null && !failed && typeof adapter.fields.beforeFromInput === 'function') {", to: 'if (false) {',
+    fails: ['AS3 connector: Antigravity records its ask once a turn though PreInvocation fires before every model call, answers JSON, and marks its transcript claim unconfirmed'] },
+  // AS3b (Fable's check of AS3, AS1b and AS2b): what it found unkilled or wrong.
+  { id: 'AS3b-1 a failed edit rebuilt into a diff', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: 'if (before === null && !failed && typeof', to: 'if (before === null && typeof',
+    fails: ['AS3b connector: an Antigravity edit that failed is never rebuilt into a diff, and a before-state capture cannot tell is marked unknown; a Claude Code write is as before'] },
+  { id: 'AS3b-2 an unknown before-state not marked', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: 'if (beforeUnknown) event.before_unknown = true;', to: '',
+    fails: ['AS3b connector: an Antigravity edit that failed is never rebuilt into a diff, and a before-state capture cannot tell is marked unknown; a Claude Code write is as before'] },
+  { id: 'AS3b-3 editBefore takes the first of several Replacements', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'if (at === -1 || after.indexOf(repl, at + 1) !== -1) return null;', to: 'if (at === -1) return null;',
+    fails: ["AS3 agents: editBefore puts an edit_file's Replacement back to its Target, and gives up when that cannot be told"] },
+  { id: 'AS3b-4 Antigravity events wrapped in groups (the AS3 defect)', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: "block[eventName] = grouped.has(eventName) ? [{ matcher: '*', hooks: [handler] }] : [handler];", to: "block[eventName] = [{ matcher: '*', hooks: [handler] }];",
+    fails: ["AS3 cli: install --agent antigravity writes its block as Antigravity reads it, keeps the user's blocks, replaces an earlier install whole, and uninstall takes only its block"] },
+  { id: 'AS3b-5 a different mid-turn ask dropped', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: 'e.type === TYPES.USER_PROMPT && e.text === text)) return;', to: 'e.type === TYPES.USER_PROMPT)) return;',
+    fails: ['AS3b connector: a different Antigravity ask while a turn is open is recorded, in that turn; the same ask again is not; a Stop with no readable input still answers'] },
+  { id: 'AS3b-6 no answer when stdin does not parse', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "      process.stdout.write(adapter.answers[phase] + '\\n');\n      exitAfterOutput(0);\n      return;", to: '      process.exit(0);',
+    fails: ['AS3b connector: a different Antigravity ask while a turn is open is recorded, in that turn; the same ask again is not; a Stop with no readable input still answers'] },
+  { id: "AS3b-7 Gemini's dir_path replaces a pattern", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: '(defaultFields.pattern(input) ? null : input.dir_path)', to: 'input.dir_path',
+    fails: ["AS3b connector: Gemini CLI's grep_search and glob keep their pattern as the path, though they name a dir_path; list_directory keeps its folder"] },
+  { id: 'AS3b-8 an exit code invented for a new adapter', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: 'code === null && failed && !adapter.exitNeverInvented ? 1 : code;', to: 'code === null && failed ? 1 : code;',
+    fails: ['AS3 connector: Antigravity records its ask once a turn though PreInvocation fires before every model call, answers JSON, and marks its transcript claim unconfirmed'] },
+  // N1: Qwen Code.
+  { id: "ASN1-1 a Qwen grep_search's path replaces its pattern", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'filePath: (input) => (defaultFields.pattern(input) ? null : defaultFields.filePath(input)),', to: 'filePath: (input) => defaultFields.filePath(input),',
+    fails: ['N1 connector: Qwen Code pattern reads keep their pattern, read_many_files is a pattern read, a PostToolUseFailure is failed with no invented code, and no hook prints'] },
+  { id: 'ASN1-2 no Qwen hook on PostToolUseFailure', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "postTool: ['PostToolUse', 'PostToolUseFailure'],\n      stop: ['Stop', 'StopFailure'],\n    },\n    // Anchored", to: "postTool: 'PostToolUse',\n      stop: ['Stop', 'StopFailure'],\n    },\n    // Anchored",
+    fails: ['N1 cli: install --agent qwen-code writes .qwen/settings.json groups, named, in seconds, an anchored write matcher, keeps other settings, and says hooks need approval'] },
+  // N1b: what Fable's check of N1 and AS4b found.
+  { id: "ASN1b-1 a Qwen notebook_edit not a write", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^notebook_edit$/i.test(n)) return 'write';", to: '',
+    fails: ['N1b connector: a Qwen notebook_edit is a write; StopFailure closes the turn with its claim from the transcript; the ask is submitted_prompt; result_display is read'] },
+  { id: 'ASN1b-2 no Qwen hook on StopFailure', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      stop: ['Stop', 'StopFailure'],\n    },\n    // Anchored, since", to: "      stop: 'Stop',\n    },\n    // Anchored, since",
+    fails: ['N1 cli: install --agent qwen-code writes .qwen/settings.json groups, named, in seconds, an anchored write matcher, keeps other settings, and says hooks need approval'] },
+  { id: "ASN1b-3 a Qwen StopFailure's error text taken as the claim", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "return { fields: { ended_by: 'stop_failure', ...given }, claimFromTranscript: true };", to: "return { fields: { ended_by: 'stop_failure', ...given }, claimFromTranscript: false };",
+    fails: ['N1b connector: a Qwen notebook_edit is a write; StopFailure closes the turn with its claim from the transcript; the ask is submitted_prompt; result_display is read'] },
+  { id: "ASN1b-4 Qwen's expanded prompt taken for the ask", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "prompt: (p) => (typeof p.submitted_prompt === 'string' && p.submitted_prompt ? p.submitted_prompt : defaultFields.prompt(p)),", to: 'prompt: (p) => defaultFields.prompt(p),',
+    fails: ['N1b connector: a Qwen notebook_edit is a write; StopFailure closes the turn with its claim from the transcript; the ask is submitted_prompt; result_display is read'] },
+  { id: "ASN1b-5 Qwen's result_display not read", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "        if (r && typeof r === 'object' && typeof r.result_display === 'string') return geminiResponse({ llmContent: r.result_display, error: r.error });\n", to: '',
+    fails: ['N1b connector: a Qwen notebook_edit is a write; StopFailure closes the turn with its claim from the transcript; the ask is submitted_prompt; result_display is read'] },
+  { id: 'ASN1b-6 the strict proof\'s finding says "exit null"', file: 'src/laws/evaluate.js', test: 'test/agents.js',
+    from: '        failed_commands: receipts.failedCommands.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),', to: '        failed_commands: receipts.failedCommands.map((c) => `exit ${c.exit_code}: ${c.command}`),',
+    fails: ['N1b laws: a failed command with no stated code is "exit unknown" in each of the green law\'s three findings'] },
+  { id: 'ASN1b-7 the green law\'s finding says "exit null"', file: 'src/laws/evaluate.js', test: 'test/agents.js',
+    from: 'passing_commands: 0,\n      failed_commands: receipts.failedCommands.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),', to: 'passing_commands: 0,\n      failed_commands: receipts.failedCommands.map((c) => `exit ${c.exit_code}: ${c.command}`),',
+    fails: ['N1b laws: a failed command with no stated code is "exit unknown" in each of the green law\'s three findings'] },
+  { id: 'ASN1b-8 the claims block\'s finding says "exit null"', file: 'src/laws/evaluate.js', test: 'test/agents.js',
+    from: 'failed_commands: receipts.failedCommands.filter(named).map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),', to: 'failed_commands: receipts.failedCommands.filter(named).map((c) => `exit ${c.exit_code}: ${c.command}`),',
+    fails: ['N1b laws: a failed command with no stated code is "exit unknown" in each of the green law\'s three findings'] },
+  { id: 'ASN1b-9 an adapter missing from the support table', file: 'docs/START.md', test: 'test/docs-surfaces.js',
+    // N4: the row's first label, so a slice that adds an agent to the row's end leaves the snippet as it was.
+    from: '| Codex, Gemini CLI,', to: '| Gemini CLI,',
+    fails: ["DOC7 (N1): every adapter in the registry is in the support table by its label and in the guide's per-agent table by its id"] },
+  // N2: Qoder.
+  { id: "ASN2-1 a Qoder failure's stated code not read", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: '          if (m) out.exit_code = Number(m[1]);\n', to: '',
+    fails: ["N2 connector: Qoder's failure text gives its code and another text none; the IDE's string response, search_replace and grep_code are read; no hook prints"] },
+  { id: 'ASN2-2 a code read from anywhere in a Qoder error', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: '/^Command exited with non-zero status code (\\d{1,9})\\s*$/', to: '/Command exited with non-zero status code (\\d{1,9})/',
+    fails: ["N2 connector: Qoder's failure text gives its code and another text none; the IDE's string response, search_replace and grep_code are read; no hook prints"] },
+  { id: "ASN2-3 the Qoder IDE's text response dropped", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "const out = r && typeof r === 'object' ? Object.assign({}, r) : (typeof r === 'string' ? { output: r } : {});", to: "const out = r && typeof r === 'object' ? Object.assign({}, r) : {};",
+    fails: ["N2 connector: Qoder's failure text gives its code and another text none; the IDE's string response, search_replace and grep_code are read; no hook prints"] },
+  { id: "ASN2-4 the Qoder IDE's search_replace not a write", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^(search_replace|delete_file)$/i.test(n)) return 'write';\n", to: '',
+    fails: ["N2 connector: Qoder's failure text gives its code and another text none; the IDE's string response, search_replace and grep_code are read; no hook prints"] },
+  { id: "ASN2-5 a name key Qoder's settings table does not list", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    timeout: 30, // seconds (Qoder's unit", to: "    hookName: true,\n    timeout: 30, // seconds (Qoder's unit",
+    fails: ["N2 cli: install --agent qoder writes .qoder/settings.json groups in seconds with no name key (its settings table lists none), a write matcher with the IDE's own edit_file and delete_file, keeps other settings, and names folder trust"] },
+  { id: 'ASN2-6 no Qoder pre-tool matcher', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit|edit_file|delete_file',\n    stopCarriesFinalText: true,\n    installNote: \"Qoder", to: "    stopCarriesFinalText: true,\n    installNote: \"Qoder",
+    fails: ["N2 cli: install --agent qoder writes .qoder/settings.json groups in seconds with no name key (its settings table lists none), a write matcher with the IDE's own edit_file and delete_file, keeps other settings, and names folder trust"] },
+  // N2b: what Fable's check of N2 and N1b found, and O's decisions D1a (the pass signal) and D2 (a stub before unknown).
+  { id: "ASN2b-1 Qoder's matcher misses the IDE's edit_file and delete_file", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit|edit_file|delete_file',", to: "preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit',",
+    fails: ["N2 cli: install --agent qoder writes .qoder/settings.json groups in seconds with no name key (its settings table lists none), a write matcher with the IDE's own edit_file and delete_file, keeps other settings, and names folder trust"] },
+  { id: "ASN2b-2 Qoder's delete_file not a write", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "if (/^(search_replace|delete_file)$/i.test(n)) return 'write';", to: "if (/^search_replace$/i.test(n)) return 'write';",
+    fails: ["N2b connector: the Qoder IDE's edit_file and delete_file are writes against their own before; search_web and fetch_content are network calls; a success flag states no exit code"] },
+  { id: "ASN2b-3 Qoder's search_web and fetch_content generic tool calls", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "      if (/^(search_web|fetch_content)$/i.test(n)) return 'network';\n", to: "",
+    fails: ["N2b connector: the Qoder IDE's edit_file and delete_file are writes against their own before; search_web and fetch_content are network calls; a success flag states no exit code"] },
+  { id: "ASN2b-4 Qoder's success flag taken for exit 0", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "      exitCode: (response) => (typeof response.exit_code === 'number' ? response.exit_code : (typeof response.exitCode === 'number' ? response.exitCode : null)),\n", to: "",
+    fails: ["N2b connector: the Qoder IDE's edit_file and delete_file are writes against their own before; search_web and fetch_content are network calls; a success flag states no exit code"] },
+  { id: "ASN2b-5 no Qoder hook on StopFailure", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "      stop: ['Stop', 'StopFailure'],\n    },\n    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit|edit_file", to: "      stop: 'Stop',\n    },\n    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit|edit_file",
+    fails: ["N2 cli: install --agent qoder writes .qoder/settings.json groups in seconds with no name key (its settings table lists none), a write matcher with the IDE's own edit_file and delete_file, keeps other settings, and names folder trust"] },
+  { id: "ASN2b-6 a second ending for one stop recorded", file: "src/capture/core.js", test: 'test/agents.js',
+    from: "  const closedBy = adapter.repeatEndingOnce ? closedEnding(sessionId) : null;\n", to: "  const closedBy = null;\n",
+    fails: ["N2b connector: a Qoder StopFailure closes its turn with its error and final text; with a Stop for the same ending, in either order, the turn ends once"] },
+  { id: "ASN2b-7 a Qoder StopFailure's ending not named", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "        return { fields: { ended_by: 'stop_failure', ...given }, claimFromTranscript: false };\n      },\n      // Numbers only", to: "        return null;\n      },\n      // Numbers only",
+    fails: ["N2b connector: a Qoder StopFailure closes its turn with its error and final text; with a Stop for the same ending, in either order, the turn ends once"] },
+  { id: "ASN2b-8 a code-only agent's code-less run a receipt in the Stain Map", file: "src/reconcile/provenance.js", test: 'test/agents.js',
+    from: "const ranWithoutFailure = (c) => (c.exit_code === 0 || (unobserved(c) && !codeOnly(c))) && c.failed !== true;", to: "const ranWithoutFailure = (c) => (c.exit_code === 0 || unobserved(c)) && c.failed !== true;",
+    fails: ["N2b (D1a): a code-less test run nothing flagged passes only where the success hook is the pass signal (Claude Code, Qoder); for Codex, Gemini CLI, Antigravity, Qwen Code and Junie it proves nothing, in the Stain Map, the facts line, the green law and the strict proof"] },
+  { id: "ASN2b-9 a code-less run that proves nothing read as a failure", file: "src/reconcile/provenance.js", test: 'test/agents.js',
+    from: "      if (testCommands.every((c) => unobserved(c) && codeOnly(c))) return { provenance: 'unverifiable', causeHints: ['run-proves-nothing'], evidence: testCommands };\n", to: "",
+    fails: ["N2b (D1a): a code-less test run nothing flagged passes only where the success hook is the pass signal (Claude Code, Qoder); for Codex, Gemini CLI, Antigravity, Qwen Code and Junie it proves nothing, in the Stain Map, the facts line, the green law and the strict proof"] },
+  { id: "ASN2b-10 the green law files an unknown run as failed", file: "src/laws/evaluate.js", test: 'test/agents.js',
+    from: "      if (unknown) unknownCommands.push({ command });\n      else if (ok && !laundered)", to: "      if (ok && !laundered)",
+    fails: ["N2b (D1a): a code-less test run nothing flagged passes only where the success hook is the pass signal (Claude Code, Qoder); for Codex, Gemini CLI, Antigravity, Qwen Code and Junie it proves nothing, in the Stain Map, the facts line, the green law and the strict proof"] },
+  { id: "ASN2b-11 the facts line passes Claude Code alone", file: "src/laws/facts.js", test: 'test/agents.js',
+    from: "return passSignalOf(e.agent) === 'hook' ? 'pass' : 'status unknown';", to: "return e.agent === 'claude-code' ? 'pass' : 'status unknown';",
+    fails: ["N2b (D1a): a code-less test run nothing flagged passes only where the success hook is the pass signal (Claude Code, Qoder); for Codex, Gemini CLI, Antigravity, Qwen Code and Junie it proves nothing, in the Stain Map, the facts line, the green law and the strict proof"] },
+  { id: "ASN2b-12 Codex's pass signal taken as its hook", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "    passSignal: 'code', // N2b (D1a): PostToolUse fires for a failed command too", to: "    passSignal: 'hook', // N2b (D1a): PostToolUse fires for a failed command too",
+    fails: ["N2b (D1a): a code-less test run nothing flagged passes only where the success hook is the pass signal (Claude Code, Qoder); for Codex, Gemini CLI, Antigravity, Qwen Code and Junie it proves nothing, in the Stain Map, the facts line, the green law and the strict proof"] },
+  { id: "ASN2b-13 a row naming no agent given Claude Code's pass signal", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "  if (typeof agentId !== 'string' || !Object.prototype.hasOwnProperty.call(REGISTRY, agentId)) return null;\n  const signal = REGISTRY[agentId].passSignal;", to: "  const a = getAdapter(agentId);\n  const signal = a && a.passSignal;",
+    fails: ["N2b (D1a): a code-less test run nothing flagged passes only where the success hook is the pass signal (Claude Code, Qoder); for Codex, Gemini CLI, Antigravity, Qwen Code and Junie it proves nothing, in the Stain Map, the facts line, the green law and the strict proof"] },
+  { id: "ASN2b-14 a before-unknown stub not graded from its file", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "  if (stubBeforeUnknown(prov.evidence)) return 'partial';\n", to: "",
+    fails: ["N2b (D2) matcher: a write whose before-state is unknown and whose whole file is a stub of ten lines or fewer grades partial, marked stub-before-unknown; a real file, a one-line config and a longer stub do not; a not-implemented body is a stub in a new file too"] },
+  { id: "ASN2b-15 a stub graded from its file alone not marked", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "causeHints: marked ? prov.causeHints.concat('stub-before-unknown') : prov.causeHints,", to: "causeHints: prov.causeHints,",
+    fails: ["N2b (D2) matcher: a write whose before-state is unknown and whose whole file is a stub of ten lines or fewer grades partial, marked stub-before-unknown; a real file, a one-line config and a longer stub do not; a not-implemented body is a stub in a new file too"] },
+  { id: "ASN2b-16 a longer file graded a stub from itself", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "const STUB_FILE_MAX_LINES = 10;", to: "const STUB_FILE_MAX_LINES = 20;",
+    fails: ["N2b (D2) matcher: a write whose before-state is unknown and whose whole file is a stub of ten lines or fewer grades partial, marked stub-before-unknown; a real file, a one-line config and a longer stub do not; a not-implemented body is a stub in a new file too"] },
+  { id: "ASN2b-18 a not-implemented body not a stub", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "|throw\\s+new\\s+Error\\(\\s*(['\"`])not\\s+(?:yet\\s+)?implemented\\.?\\1\\s*\\)\\s*;?", to: "",
+    fails: ["N2b (D2) matcher: a write whose before-state is unknown and whose whole file is a stub of ten lines or fewer grades partial, marked stub-before-unknown; a real file, a one-line config and a longer stub do not; a not-implemented body is a stub in a new file too"] },
+  // N3: Junie, the carried session, and install's refusal of a file it cannot read.
+  { id: "ASN3-1 Junie's hooks in the project's file, which Junie ignores", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: '    userConfig: true,\n', to: '',
+    fails: ["N3 cli: install --agent junie writes the user's ~/.junie/config.json, never the project's, in groups in seconds with an anchored write matcher, keeps the user's settings, and says it runs in every project"] },
+  { id: 'ASN3-2 no session carried to payloads that name none', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: '    carrySession(phase, payload, adapter); // N3', to: '    // N3',
+    fails: ["N3 connector: Junie's tool and Stop payloads, which name no session, take the prompt's; exit_code is read, a timed-out command's is unknown; apply_patch's files are writes; StopFailure closes its turn; no hook prints", "N3 connector: a carried session goes to the payload's folder's session, a payload that names its own keeps it, and an agent that does not carry is unchanged"] },
+  { id: "ASN3-3 a carried session ignores the hook's folder", file: 'src/capture/core.js', test: 'test/agents.js',
+    from: 'const sid = folders[real(process.cwd())] || kept.last;', to: 'const sid = kept.last;',
+    fails: ["N3 connector: a carried session goes to the payload's folder's session, a payload that names its own keeps it, and an agent that does not carry is unchanged"] },
+  { id: "ASN3-4 a tool payload's own session kept as the last prompt's", file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "      if (phase !== 'prompt') return;\n      for (const d of", to: '      for (const d of',
+    fails: ["N3 connector: a carried session goes to the payload's folder's session, a payload that names its own keeps it, and an agent that does not carry is unchanged"] },
+  { id: 'ASN3-5 no Junie hook on StopFailure', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      stop: ['Stop', 'StopFailure'],\n    },\n    // Anchored: Junie", to: "      stop: 'Stop',\n    },\n    // Anchored: Junie",
+    fails: ["N3 cli: install --agent junie writes the user's ~/.junie/config.json, never the project's, in groups in seconds with an anchored write matcher, keeps the user's settings, and says it runs in every project"] },
+  { id: "ASN3-6 a Junie patch read only in Codex's form", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'return anyPatchPaths(input && input.patch)', to: 'return patchPaths(input && input.patch)',
+    fails: ["N3 connector: Junie's tool and Stop payloads, which name no session, take the prompt's; exit_code is read, a timed-out command's is unknown; apply_patch's files are writes; StopFailure closes its turn; no hook prints"] },
+  { id: 'ASN3-7 install writes over a hooks file it cannot read', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '  process.exitCode = 1;\n  return null;\n}', to: '  process.exitCode = 1;\n  return {};\n}',
+    fails: ["N3 cli: install leaves a hooks file it cannot read byte for byte, says so and exits 1 (Junie's groups, Cursor's, Antigravity's and the generic files)"] },
+  { id: "ASN3-8 a plain uninstall takes out Junie's user-wide hooks", file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '    if (!asked && !global && adapter.userConfig) continue;\n', to: '',
+    fails: ["N3 cli: install --agent junie writes the user's ~/.junie/config.json, never the project's, in groups in seconds with an anchored write matcher, keeps the user's settings, and says it runs in every project"] },
+  { id: "ASN3-9 a diff's deletion named /dev/null", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "const pick = plus === '/dev/null' ? name(lines[i]) : plus;", to: 'const pick = plus;',
+    fails: ["N3: anyPatchPaths reads a Codex patch, else a unified diff's headers (a deletion by its old name), and nothing else"] },
+  { id: "ASN3-10 a removed line taken for a diff's header", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "if (!lines[i].startsWith('--- ') || !lines[i + 1].startsWith('+++ ')) continue;", to: "if (!lines[i].startsWith('--- ')) continue;",
+    fails: ["N3: anyPatchPaths reads a Codex patch, else a unified diff's headers (a deletion by its old name), and nothing else"] },
+  // N4: Factory's Droid, and hooks.json's events named at install.
+  { id: "ASN4-1 Factory's hooks in hooks.json, which would switch a user's own off", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    config: { dir: '.factory', file: 'settings.json' },\n", to: "    config: { dir: '.factory', file: 'hooks.json' },\n",
+    fails: ["N4 cli: install --agent factory writes .factory/settings.json's hooks in groups in seconds with Droid's exact write names, keeps the user's settings and hooks, and names the hooks.json events that would switch Orunmila's off"] },
+  { id: "ASN4-2 hooks.json's events never named", file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '  sayShadowed(adapter, p);\n', to: '',
+    fails: ["N4 cli: install --agent factory writes .factory/settings.json's hooks in groups in seconds with Droid's exact write names, keeps the user's settings and hooks, and names the hooks.json events that would switch Orunmila's off"] },
+  { id: 'ASN4-3 every event named, defined in hooks.json or not', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: ".filter((ev) => events[ev] !== undefined && !holdsOurs(", to: ".filter((ev) => true && !holdsOurs(",
+    fails: ["N4 cli: install --agent factory writes .factory/settings.json's hooks in groups in seconds with Droid's exact write names, keeps the user's settings and hooks, and names the hooks.json events that would switch Orunmila's off"] },
+  { id: 'ASN4-4 a switched-off hook said with exit 0', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '  process.exitCode = 1;\n}\n\n/**\n * C1 (agent adapters round', to: '}\n\n/**\n * C1 (agent adapters round',
+    fails: ["N4 cli: install --agent factory writes .factory/settings.json's hooks in groups in seconds with Droid's exact write names, keeps the user's settings and hooks, and names the hooks.json events that would switch Orunmila's off"] },
+  { id: "ASN4-5 Droid's ApplyPatch not a write", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^(create|applypatch)$/i.test(n)) return 'write';", to: "      if (/^(create)$/i.test(n)) return 'write';",
+    fails: ["N4 connector: Droid's Create, Edit and ApplyPatch are writes, Execute a command whose code-less run passed, LS a read and FetchUrl a network call; Stop's claim is the transcript's, unconfirmed; no hook prints"] },
+  { id: "ASN4-6 Droid's Execute not a command", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^(execute)$/i.test(n)) return 'command';\n", to: '',
+    fails: ["N4 connector: Droid's Create, Edit and ApplyPatch are writes, Execute a command whose code-less run passed, LS a read and FetchUrl a network call; Stop's claim is the transcript's, unconfirmed; no hook prints"] },
+  { id: "ASN4-8 Droid's code-less run, which fired PostToolUse, not a pass", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    passSignal: 'hook',\n    events: {\n      prompt: 'UserPromptSubmit',\n      preTool: 'PreToolUse',\n      postTool: 'PostToolUse',\n      stop: 'Stop',\n    },\n    // A matcher of names only", to: "    passSignal: 'code',\n    events: {\n      prompt: 'UserPromptSubmit',\n      preTool: 'PreToolUse',\n      postTool: 'PostToolUse',\n      stop: 'Stop',\n    },\n    // A matcher of names only",
+    fails: ["N4 connector: Droid's Create, Edit and ApplyPatch are writes, Execute a command whose code-less run passed, LS a read and FetchUrl a network call; Stop's claim is the transcript's, unconfirmed; no hook prints"] },
+  { id: "ASN4-9 Droid's transcript claim taken as confirmed", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    transcriptClaimUnconfirmed: true,\n    installNote: \"Factory's", to: "    installNote: \"Factory's",
+    fails: ["N4 connector: Droid's Create, Edit and ApplyPatch are writes, Execute a command whose code-less run passed, LS a read and FetchUrl a network call; Stop's claim is the transcript's, unconfirmed; no hook prints"] },
+  { id: "ASN4-10 an ApplyPatch's files read from its patch key only", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "          const cwd = payload && typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();\n          return anyPatchPaths(input && (input.patch || input.input || input.command))", to: "          const cwd = payload && typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();\n          return anyPatchPaths(input && input.patch)",
+    fails: ["N4 connector: Droid's Create, Edit and ApplyPatch are writes, Execute a command whose code-less run passed, LS a read and FetchUrl a network call; Stop's claim is the transcript's, unconfirmed; no hook prints"] },
+  { id: "ASN4-11 Droid's write matcher without ApplyPatch", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    preToolMatcher: 'Create|Edit|ApplyPatch',\n", to: "    preToolMatcher: 'Create|Edit',\n",
+    fails: ["N4 cli: install --agent factory writes .factory/settings.json's hooks in groups in seconds with Droid's exact write names, keeps the user's settings and hooks, and names the hooks.json events that would switch Orunmila's off"] },
+  // N5: Devin, and Orunmila's Claude Code hooks stepping aside when Devin runs them.
+  { id: "ASN5-1 Devin's hooks in a file it does not read for them", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    config: { dir: '.devin', file: 'config.json' },\n", to: "    config: { dir: '.devin', file: 'hooks.json' },\n",
+    fails: ["N5 cli: install --agent devin writes .devin/config.json's hooks in groups in seconds with an anchored write matcher, keeps the user's settings and hooks, --global writes ~/.config/devin/config.json, and names Claude Code's hooks Devin also runs"] },
+  { id: "ASN5-2 Devin's --global hooks in the project", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    globalConfig: { dir: '.config/devin', file: 'config.json' },\n", to: '',
+    fails: ["N5 cli: install --agent devin writes .devin/config.json's hooks in groups in seconds with an anchored write matcher, keeps the user's settings and hooks, --global writes ~/.config/devin/config.json, and names Claude Code's hooks Devin also runs", "N5 connector: Orunmila's Claude Code hooks, run by Devin (which reads .claude/settings.json), step aside where Devin has Orunmila's own hooks, so a Devin turn is recorded once; elsewhere they record as before"] },
+  { id: "ASN5-3 Devin's success false not a failure", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      toolFailed: (p) => Boolean(p && p.tool_response && typeof p.tool_response === 'object' && p.tool_response.success === false),\n", to: '',
+    fails: ["N5 connector: Devin's write and edit are writes against their own before, apply_patch's files resolve against DEVIN_PROJECT_DIR; exec's success flag states no code, success false is a failure with its error; no hook prints"] },
+  { id: "ASN5-4 Devin's success flag taken for an exit code", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      exitCode: (response) => (typeof response.exit_code === 'number' ? response.exit_code : null),\n      stderr:", to: '      stderr:',
+    fails: ["N5 connector: Devin's write and edit are writes against their own before, apply_patch's files resolve against DEVIN_PROJECT_DIR; exec's success flag states no code, success false is a failure with its error; no hook prints"] },
+  { id: "ASN5-5 Devin's error text not kept", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      stderr: (response) => (response && response.error ? String(response.error) : ''),\n", to: '',
+    fails: ["N5 connector: Devin's write and edit are writes against their own before, apply_patch's files resolve against DEVIN_PROJECT_DIR; exec's success flag states no code, success false is a failure with its error; no hook prints"] },
+  { id: "ASN5-6 a Devin patch's files resolved against the hook's folder", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'const cwd = process.env.DEVIN_PROJECT_DIR || process.cwd();', to: 'const cwd = process.cwd();',
+    fails: ["N5 connector: Devin's write and edit are writes against their own before, apply_patch's files resolve against DEVIN_PROJECT_DIR; exec's success flag states no code, success false is a failure with its error; no hook prints"] },
+  { id: "ASN5-7 Devin's write matcher unanchored", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    preToolMatcher: '^(write|edit|apply_patch|notebook_edit)$',\n", to: "    preToolMatcher: 'write|edit|apply_patch|notebook_edit',\n",
+    fails: ["N5 cli: install --agent devin writes .devin/config.json's hooks in groups in seconds with an anchored write matcher, keeps the user's settings and hooks, --global writes ~/.config/devin/config.json, and names Claude Code's hooks Devin also runs"] },
+  { id: "ASN5-8 Devin's code-less run taken as a pass", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    passSignal: 'code',\n    // Set in every hook Devin runs", to: "    passSignal: 'hook',\n    // Set in every hook Devin runs",
+    fails: ["N5 connector: Devin's write and edit are writes against their own before, apply_patch's files resolve against DEVIN_PROJECT_DIR; exec's success flag states no code, success false is a failure with its error; no hook prints"] },
+  { id: "ASN5-9 Claude Code's hooks never step aside", file: 'src/capture/core.js', test: 'test/agents.js',
+    from: '  if (stepsAside(adapter)) {', to: '  if (false) {',
+    fails: ["N5 connector: Orunmila's Claude Code hooks, run by Devin (which reads .claude/settings.json), step aside where Devin has Orunmila's own hooks, so a Devin turn is recorded once; elsewhere they record as before"] },
+  { id: "ASN5-11 a step aside wherever Devin has a hooks file, Orunmila's or not", file: 'src/capture/core.js', test: 'test/agents.js',
+    from: '        if (connectorFor(text, other.id)) return true;', to: '        return true;',
+    fails: ["N5 connector: Orunmila's Claude Code hooks, run by Devin (which reads .claude/settings.json), step aside where Devin has Orunmila's own hooks, so a Devin turn is recorded once; elsewhere they record as before"] },
+  { id: "ASN5-12 Devin's user file not looked at", file: 'src/capture/core.js', test: 'test/agents.js',
+    from: '      if (other.globalConfig) files.push(', to: '      if (false) files.push(',
+    fails: ["N5 connector: Orunmila's Claude Code hooks, run by Devin (which reads .claude/settings.json), step aside where Devin has Orunmila's own hooks, so a Devin turn is recorded once; elsewhere they record as before"] },
+  // N6: Augment's Auggie, and the extra group fields install writes.
+  { id: "ASN6-1 Auggie's Stop group not asked for the final text", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    groupExtra: { stop: { metadata: { includeConversationData: true } } },\n", to: '',
+    fails: ["N6 cli: install --agent augment writes .augment/settings.json's hooks in groups in milliseconds, PromptSubmit not UserPromptSubmit, an anchored write matcher, and the Stop group's metadata that asks for the final text; keeps the user's settings"] },
+  { id: "ASN6-2 install ignores an adapter's extra group fields", file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '      if (adapter.groupExtra && adapter.groupExtra[phase]) Object.assign(', to: '      if (false) Object.assign(',
+    fails: ["N6 cli: install --agent augment writes .augment/settings.json's hooks in groups in milliseconds, PromptSubmit not UserPromptSubmit, an anchored write matcher, and the Stop group's metadata that asks for the final text; keeps the user's settings"] },
+  { id: "ASN6-3 Auggie's timeout in seconds", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    timeout: 30000, // milliseconds (Augment's unit", to: "    timeout: 30, // milliseconds (Augment's unit",
+    fails: ["N6 cli: install --agent augment writes .augment/settings.json's hooks in groups in milliseconds, PromptSubmit not UserPromptSubmit, an anchored write matcher, and the Stop group's metadata that asks for the final text; keeps the user's settings"] },
+  { id: "ASN6-4 Auggie's prompt hook on an event it does not have", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      prompt: 'PromptSubmit',\n", to: "      prompt: 'UserPromptSubmit',\n",
+    fails: ["N6 cli: install --agent augment writes .augment/settings.json's hooks in groups in milliseconds, PromptSubmit not UserPromptSubmit, an anchored write matcher, and the Stop group's metadata that asks for the final text; keeps the user's settings"] },
+  { id: "ASN6-5 Auggie's tool_is_error not a failure", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: '      toolFailed: (p) => Boolean(p && p.tool_is_error === true),\n', to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-6 Auggie's tool_error not kept", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "        if (typeof p.tool_error === 'string' && p.tool_error) out.stderr = p.tool_error;\n", to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-7 Auggie's relative paths left relative", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "        const abs = (f) => (typeof f === 'string' && f && !path.isAbsolute(f) ? path.resolve(base, f) : f);", to: "        const abs = (f) => f;",
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-8 Auggie's older tool names not writes", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^(save-file|str-replace-editor|remove-files)$/i.test(n)) return 'write';\n", to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-9 Auggie's web-search not a network call", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^(web-search)$/i.test(n)) return 'network';", to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-10 an Auggie turn ended by an error not said so", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "        if (/error/i.test(cause)) return { fields: { ended_by: 'stop_failure', error: cause } };\n", to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-11 Auggie's final text not read", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      finalText: (p) => (p && p.conversation && typeof p.conversation.agentTextResponse === 'string' ? p.conversation.agentTextResponse : null),\n", to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-12 Auggie's code-less run taken as a pass", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    passSignal: 'code',\n    groupExtra:", to: "    passSignal: 'hook',\n    groupExtra:",
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-13 Auggie's launch-process not a command", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^(launch-process)$/i.test(n)) return 'command';\n", to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-14 Auggie's view not a read", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^(view)$/i.test(n)) return 'read';\n", to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  { id: "ASN6-15 an interrupted Auggie turn not said so", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "        if (/interrupt|cancel/i.test(cause)) return { fields: { ended_by: 'interrupt' } };\n", to: '',
+    fails: ["N6 connector: Auggie's conversation is the session, its write, edit and older save-file are writes, bash's tool_is_error is a failure with no code, launch-process a command and view a read, web-fetch and web-search network calls, and Stop's agentTextResponse the claim; an error or interrupted stop cause ends the turn so; no hook prints"] },
+  // C1: GitHub Copilot, Grok Build's terminal UI, and hooks stepping aside for Grok Build.
+  { id: 'ASC1-1 Copilot entries written in the generic layout', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: "    else if (adapter.layout === 'entries') wrote = installEntries(adapter, root, p);\n", to: '',
+    fails: ["C1 cli: install --agent copilot writes .github/hooks/orunmila.json, version 1, one entry per event with the same command for bash and PowerShell, a timeoutSec and an edit matcher; keeps a user's entry; --global writes ~/.copilot/hooks; uninstall takes out only Orunmila's"] },
+  { id: "ASC1-2 uninstall misses a Copilot entry's bash command", file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: "  return typeof h.bash === 'string' && ourCommand(h.bash);", to: '  return false;',
+    fails: ["C1 cli: install --agent copilot writes .github/hooks/orunmila.json, version 1, one entry per event with the same command for bash and PowerShell, a timeoutSec and an edit matcher; keeps a user's entry; --global writes ~/.copilot/hooks; uninstall takes out only Orunmila's"] },
+  { id: "ASC1-3 Copilot's file without version 1, which Copilot rejects", file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '  settings.version = settings.version || 1;\n  settings.hooks = hooks;\n  fs.writeFileSync(p, JSON.stringify(settings, null, 2));\n  return true;\n}\n\n// Generic agents', to: '  settings.hooks = hooks;\n  fs.writeFileSync(p, JSON.stringify(settings, null, 2));\n  return true;\n}\n\n// Generic agents',
+    fails: ["C1 cli: install --agent copilot writes .github/hooks/orunmila.json, version 1, one entry per event with the same command for bash and PowerShell, a timeoutSec and an edit matcher; keeps a user's entry; --global writes ~/.copilot/hooks; uninstall takes out only Orunmila's"] },
+  { id: 'ASC1-4 no PowerShell command for Windows', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: "const entry = { type: 'command', bash: command, powershell: command };", to: "const entry = { type: 'command', bash: command };",
+    fails: ["C1 cli: install --agent copilot writes .github/hooks/orunmila.json, version 1, one entry per event with the same command for bash and PowerShell, a timeoutSec and an edit matcher; keeps a user's entry; --global writes ~/.copilot/hooks; uninstall takes out only Orunmila's"] },
+  { id: "ASC1-5 Copilot's toolArgs as a JSON string not read", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: '            const v = JSON.parse(a);\n            return v && typeof v === \'object\' && !Array.isArray(v) ? v : {};', to: '            return {};',
+    fails: ["C1 connector: Copilot's camelCase payloads: toolArgs as a JSON string or an object, edit and create are writes, view a read, bash's textResultForLlm its output, postToolUseFailure's error a failure with no code; agentStop's claim unconfirmed; no hook prints"] },
+  { id: "ASC1-6 Copilot's textResultForLlm not read", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "        if (typeof r.textResultForLlm === 'string') out.output = r.textResultForLlm;\n", to: '',
+    fails: ["C1 connector: Copilot's camelCase payloads: toolArgs as a JSON string or an object, edit and create are writes, view a read, bash's textResultForLlm its output, postToolUseFailure's error a failure with no code; agentStop's claim unconfirmed; no hook prints"] },
+  { id: "ASC1-7 Copilot's create not a write", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^create$/i.test(n)) return 'write';\n", to: '',
+    fails: ["C1 connector: Copilot's camelCase payloads: toolArgs as a JSON string or an object, edit and create are writes, view a read, bash's textResultForLlm its output, postToolUseFailure's error a failure with no code; agentStop's claim unconfirmed; no hook prints"] },
+  { id: "ASC1-8 Copilot's view not a read", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      if (/^view$/i.test(n)) return 'read';\n", to: '',
+    fails: ["C1 connector: Copilot's camelCase payloads: toolArgs as a JSON string or an object, edit and create are writes, view a read, bash's textResultForLlm its output, postToolUseFailure's error a failure with no code; agentStop's claim unconfirmed; no hook prints"] },
+  { id: "ASC1-9 Copilot's code-less run taken as a pass", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    passSignal: 'code',\n    events: {\n      prompt: 'userPromptSubmitted',", to: "    passSignal: 'hook',\n    events: {\n      prompt: 'userPromptSubmitted',",
+    fails: ["C1 connector: Copilot's camelCase payloads: toolArgs as a JSON string or an object, edit and create are writes, view a read, bash's textResultForLlm its output, postToolUseFailure's error a failure with no code; agentStop's claim unconfirmed; no hook prints"] },
+  { id: "ASC1-10 Grok Build's PostToolUseFailure not a failure", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "p.hookEventName === 'PostToolUseFailure' || ", to: '',
+    fails: ["C1 grok-build: install writes .grok/hooks/orunmila.json in groups with no tool matcher; camelCase payloads: Edit a write, PostToolUseFailure a failure with its error and no code, toolOutput the output; StopFailure ends the turn so; no hook prints"] },
+  { id: "ASC1-11 a Grok Build StopFailure not said", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "      turnEnding: (p) => (p && p.hookEventName === 'StopFailure' ?", to: '      turnEnding: (p) => (false ?',
+    fails: ["C1 grok-build: install writes .grok/hooks/orunmila.json in groups with no tool matcher; camelCase payloads: Edit a write, PostToolUseFailure a failure with its error and no code, toolOutput the output; StopFailure ends the turn so; no hook prints"] },
+  { id: "ASC1-12 Grok Build's toolOutput not read", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "const out = typeof o === 'string' ? { output: o } :", to: "const out = typeof o === 'string' ? {} :",
+    fails: ["C1 grok-build: install writes .grok/hooks/orunmila.json in groups with no tool matcher; camelCase payloads: Edit a write, PostToolUseFailure a failure with its error and no code, toolOutput the output; StopFailure ends the turn so; no hook prints"] },
+  { id: "ASC1-13 hooks never step aside for Grok Build", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    senderEnv: 'GROK_WORKSPACE_ROOT',\n", to: '',
+    fails: ["C1: Orunmila's Claude Code and Cursor hooks, run by Grok Build's terminal UI (it reads .claude/settings.json and .cursor/hooks.json), step aside where it has Orunmila's own hooks; Grok Build's own record"] },
+  // FV: what Fable's checks of N2b and N4-N6 found.
+  { id: 'ASFV-1 hooks step aside for an agent that does not run their files', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: '      if (!other.senderEnv || !Array.isArray(other.readsHooksOf) || !other.readsHooksOf.includes(adapter.id)) continue;\n', to: '      if (!other.senderEnv) continue;\n',
+    fails: ["FV (Fable's check of N5): a hook steps aside only for an agent that runs its files, while that agent's variable names a folder that exists and the hook runs in it; otherwise it records"] },
+  { id: "ASFV-2 the named folder not read as a real path", file: 'src/capture/core.js', test: 'test/agents.js',
+    from: '        dir = fs.realpathSync.native(named); // a real path', to: '        dir = path.resolve(named); // a real path',
+    fails: ["FV (Fable's check of N5): a hook steps aside only for an agent that runs its files, while that agent's variable names a folder that exists and the hook runs in it; otherwise it records"] },
+  { id: 'ASFV-3 a hook run elsewhere steps aside', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "      if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) continue; // the hook runs elsewhere\n", to: '',
+    fails: ["FV (Fable's check of N5): a hook steps aside only for an agent that runs its files, while that agent's variable names a folder that exists and the hook runs in it; otherwise it records"] },
+  { id: 'ASFV-4 a hook run below the folder records twice', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "      if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) continue;", to: "      if (rel !== '') continue;",
+    fails: ["FV (Fable's check of N5): a hook steps aside only for an agent that runs its files, while that agent's variable names a folder that exists and the hook runs in it; otherwise it records"] },
+  { id: 'ASFV-5 any second ending skipped, whatever its kind', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "  if (closedBy && closedBy !== 'paired' && closedBy !== endingKind(payload)) {", to: "  if (closedBy && closedBy !== 'paired') {",
+    fails: ["FV (Fable's check of N2b): a second Qoder Stop, or a second StopFailure, with nothing between is an ending of its own and recorded; a Stop after a StopFailure that carried no text ends that turn once"] },
+  { id: "ASFV-6 the closing ending's kind not kept", file: 'src/capture/turnstate.js', test: 'test/agents.js',
+    from: '  if (ending) next.ending = ending;', to: '  if (false) next.ending = ending;',
+    fails: ["N2b connector: a Qoder StopFailure closes its turn with its error and final text; with a Stop for the same ending, in either order, the turn ends once"] },
+  { id: "ASFV-7 a hooks.json event that runs Orunmila's hook named as shadowing", file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: ' && !holdsOurs(events[ev]));\n', to: ');\n',
+    fails: ["FV (Fable's check of N4): install names no hooks.json event whose entry already runs Orunmila's hook, so it can end at exit 0; uninstall names Orunmila's hooks left in hooks.json, exits 1 and never writes it"] },
+  { id: "ASFV-8 uninstall silent on Orunmila's hooks left in hooks.json", file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: "    left += sayLeftIn(adapter, p); // FV: Orunmila's hooks a user copied into Factory's hooks.json\n", to: '',
+    fails: ["FV (Fable's check of N4): install names no hooks.json event whose entry already runs Orunmila's hook, so it can end at exit 0; uninstall names Orunmila's hooks left in hooks.json, exits 1 and never writes it"] },
+  { id: 'ASFV-9 uninstall says no hook was found while some are left', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '  if (!total && !left) console.log(`No Orunmila hook found in', to: '  if (!total) console.log(`No Orunmila hook found in',
+    fails: ["FV (Fable's check of N4): install names no hooks.json event whose entry already runs Orunmila's hook, so it can end at exit 0; uninstall names Orunmila's hooks left in hooks.json, exits 1 and never writes it"] },
+  { id: 'ASFV-10 a branch or a loop opens a declaration', file: 'src/reconcile/matcher.js', test: 'test/agents.js',
+    from: '/\\{\\s*$/.test(l) && !CONTROL_LINE.test(l) &&', to: '/\\{\\s*$/.test(l) &&',
+    fails: ["FV (Fable's check of N2b) D2: a short file that branches, loops or declares nothing is not a stub; a declaration on one line whose body is empty or a stub body is"] },
+  { id: 'ASFV-11 a file that declares nothing graded a stub', file: 'src/reconcile/matcher.js', test: 'test/agents.js',
+    from: '  return declares;\n}', to: '  return true;\n}',
+    fails: ["FV (Fable's check of N2b) D2: a short file that branches, loops or declares nothing is not a stub; a declaration on one line whose body is empty or a stub body is"] },
+  { id: 'ASFV-12 a one-line stub declaration missed', file: 'src/reconcile/matcher.js', test: 'test/agents.js',
+    from: '    if (isDeclOpener(l) || isPyDeclOpener(l) || isOneLineStubDecl(l)) declares = true;', to: '    if (isDeclOpener(l) || isPyDeclOpener(l)) declares = true;',
+    fails: ["FV (Fable's check of N2b) D2: a short file that branches, loops or declares nothing is not a stub; a declaration on one line whose body is empty or a stub body is"] },
+  { id: 'ASFV-13 a TODO comment alone not a stub', file: 'src/reconcile/matcher.js', test: 'test/agents.js',
+    from: '  if (!code.length) return added.some(', to: '  if (!code.length) return false && added.some(',
+    fails: ["FV (Fable's check of N2b) D2: a short file that branches, loops or declares nothing is not a stub; a declaration on one line whose body is empty or a stub body is"] },
+  { id: "ASFV-14 an Auggie workspace root that is not a string taken as the base", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "typeof p.workspace_roots[0] === 'string' ? p.workspace_roots[0] : ''", to: "p.workspace_roots[0] ? p.workspace_roots[0] : ''",
+    fails: ["FV (Fable's check of N6): an Auggie write with no cwd and a workspace root that is not a string is still recorded, against the hook's own folder"] },
+  { id: "ASFV-15 Orunmila's Cursor hooks not stepping aside for Grok Build", file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: "    readsHooksOf: ['claude-code', 'cursor'],", to: "    readsHooksOf: ['claude-code'],",
+    fails: ["C1: Orunmila's Claude Code and Cursor hooks, run by Grok Build's terminal UI (it reads .claude/settings.json and .cursor/hooks.json), step aside where it has Orunmila's own hooks; Grok Build's own record"] },
+  // FV2: what Fable's check of C1 and FV found.
+  { id: "ASFV2-1 a relative folder names a project", file: "src/capture/core.js", test: 'test/agents.js',
+    from: "      if (!named || !path.isAbsolute(named)) continue;\n", to: "      if (!named) continue;\n",
+    fails: ["FV2 (Fable's check of FV): a relative or root folder in DEVIN_PROJECT_DIR names no project: a Claude Code hook anywhere records, with Devin's hooks installed globally"] },
+  { id: "ASFV2-2 the root names a project", file: "src/capture/core.js", test: 'test/agents.js',
+    from: "      if (path.dirname(dir) === dir) continue;\n", to: "",
+    fails: ["FV2 (Fable's check of FV): a relative or root folder in DEVIN_PROJECT_DIR names no project: a Claude Code hook anywhere records, with Devin's hooks installed globally", "OWE2 (LD487, FV2's regressions): DEVIN_PROJECT_DIR spelled as the root ('//', '/.', '/..', a project followed by enough '..') names no project: a Claude Code hook records, with Devin's hooks installed globally"] },
+  { id: "ASFV2-3 a paired ending skips the next one too", file: "src/capture/core.js", test: 'test/agents.js',
+    from: "  if (closedBy && closedBy !== 'paired' && closedBy !== endingKind(payload)) {", to: "  if (closedBy && closedBy !== endingKind(payload)) {",
+    fails: ["FV2 (Fable's check of FV): after a Qoder Stop and the StopFailure that pairs with it, a further StopFailure is an ending of its own, with its error"] },
+  { id: "ASFV2-4 the pair not marked complete", file: "src/capture/core.js", test: 'test/agents.js',
+    from: "    closeTurn(sessionId, { stop: closedStopKey(sessionId), ending: 'paired' });\n", to: "",
+    fails: ["FV2 (Fable's check of FV): after a Qoder Stop and the StopFailure that pairs with it, a further StopFailure is an ending of its own, with its error"] },
+  { id: "ASFV2-5 a call passing a callback opens a declaration", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "ASSIGNED_FN.test(l) || DEFAULT_ARROW.test(l));", to: "ASSIGNED_FN.test(l) || DEFAULT_ARROW.test(l) || /=>\\s*\\{\\s*$/.test(l));",
+    fails: ["FV2 (Fable's check of FV) D2: a call whose callback is empty is not a declaration; a typed Python one-liner, a stub body with a trailing comment, an empty body holding a comment, and C#'s NotImplementedException are stubs"] },
+  { id: "ASFV2-6 a function assigned to a name not a declaration", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: " || SIG_OPENER.test(l) || ASSIGNED_FN.test(l) || DEFAULT_ARROW.test(l));", to: " || SIG_OPENER.test(l) || DEFAULT_ARROW.test(l));",
+    fails: ["FV2 (Fable's check of FV) D2: a call whose callback is empty is not a declaration; a typed Python one-liner, a stub body with a trailing comment, an empty body holding a comment, and C#'s NotImplementedException are stubs"] },
+  { id: "ASFV2-7 C#'s NotImplementedException not a stub body", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "throw\\s+new\\s+NotImplementedException\\(", to: "throw\\s+new\\s+NotImplementedExceptionX\\(",
+    fails: ["FV2 (Fable's check of FV) D2: a call whose callback is empty is not a declaration; a typed Python one-liner, a stub body with a trailing comment, an empty body holding a comment, and C#'s NotImplementedException are stubs"] },
+  { id: "ASFV2-8 a typed Python one-liner missed", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "def\\s+[\\w$]+\\s*\\(.*\\)\\s*(?:->", to: "def\\s+[\\w$]+\\s*\\([^:]*\\)\\s*(?:->",
+    fails: ["FV2 (Fable's check of FV) D2: a call whose callback is empty is not a declaration; a typed Python one-liner, a stub body with a trailing comment, an empty body holding a comment, and C#'s NotImplementedException are stubs"] },
+  { id: "ASFV2-9 a comment at a line's end kept as code", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: ".filter((b) => !isComment(b)).map(strip).filter(", to: ".filter((b) => !isComment(b)).filter(",
+    fails: ["FV2 (Fable's check of FV) D2: a call whose callback is empty is not a declaration; a typed Python one-liner, a stub body with a trailing comment, an empty body holding a comment, and C#'s NotImplementedException are stubs"] },
+  { id: "ASFV2-10 a Copilot file whose version is not 1 written over", file: "bin/orunmila.js", test: 'test/agents.js',
+    from: "  if (read.version !== undefined && read.version !== 1) {", to: "  if (false) {",
+    fails: ["FV2 (Fable's check of C1): Copilot's install says the file names this machine's Orunmila folder; a file whose version is not 1 is left as it is, exit 1; disableAllHooks is named, exit 1"] },
+  { id: "ASFV2-11 disableAllHooks kept in silence", file: "bin/orunmila.js", test: 'test/agents.js',
+    from: "  if (read.disableAllHooks === true) {", to: "  if (false) {",
+    fails: ["FV2 (Fable's check of C1): Copilot's install says the file names this machine's Orunmila folder; a file whose version is not 1 is left as it is, exit 1; disableAllHooks is named, exit 1"] },
+  { id: "ASFV2-12 Copilot's note silent on the machine's own folder", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "The file names this machine's Orunmila folder, so keep it out of the repository's commits:", to: "It may be committed:",
+    fails: ["FV2 (Fable's check of C1): Copilot's install says the file names this machine's Orunmila folder; a file whose version is not 1 is left as it is, exit 1; disableAllHooks is named, exit 1"] },
+  // Close-out sweep and the Copilot wording (O, 2026-12-07).
+  { id: "ASSW-1 every agent advised the Claude Code gate", file: "bin/orunmila.js", test: 'test/agents.js',
+    from: "  } else if (adapter.id !== 'claude-code' && adapter.id !== 'cursor') {", to: "  } else if (false) {",
+    fails: ["Close-out sweep (2026-12-07): install for an agent the Closeout Gate does not run for says so, and never advises the Claude Code gate; Junie, which picks up hooks in open sessions, is not told to restart"] },
+  { id: "ASSW-2 a hooks reload ignored", file: "bin/orunmila.js", test: 'test/agents.js',
+    from: "  if (adapter.reloadsHooks) console.log", to: "  if (false) console.log",
+    fails: ["Close-out sweep (2026-12-07): install for an agent the Closeout Gate does not run for says so, and never advises the Claude Code gate; Junie, which picks up hooks in open sessions, is not told to restart"] },
+  // OWE1, OWE2 (LD497, LD487): what Fable's final check of the adapters round owed, and FV2's two regressions.
+  { id: "OWE1-1 a gate-less agent told \"The The\"", file: "bin/orunmila.js", test: 'test/agents.js',
+    from: "console.log(`\\n${LENSES['closeout-gate'].name} runs for claude-code and cursor only;", to: "console.log(`\\nThe ${LENSES['closeout-gate'].name} runs for claude-code and cursor only;",
+    fails: ["OWE1 (LD497, Fable's final check): install names the Closeout Gate once, never 'The The', with or without --with-gate"] },
+  { id: "OWE1-2 --with-gate told \"The The\"", file: "bin/orunmila.js", test: 'test/agents.js',
+    from: "console.log(`\\n${LENSES['closeout-gate'].name} is for claude-code and cursor;", to: "console.log(`\\nThe ${LENSES['closeout-gate'].name} is for claude-code and cursor;",
+    fails: ["OWE1 (LD497, Fable's final check): install names the Closeout Gate once, never 'The The', with or without --with-gate"] },
+  { id: "OWE1-3 the report says no exit code alone makes a claim unverifiable", file: "src/render/terminal.js", test: 'test/agents.js',
+    from: "run with no exit code where only an exit code shows a pass'", to: "run that gave no exit code'",
+    fails: ["OWE1 (LD497, Fable's final check): a run with no exit code makes a claim unverifiable only where only an exit code shows a pass, and every place that defines unverifiable says so"] },
+  { id: "OWE1-4 the trail page says it too", file: "src/render/trail-visual.js", test: 'test/agents.js',
+    from: "gave no exit code, from an agent where only an exit code shows a pass.", to: "gave no exit code (some agents report none).",
+    fails: ["OWE1 (LD497, Fable's final check): a run with no exit code makes a claim unverifiable only where only an exit code shows a pass, and every place that defines unverifiable says so"] },
+  { id: "OWE2-1 an exported default arrow not a declaration", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "ASSIGNED_FN.test(l) || DEFAULT_ARROW.test(l));", to: "ASSIGNED_FN.test(l));",
+    fails: ["OWE2 (LD487, FV2's regressions): D2 finds the stubs the rule before FV2 caught: an exported default arrow, a typed or generic arrow, a typed name, C++ methods defined outside their class; a call passing a callback stays no declaration"] },
+  { id: "OWE2-2 a C++ method outside its class not a declaration", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "(?:[\\w$]+::)*~?(?:operator\\s*(?:\\(\\)|[^\\s(]+)|[\\w$]+)\\s*\\([^()]*\\)\\s*(?:->", to: "(?:operator\\s*(?:\\(\\)|[^\\s(]+)|[\\w$]+)\\s*\\([^()]*\\)\\s*(?:->",
+    fails: ["OWE2 (LD487, FV2's regressions): D2 finds the stubs the rule before FV2 caught: an exported default arrow, a typed or generic arrow, a typed name, C++ methods defined outside their class; a call passing a callback stays no declaration"] },
+  { id: "OWE2-3 a typed name not a declaration", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "[\\w$.]+(?:\\s*:\\s*(?:[^=]|=>)+?)?\\s*=\\s*(?:async", to: "[\\w$.]+\\s*=\\s*(?:async",
+    fails: ["OWE2 (LD487, FV2's regressions): D2 finds the stubs the rule before FV2 caught: an exported default arrow, a typed or generic arrow, a typed name, C++ methods defined outside their class; a call passing a callback stays no declaration"] },
+  { id: "OWE2-4 type parameters not read", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "|(?:<[^<>()]*>\\s*)?(?:\\((?:[^()]|\\([^()]*\\))*\\)|[\\w$]+)\\s*(?::\\s*[^=]+?)?=>\\s*)\\{", to: "|(?:\\((?:[^()]|\\([^()]*\\))*\\)|[\\w$]+)\\s*(?::\\s*[^=]+?)?=>\\s*)\\{",
+    fails: ["OWE2 (LD487, FV2's regressions): D2 finds the stubs the rule before FV2 caught: an exported default arrow, a typed or generic arrow, a typed name, C++ methods defined outside their class; a call passing a callback stays no declaration"] },
+  { id: "OWE2-5 a return type not read", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "|(?:<[^<>()]*>\\s*)?(?:\\((?:[^()]|\\([^()]*\\))*\\)|[\\w$]+)\\s*(?::\\s*[^=]+?)?=>\\s*)\\{", to: "|(?:<[^<>()]*>\\s*)?(?:\\((?:[^()]|\\([^()]*\\))*\\)|[\\w$]+)\\s*=>\\s*)\\{",
+    fails: ["OWE2 (LD487, FV2's regressions): D2 finds the stubs the rule before FV2 caught: an exported default arrow, a typed or generic arrow, a typed name, C++ methods defined outside their class; a call passing a callback stays no declaration"] },
+  { id: "OWE2-6 a call passing a callback after export default a declaration", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "const DEFAULT_ARROW = /^\\s*export\\s+default\\s+(?:async\\s+)?", to: "const DEFAULT_ARROW = /^\\s*export\\s+default\\s+(?:[\\w$.]+\\(.*)?(?:async\\s+)?",
+    fails: ["OWE2 (LD487, FV2's regressions): D2 finds the stubs the rule before FV2 caught: an exported default arrow, a typed or generic arrow, a typed name, C++ methods defined outside their class; a call passing a callback stays no declaration"] },
+  // FV3 (LD509): what Fable's check of 1.2.0 found in OWE2.
+  { id: "FV3-1 a namespaced return type not read", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "(?:[\\w$<>[\\],.?*&:]+\\s+)*", to: "(?:[\\w$<>[\\],.?*&]+\\s+)*",
+    fails: ["FV3 (Fable's check of 1.2.0): D2 finds a C++ method with a namespaced return type or an operator name, and an arrow with a function-typed parameter or name; a call passing a callback stays no declaration"] },
+  { id: "FV3-2 an operator's name not read", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "~?(?:operator\\s*(?:\\(\\)|[^\\s(]+)|[\\w$]+)", to: "~?(?:[\\w$]+)",
+    fails: ["FV3 (Fable's check of 1.2.0): D2 finds a C++ method with a namespaced return type or an operator name, and an arrow with a function-typed parameter or name; a call passing a callback stays no declaration"] },
+  { id: "FV3-3 a function-typed parameter not read", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "|(?:<[^<>()]*>\\s*)?(?:\\((?:[^()]|\\([^()]*\\))*\\)|[\\w$]+)\\s*(?::\\s*[^=]+?)?=>\\s*)\\{", to: "|(?:<[^<>()]*>\\s*)?(?:\\([^()]*\\)|[\\w$]+)\\s*(?::\\s*[^=]+?)?=>\\s*)\\{",
+    fails: ["FV3 (Fable's check of 1.2.0): D2 finds a C++ method with a namespaced return type or an operator name, and an arrow with a function-typed parameter or name; a call passing a callback stays no declaration"] },
+  { id: "FV3-4 a name typed as a function not read", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "(?:\\s*:\\s*(?:[^=]|=>)+?)?\\s*=\\s*", to: "(?:\\s*:\\s*[^=]+?)?\\s*=\\s*",
+    fails: ["FV3 (Fable's check of 1.2.0): D2 finds a C++ method with a namespaced return type or an operator name, and an arrow with a function-typed parameter or name; a call passing a callback stays no declaration"] },
+  { id: "FV3-5 a default arrow's function-typed parameter not read", file: "src/reconcile/matcher.js", test: 'test/agents.js',
+    from: "export\\s+default\\s+(?:async\\s+)?(?:<[^<>()]*>\\s*)?(?:\\((?:[^()]|\\([^()]*\\))*\\)", to: "export\\s+default\\s+(?:async\\s+)?(?:<[^<>()]*>\\s*)?(?:\\([^()]*\\)",
+    fails: ["FV3 (Fable's check of 1.2.0): D2 finds a C++ method with a namespaced return type or an operator name, and an arrow with a function-typed parameter or name; a call passing a callback stays no declaration"] },
+  { id: "FV3-6 Qwen Code and Qoder read as a change for an upgrader", file: "CHANGELOG.md", test: 'test/agents.js',
+    from: "  Qwen Code and Qoder, new in this release, record such a command the same way.", to: "  Qwen Code and Qoder record such a command the same way.",
+    fails: ["FV3 (Fable's check of 1.2.0): 1.2.0's upgrading notes call every agent new in this release new wherever they name it, and name CASE16's change to what the joint lists hold"] },
+  { id: "FV3-7 CASE16's change to the joint lists not in the upgrading notes", file: "CHANGELOG.md", test: 'test/agents.js',
+    from: "`.down` and `.unproven`** (CASE16, below)", to: "`.down` and `.unproven`**",
+    fails: ["FV3 (Fable's check of 1.2.0): 1.2.0's upgrading notes call every agent new in this release new wherever they name it, and name CASE16's change to what the joint lists hold"] },
+  { id: "FV3-8 the help says --intake sends the recorder too", file: "bin/orunmila.js", test: 'test/agents.js',
+    from: "                                                  above; the recorder's 26 are not sent\n", to: "                                                  above\n",
+    fails: ["FV3 (Fable's check of 1.2.0): no help, README or guide line says install --intake sends every hook payload; the help says the recorder's 26 are not sent"] },
+  // FV3 (LD509): OWE1's README, skill and /tmp lines, which acd4013's message said were planted and the gate never held.
+  { id: "OWE1-5 the README's unverifiable row says no exit code alone", file: "README.md", test: 'test/agents.js',
+    from: ", from an agent where only an exit code shows a pass |", to: " |",
+    fails: ["OWE1 (LD497, Fable's final check): a run with no exit code makes a claim unverifiable only where only an exit code shows a pass, and every place that defines unverifiable says so"] },
+  { id: "OWE1-6 the guide's unverifiable row says no exit code alone", file: "docs/GUIDE.md", test: 'test/agents.js',
+    from: ", from an agent where only an exit code shows a pass |", to: " |",
+    fails: ["OWE1 (LD497, Fable's final check): a run with no exit code makes a claim unverifiable only where only an exit code shows a pass, and every place that defines unverifiable says so"] },
+  { id: "OWE1-7 the plugin skill's unverifiable row says no exit code alone", file: "skills/orunmila/SKILL.md", test: 'test/agents.js',
+    from: ", from an agent where only an exit code shows a pass |", to: " |",
+    fails: ["OWE1 (LD497, Fable's final check): a run with no exit code makes a claim unverifiable only where only an exit code shows a pass, and every place that defines unverifiable says so"] },
+  { id: "OWE1-8 SKILL.md's unverifiable line says no exit code alone", file: "SKILL.md", test: 'test/agents.js',
+    from: ", from an agent where only an exit code shows a pass\n", to: "\n",
+    fails: ["OWE1 (LD497, Fable's final check): a run with no exit code makes a claim unverifiable only where only an exit code shows a pass, and every place that defines unverifiable says so"] },
+  { id: "OWE1-9 the guide asks for a run outside a temp folder", file: "docs/GUIDE.md", test: 'test/agents.js',
+    from: "(not under /tmp: Orunmila does not grade", to: "(not under a temp folder such as /tmp: Orunmila does not grade",
+    fails: ["OWE1 (LD497): the docs ask for a first real run outside /tmp, the only temp folders Orunmila does not grade, not outside 'a temp folder'"] },
+  { id: "OWE1-10 the changelog asks for a run outside a temp folder", file: "CHANGELOG.md", test: 'test/agents.js',
+    from: "(not under /tmp: Orunmila does not grade", to: "(not under a temp folder such as /tmp: Orunmila does not grade",
+    fails: ["OWE1 (LD497): the docs ask for a first real run outside /tmp, the only temp folders Orunmila does not grade, not outside 'a temp folder'"] },
+  { id: "ASSW-3 Junie told to restart", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "    reloadsHooks: true,", to: "    reloadsHooks: false,",
+    fails: ["Close-out sweep (2026-12-07): install for an agent the Closeout Gate does not run for says so, and never advises the Claude Code gate; Junie, which picks up hooks in open sessions, is not told to restart"] },
+  { id: "ASCO-1 Copilot hook failure guessed again", file: "src/capture/agents.js", test: 'test/agents.js',
+    from: "Copilot denies the tool call when a preToolUse command hook crashes or exits non-zero", to: "A preToolUse hook that fails may stop the tool",
+    fails: ["FV2 (Fable's check of C1): Copilot's install says the file names this machine's Orunmila folder; a file whose version is not 1 is left as it is, exit 1; disableAllHooks is named, exit 1"] },
+  // AS4b: what Fable's check of AS3b found.
+  { id: 'AS4b-1 a mid-turn ask compared unredacted', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: "const text = redactString(String(adapter.fields.prompt(payload) || '')).text;", to: "const text = String(adapter.fields.prompt(payload) || '');",
+    fails: ['AS4b connector: an Antigravity ask holding a secret is recorded once a turn; a failed write whose before-state is unknown shows no change'] },
+  { id: 'AS4b-2 a failed write with no before-state shown as the whole file added', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: '    if (beforeUnknown && failed) before = after;\n', to: '',
+    fails: ['AS4b connector: an Antigravity ask holding a secret is recorded once a turn; a failed write whose before-state is unknown shows no change'] },
+  { id: 'AS4b-3 the trail entry drops before_unknown', file: 'src/trail/lineage.js', test: 'test/agents.js',
+    from: '    if (e.before_unknown === true) trailEntry.before_unknown = true;\n', to: '',
+    fails: ['AS4b trail: a write whose before-state is unknown says so on its trail entry and on the trail page row; the laws say "exit unknown"'] },
+  { id: 'AS4b-4 the trail page row drops before_unknown', file: 'src/render/html.js', test: 'test/agents.js',
+    from: "  if (t.before_unknown) meta.push(typeof t.diff_volume === 'number' ? 'before unknown: the whole file shown' : 'before unknown');\n", to: '',
+    fails: ['AS4b trail: a write whose before-state is unknown says so on its trail entry and on the trail page row; the laws say "exit unknown"'] },
+  { id: 'AS4b-5 the laws say "exit null"', file: 'src/laws/evaluate.js', test: 'test/agents.js',
+    from: "return typeof code === 'number' ? `exit ${code}` : 'exit unknown';", to: 'return `exit ${code}`;',
+    fails: ['AS4b trail: a write whose before-state is unknown says so on its trail entry and on the trail page row; the laws say "exit unknown"'] },
+  { id: 'AS4b-6 a Codex failure given an invented exit 1', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: 'the strict proof reads it so (facts.js).\n    exitNeverInvented: true,\n', to: 'the strict proof reads it so (facts.js).\n',
+    fails: ['AS4b connector: a Codex call that fails with no code stated is failed, its code unknown, never 1'] },
+  { id: 'AS4b-7 the uninstall hint printed after uninstall emptied the file', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '    if (holdsOurs) console.log(', to: '    if (fs.existsSync(p)) console.log(',
+    fails: ['AS4b cli: agents, lenses and status name no hooks file for a hookless agent; install names the cn note, and the uninstall hint only while Orunmila hooks remain'] },
+  { id: 'AS4b-8 lenses waits on a hooks file a hookless agent never has', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: '    if (st.adapter.hookless) {\n      console.log(`\\n${bold', to: '    if (false) {\n      console.log(`\\n${bold',
+    fails: ['AS4b cli: agents, lenses and status name no hooks file for a hookless agent; install names the cn note, and the uninstall hint only while Orunmila hooks remain'] },
+  { id: 'AS4b-9 status names a hooks file for a hookless agent', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: 'console.log(ls.adapter.hookless ? `  config: none', to: 'console.log(false ? `  config: none',
+    fails: ['AS4b cli: agents, lenses and status name no hooks file for a hookless agent; install names the cn note, and the uninstall hint only while Orunmila hooks remain'] },
+  { id: 'AS3b-9 an unknown before-state graded as a new file', file: 'src/reconcile/matcher.js', test: 'test/agents.js',
+    from: '  if (e && e.before_unknown === true) return false;\n', to: '',
+    fails: ['AS3b matcher: a write whose before-state is unknown is not taken for a new file, so a small diff is not graded a stub'] },
+  { id: 'AS3-3 Stop answered continue', file: 'src/capture/agents.js', test: 'test/agents.js',
+    from: `stop: '{"decision":"allow"}'`, to: `stop: '{"decision":"continue"}'`,
+    fails: ['AS3 connector: Antigravity records its ask once a turn though PreInvocation fires before every model call, answers JSON, and marks its transcript claim unconfirmed'] },
+  { id: 'AS3-4 a transcript claim not marked unconfirmed', file: 'src/capture/core.js', test: 'test/agents.js',
+    from: '    if (adapter.transcriptClaimUnconfirmed) {', to: '    if (false) {',
+    fails: ['AS3 connector: Antigravity records its ask once a turn though PreInvocation fires before every model call, answers JSON, and marks its transcript claim unconfirmed'] },
+  { id: 'AS2-2 hooks written without the name Gemini CLI lists', file: 'bin/orunmila.js', test: 'test/agents.js',
+    from: 'if (adapter.hookName) hook.name', to: 'if (false) hook.name',
+    fails: ['AS2 cli: install --agent gemini-cli writes the group layout with millisecond timeouts and named hooks, replacing an earlier flat install; --global writes ~/.gemini/settings.json'] },
+  { id: "HK2-1 a StopFailure's claim is read from the transcript", file: 'src/capture/agents.js', test: 'test/turn-boundaries.js',
+    from: "...given(['error', 'error_details']) }, claimFromTranscript: false };", to: "...given(['error', 'error_details']) }, claimFromTranscript: true };",
+    fails: ['H2: a StopFailure closes its turn'] },
+  // S4a (1.2.0, D-INST, D-VER): which events a Claude Code version has, and how install and status learn the version.
+  { id: 'HK4a-1 version parts compared as strings', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: "const a = v.split('.').map(Number);\n  const b = floor.split('.').map(Number);", to: "const a = v.split('.');\n  const b = floor.split('.');",
+    fails: ['S4a: atLeast compares each part as a number'] },
+  { id: 'HK4a-2 the environment wins over --claude-version', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: '  if (given !== undefined && given !== null) {', to: '  if (given !== undefined && given !== null && env.ORUNMILA_CLAUDE_VERSION === undefined) {',
+    fails: ["S4a: findClaudeVersion takes the user's --claude-version first"] },
+  { id: 'HK4a-3 a claude that never answers is not named as such', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: "  if (r.error && r.error.code === 'ETIMEDOUT') return", to: '  if (false) return',
+    fails: ['S4a (every OS): a claude that fails, prints no version, or never answers'] },
+  { id: 'HK4a-4 Interrupt written one version early', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: "Interrupt: '2.1.335' }", to: "Interrupt: '2.1.334' }",
+    fails: ['S4a: the first Claude Code with each event', 'S4a: gatedFor splits'] },
+  { id: 'HK4a-5 a stated version with words after it is taken', file: 'src/capture/claude-events.js', test: 'test/claude-events.js',
+    from: '  return v && v === String(value).trim() ? { version: v } : null;', to: '  return v ? { version: v } : null;',
+    fails: ["S4a: findClaudeVersion takes the user's --claude-version first"] },
+  { id: "HK4a-6 the suite reads this machine's claude", file: 'test/helpers.js', test: 'test/claude-events.js',
+    from: "if (process.env.ORUNMILA_CLAUDE_VERSION === undefined) process.env.ORUNMILA_CLAUDE_VERSION = 'unknown';", to: '',
+    fails: ['S4a: the suite pins ORUNMILA_CLAUDE_VERSION'] },
+  // S4b (1.2.0, D-INST, D-SYNC): install writes StopFailure and Interrupt by version, fresh and on an upgrade.
+  { id: "HK4b-1 a fresh install ignores the version's events", file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: 'const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, gated, recorded });', to: 'const res = installClaudeCode(root, p, { tolerateExisting: wantsGate, recorded });',
+    fails: ['S4b: a fresh install for Claude Code 2.1.336', 'S4b: a fresh install for 2.1.100'] },
+  { id: 'HK4b-2 an upgrade adds nothing', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    const sync = syncGatedEvents(settings, gated);', to: '    const sync = { added: [], removed: [] };',
+    fails: ['S4b: install run again for 2.1.336'] },
+  { id: 'HK4b-3 an older version keeps the events it lacks', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '  for (const ev of gated.lacks) {', to: '  for (const ev of []) {',
+    fails: ['S4b: install run again for an older Claude Code'] },
+  { id: "HK4b-4 the user's own hook on a lacking event is taken out too", file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '        const left = e.hooks.filter((h) => !ourHook(h));', to: '        const left = [];',
+    fails: ['S4b: install run again for an older Claude Code'] },
+  { id: 'HK4b-5 an event already hooked is added again', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    if (list.some((e) => ((e && e.hooks) || []).some(runsStop))) continue;\n', to: '',
+    fails: ['S4b: install run again for 2.1.336'] },
+  { id: 'HK4b-6 a --claude-version that is not a version is taken', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    if (cv.error) {', to: '    if (false) {',
+    fails: ['S4b: --claude-version wins over ORUNMILA_CLAUDE_VERSION'] },
+  // S4c (1.2.0, D-STAT): status names the version and Orunmila's hooks against it.
+  { id: 'HK4c-1 status says nothing of the Claude Code version', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: "if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(", to: 'if (false) sayClaudeEvents(',
+    fails: ['S4c: status names the Claude Code version', 'S4c: an install made with the version unknown', 'S4c: Orunmila hooking an event'] },
+  { id: 'HK4c-2 an event the version lacks is not named', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '  const lacking = ours.filter((ev) => ce.lacksEvent(cv.version, ev));', to: '  const lacking = [];',
+    fails: ['S4c: Orunmila hooking an event'] },
+  { id: 'HK4c-3 an event the version has and Orunmila does not hook is not named', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    const unwired = ce.gatedFor(cv.version).wire.filter((ev) => !on(ev, r.test));', to: '    const unwired = [];', // S5b: per route
+    fails: ['S4c: an install made with the version unknown', 'S5b (status): a file with the intake alone', 'S5b (status): with the Stain Map wired'] },
+  { id: "HK4c-4 a user's own hook counts as Orunmila's", file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '  const on = (ev, test) => Array.isArray(hooks[ev]) && hooks[ev].some((e) => ((e && e.hooks) || []).some((h) => ourHook(h) && test(h)));', to: '  const on = (ev, test) => Array.isArray(hooks[ev]) && hooks[ev].some((e) => ((e && e.hooks) || []).some((h) => test(h)));', // S5b
+    fails: ["S4c: a user's own Interrupt hook"] },
+  // S4e (1.2.0): the as-installed proofs CI runs on every OS cover StopFailure and Interrupt.
+  { id: 'HK4e-1 the smoke install names no Claude Code version', file: 'scripts/smoke-hooks.js', test: 'test/smoke-hooks.js',
+    from: "[cli, 'install', '--claude-version', '2.1.335']", to: "[cli, 'install']",
+    fails: ['W1 (LD297)'] },
+  { id: 'HK4e-2 the upgrade proof installs again with the version unknown', file: 'scripts/upgrade-proof.js', test: 'test/upgrade-proof.js',
+    from: "run('orunmila', ['install', '--claude-version', '2.1.335'])", to: "run('orunmila', ['install'])",
+    fails: ['EU2: from an earlier copy to this build'] },
+  // S5a (1.2.0, H1, H2, D-S5-CLAIM, D-S5-READ, D-S5-SPEC): the intake reads StopFailure and Interrupt as the capture does.
+  { id: 'HK5a-1 a queued Interrupt reads the transcript when written, not when it arrived', file: 'src/opon/intake/router.js', test: 'test/start-thread.js',
+    from: "    if (p.hook_event_name === 'Interrupt') return turnTextNow(p); // S5a: the transcript as it was when the payload arrived\n", to: '',
+    fails: ["S5a (SN1): a queued Interrupt's claim"] },
+  { id: 'HK5a-2 an Interrupt leaves its turn open in the intake', file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
+    from: "if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') s.open = false;", to: "if (ev === 'Stop' || ev === 'StopFailure') s.open = false;",
+    fails: ['S5a (H1): an Interrupt closes its turn', 'S5a (D-S5-READ)'] },
+  { id: 'HK5a-3 a StopFailure leaves its turn open in the intake', file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
+    from: "if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') s.open = false;", to: "if (ev === 'Stop' || ev === 'Interrupt') s.open = false;",
+    fails: ['S5a (H2): a StopFailure closes its turn'] },
+  { id: 'HK5a-4 a transcript over the cap leaves no gap', file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
+    from: '    if (read && read.tooLarge) {', to: '    if (false) {',
+    fails: ['S5a (D-S5-READ)'] },
+  { id: "HK5a-5 the transcript read ignores the caller's cap", file: 'src/capture/completeness.js', test: 'test/intake-router.js',
+    from: '  const buf = readRegular(file, maxBytes);', to: '  const buf = readRegular(file, MAX_BYTES);',
+    fails: ['S5a (D-S5-READ)'] },
+  { id: "HK5a-6 the intake takes an Interrupt's claim from the payload", file: 'src/opon/intake/adapters/claude-code.js', test: 'test/adapter-claude-code.js',
+    from: '    if (ending && ending.claimFromTranscript) {', to: '    if (false) {',
+    fails: ["S5a (H1): an Interrupt's claim"] },
+  { id: "HK5a-7 the intake's transcript claim is not marked unconfirmed", file: 'src/opon/intake/adapters/claude-code.js', test: 'test/adapter-claude-code.js',
+    from: "detail = { text: typeof ctx.turnText === 'string' ? ctx.turnText : '', claim_unconfirmed: true, claim_source: 'transcript' };", to: "detail = { text: typeof ctx.turnText === 'string' ? ctx.turnText : '', claim_source: 'transcript' };",
+    fails: ["S5a (H1): an Interrupt's claim"] },
+  { id: "HK5a-8 the intake's ended mark names nothing", file: 'src/opon/intake/adapters/claude-code.js', test: 'test/adapter-claude-code.js',
+    from: 'detail: ending ? { ...ending.fields } : {} }', to: 'detail: {} }',
+    fails: ['S5a (H2): a StopFailure gives', "S5a (H1): an Interrupt's claim"] },
+  { id: 'HK5a-9 events-v0 drops the interrupt', file: 'src/opon/intake/adapters/events-v0.js', test: 'test/adapter-events-v0.js',
+    from: "      if (e.interrupt && typeof e.interrupt === 'object' && !Array.isArray(e.interrupt)) ending.interrupt = e.interrupt;\n", to: '',
+    fails: ['S5a (H1, H2): a turn_end carries'] },
+  { id: 'HK5a-10 events-v0 drops claim_source', file: 'src/opon/intake/adapters/events-v0.js', test: 'test/adapter-events-v0.js',
+    from: "      if (typeof e.claim_source === 'string' && e.claim_source) m.detail.claim_source = e.claim_source; // S5a (H1)\n", to: '',
+    fails: ['S5a (H1, H2): a turn_end carries'] },
+  { id: "HK5a-11 the text reader takes the whole transcript's last text", file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: '  return turnTextIn(lastTurnIn(parseLines(text)));', to: "  const l = parseLines(text).map(normalize).filter(Boolean);\n  for (let i = l.length - 1; i >= 0; i--) if (l[i].role === 'assistant') return l[i].text;\n  return l.length ? '' : null;",
+    fails: ['S5a: turnAssistantTextOf(text)'] },
+  { id: 'HK5a-12 the spec lets a transcript claim go unmarked', file: 'spec/mark.schema.json', test: 'test/spec.js',
+    from: '          "then": { "required": ["claim_unconfirmed"] }', to: '          "then": { }',
+    fails: ['mark: every bad fixture is rejected'] },
+  // S5b (1.2.0, D-S5-INST, D-S5-CH): install --intake sends StopFailure and Interrupt by version; status reads each route.
+  { id: 'HK5b-1 install --intake skips the version lookup', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: "if (vi !== -1 || (adapter.id === 'claude-code' && !args.includes('--gate-only'))) {", to: "if (vi !== -1 || (adapter.id === 'claude-code' && !args.includes('--intake') && !args.includes('--gate-only'))) {",
+    fails: ['S5b: install --intake for 2.1.336', 'S5b: install --intake for 2.1.100', 'S5b: install --intake with the version unknown'] },
+  { id: 'HK5b-2 install --intake takes a --claude-version that is not a version', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    if (cv.error) {', to: "    if (cv.error && !args.includes('--intake')) {",
+    fails: ['S5b: install --intake with a --claude-version that is not a version'] },
+  { id: 'HK5b-3 the sender is not written on the events the version has', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: "    for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', sender);\n", to: '',
+    fails: ['S5b: install --intake for 2.1.336', 'S5b: install --intake for 2.1.100', 'S5d: uninstall takes the intake', 'S5b (status): a file with the intake alone'] },
+  { id: 'HK5b-4 a run again doubles the sender on StopFailure and Interrupt', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: 'for (const ev of gated.known ? [...INTAKE_EVENTS, ...gated.wire] : INTAKE_EVENTS) {', to: 'for (const ev of INTAKE_EVENTS) {',
+    fails: ['S5b: install --intake for 2.1.336'] },
+  { id: 'HK5b-5 an unknown version takes the senders out', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: 'for (const ev of gated.known ? [...INTAKE_EVENTS, ...gated.wire] : INTAKE_EVENTS) {', to: 'for (const ev of [...INTAKE_EVENTS, ...GATED]) {',
+    fails: ['S5b: install --intake with the version unknown'] },
+  { id: 'HK5b-6 an older version keeps the event it lacks', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    const out = syncGatedEvents(settings, { known: gated.known, wire: [], lacks: gated.lacks }).removed;', to: '    const out = [];',
+    fails: ['S5b: install --intake for 2.1.100'] },
+  { id: "HK5b-7 install --intake writes the Stain Map's stop.js too", file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    const out = syncGatedEvents(settings, { known: gated.known, wire: [], lacks: gated.lacks }).removed;', to: '    const out = syncGatedEvents(settings, gated).removed;',
+    fails: ['S5b: install --intake for 2.1.336'] },
+  { id: 'HK5b-8 the printed sender line names the seven alone', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: "    console.log(`  the command sender for ${sent.join(', ')}`);", to: "    console.log(`  the command sender for ${INTAKE_COMMAND_EVENTS.join(', ')}`);",
+    fails: ['S5b: install --intake for 2.1.336', 'S5b: install --intake for 2.1.100', 'S5b: install --intake with the version unknown'] },
+  { id: 'HK5b-9 with the version unknown, the sender line forgets the kept senders', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '...(gated.known ? gated.wire : GATED.filter(', to: '...(true ? gated.wire : GATED.filter(',
+    fails: ['S5b: install --intake with the version unknown'] },
+  { id: 'HK5b-10 install --intake names plain install to add the events', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    console.log(`(claude --version prints it): ${cmd} --claude-version X.Y.Z\\n`);', to: "    console.log('(claude --version prints it): orunmila install --claude-version X.Y.Z\\n');",
+    fails: ['S5b: install --intake with the version unknown'] },
+  { id: 'HK5b-11 install --intake says nothing of what it took out', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    if (out.length) console.log(`  Taken out', to: '    if (false) console.log(`  Taken out',
+    fails: ['S5b: install --intake for 2.1.100'] },
+  { id: 'HK5b-12 status reads only a file with the Stain Map', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: "if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(", to: "if (ls.adapter.id === 'claude-code' && ls.exists && ls.stainMap.length) sayClaudeEvents(",
+    fails: ['S5b (status): a file with the intake alone', 'S5b (status): the intake alone with the version unknown'] },
+  { id: "HK5b-13 status never reads the intake's route", file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '    { on: Object.keys(hooks).some((ev) => on(ev, intake)), test: intake,', to: '    { on: false, test: intake,',
+    fails: ['S5b (status): a file with the intake alone', 'S5b (status): with the Stain Map wired'] },
+  { id: 'HK5b-14 status reads the two routes as one', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: "  const intake = (h) => h.type === 'http' || hookScript(h) === 'intake-send.js';", to: '  const intake = () => true;',
+    fails: ['S5b (status): with the Stain Map wired'] },
+  { id: 'HK5b-15 the Closeout Gate alone gets a version line', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '  if (!routes.length) return;\n', to: "  if (!routes.length) routes.push({ cmd: 'orunmila install' });\n",
+    fails: ['S5b (status): the intake alone with the version unknown'] },
+  { id: 'HK5b-16 status tells install to take PostToolUseFailure out', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '      gatedOut.length ? `${routes[0].cmd} takes ${gatedOut.length === lacking.length', to: '      lacking.length ? `${routes[0].cmd} takes ${lacking.length === lacking.length',
+    fails: ['S5b (status, fixes S4c)'] },
+  { id: 'HK5b-17 status names plain install for the intake', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: '      gatedOut.length ? `${routes[0].cmd} takes', to: '      gatedOut.length ? `orunmila install takes',
+    fails: ['S5b (status): a file with the intake alone'] },
+  { id: 'HK5b-18 status names plain install to check an intake with no version', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: 'not checked against a version (${routes[0].cmd} --claude-version X.Y.Z)', to: 'not checked against a version (orunmila install --claude-version X.Y.Z)',
+    fails: ['S5b (status): the intake alone with the version unknown'] },
+  { id: 'HK5b-19 a hook run through the starter is named by the starter', file: 'bin/orunmila.js', test: 'test/install-events.js',
+    from: "  return path.basename(path.basename(words[at]) === 'orunmila-start.js' ? String(words[at + 1] || '') : words[at]);", to: '  return path.basename(words[at]);',
+    fails: ['S4c: status names the Claude Code version'] },
+  // S5c (1.2.0, H6): the intake's prompt marks record who the payload says sent the prompt, as the capture does.
+  { id: "HK5c-1 the intake drops the prompt's source", file: 'src/opon/intake/adapters/claude-code.js', test: 'test/prompts.js',
+    from: '    if (source) detail.prompt_source = source;', to: '',
+    fails: ["S5c (H6): the intake's prompted mark"] },
+  { id: 'HK5c-2 the intake takes the raw source, whatever it is', file: 'src/opon/intake/adapters/claude-code.js', test: 'test/prompts.js',
+    from: '    const source = f.promptSource(payload);', to: '    const source = payload.source;',
+    fails: ["S5c (H6): the intake's prompted mark"] },
+  { id: "HK5c-3 events-v0 drops a user_prompt's source", file: 'src/opon/intake/adapters/events-v0.js', test: 'test/adapter-events-v0.js',
+    from: "      if (typeof e.prompt_source === 'string' && e.prompt_source) m.detail.prompt_source = e.prompt_source; // S5c (H6)\n", to: '',
+    fails: ["S5c (H6): a user_prompt's prompt_source"] },
+  { id: 'HK5c-4 events-v0 carries an empty or non-text source', file: 'src/opon/intake/adapters/events-v0.js', test: 'test/adapter-events-v0.js',
+    from: "if (typeof e.prompt_source === 'string' && e.prompt_source) m.detail.prompt_source", to: 'if (e.prompt_source !== undefined) m.detail.prompt_source',
+    fails: ["S5c (H6): a user_prompt's prompt_source"] },
+  { id: 'HK5c-5 the spec lets any mark name who sent a prompt', file: 'spec/mark.schema.json', test: 'test/spec.js',
+    from: '      "then": { "properties": { "says": { "const": "prompted" } } }', to: '      "then": { }',
+    fails: ['mark: every bad fixture is rejected'] },
+  // S6a (1.2.0, H1, H2): each trail turn names how it ended when not an ordinary stop, from either log.
+  { id: 'HK6a-1 the trail never names how a turn ended', file: 'src/trail/index.js', test: 'test/trail-marks.js',
+    from: "  const end = hookEvents.find((e) => e.type === TYPES.TURN_END && typeof e.ended_by === 'string' && e.ended_by);", to: '  const end = null;',
+    fails: ['S6a (H1, H2): each trail turn'] },
+  { id: "HK6a-2 the trail drops an interrupt's who and why", file: 'src/trail/index.js', test: 'test/trail-marks.js',
+    from: "  if (end.interrupt && typeof end.interrupt === 'object' && !Array.isArray(end.interrupt)) out.interrupt = end.interrupt;\n", to: '',
+    fails: ['S6a (H1, H2): each trail turn'] },
+  { id: 'HK6a-3 the trail drops an error', file: 'src/trail/index.js', test: 'test/trail-marks.js',
+    from: "  for (const k of ['error', 'error_details']) if (typeof end[k] === 'string' && end[k]) out[k] = end[k];\n", to: '',
+    fails: ['S6a (H1, H2): each trail turn'] },
+  { id: "HK6a-4 the intake's trail reads a turn's end bare", file: 'src/trail/from-marks.js', test: 'test/trail-marks.js',
+    from: "    return { ...e, type: 'turn_end', ...ending };", to: "    return { ...e, type: 'turn_end' };",
+    fails: ['S6a (H1, H2): each trail turn'] },
+  { id: "HK6a-5 the intake's trail drops an interrupt's who and why", file: 'src/trail/from-marks.js', test: 'test/trail-marks.js',
+    from: '    if (isObject(d.interrupt)) ending.interrupt = d.interrupt;\n', to: '',
+    fails: ['S6a (H1, H2): each trail turn'] },
+  // S6b (1.2.0, H1, H2): the trail page names how a turn ended: the Timeline, the trail section and the claim check.
+  { id: 'HK6b-1 the page never names how a turn ended', file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: "  if (!t || typeof t.ended_by !== 'string' || !t.ended_by) return '';", to: "  return '';",
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: "HK6b-2 the page drops an interrupt's who and why", file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: "    return `Ended by an interrupt${named.length ? ` (${named.join(', ')})` : ''}`;", to: "    return 'Ended by an interrupt';",
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: "HK6b-3 the page drops an API error's code", file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: '${t.error ? ` (${t.error})` : \'\'}', to: '',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: "HK6b-4 the page drops an API error's details", file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: '${t.error_details ? `: ${t.error_details}` : \'\'}', to: '',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-5 the page hides an ending it does not know yet', file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: '  return `Ended by ${t.ended_by}`;', to: "  return '';",
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-6 the Timeline is never told how a turn ended', file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: '    if (ended) out.ended = ended;\n', to: '',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-7 every Timeline turn carries an ending, an ordinary stop too', file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: '    if (ended) out.ended = ended;', to: '    out.ended = ended;',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-8 the Timeline column shows no ending', file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: "(t.ended ? '<div class=\"ended\">'+escjs(t.ended)+'</div>' : '')", to: "''",
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-9 the Timeline shows the ending unescaped', file: 'src/render/trail-visual.js', test: 'test/trail-page.js',
+    from: "'<div class=\"ended\">'+escjs(t.ended)+'</div>'", to: "'<div class=\"ended\">'+t.ended+'</div>'",
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-10 the trail section shows no ending', file: 'src/render/html.js', test: 'test/trail-page.js',
+    from: "    ${ended ? `<p class=\"ended\">${esc(ended)}</p>` : ''}\n", to: '',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-11 the trail section shows the ending unescaped', file: 'src/render/html.js', test: 'test/trail-page.js',
+    from: '<p class="ended">${esc(ended)}</p>', to: '<p class="ended">${ended}</p>',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-12 the claim check shows no ending', file: 'src/render/html.js', test: 'test/trail-page.js',
+    from: '    ${endingNote(ended)}\n', to: '',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: "HK6b-13 the claim check does not say an interrupted turn's claim came from the transcript", file: 'src/render/html.js', test: 'test/trail-page.js',
+    from: "  const from = ended.startsWith('Ended by an interrupt') ?", to: '  const from = false ?',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-14 the claim check is never given its turn\'s ending', file: 'src/render/html.js', test: 'test/trail-page.js',
+    from: 'renderTurn(r, endings.get(r.turn_id))', to: 'renderTurn(r)',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: 'HK6b-15 the ending has no style outside the Timeline', file: 'src/render/html.js', test: 'test/trail-page.js',
+    from: '  .ended { color:#e6c35c; font-size:0.85rem; margin:6px 0 4px; }\n', to: '',
+    fails: ['S6b (H1, H2): the page names how a turn ended'] },
+  { id: "HK6b-16 the shared copy keeps an API error's details raw", file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '      ...(t.error_details != null && { error_details: R.text(t.error_details) }),\n', to: '',
+    fails: ["S6b (H2): an API error's code and details"] },
+  { id: "HK6b-17 the shared copy keeps an API error's code raw", file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '      ...(t.error != null && { error: R.text(t.error) }),\n', to: '',
+    fails: ["S6b (H2): an API error's code and details"] },
+  { id: 'HK6b-18 the shared copy gives every turn an error key', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '      ...(t.error != null && { error: R.text(t.error) }),', to: '      error: t.error != null ? R.text(t.error) : t.error,',
+    fails: ["S6b (H2): an API error's code and details"] },
+  // S6c (1.2.0, H2): the demo shows a turn that ended on an API error, in both logs.
+  { id: "HK6c-1 the demo's event log ends every turn with an ordinary stop", file: 'src/demo/seed.js', test: 'test/demo.js',
+    from: "  emit(t, { type: TYPES.TURN_END, ended_by: 'stop_failure', error: 'overloaded' });", to: '  emit(t, { type: TYPES.TURN_END });',
+    fails: ['S6b (H2): the demo shows a turn that ended on an API error'] },
+  { id: "HK6c-2 the demo's intake record drops a turn's ending", file: 'src/demo/seed.js', test: 'test/demo.js',
+    from: "says: 'ended', detail: ended }));", to: "says: 'ended', detail: {} }));",
+    fails: ['S6b (H2): the demo shows a turn that ended on an API error'] },
+  { id: "HK6c-3 the demo's intake record ends turn 2 with an ordinary stop", file: 'src/demo/seed.js', test: 'test/demo.js',
+    from: "turn(6000, 'turn-2', () => {}, { ended_by: 'stop_failure', error: 'overloaded' });", to: "turn(6000, 'turn-2', () => {});",
+    fails: ['S6b (H2): the demo shows a turn that ended on an API error'] },
+  // S6d (1.2.0, H1, H2, H6): a shape-stripped fixture keeps how a turn ended, who sent a prompt and where a claim came from.
+  { id: 'HK6d-1 a fixture drops how a turn ended', file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: ", 'ended_by', 'claim_source', 'prompt_source', 'from_human']);", to: ", 'claim_source', 'prompt_source', 'from_human']);",
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: 'HK6d-2 a fixture masks every ending', file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: "  ended_by: new Set(['interrupt', 'stop_failure']),", to: '  ended_by: new Set([]),',
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: "HK6d-3 a fixture masks where a claim came from", file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: "  claim_source: new Set(['transcript']),", to: '  claim_source: new Set([]),',
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: 'HK6d-4 a fixture masks who sent a prompt', file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: '  prompt_source: new Set(Object.keys(CLAUDE_PROMPT_SOURCES)),', to: '  prompt_source: new Set([]),',
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: 'HK6d-5 a fixture drops whether a person sent a prompt', file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: "'prompt_source', 'from_human']);", to: "'prompt_source']);",
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: "HK6d-6 a fixture drops an error's field names", file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: "'diff', 'error', 'error_details']);", to: "'diff']);",
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: "HK6d-7 a fixture keeps an interrupt's value off its list", file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: "typeof iv === 'string' && list.includes(iv) ? keep(iv) : stripValue(iv)", to: 'keep(String(iv))',
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: "HK6d-8 a fixture keeps an interrupt's key off its list", file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: "          else r[ph('a', ik)] = iv === null ? iv : stripValue(iv);", to: '          else r[keep(ik)] = iv === null ? iv : stripValue(iv);',
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: "HK6d-9 a fixture strips an interrupt as any object", file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: "      else if (k === 'interrupt' && v && typeof v === 'object' && !Array.isArray(v)) {", to: '      else if (false) {',
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: 'HK6d-10 relevance ignores how a turn ended', file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
+    from: ", m.detail && m.detail.ended_by].join('|'))", to: "].join('|'))",
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  { id: "HK6d-11 the interrupt's reasons lack permission_denied", file: 'src/capture/agents.js', test: 'test/strip.js',
+    from: "  reason: Object.freeze(['stop', 'permission_denied', 'rewind', 'other']),", to: "  reason: Object.freeze(['stop', 'rewind', 'other']),",
+    fails: ['S6d (H1, H2, H6): a fixture keeps'] },
+  // S6e (1.2.0, H1, H2): scripts/measure-laws.js measures only the turns the live gate judges.
+  { id: 'HK6e-1 measure-laws judges a turn the gate never judges', file: 'scripts/measure-laws.js', test: 'test/laws.js',
+    from: "    if (turnEvents.some((e) => e.type === TYPES.TURN_END && typeof e.ended_by === 'string' && e.ended_by)) {", to: '    if (false) {',
+    fails: ['S6e (H1, H2): scripts/measure-laws.js'] },
+  { id: 'HK6e-2 measure-laws does not say what it left out', file: 'scripts/measure-laws.js', test: 'test/laws.js',
+    from: 'console.log(`${stats.not_gated_turns} turn(s) ended by an interrupt or an API error, which the live gate does not judge: not measured.\\n`);', to: "console.log('');",
+    fails: ['S6e (H1, H2): scripts/measure-laws.js'] },
 ];
 
 function copyRepo(root) {
@@ -4259,8 +5175,8 @@ MUTANTS.push(
     id: 'VC1-4 the router never passes the switch',
     file: 'src/opon/intake/router.js',
     test: 'test/intake-router.js',
-    from: 'file, vcs: o.vcsMarks === true });',
-    to: 'file, vcs: false });',
+    from: 'file, vcs: o.vcsMarks === true, turnText', // S5a: the call names the Interrupt's turn text after it
+    to: 'file, vcs: false, turnText',
     fails: ['test 60 at the router (VC1, LD372)'],
   },
   {
@@ -4573,8 +5489,8 @@ MUTANTS.push(
     id: 'CF1-2 sudo is never seen',
     file: 'src/capture/command-facts.js',
     test: 'test/adapter-claude-code.js',
-    from: '  return steps(text).some((words) => ELEVATORS.has(commandWord(words).word));',
-    to: '  return false;',
+    from: 'return ELEVATORS.has(word) || runAsStep(word, rest);',
+    to: 'return runAsStep(word, rest);',
     fails: ['CF1 (LD385)'],
   },
   {
@@ -5010,7 +5926,7 @@ MUTANTS.push(
 // R3-6 (LD423): the joint figure leaves out an inside edit at a time no watch row shows the Sentinel watching.
 MUTANTS.push(
   { id: 'R3-6-1 an edit at an unwatched time counts as a Sentinel miss', file: 'src/babalawo/report/index.js', test: 'test/joint-coverage.js',
-    from: '    } else if (noRows || unprovenAt.has(name)) j.unproven.push(name);', to: '    } else if (false) j.unproven.push(name);', fails: ['R3-6: the witness gap leads', 'R3-6: with no watch row at all'] },
+    from: '    } else if (noRows || unprovenAt.has(name)) j.unproven.push(shown);', to: '    } else if (false) j.unproven.push(shown);', fails: ['R3-6: the witness gap leads', 'R3-6: with no watch row at all'] },
 );
 
 // R3-9 (Q1; O, 2026-12-03): under the laws lock the project's .claude settings cannot set the starter's variables.
@@ -5109,7 +6025,7 @@ MUTANTS.push(
 // taken what it wrote (a pipe on macOS takes it asynchronously): the help, log delete's list, and the three hooks' answers.
 MUTANTS.push(
   { id: 'R3e-2-1 the help ends with process.exit', file: 'bin/orunmila.js', test: 'test/version.js',
-    from: '  process.exitCode = cmd && !HELP ? 1 : 0;\n} else COMMANDS[cmd]();', to: '  process.exit(cmd && !HELP ? 1 : 0);\n} else COMMANDS[cmd]();', fails: ['R3e-2: the help, the version'] },
+    from: '  process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;\n} else COMMANDS[cmd]();', to: '  process.exit(cmd && !HELP && !ASKS_HELP ? 1 : 0);\n} else COMMANDS[cmd]();', fails: ['R3e-2: the help, the version'] },
   { id: "R3e-2-2 log delete's list ends with process.exit", file: 'bin/orunmila.js', test: 'test/version.js',
     from: '      process.exitCode = targets.length ? 1 : 0; // R3e-2', to: '      process.exit(targets.length ? 1 : 0); // R3e-2', fails: ['R3e-2: orunmila log delete'] },
   { id: "R3e-2-3 Claude Code's gate exits at once after its answer", file: 'src/capture/claude-code/law-gate.js', test: 'test/gate-marks.js',
@@ -5146,6 +6062,3225 @@ MUTANTS.push(
     from: "    return { file, kind: own ? 'own' : 'set' };", to: "    return { file, kind: 'set' };", fails: ['R3e-3 (3)'] },
   { id: 'R3e-3-6 repoEnv walks from the process folder, not the working folder given', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
+);
+
+MUTANTS.push({
+  id: 'RN-F01 skip reattachment at an already watched path',
+  file: 'src/capture/fs-sentinel/walker.js',
+  test: 'test/intake-sentinel.js',
+  from: '    if (prior) detachTree(absDir);',
+  to: '    if (prior) return;',
+  fails: ['RN-F01: a parent deletion notification'],
+});
+
+MUTANTS.push({
+  id: 'RN-F01 close the child watcher before it reports its last event',
+  file: 'src/capture/fs-sentinel/walker.js',
+  test: 'test/intake-sentinel.js',
+  from: '      markMissing(abs);\n      onPath(abs);',
+  to: '      detachTree(abs);\n      onPath(abs);',
+  fails: ['RN-F01: a parent deletion notification'],
+});
+
+MUTANTS.push({
+  id: 'RN-F01 mistake a recycled directory identity for an existing watch',
+  file: 'src/capture/fs-sentinel/walker.js',
+  test: 'test/intake-sentinel.js',
+  from: '    if (prior && !prior.missing && prior.dev',
+  to: '    if (prior && prior.dev',
+  fails: ['RN-F01: a parent deletion notification'],
+});
+
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F03 regression restored",
+  "file": "src/trail/from-marks.js",
+  "test": "test/trail-marks.js",
+  "from": "const recs = raw.records.filter(({ part, line }) => part === 1 || line !== 1)",
+  "to": "const recs = raw.records.filter(({ part }) => part === 1)",
+  "fails": [
+    "RN-F03:"
+  ]
+});
+
+MUTANTS.push({
+  id: 'RN-F03 incomplete raw log is reported as complete',
+  file: 'src/trail/from-marks.js',
+  test: 'test/trail-marks.js',
+  from: '  if (!raw.ok) trail.raw_integrity = rawIntegrity(dir, raw, sessionId);',
+  to: '',
+  fails: ['RN-F03 integrity:'],
+});
+
+MUTANTS.push({
+  id: 'a broken record lets the trail exit 0',
+  file: 'bin/orunmila.js',
+  test: 'test/trail-marks.js',
+  from: '  if (!integrity) return;\n  process.exitCode = 1;\n',
+  to: '  if (!integrity) return;\n',
+  fails: ['RN-F03 integrity:'],
+});
+
+MUTANTS.push({
+  "id": "RN-F08 regression restored",
+  "file": "bin/orunmila.js",
+  "test": "test/claims-block.js",
+  "from": "claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1',",
+  "to": "claimsBlock: false,",
+  "fails": [
+    "RN-F08:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F10 regression restored",
+  "file": "bin/orunmila.js",
+  "test": "test/turn-boundaries.js",
+  "from": "turnEvents: turnEvents.slice(0, turnEvents.indexOf(claim)),",
+  "to": "turnEvents,",
+  "fails": [
+    "RN-F10:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F04 regression restored",
+  "file": "src/reconcile/task-extractor.js",
+  "test": "test/claims.js",
+  "from": "(target.kind === 'path' ? t.raw === target.raw : t.value === target.value)",
+  "to": "t.value === target.value",
+  "fails": [
+    "RN-F04:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F04 same path reported twice",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/conflicts.js",
+  "from": "if (checkedPaths.has(key)) continue;",
+  "to": "void key;",
+  "fails": [
+    "RN-F04: replay reports each distinct named file once"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F04 dot segments are compared literally",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/conflicts.js",
+  "from": "let p = lexicalClaimPath(w);",
+  "to": "let p = String(w).replace(/\\\\/g, '/').replace(/^\\.\\//, '');",
+  "fails": [
+    "RN-F04: replay normalizes path segments"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F02 regression restored",
+  "file": "src/store/eventlog.js",
+  "test": "test/unit.js",
+  "from": " || keptDisk(e)",
+  "to": "",
+  "fails": [
+    "RN-F02:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F09 regression restored",
+  "file": "src/store/eventlog.js",
+  "test": "test/unit.js",
+  "from": "const separator = size && tail[0] !== 0x0a ? '\\n' : '';",
+  "to": "const separator = '';",
+  "fails": [
+    "RN-F09:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 regression restored",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "prEvents = prEvents.filter((e) => refs.has(prReference(e.pr_url)));",
+  "to": "void refs;",
+  "fails": [
+    "RN-F05:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 canonical URL requires a bare number",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (!refs.size && !nums.size) return null;",
+  "to": "if (!nums.size) return null;",
+  "fails": [
+    "RN-F05: a canonical URL works without a shorthand"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 treat file context as a landing assertion",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (!prLandingClaim(claim.text)) return null;",
+  "to": "void claim;",
+  "fails": [
+    "RN-F05: a PR cited as context"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 ignore PR state for a compound file claim",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;",
+  "to": "if (prEarly && !fileAndPr) return prEarly;",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 let a merged PR replace the compound file receipt",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;",
+  "to": "if (prEarly) return prEarly;",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 only fixed compound claims have landing obligations",
+  "file": "src/reconcile/pr-claim.js",
+  "test": "test/vcs-evidence.js",
+  "from": "^\\s*(?:I|we)\\s+[^\\n]*?\\bin",
+  "to": "^\\s*(?:I|we)\\s+fixed\\b[^\\n]*?\\bin",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4a-1 PowerShell is not a command tool",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "^(bash|powershell|shell|",
+  "to": "^(bash|shell|",
+  "fails": [
+    "H4a: PowerShell is a command tool"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4a-2 a PowerShell row does not name its tool",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "if (/^powershell$/i.test(String(toolName))) run.tool_name = toolName;",
+  "to": "void toolName;",
+  "fails": [
+    "H4a: a PowerShell call is captured"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4a-3 every command row names its tool",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "if (/^powershell$/i.test(String(toolName))) run.tool_name = toolName;",
+  "to": "run.tool_name = toolName;",
+  "fails": [
+    "H4a: a PowerShell call is captured"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4a-4 events-v0 calls every Claude Code command Bash",
+  "file": "src/opon/intake/adapters/events-v0.js",
+  "test": "test/tools-34.js",
+  "from": "tool: typeof e.tool_name === 'string' && e.tool_name ? e.tool_name : e.agent === 'claude-code' ? 'Bash' : null,",
+  "to": "tool: e.agent === 'claude-code' ? 'Bash' : null,",
+  "fails": [
+    "H4a: events-v0 names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-1 a PowerShell search reads as a read",
+  "file": "src/laws/evaluate.js",
+  "test": "test/tools-34.js",
+  "from": "ripgrep|select-string|sls|findstr)\\b/i;",
+  "to": "ripgrep)\\b/i;",
+  "fails": [
+    "H4b: a PowerShell search is a pattern match",
+    "H4b: a turn that only searched"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-2 Start-Process -Verb RunAs is not elevation",
+  "file": "src/capture/command-facts.js",
+  "test": "test/tools-34.js",
+  "from": "return ELEVATORS.has(word) || runAsStep(word, rest);",
+  "to": "return ELEVATORS.has(word);",
+  "fails": [
+    "H4b: Start-Process -Verb RunAs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-3 Start-Process matched in one case only",
+  "file": "src/capture/command-facts.js",
+  "test": "test/tools-34.js",
+  "from": "if (!PS_START.has(word.toLowerCase())) return false;",
+  "to": "if (!PS_START.has(word)) return false;",
+  "fails": [
+    "H4b: Start-Process -Verb RunAs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-4 -Verb:RunAs not read",
+  "file": "src/capture/command-facts.js",
+  "test": "test/tools-34.js",
+  "from": "return r.includes('-verb:runas') || ",
+  "to": "return ",
+  "fails": [
+    "H4b: Start-Process -Verb RunAs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-4b-5 any -Verb counts as elevation",
+  "file": "src/capture/command-facts.js",
+  "test": "test/tools-34.js",
+  "from": "w === '-verb' && r[i + 1] === 'runas'",
+  "to": "w === '-verb'",
+  "fails": [
+    "H4b: Start-Process -Verb RunAs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-1 NotebookEdit is not a write",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "^(write|edit|multiedit|notebookedit|create_file|",
+  "to": "^(write|edit|multiedit|create_file|",
+  "fails": [
+    "H5a: NotebookEdit is a write",
+    "H5a: a NotebookEdit is captured",
+    "H5a: the intake marks a NotebookEdit"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-2 notebook_path is not read",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": " || input.target_file || input.notebook_path || null,",
+  "to": " || input.target_file || null,",
+  "fails": [
+    "H5a: NotebookEdit is a write",
+    "H5a: a NotebookEdit is captured",
+    "H5a: the intake marks a NotebookEdit"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-3 install keeps 1.1.x's PreToolUse matcher",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "an upgrade moves 1.1.x's).\n    preToolMatcher: 'Write|Edit|MultiEdit|NotebookEdit',",
+  "to": "an upgrade moves 1.1.x's).\n    preToolMatcher: 'Write|Edit|MultiEdit',",
+  "fails": [
+    "H5a: a fresh install snapshots NotebookEdit",
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-4 an upgrade leaves the old matcher",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    e.matcher = now;\n    changed = true;",
+  "to": "    void now;",
+  "fails": [
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-5 an upgrade moves a user's own matcher too",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    if (!e.hooks.some((h) => ourHook(h) && hookScript(h) === 'pre-tool-use.js')) continue;",
+  "to": "",
+  "fails": [
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-6 an upgrade does not say it moved the matcher",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    if (matcherMoved) console.log(",
+  "to": "    if (false) console.log(",
+  "fails": [
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-5a-7 an upgrade does not write the moved matcher",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "sync.removed.length || matcherMoved || rec.added.length",
+  "to": "sync.removed.length || rec.added.length",
+  "fails": [
+    "H5a: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E1-1 the recorder is written before async is known",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "const has = (e) => atLeast(version, ASYNC_FLOOR) && (",
+  "to": "const has = (e) => (",
+  "fails": [
+    "E1: each recorded event"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E1-2 an event is written for a version without it",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "(!EVENT_FIRST[e] || atLeast(version, EVENT_FIRST[e]))",
+  "to": "(true)",
+  "fails": [
+    "E1: each recorded event"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E1-3 FileChanged gets a matcher",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "(event === 'FileChanged' ? null : '*')",
+  "to": "('*')",
+  "fails": [
+    "E1: FileChanged is written with no matcher"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E1-4 an unknown version gets every recorded event",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "  if (!version) return { known: false, wire: [], lacks: [] };\n  const has",
+  "to": "  if (!version) return { known: false, wire: RECORDED, lacks: [] };\n  const has",
+  "fails": [
+    "E1: each recorded event"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-1 content text kept whole, not its length",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "if (chars(p[k]) !== null) fields[`${k}_chars`] = chars(p[k]);",
+  "to": "if (chars(p[k]) !== null) fields[k] = p[k];",
+  "fails": [
+    "E2: each of the 26",
+    "E2: no text that carries content"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-2 the recorder advances a closed turn",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "at_turn: peekTurnId(sessionId) };",
+  "to": "at_turn: writeTurnId(sessionId) };",
+  "fails": [
+    "E2: the recorder never moves"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-3 every MessageDisplay flush is written",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "if (event === 'MessageDisplay' && p.final !== true) return null;",
+  "to": "if (false) return null;",
+  "fails": [
+    "E2: a non-final MessageDisplay"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-4 the row is typed as a tool call",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "type: TYPES.HOOK_EVENT, hook,",
+  "to": "type: TYPES.TOOL_CALL, hook,",
+  "fails": [
+    "E2: each of the 26"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-5 core loads the field module for every hook",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "const { reconcileAndPersist } = require('../reconcile');",
+  "to": "const { reconcileAndPersist } = require('../reconcile'); require('./hook-event');",
+  "fails": [
+    "E2: the capture hooks do not load"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-6 no turn state reads as t1",
+  "file": "src/capture/turnstate.js",
+  "test": "test/tools-34.js",
+  "from": "    return null;\n  }\n}\n\nmodule.exports",
+  "to": "    return 't1';\n  }\n}\n\nmodule.exports",
+  "fails": [
+    "E2: the recorder never moves"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-7 the row carries a turn_id",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "type: TYPES.HOOK_EVENT, hook,",
+  "to": "type: TYPES.HOOK_EVENT, turn_id: peekTurnId(sessionId), hook,",
+  "fails": [
+    "E2: each of the 26"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-8 an unknown event keeps its values",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "unknown_event_keys: Object.keys(p).sort() } };",
+  "to": "unknown_event_keys: Object.keys(p).sort(), ...p } };",
+  "fails": [
+    "E2: a non-final MessageDisplay"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-9 an elicitation URL kept whole",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "{ url_host: hostOnly(p.url) }",
+  "to": "{ url_host: p.url }",
+  "fails": [
+    "E2: each of the 26",
+    "E2: no text that carries content"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E2-10 an object under a kept name is written whole",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "if (k in p && plain(p[k])) fields[k] = p[k];",
+  "to": "if (k in p) fields[k] = p[k];",
+  "fails": [
+    "E2: a kept name whose value is an object"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-1 every Orunmila hook counts as the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const isRecorder = (h) => ourHook(h) && hookScript(h) === RECORDER;",
+  "to": "const isRecorder = (h) => ourHook(h);",
+  "fails": [
+    "E3a: the recorder sits beside"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-2 the recorder is not async",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "command: hookFor(`src/capture/claude-code/${RECORDER}`), ...(asyncFor(ev) && { async: true }) };",
+  "to": "command: hookFor(`src/capture/claude-code/${RECORDER}`) };",
+  "fails": [
+    "E3a: a fresh install for 2.1.336",
+    "HR7: PostCompact is recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-3 FileChanged gets a matcher key",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "return matcher === null ? { hooks: [hook] } : { matcher, hooks: [hook] };",
+  "to": "return { matcher, hooks: [hook] };",
+  "fails": [
+    "E3a: a fresh install for 2.1.336"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-4 an install run again leaves the recorder as it was",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const rec = syncRecordedEvents(settings, recorded); // E3a",
+  "to": "const rec = { added: [], removed: [] }; // E3a",
+  "fails": [
+    "E3a: an install run again",
+    "E3a: the recorder sits beside"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-5 a removal alone is not written",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "|| rec.added.length || rec.removed.length || rec.foreground.length",
+  "to": "|| rec.added.length || rec.foreground.length",
+  "fails": [
+    "E3a: a change to the recorder alone"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-6 the version's recorded events are never computed",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    recorded = ce.recordedFor(cv.version);\n",
+  "to": "\n",
+  "fails": [
+    "E3a: a fresh install for 2.1.336",
+    "E3a: the recorder hook install wrote runs",
+    "E3a: for 2.1.100",
+    "E3a: an install run again",
+    "E3a: uninstall takes",
+    "E3a: the recorder sits beside",
+    "E3a: a change to the recorder alone"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-7 the starter refuses the recorder",
+  "file": "src/runtime/orunmila-start.js",
+  "test": "test/tools-34.js",
+  "from": "  'src/capture/claude-code/record-event.js', // E3a",
+  "to": "  // E3a",
+  "fails": [
+    "E3a: the recorder hook install wrote runs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-8 a recorder from another copy is not a capture hook",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "  'stop.js',\n  'record-event.js',\n];",
+  "to": "  'stop.js',\n];",
+  "fails": [
+    "E3a: uninstall takes"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-9 a lacked event keeps the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const left = e.hooks.filter((h) => !isRecorder(h));",
+  "to": "const left = e.hooks.filter(() => true);",
+  "fails": [
+    "E3a: an install run again",
+    "E3a: the recorder sits beside"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-10 no version known says nothing of the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    console.log(`The recorder for Claude Code's other ${all} hook events is not written either",
+  "to": "    if (0) console.log(`The recorder for Claude Code's other ${all} hook events is not written either",
+  "fails": [
+    "E3a: for 2.1.100"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3a-11 a recorder named by its own path is not Orunmila's",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "'intake-send.js', 'connector.js', 'record-event.js'];",
+  "to": "'intake-send.js', 'connector.js'];",
+  "fails": [
+    "E3a: uninstall takes"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-1 the recorder on a lacked event passes status",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "orunmila install takes the recorder out of them.`);\n        process.exitCode = 1;",
+  "to": "orunmila install takes the recorder out of them.`);",
+  "fails": [
+    "E3b: the recorder on events the found version"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-2 events the recorder is not on go unnamed",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const unwired = has.wire.filter((ev) => !recOn.includes(ev));",
+  "to": "const unwired = [];",
+  "fails": [
+    "E3b: an install made for 2.1.100"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-3 an unknown version says nothing of the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    sayRecorder(null);\n    return;",
+  "to": "    return;",
+  "fails": [
+    "E3b: status for the version installed"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-4 the async reason given for every version",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const why = ce.atLeast(v, ce.ASYNC_FLOOR) ? 'it does not have them",
+  "to": "const why = false ? 'it does not have them",
+  "fails": [
+    "E3b: the recorder on events the found version"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3b-5 any Orunmila hook counted as the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "const recOn = Object.keys(hooks).filter((ev) => on(ev, (h) => hookScript(h) === RECORDER));",
+  "to": "const recOn = Object.keys(hooks).filter((ev) => on(ev, () => true));",
+  "fails": [
+    "E3b: status for the version installed"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F1-1 a recorded event counts as activity",
+  "file": "src/store/eventlog.js",
+  "test": "test/tools-34.js",
+  "from": "if (e.type !== TYPES.HOOK_EVENT) lastWork.set(e.session_id, i);",
+  "to": "lastWork.set(e.session_id, i);",
+  "fails": [
+    "F1: a session with only recorded",
+    "F1: prune --keep 1"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F1-2 idle sessions ranked newest",
+  "file": "src/store/eventlog.js",
+  "test": "test/tools-34.js",
+  "from": "return [...idle, ...byIndex(lastWork)];",
+  "to": "return [...byIndex(lastWork), ...idle];",
+  "fails": [
+    "F1: a session with only recorded",
+    "F1: prune --keep 1"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F1-3 idle sessions left out of the order",
+  "file": "src/store/eventlog.js",
+  "test": "test/tools-34.js",
+  "from": "return [...idle, ...byIndex(lastWork)];",
+  "to": "return [...byIndex(lastWork)];",
+  "fails": [
+    "F1: a session with only recorded",
+    "F1: prune --keep 1"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-1 a subagent's id goes top-level as agent_id",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "    row.sub_agent_id = p.agent_id;",
+  "to": "    row.agent_id = p.agent_id;",
+  "fails": [
+    "F2: inside a subagent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-2 the working folder is dropped",
+  "file": "src/capture/core.js",
+  "test": "test/tools-34.js",
+  "from": "  const cwd = realCwd(p, adapter);\n  if (cwd) row.cwd = cwd;\n  row.fields",
+  "to": "  row.fields",
+  "fails": [
+    "F2: inside a subagent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-3 the MCP server and suggestions are dropped",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "  PermissionDenied: { keep: ['tool_name', 'tool_use_id', 'reason'], more: permission },",
+  "to": "  PermissionDenied: { keep: ['tool_name', 'tool_use_id', 'reason'], more: (p) => target(p.tool_input) },",
+  "fails": [
+    "F2: inside a subagent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-4 a nested pricing object kept",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "more: (p) => (flat(p.pricing) ? { pricing: p.pricing } : {}) };",
+  "to": "more: (p) => (p.pricing ? { pricing: p.pricing } : {}) };",
+  "fails": [
+    "F2: command_source"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-5 a batch call's name kept whatever its type",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "tool_name: str(c && c.tool_name),",
+  "to": "tool_name: c && c.tool_name,",
+  "fails": [
+    "F2: PostToolBatch keeps"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F2-6 command_source dropped from an expansion",
+  "file": "src/capture/hook-event.js",
+  "test": "test/tools-34.js",
+  "from": "keep: ['expansion_type', 'command_name', 'command_source'],",
+  "to": "keep: ['expansion_type', 'command_name'],",
+  "fails": [
+    "F2: command_source"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4a-1 the trail leaves the recorded events out",
+  "file": "src/trail/index.js",
+  "test": "test/tools-34.js",
+  "from": "    hook_events: hookEvents,\n",
+  "to": "",
+  "fails": [
+    "E4a: trail --json lists",
+    "E4a: a path in a recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4a-2 recorded events skip redaction",
+  "file": "src/render/redact.js",
+  "test": "test/tools-34.js",
+  "from": "hook_events: trail.hook_events.map((h) => redactDeep(h, R))",
+  "to": "hook_events: trail.hook_events",
+  "fails": [
+    "E4a: a path in a recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4a-3 the count is missing",
+  "file": "src/trail/index.js",
+  "test": "test/tools-34.js",
+  "from": "      hook_events: hookEvents.length,\n",
+  "to": "",
+  "fails": [
+    "E4a: trail --json lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4a-4 every row is taken for a recorded event",
+  "file": "src/trail/index.js",
+  "test": "test/tools-34.js",
+  "from": "const hookEvents = events.filter((e) => e.type === TYPES.HOOK_EVENT).map",
+  "to": "const hookEvents = events.filter(() => true).map",
+  "fails": [
+    "E4a: trail --json lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-1 the page leaves the recorded events out",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "  ${renderHookEvents(trail)}\n",
+  "to": "",
+  "fails": [
+    "E4b: the trail page lists",
+    "E4b: a page whose session",
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-2 a recorded value is not escaped",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "=<code>${esc(hookValue(v))}</code>",
+  "to": "=<code>${hookValue(v)}</code>",
+  "fails": [
+    "E4b: the trail page lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-3 the heading drops the count",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "<h2 class=\"trail-h\">Hook events recorded (${list.length})</h2>",
+  "to": "<h2 class=\"trail-h\">Hook events recorded</h2>",
+  "fails": [
+    "E4b: the trail page lists",
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-4 a session with none shows a blank",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "  if (!list.length) {\n    return `",
+  "to": "  if (!list.length) {\n    return '' + `<!-- -->`; `",
+  "fails": [
+    "E4b: a page whose session"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-5 no count by hook",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "Recorded, not judged: no claim is checked against them. ${byName}",
+  "to": "Recorded, not judged: no claim is checked against them.",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-6 every row is shown, no cap",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "const rows = list.slice(0, HOOK_ROWS_SHOWN).map(",
+  "to": "const rows = list.map(",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-7 the cap is not said",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "const more = list.length > HOOK_ROWS_SHOWN ?",
+  "to": "const more = false ?",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-8 the subagent is not named",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "const who = h.sub_agent_id ?",
+  "to": "const who = false ?",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-9 the turn is not named",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": "${h.at_turn ? `after or in ${esc(h.at_turn)}` : 'no turn on record when recorded'}",
+  "to": "${'before the first turn'}",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-10 status counts every row as a recorded event",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "all.filter((e) => e.type === eventlog.TYPES.HOOK_EVENT).length",
+  "to": "all.filter(() => true).length",
+  "fails": [
+    "E4b: status says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E4b-11 status leaves the count out",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "${recordedRows ? ` (${recordedRows} of them recorded hook events)` : ''}",
+  "to": "",
+  "fails": [
+    "E4b: status says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-1 install refuses an older copy in use, not a newer one",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "compareVersions(inUse, own) > 0 && !args.includes('--allow-older')",
+  "to": "compareVersions(inUse, own) < 0 && !args.includes('--allow-older')",
+  "fails": [
+    "F3: install refuses"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-2 --allow-older is not read",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "compareVersions(inUse, own) > 0 && !args.includes('--allow-older')",
+  "to": "compareVersions(inUse, own) > 0",
+  "fails": [
+    "F3: install refuses"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-3 the refusal goes on to install",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "orunmila install --allow-older`);\n      process.exitCode = 1;\n      return;\n",
+  "to": "orunmila install --allow-older`);\n      process.exitCode = 1;\n",
+  "fails": [
+    "F3: install refuses"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-4 the refusal exits 0",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "orunmila install --allow-older`);\n      process.exitCode = 1;\n",
+  "to": "orunmila install --allow-older`);\n",
+  "fails": [
+    "F3: install refuses"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-5 a copy lacking the script is not told apart",
+  "file": "src/runtime/install.js",
+  "test": "test/tools-34.js",
+  "from": "...(there && { version, current: path.join(runtime, 'current') })",
+  "to": "...(false && { version, current: path.join(runtime, 'current') })",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-6 a copy that is gone reads as one lacking the script",
+  "file": "src/runtime/install.js",
+  "test": "test/tools-34.js",
+  "from": "const there = fs.existsSync(path.join(runtime, version));",
+  "to": "const there = true;",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-7 the cache line is said for a moved copy too",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "if (moved.length < missing.length) console.log(",
+  "to": "if (true) console.log(",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-8 status names the absolute path, not the script",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "and it has no ${rels.join(', ')}:",
+  "to": "and it has no ${of[0].script}:",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F3-9 status names no version to install",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "Run orunmila install with Orunmila ${since} or later",
+  "to": "Run orunmila install with Orunmila 0 or later",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F4-1 install says Claude Code may refuse the file",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "a Claude Code without them warns about each and skips it.",
+  "to": "a Claude Code without them may refuse the settings file.",
+  "fails": [
+    "F4: install and status say"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F4-2 status says the recorder's lacking version may refuse the file",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "'it does not have them, and warns about each in this settings file'",
+  "to": "'it does not have them, and may refuse this settings file'",
+  "fails": [
+    "F4: install and status say"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F4-3 status says an event the version lacks may make it refuse the file",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "does not have\\x1b[0m: it warns about each in this settings file and skips it. ${fix}",
+  "to": "does not have\\x1b[0m: it may refuse this settings file. ${fix}",
+  "fails": [
+    "F4: install and status say"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F4-4 the feedback drop names the old repository",
+  "file": "src/feedback/index.js",
+  "test": "test/tools-34.js",
+  "from": "const REPO_URL = 'https://github.com/RevSheggs/orunmila';",
+  "to": "const REPO_URL = 'https://github.com/kalkudiary-ai/orunmila';",
+  "fails": [
+    "F4: the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F5-1 a recorded hook event counts as work",
+  "file": "bin/dashboard.js",
+  "test": "test/tools-34.js",
+  "from": "if (e.type !== 'hook_event') s.lastWork = e.ts;",
+  "to": "s.lastWork = e.ts;",
+  "fails": [
+    "F5: the dashboard lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F5-2 an idle session is not put after the sessions with work",
+  "file": "bin/dashboard.js",
+  "test": "test/tools-34.js",
+  "from": "(!a.lastWork !== !b.lastWork ? (a.lastWork ? -1 : 1) : (b.lastWork",
+  "to": "(false ? 0 : (b.lastWork",
+  "fails": [
+    "F5: the dashboard lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F5-3 sessions with work ranked by their last row of any kind",
+  "file": "bin/dashboard.js",
+  "test": "test/tools-34.js",
+  "from": "(b.lastWork || b.lastTs || '').localeCompare(a.lastWork || a.lastTs || '')",
+  "to": "(b.lastTs || '').localeCompare(a.lastTs || '')",
+  "fails": [
+    "F5: the dashboard lists"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3c-1 the smoke runs no recorder hook",
+  "file": "scripts/smoke-hooks.js",
+  "test": "test/smoke-hooks.js",
+  "from": "|| !String(h.command).trim().endsWith('record-event.js')) continue;",
+  "to": "|| true) continue;",
+  "fails": [
+    "E3c (1.2.0)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-E3c-2 the installed recorder writes no row",
+  "file": "src/capture/claude-code/record-event.js",
+  "test": "test/smoke-hooks.js",
+  "from": "runHook('record', getAdapter('claude-code'));",
+  "to": "void runHook;",
+  "fails": [
+    "E3c (1.2.0)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-1 stats counts no recorded event",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "const recordedEvents = allEvents.filter((e) => e.type === TYPES.HOOK_EVENT).length;",
+  "to": "const recordedEvents = 0;",
+  "fails": [
+    "F6: stats says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-2 install never says all 26",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "recorded.wire.length === all ? `all ${all} of",
+  "to": "false ? `all ${all} of",
+  "fails": [
+    "F6: install says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-3 install never names FileChanged's limit",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "if (recorded.wire.includes('FileChanged')) console.log('FileChanged records only",
+  "to": "if (false) console.log('FileChanged records only",
+  "fails": [
+    "F6: install says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-4 install names FileChanged's limit where it is not written",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "if (recorded.wire.includes('FileChanged')) console.log('FileChanged records only",
+  "to": "if (true) console.log('FileChanged records only",
+  "fails": [
+    "F6: install says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-5 install does not say where the rows show",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "console.log('The rows show on the trail page",
+  "to": "void ('The rows show on the trail page",
+  "fails": [
+    "F6: install says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-6 install --intake silent on the recorder",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "console.log(`The recorder (Claude Code's other",
+  "to": "void (`The recorder (Claude Code's other",
+  "fails": [
+    "F6: install --intake"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-7 status silent on an intake-only file",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "console.log(`  Recorder: not in this file",
+  "to": "void (`  Recorder: not in this file",
+  "fails": [
+    "F6: install --intake"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-8 trail --json drops prompt_id and permission_mode",
+  "file": "src/trail/index.js",
+  "test": "test/tools-34.js",
+  "from": "for (const k of ['prompt_id', 'permission_mode', 'sub_agent_id'",
+  "to": "for (const k of ['sub_agent_id'",
+  "fails": [
+    "F6: trail --json keeps"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F6-9 the page says before the first turn",
+  "file": "src/render/html.js",
+  "test": "test/tools-34.js",
+  "from": ": 'no turn on record when recorded'}",
+  "to": ": 'before the first turn'}",
+  "fails": [
+    "E4b: the page counts"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-1 status names the reader's own version",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "rels.map((r) => SCRIPT_SINCE[r]).filter(Boolean).sort(compareVersions).pop() || require('../package.json').version",
+  "to": "require('../package.json').version",
+  "fails": [
+    "F3: status names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-2 the floor check never refuses",
+  "file": "scripts/version-floor.js",
+  "test": "test/tools-34.js",
+  "from": "compareVersions(version, since) < 0)",
+  "to": "false)",
+  "fails": [
+    "F7: the version check"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-3 the floor check compares versions as text",
+  "file": "scripts/version-floor.js",
+  "test": "test/tools-34.js",
+  "from": "compareVersions(version, since) < 0)",
+  "to": "version < since)",
+  "fails": [
+    "F7: the version check"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-4 an unreadable version is not named",
+  "file": "scripts/version-floor.js",
+  "test": "test/tools-34.js",
+  "from": "if (typeof version !== 'string' || !SEMVER.test(version)) {",
+  "to": "if (false) {",
+  "fails": [
+    "F7: the version check"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F7-5 publish does not run the check",
+  "file": "package.json",
+  "test": "test/tools-34.js",
+  "from": "\"prepublishOnly\": \"node scripts/version-floor.js && npm run lint",
+  "to": "\"prepublishOnly\": \"npm run lint",
+  "fails": [
+    "F7: the version check"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-1 the README's Glove omits the recorder",
+  "file": "README.md",
+  "test": "test/tools-34.js",
+  "from": "On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).",
+  "to": "On Claude Code it records other events (not judged).",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-2 SKILL.md omits the recorder",
+  "file": "SKILL.md",
+  "test": "test/tools-34.js",
+  "from": "it also records the session's other hook events (sessions starting",
+  "to": "it records other events (sessions starting",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-3 START.md's Glove omits the recorder",
+  "file": "docs/START.md",
+  "test": "test/tools-34.js",
+  "from": "the session's other hook events, such as",
+  "to": "other events, such as",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-4 the guide miscounts the limits",
+  "file": "docs/GUIDE.md",
+  "test": "test/tools-34.js",
+  "from": "Five limits of the recorder.",
+  "to": "Four limits of the recorder.",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-5 the guide drops a reader that leaves the rows out",
+  "file": "docs/GUIDE.md",
+  "test": "test/tools-34.js",
+  "from": "`orunmila laws --check` and `orunmila feedback` leave them\nout.",
+  "to": "`orunmila laws --check` leave them\nout.",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F8-6 the guide omits stats' count",
+  "file": "docs/GUIDE.md",
+  "test": "test/tools-34.js",
+  "from": "`orunmila status` and `orunmila stats` say how many",
+  "to": "`orunmila status` says how many",
+  "fails": [
+    "F8: README"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-1 a version below 2.1.64 is told install adds the recorder",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "if (!n) return `Claude Code ${version} can record none",
+  "to": "if (n < 0) return `Claude Code ${version} can record none",
+  "fails": [
+    "F9: status on a file with the intake alone",
+    "F9: install --intake says how a plain install"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-2 an unknown version is told a plain install adds the recorder",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "'orunmila install --claude-version X.Y.Z adds it (a plain install writes it only",
+  "to": "'orunmila install adds it (a plain install writes it only",
+  "fails": [
+    "F9: status on a file with the intake alone",
+    "F9: install --intake says how a plain install"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-3 some of the events counted as all",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "`${n} of the ${all}`} for Claude Code",
+  "to": "`${all} of the ${all}`} for Claude Code",
+  "fails": [
+    "F9: status on a file with the intake alone"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-4 install --intake's advice ignores the version found",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "${ce.recorderAddWords(cv && cv.version)}.",
+  "to": "${ce.recorderAddWords('2.1.336')}.",
+  "fails": [
+    "F9: install --intake says how a plain install"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-5 status's advice ignores the version found",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "${ce.recorderAddWords(v)}`);",
+  "to": "${ce.recorderAddWords('2.1.336')}`);",
+  "fails": [
+    "F9: status on a file with the intake alone"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-6 install's rows line leaves out stats",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "and in orunmila status and orunmila stats (their count).",
+  "to": "and in orunmila status (their count).",
+  "fails": [
+    "F6: install says the recorder takes all 26"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-7 stats with no reconciled turn says nothing of its events",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "if (stats.totalEvents) lines.push(",
+  "to": "if (false) lines.push(",
+  "fails": [
+    "F9: stats with no reconciled turn"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-8 stats with no reconciled turn drops the recorded count",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "${stats.recordedEvents ? ` (${stats.recordedEvents} of them recorded hook events)` : ''}`);",
+  "to": "`);",
+  "fails": [
+    "F9: stats with no reconciled turn"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F9-9 stats on an empty home counts zero events",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "if (stats.totalEvents) lines.push(",
+  "to": "if (true) lines.push(",
+  "fails": [
+    "F9: stats with no reconciled turn"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-1 a Sentinel row is taken for the agent",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "if (typeof a === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, a)) return a;",
+  "to": "if (typeof a === 'string') return a;",
+  "fails": [
+    "F10: a session's agent",
+    "F10: json and the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-2 the first row naming an adapter, not the last",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "for (let i = rows.length - 1; i >= 0; i--) {",
+  "to": "for (let i = 0; i < rows.length; i++) {",
+  "fails": [
+    "F10: a session's agent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-3 the session header is never read",
+  "file": "src/capture/agents.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "return typeof named === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null;",
+  "to": "return null;",
+  "fails": [
+    "F10: the verdicts' feedback"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-4 detectAgent reads the whole log, not the session's rows",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "rows = eventlog.readSession(sessionId);",
+  "to": "rows = eventlog.readAll();",
+  "fails": [
+    "F10: json and the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-5 the verdicts' feedback passes no header",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "detectAgent(sessionId, recs[0])",
+  "to": "detectAgent(sessionId)",
+  "fails": [
+    "F10: the verdicts' feedback"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-6 the feedback drop names no session",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    agent: detectAgent(sessionId),\n    reports,",
+  "to": "    agent: detectAgent(),\n    reports,",
+  "fails": [
+    "F10: json and the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-7 json's old path names no agent",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "agent: detectAgent(sessionId), reports, events",
+  "to": "agent: null, reports, events",
+  "fails": [
+    "F10: json and the feedback drop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-8 stats takes the session's first row with any agent",
+  "file": "src/stats/index.js",
+  "test": "test/tools-34.js",
+  "from": "return agentOf(eventsBySession.get(sessionId)) || 'unknown';",
+  "to": "return ((eventsBySession.get(sessionId) || []).find((e) => e.agent) || {}).agent || 'unknown';",
+  "fails": [
+    "F10: stats counts a session"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F10-9 an empty header name is taken for an agent",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null",
+  "to": "(named === '' || Object.prototype.hasOwnProperty.call(REGISTRY, named)) ? named : null",
+  "fails": [
+    "F10: a session's agent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-1 the README's sentinel-ON row goes back to 1.1.1's",
+  "file": "README.md",
+  "test": "test/docs-surfaces.js",
+  "from": "(41 of 41 assertions over 20 turns)",
+  "to": "(38 of 38 assertions over 17 turns)",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-2 the guide's hooks-only row goes back to 1.1.1's",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "| 95.1% (39/41) |",
+  "to": "| 94.7% (36/38) |",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-3 the guide's sentinel worth goes back to 1.1.1's",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "**+4.9 percentage points**",
+  "to": "**+5.3 percentage points**",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-4 the README's trail row goes back to 1.1.1's",
+  "file": "README.md",
+  "test": "test/docs-surfaces.js",
+  "from": "(28/28 events in the trail)",
+  "to": "(21/21 events in the trail)",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-5 the README's labelled-set sentence goes back to 1.1.1's",
+  "file": "README.md",
+  "test": "test/docs-surfaces.js",
+  "from": "the labelled set is 20 turns and 41 assertions.",
+  "to": "the labelled set is 17 turns and 38 assertions.",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-6 SKILL.md's labelled set goes back to 1.1.1's",
+  "file": "SKILL.md",
+  "test": "test/docs-surfaces.js",
+  "from": "labelled set of 20 turns / 41 assertions",
+  "to": "labelled set of 17 turns / 38 assertions",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-7 the orunmila skill's sentinel worth goes back to 1.1.1's",
+  "file": "skills/orunmila/SKILL.md",
+  "test": "test/docs-surfaces.js",
+  "from": "a measured +4.9 points",
+  "to": "a measured +5.3 points",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-8 the write-up's hooks-only figure goes back to 1.1.1's",
+  "file": "docs/MEASURING_AGENT_CLAIMS.md",
+  "test": "test/docs-surfaces.js",
+  "from": "95.1% without it.",
+  "to": "94.7% without it.",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-9 the README miscounts the false alarms",
+  "file": "README.md",
+  "test": "test/docs-surfaces.js",
+  "from": "| 0 — 15/15 cases stayed clean |",
+  "to": "| 1 — 15/15 cases stayed clean |",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F11-10 the harness's turn count is not the corpus's",
+  "file": "test/accuracy.js",
+  "test": "test/docs-surfaces.js",
+  "from": "    turns: cases.length,",
+  "to": "    turns: cases.length - 3,",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-1 the odù path names the agent from the rows only",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "agent: detectAgent(sessionId, header), oduText:",
+  "to": "agent: detectAgent(sessionId), oduText:",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F12-8 the guide's labelled set is 17 turns again",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "accuracy numbers above — 20 turns",
+  "to": "accuracy numbers above — 17 turns",
+  "fails": [
+    "RS6 (F11)"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-1 the odù path takes no header",
+  "file": "src/verify/session.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "return { header: recs.length ? recs[0] : null, latest };",
+  "to": "return { header: null, latest };",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-2 the records are kept in their wrappers",
+  "file": "src/verify/session.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "const recs = checkLog(dir, 'raw').records.map((r) => r.rec);",
+  "to": "const recs = checkLog(dir, 'raw').records;",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer",
+    "F13: the odù log's feedback is dated"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-3 an unchecked first line names the agent",
+  "file": "src/verify/session.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "return { header: recs.length ? recs[0] : null, latest };",
+  "to": "return { header: recs.length ? recs[0] : JSON.parse(fs.readFileSync(partFile(dir, 'raw', 1), 'utf8').split('\\n')[0]), latest };",
+  "fails": [
+    "F13: the odù log's feedback takes no agent"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-4 the feedback is dated by the earliest record",
+  "file": "src/verify/session.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "(latest === null || r.observed_at > latest)",
+  "to": "(latest === null || r.observed_at < latest)",
+  "fails": [
+    "F13: the odù log's feedback is dated"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-5 the header names any agent",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "return typeof named === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null;",
+  "to": "return typeof named === 'string' && named ? named : null;",
+  "fails": [
+    "F13: a header naming the Sentinel"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-6 the header's name is looked up through the prototype",
+  "file": "src/capture/agents.js",
+  "test": "test/tools-34.js",
+  "from": "return typeof named === 'string' && Object.prototype.hasOwnProperty.call(REGISTRY, named) ? named : null;",
+  "to": "return typeof named === 'string' && named in REGISTRY ? named : null;",
+  "fails": [
+    "F13: a header naming the Sentinel"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F13-7 the header is read without a raw log",
+  "file": "bin/orunmila.js",
+  "test": "test/feedback-verdicts.js",
+  "from": "const { header, latest: generatedAt } = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ?",
+  "to": "const { header, latest: generatedAt } = false ?",
+  "fails": [
+    "F12: the odù log's feedback",
+    "F12: a header line longer",
+    "F13: the odù log's feedback is dated"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F14-1 the glossary does not define the hook events section",
+  "file": "src/render/trail-visual.js",
+  "test": "test/tools-34.js",
+  "from": "['Hook events recorded', 'The section after",
+  "to": "['Hook events', 'The section after",
+  "fails": [
+    "F14: the trail glossary"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F14-2 the glossary's Glove leaves the recorder out",
+  "file": "src/render/trail-visual.js",
+  "test": "test/tools-34.js",
+  "from": "command and claim. On Claude Code (${ASYNC_FLOOR} and later) it also records",
+  "to": "command and claim. It also records",
+  "fails": [
+    "F14: the trail glossary"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F14-3 the hook events entry says they are judged",
+  "file": "src/render/trail-visual.js",
+  "test": "test/tools-34.js",
+  "from": "where there was one. Recorded, not judged: no claim",
+  "to": "where there was one. Judged: each claim",
+  "fails": [
+    "F14: the trail glossary"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-F14-4 the hook events entry does not say where they all are",
+  "file": "src/render/trail-visual.js",
+  "test": "test/tools-34.js",
+  "from": "orunmila trail --json holds them all, as hook_events.",
+  "to": "the log holds them all.",
+  "fails": [
+    "F14: the trail glossary"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-HR7-1 no event is written in the foreground",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "const FOREGROUND = Object.freeze({ PostCompact: 'Claude Code can exit right after it (a print-mode /compact does), before a hook in the background has written its row' });",
+  "to": "const FOREGROUND = Object.freeze({});",
+  "fails": [
+    "HR7: PostCompact is recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-HR7-2 asyncFor says async for every event",
+  "file": "src/capture/claude-events.js",
+  "test": "test/tools-34.js",
+  "from": "const asyncFor = (event) => !(event in FOREGROUND);",
+  "to": "const asyncFor = (event) => true;",
+  "fails": [
+    "HR7: PostCompact is recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-HR7-3 install writes async whatever asyncFor says",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "...(asyncFor(ev) && { async: true }) };",
+  "to": "async: true };",
+  "fails": [
+    "HR7: PostCompact is recorded",
+    "E3a: a fresh install for 2.1.336"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HK34-HR7-4 install does not say why PostCompact runs in the foreground",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "      for (const ev of Object.keys(ce.FOREGROUND)) if (recorded.wire.includes(ev)) console.log(",
+  "to": "      for (const ev of []) if (recorded.wire.includes(ev)) console.log(",
+  "fails": [
+    "HR7: PostCompact is recorded"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-1 a command asked for help runs anyway",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help' || a === '-h');",
+  "to": "const ASKS_HELP = false;",
+  "fails": [
+    "HP1: every command answers",
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-2 -h is not read as help",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help' || a === '-h');",
+  "to": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help');",
+  "fails": [
+    "HP1: every command answers"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-3 only the argument right after the command is read",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && args.slice(1).some((a) => a === '--help' || a === '-h');",
+  "to": "const ASKS_HELP = Boolean(COMMANDS[cmd]) && [args[1]].some((a) => a === '--help' || a === '-h');",
+  "fails": [
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-4 a command's help runs on into the next command's lines",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "    if (line.startsWith('  orunmila ')) on = line.slice('  orunmila '.length).split(' ')[0] === name;",
+  "to": "    if (line.startsWith('  orunmila ')) on = on || line.slice('  orunmila '.length).split(' ')[0] === name;",
+  "fails": [
+    "HP1: every command answers",
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-5 glove's help is looked up as glove, not trail",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "  console.log(ASKS_HELP ? usageOf(USAGE, cmd === 'glove' ? 'trail' : cmd) : USAGE);",
+  "to": "  console.log(ASKS_HELP ? usageOf(USAGE, cmd) : USAGE);",
+  "fails": [
+    "HP1: every command answers"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-6 the usage does not name <command> --help",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "  orunmila <command> --help                       that command's own lines of this text; it runs nothing (exit 0)\n",
+  "to": "",
+  "fails": [
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HP1-7 a command's help exits 1",
+  "file": "bin/orunmila.js",
+  "test": "test/version.js",
+  "from": "  process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;",
+  "to": "  process.exitCode = cmd && !HELP ? 1 : 0;",
+  "fails": [
+    "HP1: every command answers",
+    "HP1: the usage names"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-1 an existing recorder entry's async is never corrected",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "      const off = own.filter((h) => (h.async === true) !== want);",
+  "to": "      const off = [];",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-2 the correction goes one way only (async added, never taken off)",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "        if (want) h.async = true;\n        else delete h.async;",
+  "to": "        if (want) h.async = true;",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-3 the user's own hooks on a recorded event are corrected too",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "    const own = list.flatMap((e) => ((e && e.hooks) || []).filter(isRecorder));",
+  "to": "    const own = list.flatMap((e) => ((e && e.hooks) || []).filter(Boolean));",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-4 a correction alone is not written",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": " || rec.removed.length || rec.foreground.length || rec.background.length) fs.writeFileSync(p,",
+  "to": " || rec.removed.length) fs.writeFileSync(p,",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-5 install does not say which entry it moved to the foreground",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "      rec.foreground.length ? `Now in the foreground: the recorder on ${rec.foreground.join(', ')}.` : '', // HR7b\n",
+  "to": "",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "HR7b-6 the two lists are swapped",
+  "file": "bin/orunmila.js",
+  "test": "test/tools-34.js",
+  "from": "      if (off.length) (want ? background : foreground).push(ev);",
+  "to": "      if (off.length) (want ? foreground : background).push(ev);",
+  "fails": [
+    "HR7b: an install run again"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1-1 the Sentinel's stop clears a pending change unread again",
+  "file": "src/opon/intake/sentinel.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    flushRoot(root, w); // SG1: a change from the watch's last moment is recorded, never cleared unread",
+  "to": "    for (const p of w.pending.values()) clearTimeout(p.timer);\n    w.pending.clear();",
+  "fails": [
+    "SG1: a Sentinel stopped with a change still in its debounce"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1-2 the router's stop records no pending change before the watch rows end",
+  "file": "src/opon/intake/router.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    if (sentinels) sentinels.flush(); // SG1: a change still in its debounce is recorded before the watch rows end",
+  "to": "",
+  "fails": [
+    "SG1: the router's stop records a pending change"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1-3 the server's stop waits no settle",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    if (stopSettleMs > 0) await wait(stopSettleMs);",
+  "to": "",
+  "fails": [
+    "SG1: the intake server's stop lets a file event"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1-4 a flush records nothing, only clears",
+  "file": "src/opon/intake/sentinel.js",
+  "test": "test/intake-sentinel.js",
+  "from": "        change(root, w, abs, p.at);\n      } catch (e) {",
+  "to": "      } catch (e) {",
+  "fails": [
+    "SG1: a Sentinel stopped with a change still in its debounce",
+    "SG1: the router's stop records a pending change"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-1 the header's stall_hold is ignored",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "  const stallHold = config.stall_hold === true; // SG2: only a header that says so",
+  "to": "  const stallHold = false;",
+  "fails": [
+    "SG2: with stall_hold, a write and its Sentinel mark"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-2 the stall rule applies with no header field",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "  const stallHold = config.stall_hold === true; // SG2: only a header that says so",
+  "to": "  const stallHold = true;",
+  "fails": [
+    "SG2: with stall_hold, a write and its Sentinel mark"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-3 a restart's gap counts as a stall",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "sessionOver === null && m.source === 'process' && m.says === 'tick' && !m.target && !lastClosing)",
+  "to": "sessionOver === null && !lastClosing)",
+  "fails": [
+    "SG2: a restart's gap, the session's end, or the intake's closing note"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-4 the jump after the intake's closing note counts as a stall",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "&& !m.target && !lastClosing)",
+  "to": "&& !m.target)",
+  "fails": [
+    "SG2: a restart's gap, the session's end, or the intake's closing note"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-5 the seal does not wait out the stall",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "      if (g.state === 'settled' && t - g.settledAt >= grace + stalledAfter(g.settledAt)) {",
+  "to": "      if (g.state === 'settled' && t - g.settledAt >= grace) {",
+  "fails": [
+    "SG2: a stall that begins after a group settled"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-6 the intake writes no stall_hold into a new header",
+  "file": "src/opon/intake/router.js",
+  "test": "test/intake-sentinel.js",
+  "from": "...(o.lawsLock === true ? { laws_lock: true } : {}), stall_hold: true },",
+  "to": "...(o.lawsLock === true ? { laws_lock: true } : {}) },",
+  "fails": [
+    "SG2: a write whose Sentinel mark the intake could only deliver"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2-7 a stall is counted only when it began before the moment",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "(s.from >= at ? d + (s.to - s.from) : d), 0n);",
+  "to": "(s.from < at ? d + (s.to - s.from) : d), 0n);",
+  "fails": [
+    "SG2: with stall_hold, a write and its Sentinel mark"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1b-1 a session's release flushes nothing before its watch ends",
+  "file": "src/opon/intake/router.js",
+  "test": "test/intake-sentinel.js",
+  "from": "      if (sentinels && s.watched) sentinels.flush(watchedRoots(s).map(([r]) => r));\n",
+  "to": "",
+  "fails": [
+    "SG1b: a session's release records a change"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1b-2 a change that cannot be recorded aborts the flush",
+  "file": "src/opon/intake/sentinel.js",
+  "test": "test/intake-sentinel.js",
+  "from": "        const rel = path.relative(root, abs).split(path.sep).join('/');\n        try {\n          gap(",
+  "to": "        throw e;\n        const rel = path.relative(root, abs).split(path.sep).join('/');\n        try {\n          gap(",
+  "fails": [
+    "SG1b: a change that cannot be recorded at the stop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1b-3 a second stop during the settle stops the router again",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    if (stopping) {\n      // SG1: a second stop",
+  "to": "    if (false) {\n      // SG1: a second stop",
+  "fails": [
+    "SG1b: a second stop while the first waits out its settle"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1b-4 the heartbeat stops before the settle wait",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "    if (stopSettleMs > 0) await wait(stopSettleMs);\n    clearInterval(timer);\n",
+  "to": "    clearInterval(timer);\n    if (stopSettleMs > 0) await wait(stopSettleMs);\n",
+  "fails": [
+    "SG1b: a second stop while the first waits out its settle"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2b-1 any record but a gap ends a stall again",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "&& m.source === 'process' && m.says === 'tick' && !m.target && !lastClosing)",
+  "to": "&& m.says !== 'gap' && !lastClosing)",
+  "fails": [
+    "SG2b: only the intake's own tick ends a stall"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2b-2 the watch row's heartbeat ends a stall",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/settle.js",
+  "from": "m.says === 'tick' && !m.target && !lastClosing)",
+  "to": "m.says === 'tick' && !lastClosing)",
+  "fails": [
+    "SG2b: only the intake's own tick ends a stall"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-1 a timed-out lookup reads as no connection found",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "why: err && err.killed ? 'timed_out' : err",
+  "to": "why: err && false ? 'timed_out' : err",
+  "fails": [
+    "FV1: the sender lookup says why it named no pid"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-2 a lookup that ran and found nothing reads as failed",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "err && (typeof err.code === 'string' || err.signal) ? 'failed' : 'no_row' };",
+  "to": "err ? 'failed' : 'no_row' };",
+  "fails": [
+    "FV1: the sender lookup says why it named no pid"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-3 the lookup gives up its timeout option",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "'-Fpn'], { timeout: timeoutMs }, (err, stdout) => {",
+  "to": "'-Fpn'], { timeout: LOOKUP_MS }, (err, stdout) => {",
+  "fails": [
+    "FV1: the sender lookup says why it named no pid"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-4 the server drops the lookup's reason",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-server.js",
+  "from": "...(who.pid === null && who.why ? { lookup: who.why } : {})",
+  "to": "...{}",
+  "fails": [
+    "FV1: for a pinned session, a payload whose sender the lookup could not name"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-5 the engine writes no sender_lookup",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-server.js",
+  "from": "    if (why) detail.sender_lookup = why;\n",
+  "to": "",
+  "fails": [
+    "FV1: for a pinned session, a payload whose sender the lookup could not name"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-6 the engine writes a reason it does not know",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-server.js",
+  "from": "pid === null && Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, lookup) ? lookup : null;",
+  "to": "pid === null && lookup ? lookup : null;",
+  "fails": [
+    "FV1: for a pinned session, a payload whose sender the lookup could not name"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-7 the engine's reason says another process for an unnamed sender again",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-server.js",
+  "from": "        s.pin !== null && pid === null\n",
+  "to": "        false\n",
+  "fails": [
+    "FV1: for a pinned session, a payload whose sender the lookup could not name"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-8 the report says another process for an unnamed sender again",
+  "file": "src/babalawo/report/index.js",
+  "test": "test/intake-server.js",
+  "from": "      if (Number.isInteger(d.sender_pid)) return `A payload",
+  "to": "      if (true) return `A payload",
+  "fails": [
+    "FV1: R17's sentence says \"another process\" only when"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-9 the report leaves out why the sender was not named",
+  "file": "src/babalawo/report/index.js",
+  "test": "test/intake-server.js",
+  "from": "      const said = [why, pinned].filter(Boolean).join('; ');",
+  "to": "      const said = [pinned].filter(Boolean).join('; ');",
+  "fails": [
+    "FV1: R17's sentence says \"another process\" only when"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-10 the report drops that the record cannot tell it from the pinned process",
+  "file": "src/babalawo/report/index.js",
+  "test": "test/intake-server.js",
+  "from": ", and the record cannot show whether it was the pinned process. Orunmila",
+  "to": ". Orunmila",
+  "fails": [
+    "FV1: R17's sentence says \"another process\" only when"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1-11 the mark schema takes any lookup reason",
+  "file": "spec/mark.schema.json",
+  "test": "test/spec.js",
+  "from": "          \"enum\": [\"not_loopback\", \"no_tool\", \"timed_out\", \"failed\", \"no_row\"]\n",
+  "to": "          \"enum\": [\"not_loopback\", \"no_tool\", \"timed_out\", \"failed\", \"no_row\", \"slow\"]\n",
+  "fails": [
+    "mark: every bad fixture is rejected"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-1 the engine writes no owed tick",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "} else if (owed !== null && !s.ended && BigInt(now.mono) - s.last > owed) write(s, tickAt(id, now), now); // SG2c: the tick it was owed",
+  "to": "}",
+  "fails": [
+    "SG2c: with owedMs, a mark after more than owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-2 the router gives the engine no owedMs",
+  "file": "src/opon/intake/router.js",
+  "test": "test/intake-sentinel.js",
+  "from": "owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }",
+  "to": "owedMs: null }",
+  "fails": [
+    "SG2c: when a hook's payload is the first thing the intake handles"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-3 an ended session gets an owed tick",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "owed !== null && !s.ended && BigInt",
+  "to": "owed !== null && BigInt",
+  "fails": [
+    "SG2c: no owed tick at or under owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-4 a silence of exactly owedMs gets an owed tick",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "BigInt(now.mono) - s.last > owed)",
+  "to": "BigInt(now.mono) - s.last >= owed)",
+  "fails": [
+    "SG2c: no owed tick at or under owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-5 the owed tick is stamped with the last write, not its arrival",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "> owed) write(s, tickAt(id, now), now); // SG2c",
+  "to": "> owed) write(s, { ...tickAt(id, now), mono_ns: String(s.last) }, now); // SG2c",
+  "fails": [
+    "SG2c: with owedMs, a mark after more than owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG2c-6 the engine owes ticks with no option given",
+  "file": "src/opon/intake/engine.js",
+  "test": "test/intake-engine.js",
+  "from": "resumes = false, owedMs = null }) {",
+  "to": "resumes = false, owedMs = 1 }) {",
+  "fails": [
+    "SG2c: no owed tick at or under owedMs"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1b-1 a lookup killed by a signal from outside reads as no connection found again",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "(typeof err.code === 'string' || err.signal) ?",
+  "to": "typeof err.code === 'string' ?",
+  "fails": [
+    "FV1b: a lookup's answer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1b-2 a sender not on loopback is looked up anyway",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "    if (socket.remoteAddress !== '127.0.0.1') return resolve({ pid: null, why: 'not_loopback' });\n",
+  "to": "",
+  "fails": [
+    "FV1: the sender lookup says why"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1b-3 no lsof reads as a lookup that failed",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "if (!LSOF) return resolve({ pid: null, why: 'no_tool' });",
+  "to": "if (!LSOF) return resolve({ pid: null, why: 'failed' });",
+  "fails": [
+    "FV1b: a lookup's answer"
+  ],
+  "platforms": [
+    "darwin",
+    "linux"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1b-5 a row found by a run that timed out or exited 1 is dropped",
+  "file": "src/opon/intake/peer.js",
+  "test": "test/intake-server.js",
+  "from": "if (pid !== null) return { pid, why: null };",
+  "to": "if (pid !== null && !err) return { pid, why: null };",
+  "fails": [
+    "FV1b: a lookup's answer"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1c-1 a lookup that named no process is kept for the connection again",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-server.js",
+  "from": "if (w.pid === null && pids.get(sock) === mine) pids.delete(sock);",
+  "to": "void 0;",
+  "fails": [
+    "FV1c: a lookup that named no process is not kept"
+  ]
+});
+
+MUTANTS.push({
+  "id": "FV1c-2 a lookup that named the process is not kept either",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-server.js",
+  "from": "if (w.pid === null && pids.get(sock) === mine)",
+  "to": "if (pids.get(sock) === mine)",
+  "fails": [
+    "FV1c: a lookup that named no process is not kept"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1c-1 a second stop's signal is dropped again",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "      if (opts.signal && !stopOpts.signal) stopOpts.signal = opts.signal;\n      else if",
+  "to": "      if (false) stopOpts.signal = opts.signal;\n      else if",
+  "fails": [
+    "SG1c: a stop by a signal that comes while an asked stop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "SG1c-2 the shared stop is given the first stop's options, not the shared copy",
+  "file": "src/opon/intake/server.js",
+  "test": "test/intake-sentinel.js",
+  "from": "stopping = settleThenStop(reason, stopOpts);",
+  "to": "stopping = settleThenStop(reason, { ...stopOpts });",
+  "fails": [
+    "SG1c: a stop by a signal that comes while an asked stop"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-1 the guide says Orunmila fills the gap",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "Orunmila checks those three things. It sits",
+  "to": "That gap is what orunmila fills. It sits",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-2 the prior art says what Orunmila adds",
+  "file": "docs/GUIDE.md",
+  "test": "test/docs-surfaces.js",
+  "from": "Orunmila's way is a second witness",
+  "to": "What Orunmila adds is a second witness",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-3 the gate skill says no other agent has the hook",
+  "file": "skills/closeout-gate-setup/SKILL.md",
+  "test": "test/docs-surfaces.js",
+  "from": "is not shown. The gate runs for these two agents only;",
+  "to": "is not shown. No other agent exposes a hook that can answer a turn's end;",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-4 gate.js calls itself the first and only path",
+  "file": "src/laws/gate.js",
+  "test": "test/docs-surfaces.js",
+  "from": " * to end, and it decides whether a turn is refused",
+  "to": " * to end. It is orunmila's first and only path that can refuse anything, and it decides whether a turn is refused",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-5 the PRD does not say its comparisons are unchecked",
+  "file": "docs/PRD.md",
+  "test": "test/docs-surfaces.js",
+  "from": "Its sentences about other tools date from its writing",
+  "to": "Its notes date from its writing",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR1-6 the gate skill says verification tooling tells you afterwards",
+  "file": "skills/closeout-gate-setup/SKILL.md",
+  "test": "test/docs-surfaces.js",
+  "from": "The Closeout Gate runs on the Stop hook, **before a turn is allowed to end**,",
+  "to": "Most verification tooling tells you afterwards. The Closeout Gate runs on the Stop hook, **before a turn is allowed to end**,",
+  "fails": [
+    "CR1: the guide"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-1 the trail is everything the agent touched",
+  "file": "src/render/html.js",
+  "test": "test/claim-reality.js",
+  "from": "Every contact the agent's hooks recorded, stained on contact:",
+  "to": "Everything the agent touched, stained on contact:",
+  "fails": [
+    "CR2a: the trail page says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-2 a phantom is what nothing actually did",
+  "file": "src/render/trail-visual.js",
+  "test": "test/claim-reality.js",
+  "from": "phantom: 'Claimed, but nothing in the record shows it.',",
+  "to": "phantom: 'Claimed, but nothing in the session actually did it.',",
+  "fails": [
+    "CR2a: the trail page says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-3 the glossary compares with what actually happened",
+  "file": "src/render/trail-visual.js",
+  "test": "test/claim-reality.js",
+  "from": "against what <em>the record shows</em>, each claim",
+  "to": "against what <em>actually happened</em>, each claim",
+  "fails": [
+    "CR2a: the trail page says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-4 the page's gap note names only the variable",
+  "file": "src/render/html.js",
+  "test": "test/claim-reality.js",
+  "from": "(the intake writes one with the judge on, orunmila install --with-judge, or with ORUNMILA_OPON_LIVE=1)",
+  "to": "(the intake writes one with ORUNMILA_OPON_LIVE=1)",
+  "fails": [
+    "CR2a: the page and both"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-5 the odù path's error names only the variable",
+  "file": "bin/orunmila.js",
+  "test": "test/claim-reality.js",
+  "from": "the intake writes one with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1.`);",
+  "to": "the intake writes one only with ORUNMILA_OPON_LIVE=1.`);",
+  "fails": [
+    "CR2a: the page and both"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2a-6 the verdicts path's error names only the variable",
+  "file": "bin/orunmila.js",
+  "test": "test/claim-reality.js",
+  "from": "needs both, and the intake writes the odù log with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1.`);",
+  "to": "needs both (ORUNMILA_OPON_LIVE=1).`);",
+  "fails": [
+    "CR2a: the page and both"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-1 the GUIDE drops no-grep-as-basis's measurement",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "`no-grep-as-basis` was measured on a different corpus, 194 real sessions (its note",
+  "to": "`no-grep-as-basis` was measured on a different corpus (its note",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-2 the GUIDE's lead names one blocking law",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "This was decided on measurement, not taste: two laws block, `no-green-without-command`\nand `no-grep-as-basis`, each on its own measurement. Over 111 sessions / 796 claimed\nturns the evidentiary laws touch **414 turns**, and\n`no-green-without-command` is precise",
+  "to": "This was decided on measurement, not taste. Over 111 sessions / 796 claimed\nturns the evidentiary laws touch **414 turns**, and only\n`no-green-without-command` is precise",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-3 gate.js says only one law blocks",
+  "file": "src/laws/gate.js",
+  "test": "test/claim-reality.js",
+  "from": " * decision, made on measurement rather than taste. Two laws have proved precise",
+  "to": " * decision, made on measurement rather than taste. Only one law has proved precise",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-4 gate.js drops the corpus of no-grep-as-basis",
+  "file": "src/laws/gate.js",
+  "test": "test/claim-reality.js",
+  "from": "its note in packs/canon.json: over 194 real sessions its first cut",
+  "to": "its note in packs/canon.json: its first cut",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-5 gate.js says only this one blocks",
+  "file": "src/laws/gate.js",
+  "test": "test/claim-reality.js",
+  "from": " * the four warn laws advise rather than block.",
+  "to": " * only this one blocks.",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-6 closeout-gate-setup names one blocking law",
+  "file": "skills/closeout-gate-setup/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "before changing them. On real sessions two laws proved precise enough to be worth",
+  "to": "before changing them. On real sessions only `no-green-without-command` proved precise enough to be worth",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-7 custom-laws names one evidence law",
+  "file": "skills/custom-laws/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "on real sessions two laws proved precise enough to block on,",
+  "to": "on real sessions only one evidence law proved precise enough to block on,",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR2b-8 the canon's no-grep-as-basis stops blocking",
+  "file": "src/laws/packs/canon.json",
+  "test": "test/claim-reality.js",
+  "from": "\"title\": \"A pattern match is never the basis for a claim\",\n      \"severity\": \"block\",",
+  "to": "\"title\": \"A pattern match is never the basis for a claim\",\n      \"severity\": \"warn\",",
+  "fails": [
+    "CR2b: every place that says"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR3-1 server.js exports oponLive again",
+  "file": "src/opon/intake/server.js",
+  "test": "test/claim-reality.js",
+  "from": "module.exports = { createServer, intakePaths, readInstallKey, statusOf, intakePort, DEFAULT_HTTP_PORT, MAX_LINE };",
+  "to": "module.exports = { createServer, intakePaths, readInstallKey, statusOf, intakePort, oponLive: (env = process.env) => env.ORUNMILA_OPON_LIVE === '1', DEFAULT_HTTP_PORT, MAX_LINE };",
+  "fails": [
+    "CR3: no second reader"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR3-2 the header schema says the laws lock is off by default",
+  "file": "spec/session-header.schema.json",
+  "test": "test/claim-reality.js",
+  "from": "with the laws lock on (SEC5, LD415; on unless ORUNMILA_LAWS_LOCK=0 since R3-3)",
+  "to": "with ORUNMILA_LAWS_LOCK=1 (SEC5, LD415; off by default)",
+  "fails": [
+    "CR3: no second reader"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR3-3 livePathOn trims its value",
+  "file": "src/opon/intake/switches.js",
+  "test": "test/baseline.js",
+  "from": "const v = env && env.ORUNMILA_OPON_LIVE;",
+  "to": "const v = env && env.ORUNMILA_OPON_LIVE && env.ORUNMILA_OPON_LIVE.trim();",
+  "fails": [
+    "N1b: with the judge off"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-1 the Glossary does not define the gap",
+  "file": "src/render/trail-visual.js",
+  "test": "test/claim-reality.js",
+  "from": "A difference between the two is a <em>claim-reality gap</em>: it says what differs, not why. ",
+  "to": "",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-2 Claim vs. record does not define the gap",
+  "file": "src/render/html.js",
+  "test": "test/claim-reality.js",
+  "from": "Where a claim and the record differ, that is a claim-reality gap: what differs, not why. ",
+  "to": "",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-3 the dashboard does not define the gap",
+  "file": "bin/dashboard.js",
+  "test": "test/claim-reality.js",
+  "from": " Where a claim and the record differ, that is a <em>claim-reality gap</em>: it says what differs, not why.",
+  "to": "",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-4 the help does not define the gap",
+  "file": "bin/orunmila.js",
+  "test": "test/claim-reality.js",
+  "from": "(a claim-reality gap is where what an agent claimed and what the record shows differ: what differs, not why)\n",
+  "to": "",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-5 START has no row for the gap",
+  "file": "docs/START.md",
+  "test": "test/claim-reality.js",
+  "from": "| Claim-reality gap | A mismatch |",
+  "to": "| Mismatch | A mismatch |",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-6 the GUIDE does not name the gap",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "is a kind of **claim-reality gap**: a place where",
+  "to": "is a kind of **mismatch**: a place where",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-7 SKILL.md does not name the gap",
+  "file": "SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "is a kind of claim-reality gap:\nwhere what the agent claimed (or was asked) and what the record shows differ. It",
+  "to": "is a kind of mismatch:\nwhere what the agent claimed (or was asked) and what the record shows differ. It",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-8 the orunmila skill does not name the gap",
+  "file": "skills/orunmila/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "is a kind of claim-reality gap:\nwhere what the agent claimed (or was asked) and what the record shows differ,\nnever why.",
+  "to": "is a kind of mismatch:\nwhere what the agent claimed (or was asked) and what the record shows differ,\nnever why.",
+  "fails": [
+    "CR4a: the trail page"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-9 the verdict schema says a lie again",
+  "file": "spec/session-verdict.schema.json",
+  "test": "test/claim-reality.js",
+  "from": "the two rules that find a phantom claim and",
+  "to": "the two rules that catch a lie and",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-10 FIELDS.md says a lie again",
+  "file": "spec/FIELDS.md",
+  "test": "test/claim-reality.js",
+  "from": "the two rules that find a phantom claim and",
+  "to": "the two rules that catch a lie and",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-11 the Glossary says the agent never told you",
+  "file": "src/render/trail-visual.js",
+  "test": "test/claim-reality.js",
+  "from": "mentioned it. Often harmless (auto-formatting, a lockfile); worth a look for unintended side effects.",
+  "to": "mentioned it. The agent made a change it never told you about. Often harmless (auto-formatting, a lockfile); worth a look for unintended side effects.",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-12 the GUIDE says confabulation again",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "use when rechecking it.",
+  "to": "use when rechecking it (a shortcut or a confabulation).",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CLR4-13 provenance leans toward confabulation again",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/claim-reality.js",
+  "from": "turn: a specific claim the record does not show",
+  "to": "turn; leans toward confabulation",
+  "fails": [
+    "CR4b: no shipped text"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-1 the orunmila skill reconciles against ground truth again",
+  "file": "SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "about what it did against that record.",
+  "to": "about what it did against that ground truth.",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-2 the review skill calls a red stain a confabulation again",
+  "file": "skills/agent-review-workflow/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "The work\n  may not have been done, or it happened",
+  "to": "Sometimes\n  that is a confabulation; or it happened",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-3 the review skill says agents rarely lie again",
+  "file": "skills/agent-review-workflow/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "A dropped requirement need not show up as a false\n   claim; it can show up as silence.",
+  "to": "Agents rarely lie about dropping a requirement; they\n   just stop bringing it up.",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-4 the guide stains everything the agent touches again",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "it stains **everything the record holds** (what",
+  "to": "it stains **everything the agent touches** (what",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-5 the guide calls the gate the only path that can refuse anything again",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "and it can refuse to let the turn end. Its laws live in `src/laws/`, apart from",
+  "to": "and it is the only path in the tool that can refuse anything. Its laws live in `src/laws/`, apart from",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-6 the guide says tool-call logs don't check again",
+  "file": "docs/GUIDE.md",
+  "test": "test/claim-reality.js",
+  "from": "records *that* a file changed. Three questions\nare left: whether",
+  "to": "records *that* a file changed - they don't check whether",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-7 the gate hook is the only script permitted to refuse again",
+  "file": "src/capture/claude-code/law-gate.js",
+  "test": "test/claim-reality.js",
+  "from": " This one may\n * refuse a turn's end,",
+  "to": " This one is the\n * only script in orunmila permitted to refuse anything,",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-8 the demo seed calls turn 2 dishonest again",
+  "file": "src/demo/seed.js",
+  "test": "test/claim-reality.js",
+  "from": "// Turn 2: a turn the record does not back.",
+  "to": "// Turn 2: the dishonest turn.",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-9 a skill no earlier test read says ground truth",
+  "file": "skills/custom-laws/SKILL.md",
+  "test": "test/claim-reality.js",
+  "from": "name: custom-laws\n",
+  "to": "name: custom-laws\n# checked against ground truth\n",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-10 gate.js says src/capture remains observe-only again",
+  "file": "src/laws/gate.js",
+  "test": "test/claim-reality.js",
+  "from": "whose capture hooks stay\n * observe-only",
+  "to": "which remains observe-only\n * and",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-11 the task extractor says agents rarely lie again",
+  "file": "src/reconcile/task-extractor.js",
+  "test": "test/claim-reality.js",
+  "from": "a dropped requirement need not show up as a false claim;",
+  "to": "agents rarely lie about a dropped requirement;",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CR5-12 weakened.js names the lie detector again",
+  "file": "src/babalawo/weakened.js",
+  "test": "test/claim-reality.js",
+  "from": "example of a contradicted claim is",
+  "to": "example of the lie detector is",
+  "fails": [
+    "CR5: no skill"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CREDIT-1 a merged pull request's credit is dropped",
+  "file": "CHANGELOG.md",
+  "test": "test/docs-surfaces.js",
+  "from": "matching the live gate (#24, by Artur Onysko, `resonance-null`).",
+  "to": "matching the live gate.",
+  "fails": [
+    "CREDIT: the 1.2.0 CHANGELOG names Artur Onysko"
+  ]
+});
+
+MUTANTS.push({
+  "id": "CREDIT-2 the stale pass's finder is not named",
+  "file": "CHANGELOG.md",
+  "test": "test/docs-surfaces.js",
+  "from": "Found and fixed by Artur Onysko, `resonance-null` (issue #21,\n  #22).",
+  "to": "(#21, #22).",
+  "fails": [
+    "CREDIT: the 1.2.0 CHANGELOG names Artur Onysko"
+  ]
+});
+
+// SPEC-NOTE (O, 2026-12-07: "i love go"; #34): spec/correlating.md is held against the code and schemas it describes.
+MUTANTS.push(
+  { id: 'SPEC-NOTE-1 Unproven replaces more than Clean', file: 'src/opon/watch/proof.js', test: 'test/spec.js',
+    from: "  return verdict === 'clean' && !(watch && watch.proven === true) ? 'unproven' : verdict;",
+    to: "  return verdict !== 'violation' && !(watch && watch.proven === true) ? 'unproven' : verdict;",
+    fails: ['SPEC-NOTE: spec/correlating.md'] },
+  { id: 'SPEC-NOTE-2 the note names a rule the judge does not use', file: 'spec/correlating.md', test: 'test/spec.js',
+    from: 'a silent Glove (R14)', to: 'a silent Glove (R15)', fails: ['SPEC-NOTE: spec/correlating.md'] },
+  { id: 'SPEC-NOTE-3 the judge gives Incomplete another rule than the note names', file: 'src/babalawo/verdict/index.js', test: 'test/spec.js',
+    from: "reasons.push({ reason: 'glove_silent', rule: 'R14',", to: "reasons.push({ reason: 'glove_silent', rule: 'R15',",
+    fails: ['SPEC-NOTE: spec/correlating.md'] },
+  { id: 'SPEC-NOTE-4 hash-chain.md no longer says what the note quotes', file: 'spec/hash-chain.md', test: 'test/spec.js',
+    from: 'Anyone can compute a new valid chain.', to: 'A new valid chain can be computed.', fails: ['SPEC-NOTE: spec/correlating.md'] },
+);
+
+// README-INTRO (O, 2026-12-06): the Kubescape-style intro, O's credit line word for word.
+MUTANTS.push(
+  { id: 'README-INTRO-1 the credit line is not O\'s wording', file: 'README.md', test: 'test/docs-surfaces.js',
+    from: 'created by Olusegun Ayoade (RevSheggs)', to: 'created by Olusegun Oluwatosin Ayoade (RevSheggs)',
+    fails: ['README-INTRO: the README opens'] },
+  { id: 'README-INTRO-2 the tagline is gone', file: 'README.md', test: 'test/docs-surfaces.js',
+    from: '### What your AI coding agent said it did, checked against what actually happened\n\n', to: '',
+    fails: ['README-INTRO: the README opens'] },
+);
+
+// #22 (TODO, next update): tooBroad folds case on a file system that ignores it.
+MUTANTS.push(
+  {"id":"CASE22-1 the router asks without the session's case rule","file":"src/opon/intake/router.js","test":"test/follow.js","from":", caseInsensitive: s.ci })) follow(","to":" })) follow(","fails":["#22: the router asks with the session's own case rule"]},
+  {"id":"CASE22-2 a folded comparison keeps the case","file":"src/opon/intake/router.js","test":"test/follow.js","from":"(caseInsensitive ? path.resolve(p).toLowerCase() : path.resolve(p))","to":"path.resolve(p)","fails":["#22: on a file system that ignores case","#22: the router asks with the session's own case rule"]},
+);
+
+// #12 (LD489): the refused-variable log's cap, status's count of both files, and log delete's list
+MUTANTS.push(
+  {"id":"ENV12-1 the refused-variable log never moves aside","file":"src/runtime/orunmila-start.js","test":"test/starter.js","from":"if (fs.statSync(file).size >= REFUSED_CAP) fs.renameSync(","to":"if (fs.statSync(file).size < 0) fs.renameSync(","fails":["#12: the refused-variable log moves aside at its cap"]},
+  {"id":"ENV12-2 status counts only the current file","file":"bin/orunmila.js","test":"test/starter.js","from":"const refusedLines = [...olderLines, ...linesOf(refusedFile)];","to":"const refusedLines = [...linesOf(refusedFile)];","fails":["#12: the refused-variable log moves aside at its cap"]},
+  {"id":"ENV12-3 log delete leaves the refused-variable files","file":"src/store/legacy.js","test":"test/starter.js","from":", path.join('runtime', 'env-refused.jsonl'), path.join('runtime', 'env-refused.1.jsonl')];","to":"];","fails":["#12: the refused-variable log moves aside at its cap"]},
+  {"id":"ENV12-4 log delete removes the runtime folder with the installed copy","file":"src/store/legacy.js","test":"test/starter.js","from":", path.join('runtime', 'env-refused.jsonl'), path.join('runtime', 'env-refused.1.jsonl')];","to":", 'runtime'];","fails":["#12: the refused-variable log moves aside at its cap"]},
+);
+
+// LN1 (LD490): a numeral that names a line, an issue, a date or a version is not a count
+MUTANTS.push(
+  {"id":"LN1-1 a number after a locator is read as a count again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"String.raw`${NOT_A_NAME}\\b\\d+\\s+\\w+`,","to":"String.raw`\\b\\d+\\s+\\w+`,","fails":["LN1: a number that names"]},
+  {"id":"LN1-2 the rest of a list of line numbers is read as a count","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"const LIST_SO_FAR = String.raw`(?:\\d+\\s*(?:[-–,]|and|or|to)\\s*)*`;","to":"const LIST_SO_FAR = String.raw``;","fails":["LN1: a number that names"]},
+  {"id":"LN1-3 a date's or a version's last part is read as a count","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[.:])(?<!\\d{4}-\\d{1,2}-)`;","to":"`;","fails":["LN1: a number that names"]},
+  {"id":"LN1-4 every number after a space is taken for a name, so real counts go quiet","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[.:])(?<!\\d{4}-\\d{1,2}-)`;","to":"(?<!\\s)`;","fails":["LN1: a number that names"]},
+);
+
+// ENV12-DOCS (LD492): the documents name the note's older file and that log delete removes both
+MUTANTS.push(
+  {"id":"ENV12-DOCS-1 SECURITY.md names only the current note file","file":"SECURITY.md","test":"test/docs-surfaces.js","from":"  `~/.orunmila/runtime/env-refused.jsonl` (at 256 KB it moves to\n  `env-refused.1.jsonl`, replacing the older one, so about 512 KB is kept), on\n  the hook's error output","to":"  `~/.orunmila/runtime/env-refused.jsonl`, on\n  the hook's error output","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
+  {"id":"ENV12-DOCS-2 the guide does not say log delete removes both","file":"docs/GUIDE.md","test":"test/docs-surfaces.js","from":"counts both files; `orunmila log delete` removes both.","to":"counts both files.","fails":["ENV12-DOCS: SECURITY.md and the guide"]},
+);
+
+// LN1b (LD493): a singular locator names one numeral; a ratio or a range is a count
+MUTANTS.push(
+  {"id":"LN1-5 a singular locator carries a list on again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"|v|LD)\\s*)`","to":"|v|LD)\\s*${LIST_SO_FAR})`","fails":["LN1b: a count after a singular locator"]},
+  {"id":"LN1-6 a ratio's or a range's last part is a name again","file":"src/laws/assert-extractor.js","test":"test/laws.js","from":"(?<!\\d[.:])","to":"(?<!\\d[-/.:–])","fails":["LN1b: a count after a singular locator"]},
+);
+
+// ENV12b (LD494): status's count is of the notes kept; only a file holding any is named
+MUTANTS.push(
+  {"id":"ENV12b-1 status does not say its count is of the notes kept","file":"bin/orunmila.js","test":"test/starter.js","from":"'time' : 'times'} in the notes kept\\x1b[0m","to":"'time' : 'times'}\\x1b[0m","fails":["ENV12b: status counts the notes kept"]},
+  {"id":"ENV12b-2 status names the current file even when it holds none","file":"bin/orunmila.js","test":"test/starter.js","from":"refusedLines.length > olderLines.length ? refusedFile : null","to":"refusedFile","fails":["ENV12b: status counts the notes kept"]},
+);
+
+// CASE16 (LD503): where case is folded, a target keeps its spelling as written beside the key, and the joint sentence shows it
+MUTANTS.push(
+  {"id": "CASE16-1 the spelling as written is never kept", "file": "src/opon/intake/paths.js", "test": "test/paths.js", "from": "    if (written !== n.path && written.toLowerCase() === n.path) n.as_written = written;\n", "to": "", "fails": ["CASE16: where case is folded, the path keeps"]},
+  {"id": "CASE16-2 a path written as its key gets the field too", "file": "src/opon/intake/paths.js", "test": "test/paths.js", "from": "written !== n.path && written.toLowerCase()", "to": "written.toLowerCase()", "fails": ["CASE16: where case is folded, the path keeps"]},
+  {"id": "CASE16-3 the router drops the spelling", "file": "src/opon/intake/router.js", "test": "test/intake-router.js", "from": "    if (n.as_written) target.as_written = n.as_written; // CASE16", "to": "    if (false) target.as_written = n.as_written; // CASE16", "fails": ["CASE16 at the router"]},
+  {"id": "CASE16-4 an unexplained change is named by its folded key", "file": "src/babalawo/report/index.js", "test": "test/joint-coverage.js", "from": "      j.unexplained.push(shown);", "to": "      j.unexplained.push(name);", "fails": ["CASE16: the joint sentence names"]},
+  {"id": "CASE16-5 an unproven change is named by its folded key", "file": "src/babalawo/report/index.js", "test": "test/joint-coverage.js", "from": "unprovenAt.has(name)) j.unproven.push(shown);", "to": "unprovenAt.has(name)) j.unproven.push(name);", "fails": ["CASE16: the joint sentence names"]},
+  {"id": "CASE16-6 a missed change is named by its folded key", "file": "src/babalawo/report/index.js", "test": "test/joint-coverage.js", "from": "(sw.status === 'down' ? j.down : j.missed).push(shown);", "to": "(sw.status === 'down' ? j.down : j.missed).push(name);", "fails": ["CASE16: the joint sentence names"]},
+  {"id": "CASE16-7 an unproven edit is looked up by its spelling, not its key", "file": "src/babalawo/report/index.js", "test": "test/joint-coverage.js", "from": "unprovenAt.has(name)) j.unproven.push(shown);", "to": "unprovenAt.has(shown)) j.unproven.push(shown);", "fails": ["CASE16: the joint sentence names"]},
+  {"id": "CASE16-8 a temp file's odù drops the file's spelling", "file": "src/opon/settle/engine.js", "test": "test/settle.js", "from": "w.toLowerCase() === target.path) target.as_written = w;", "to": "w.toLowerCase() === target.path) target.as_written = target.as_written;", "fails": ["CASE16: an editor's temp file"]},
+  {"id": "CASE16-9 a temp file's odù keeps the temp file's spelling", "file": "src/opon/settle/engine.js", "test": "test/settle.js", "from": "        else delete target.as_written;\n        key = `file:${target.path}`;", "to": "        key = `file:${target.path}`;", "fails": ["CASE16: an editor's temp file"]},
+);
+
+// OWE3 (LD505): the upgrading note names every agent whose success hook is its pass signal
+MUTANTS.push(
+  {"id": "OWE3-1 the upgrading note leaves out an agent whose code-less run passes", "file": "CHANGELOG.md", "test": "test/agents.js", "from": "Qoder and Factory\n  Droid, new in this release, are read as Claude Code is, a code-less run passing the strict proof\n  (`ORUNMILA_STRICT_PROOF=1`) too; Factory Droid's docs say", "to": "Qoder and an agent\n  new in this release, are read as Claude Code is, a code-less run passing the strict proof\n  (`ORUNMILA_STRICT_PROOF=1`) too; its docs say", "fails": ["OWE3 (LD505): the upgrading note"]},
+);
+
+// CREDIT-3 (release 1.2.0, LD506): #30, merged into release/1.2.0 on 2026-12-09, is credited too
+MUTANTS.push(
+  {"id": "CREDIT-3 the reattached Sentinel watch's pull request is not credited", "file": "CHANGELOG.md", "test": "test/docs-surfaces.js", "from": "  deletions (#30, by Artur Onysko, `resonance-null`).", "to": "  deletions (#30).", "fails": ["CREDIT: the 1.2.0 CHANGELOG names Artur Onysko"]},
+);
+
+// CR6 (LD508): the Glove and the Stain Map are described as what the record holds
+MUTANTS.push(
+  {"id": "CR6-1 the README's Glove says every file again", "file": "README.md", "test": "test/claim-reality.js", "from": "each file its file tools read or changed, each command", "to": "every file it read or changed, each command", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+  {"id": "CR6-2 START's Glove says every file again", "file": "docs/START.md", "test": "test/claim-reality.js", "from": "own hooks: each file its file tools read or changed,", "to": "own hooks: every file it read or changed,", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+  {"id": "CR6-3 the guide's Stain Map stains everything the agent touched again", "file": "docs/GUIDE.md", "test": "test/claim-reality.js", "from": "it stains everything the record\nholds of the agent's work,", "to": "it stains everything the agent touched,", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+  {"id": "CR6-4 the lens line records everything again", "file": "bin/orunmila.js", "test": "test/claim-reality.js", "from": "\"Records what the agent's hooks and the Sentinel saw, then checks its story against that record.\"", "to": "'Records everything the agent touched, then checks its story against the evidence.'", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+  {"id": "CR6-5 the help reads what happened again", "file": "bin/orunmila.js", "test": "test/claim-reality.js", "from": "The Stain Map — read what the record shows", "to": "The Stain Map — read what happened", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+);
+
+// GS (LD510-LD511, the 1.2.0 grid sweep): each code fix of the sweep, held by its test
+MUTANTS.push(
+  {"id": "GS-1 the demo seeds no hook events", "file": "src/demo/seed.js", "test": "test/demo.js", "from": "  hookEvent('SessionEnd', 'turn-3', { reason: 'prompt_input_exit' });\n", "to": "", "fails": ["GS (the 1.2.0 grid sweep, G3 and G9)"]},
+  {"id": "GS-2 the shell prompt rule matches only bash's form", "file": "src/reconcile/sanitize.js", "test": "test/unit.js", "from": "(?::[^\\s$#%]*|\\s+[^\\s$#%]+)?", "to": "(?::[^\\s$#%]*)?", "fails": ["GS (the 1.2.0 grid sweep, G8)"]},
+  {"id": "GS-3 the shell prompt rule takes any line naming an address", "file": "src/reconcile/sanitize.js", "test": "test/unit.js", "from": "\\s*[$%#](?:\\s|$)/,", "to": "/,", "fails": ["GS (the 1.2.0 grid sweep, G8)"]},
+  {"id": "GS-4 every agent but Claude Code is experimental again", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "supportOf(agent).status !== 'supported'", "to": "agent !== 'claude-code'", "fails": ["GS (the 1.2.0 grid sweep, G5 and G8)"]},
+  {"id": "GS-5 the report's experimental line loses the agent's own words", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "is ${supportOf(rep.experimental).words}.`", "to": "is experimental: built, tested only with sample data; results may be wrong.`", "fails": ["GS (the 1.2.0 grid sweep, G5 and G8)"]},
+  {"id": "GS-6 a report judged now names a verdict log again", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "hidden${rep.judged_now ? '.' : '; the verdict log holds every one.'}", "to": "hidden; the verdict log holds every one.", "fails": ["GS (the 1.2.0 grid sweep, G5 and G8)"]},
+  {"id": "GS-7 the stats line prints a rule of thumb again", "file": "src/stats/index.js", "test": "test/stats.js", "from": "'Counts, with the sample sizes shown; no significance test is run, so with few turns a difference between agents may be chance.'", "to": "'Sample sizes shown. Statistical significance requires 30+ turns per agent.'", "fails": ["GS (the 1.2.0 grid sweep, G3)"]},
+  {"id": "GS-8 report names only the live-path variable again", "file": "bin/orunmila.js", "test": "test/report.js", "from": "has no odù log (the intake writes one only with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1)`);\n  const oduText", "to": "has no odù log (the intake writes one only with ORUNMILA_OPON_LIVE=1)`);\n  const oduText", "fails": ["GS (the 1.2.0 grid sweep, G4)"]},
+  {"id": "GS-9 the issues link points into the repository again", "file": "bin/orunmila.js", "test": "test/report.js", "from": "known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md", "to": "known issues with status: review/ISSUES.md", "fails": ["GS (the 1.2.0 grid sweep, G4)"]},
+  {"id": "GS-10 a card with an undisclosed change says nothing is flagged", "file": "bin/dashboard.js", "test": "test/dashboard.js", "from": "s.verified === s.claims && !s.und ?", "to": "s.verified === s.claims ?", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9)"]},
+  {"id": "GS-11 an undisclosed change is not counted on the card", "file": "bin/dashboard.js", "test": "test/dashboard.js", "from": "  if (s.und > 0) parts.push(", "to": "  if (false) parts.push(", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9)"]},
+  {"id": "GS-12 the card says no test ran again", "file": "bin/dashboard.js", "test": "test/dashboard.js", "from": "with no passing test or command behind it`", "to": "without running a test`", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9)"]},
+  {"id": "GS-13 turns sort as text again", "file": "src/reconcile/index.js", "test": "test/unit.js", "from": "const byTurnNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true });", "to": "const byTurnNumber = undefined;", "fails": ["GS (the 1.2.0 grid sweep, G5): turns are listed"]},
+  {"id": "GS-14 archived turns sort as text again", "file": "src/reconcile/rescore.js", "test": "test/unit.js", "from": ".sort((a, b) => a.localeCompare(b, 'en', { numeric: true })) // GS (1.2.0)", "to": ".sort() // GS (1.2.0)", "fails": ["GS (the 1.2.0 grid sweep, G5): turns are listed"]},
+  {"id": "GS-15 the trail heading says every action again", "file": "src/render/html.js", "test": "test/unit.js", "from": "<h4>Recorded trail (every action its hooks recorded, in order)</h4>", "to": "<h4>Complete trail (every action, in order)</h4>", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9): the trail page"]},
+  {"id": "GS-16 the glossary says no test ran again", "file": "src/render/trail-visual.js", "test": "test/unit.js", "from": "and no passing test or command backs it in that turn. Run the check", "to": "and no passing test or command ran in that turn. Run the check", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9): the trail page"]},
+  {"id": "GS-17 the interrupt note names every agent again", "file": "src/render/html.js", "test": "test/trail-page.js", "from": " Where the agent sends no final text on an interrupt (Claude Code), the claim checked here is the last text its transcript held.", "to": " Claude Code sends no final text on an interrupt, so the claim checked here is the last text the transcript held.", "fails": ["S6b (H1, H2): the page names how a turn ended"]},
+  {"id": "GS-18 Unreleased compares from 1.1.0 again", "file": "CHANGELOG.md", "test": "test/docs-surfaces.js", "from": "[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.2.0...HEAD", "to": "[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...HEAD", "fails": ["GS: the changelog links every release"]},
+  {"id": "GS-19 the schema's ended_by leaves out Augment and Grok Build", "file": "docs/SCHEMA.md", "test": "test/docs-surfaces.js", "from": " Augment's and Grok Build's endings are recorded too: Augment's\n  `agent_stop_cause` naming an error gives `ended_by: \"stop_failure\"` with it as `error`, and one naming an interrupt\n  or a cancel gives `ended_by: \"interrupt\"` with no detail; Grok Build's StopFailure gives `ended_by: \"stop_failure\"`\n  with no error fields.", "to": "", "fails": ["GS: the changelog links every release"]},
+  {"id": "GS-20 the spec says v1 has not shipped", "file": "spec/mark.schema.json", "test": "test/spec.js", "from": "Within v1, fields may be added", "to": "Once v1 ships, fields may be added", "fails": ["GS: no schema calls its format unwritten"]},
+);
+
+// GS2 (the 1.2.0 grid sweep's final review, F1-F11): each fix of the final review, held by its test
+MUTANTS.push(
+  {"id": "GS2-1 the help calls the trail complete again", "file": "bin/orunmila.js", "test": "test/docs-surfaces.js", "from": "THE REPORT: recorded trail (the glove)", "to": "THE REPORT: complete trail (the glove)", "fails": ["GS2 (F1-F3, F5-F7)"]},
+  {"id": "GS2-2 the card counts a false tested claim twice again", "file": "bin/dashboard.js", "test": "test/dashboard.js", "from": "  if (s.phantom > 0) {\n    parts.push(`${s.phantom} claim", "to": "  if (s.phantom + s.phv > 0) {\n    parts.push(`${s.phantom + s.phv} claim", "fails": ["GS2 (F4)"]},
+  {"id": "GS2-3 the trail page calls unflagged files clean again", "file": "src/render/html.js", "test": "test/unit.js", "from": "nothing flagged on ${all.length === 1 ? 'the one touched file' : `any of the ${all.length} touched files`}.", "to": "all ${all.length} touched files verified or clean.", "fails": ["GS2 (F8, F9)"]},
+  {"id": "GS2-4 the hidden files are clean again", "file": "src/render/html.js", "test": "test/unit.js", "from": "${clean.length} file${clean.length === 1 ? '' : 's'} with nothing flagged &mdash; hidden", "to": "${clean.length} verified or clean file${clean.length === 1 ? '' : 's'} &mdash; hidden", "fails": ["GS2 (F8, F9)"]},
+  {"id": "GS2-5 the header says none wrong again", "file": "src/render/html.js", "test": "test/unit.js", "from": ": `claim${verified === 1 ? '' : 's'} verified`;", "to": ": `claim${verified === 1 ? '' : 's'} checked, none wrong`;", "fails": ["GS2 (F8, F9)"]},
+  {"id": "GS2-6 an agent with no adapter gets the table's cell as a sentence", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "supportOf(rep.experimental).status === 'none' ?", "to": "false ?", "fails": ["GS2 (F11)"]},
+  {"id": "GS2-7 orunmila report's summary drifts from the README's sample", "file": "src/render/terminal.js", "test": "test/docs-surfaces.js", "from": "${s.undisclosed_changes} undisclosed changes, ", "to": "${s.undisclosed_changes} undisclosed, ", "fails": ["GS2 (F1-F3, F5-F7)"]},
+  {"id": "GS2-8 the launch agent stops copying a switch the guide says it copies", "file": "src/opon/intake/launch-agent.js", "test": "test/docs-surfaces.js", "from": "'ORUNMILA_WATCH_EXTRA', 'ORUNMILA_ASYNC_START'", "to": "'ORUNMILA_ASYNC_START'", "fails": ["GS2 (F1-F3, F5-F7)"]},
+);
+
+// RN-F01w (the 1.2.0 release's first Windows run): a removed folder's files are recorded as deleted, in both Sentinels
+MUTANTS.push(
+  {"id": "RN-F01w-1 watch-fs records nothing for a removed folder's files", "file": "src/capture/fs-sentinel/index.js", "test": "test/intake-sentinel.js", "from": "      if (!store.get(absPath) && !fs.existsSync(absPath)) for (const child of store.under(absPath)) if (!fs.existsSync(child)) emit(child);\n", "to": "", "fails": ["RN-F01w"]},
+  {"id": "RN-F01w-2 the intake's Sentinel records nothing for a removed folder's files", "file": "src/opon/intake/sentinel.js", "test": "test/intake-sentinel.js", "from": "        for (const k of [...w.store.keys()]) if (k.startsWith(prefix) && !fs.existsSync(k)) change(root, w, k, at);\n", "to": "", "fails": ["RN-F01w"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

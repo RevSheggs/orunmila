@@ -299,6 +299,25 @@ it('artifact nested touches[], touched[] and output_path are all redacted (trail
   assert.deepStrictEqual(t.artifacts[0].touched, ['~/proj/src/other.js'], 'session touched array collapsed');
 });
 
+it("S6b (H2): an API error's code and details on a turn are redacted like any text, on a copy; an ordinary turn gains no key; the page leaks neither", () => {
+  const root = tmpDir();
+  fs.mkdirSync(path.join(root, '.orunmila'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.orunmila', 'redact'), 'secret/\n');
+  const trail = trailFixture();
+  trail.turns.push({ turn_id: 't2', prompt: 'go', trail: [], edges: [], artifacts: [], ended_by: 'stop_failure', error: `bad ${HOME}/proj/x`, error_details: `could not read ${HOME}/proj/secret/keys.js` });
+  const before = JSON.stringify(trail);
+  const { trail: t } = redactForRender([], trail, { root });
+  assert.strictEqual(JSON.stringify(trail), before, 'the trail given is not changed');
+  assert.strictEqual(t.turns[1].error_details, `could not read ~/proj/${PLACEHOLDER}`);
+  assert.strictEqual(t.turns[1].error, 'bad ~/proj/x');
+  assert.strictEqual(t.turns[1].ended_by, 'stop_failure');
+  assert.ok(!('error' in t.turns[0]) && !('error_details' in t.turns[0]), 'an ordinary turn gains no key');
+  const html = renderSessionHtml('s1', [], t);
+  assert.ok(html.includes('Ended on an API error'), 'the page names the ending');
+  assert.ok(!html.includes(HOME) && !html.includes('keys.js'), 'and leaks neither the home nor a listed path');
+  rmrf(root);
+});
+
 // R3d-2 (F2, fix round 3d): the session facts (the witness gap, the judge's line, the watch's sentences and name lists)
 // reached the trail page and the dashboard raw, though both say the home prefix is collapsed. A made-up home on every
 // OS: `/home/jane` and `C:\Users\jane` (either separator, either case of drive letter), passed as `homeDir`, and, end to

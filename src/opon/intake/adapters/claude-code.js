@@ -6,7 +6,7 @@
  * src/opon/intake/adapters/claude-code.js — Claude Code's hook payloads to
  * marks (brief v3 lines 240-268, 336-337; Phase 1 slice A8, second half).
  *
- *   translatePayload(payload, { turn, observedAt, monoNs?, file?, vcs? })
+ *   translatePayload(payload, { turn, observedAt, monoNs?, file?, vcs?, turnText? })
  *     -> { marks: [{ mark, keep }], rejects: [{ payload, reason }] }
  *
  * A pure translator: the caller (intake) gives the turn, the time it received
@@ -22,9 +22,9 @@
  *   carries the code its failure text states ("Exit code N", NF22), with the
  *   output after that line; one that states none has no exit_code (LD121).
  *   Launched in the background, or interrupted: `unknown`, never pass (NF66).
- *   With `vcs` (the intake's ORUNMILA_VCS_MARKS=1, off by default; VC1, LD372),
+ *   With `vcs` (the intake's ORUNMILA_VCS_MARKS, on unless 0: DF1, LD395; VC1, LD372),
  *   a git or gh command that did not fail carries `detail.vcs` (test 60).
- *   With `facts` (ORUNMILA_COMMAND_FACTS=1, off by default; LD385): the hosts it
+ *   With `facts` (ORUNMILA_COMMAND_FACTS, on unless 0: DF1, LD395; LD385): the hosts it
  *   names and a sudo (CF1), a test runner's own counts (CF2, `detail.test_counts`) and,
  *   given `packages` by the intake, an install's change to its lock file (CF3).
  * - A write: created, modified or deleted from the measured facts; with no
@@ -38,7 +38,16 @@
  * - A failed tool call other than a command: `ended`.
  * - Stop: the `claimed` mark from the payload's own final text (N10), then
  *   the turn's `ended` mark. No final text: '' with claim_unconfirmed.
- * - A prompt Claude Code wrote itself is noted `from_human: false` (NF54).
+ * - StopFailure (an API error ended the turn) and Interrupt (someone stopped
+ *   it), which Claude Code sends in place of a Stop (S5a, H1, H2): the same two
+ *   marks, the ended one naming how the turn ended (ended_by, and error and
+ *   error_details, or interrupt), as the capture's turn_end does (S3). A
+ *   StopFailure's claim is its own last text, as a Stop's; an Interrupt carries
+ *   none, so its claim is `ctx.turnText`, the turn's text the intake read from
+ *   the transcript ('' when it could not), always claim_unconfirmed, with
+ *   claim_source 'transcript'.
+ * - A prompt Claude Code wrote itself is noted `from_human: false` (NF54). Who
+ *   the payload says sent it (`source`, H6) is kept as `prompt_source` (S5c).
  * - SessionEnd: the session's `ended` mark, target the session, no turn, with
  *   Claude Code's reason when it gives one (LD55).
  */
@@ -92,7 +101,7 @@ function writeDetail(file, status) {
 function translatePayload(payload, ctx = {}) {
   const ev = payload && payload.hook_event_name;
   const reject = (reason) => ({ marks: [], rejects: [{ payload, reason }] });
-  if (!['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'SessionEnd'].includes(ev)) return reject(`no translation for hook event ${ev}`);
+  if (!['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'Interrupt', 'SessionEnd'].includes(ev)) return reject(`no translation for hook event ${ev}`);
   const f = CC.fields;
   if (ev === 'SessionEnd') {
     // The session's end belongs to no turn (LD55).
@@ -123,16 +132,28 @@ function translatePayload(payload, ctx = {}) {
   const turnTarget = { kind: 'turn', id: ctx.turn };
 
   if (ev === 'UserPromptSubmit') {
-    return { marks: [{ mark: mark({ target: turnTarget, says: 'prompted', detail: { prompt: f.prompt(payload), from_human: f.promptFromHuman(payload) } }), keep: [] }], rejects: [] };
+    const detail = { prompt: f.prompt(payload), from_human: f.promptFromHuman(payload) };
+    const source = f.promptSource(payload); // S5c (H6): as the capture records it; absent when the payload names no one
+    if (source) detail.prompt_source = source;
+    return { marks: [{ mark: mark({ target: turnTarget, says: 'prompted', detail }), keep: [] }], rejects: [] };
   }
-  if (ev === 'Stop') {
-    const text = f.finalText(payload);
-    const detail = { text: text === null ? '' : text };
-    if (text === null) detail.claim_unconfirmed = true;
+  if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') {
+    // S5a (H1, H2): the capture's accessor (S3), so both paths name a turn's end alike; null for an ordinary Stop.
+    const ending = f.turnEnding(payload);
+    let detail;
+    if (ending && ending.claimFromTranscript) {
+      // An Interrupt carries no final text: the turn's own text, which the intake read from the transcript (ctx.turnText;
+      // null or absent when it could not), always unconfirmed, since the transcript can lag the turn (N10, D-H1b).
+      detail = { text: typeof ctx.turnText === 'string' ? ctx.turnText : '', claim_unconfirmed: true, claim_source: 'transcript' };
+    } else {
+      const text = f.finalText(payload);
+      detail = { text: text === null ? '' : text };
+      if (text === null) detail.claim_unconfirmed = true;
+    }
     return {
       marks: [
         { mark: mark({ source: 'agent_claim', target: { kind: 'claim' }, says: 'claimed', detail }), keep: [] },
-        { mark: mark({ target: turnTarget, says: 'ended', detail: {} }), keep: [] },
+        { mark: mark({ target: turnTarget, says: 'ended', detail: ending ? { ...ending.fields } : {} }), keep: [] },
       ],
       rejects: [],
     };

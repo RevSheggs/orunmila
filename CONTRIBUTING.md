@@ -60,7 +60,7 @@ flowchart LR
 | `src/capture/` | The Glove: one adapter per agent (`agents.js`), the shared capture engine (`core.js`), Claude Code's hook scripts, the Closeout Gate's Cursor hooks (`cursor/`), and the Sentinel (`fs-sentinel/`). Observe-only: it never refuses and always exits 0 |
 | `src/store/` | The flat event log (`eventlog.js`), secret redaction (`secrets.js`), and the reader for older logs |
 | `src/reconcile/` | Claim and request extraction (fixed rules, no model) and the matcher that gives each claim its outcome |
-| `src/trail/` | The complete trail of a session (the glove) and its read-to-write lineage |
+| `src/trail/` | The recorded trail of a session (the glove) and its read-to-write lineage |
 | `src/laws/` | The Closeout Gate: the six laws, how a claim is read, what counts as proof, and the Stop hook's answer |
 | `src/opon/` | The intake (`intake/`), each session's hash-chained logs (`ledger/`), the engine that settles events into groups (`settle/`), whether the Sentinel's watch rows prove it was watching (`watch/`, `src/opon/watch/proof.js`), and replay |
 | `src/babalawo/` | The judge: its rules, its verdicts, the session report |
@@ -129,7 +129,8 @@ real improvement lowers a metric, say so in the PR and we'll talk about it.
 
 orunmila is agent-agnostic by design. Supporting a new agent (Zed, Windsurf,
 whatever) is usually a **registry entry, not a code fork**, and testing an
-experimental one (Gemini CLI, Codex, Continue) on real sessions, or Cursor in its
+experimental one with hooks (any `orunmila agents` marks experimental, such as
+Codex, Gemini CLI or GitHub Copilot) on real sessions, or Cursor in its
 editor, is just as wanted:
 
 1. Add an entry to the `REGISTRY` in `src/capture/agents.js` — its id, where its

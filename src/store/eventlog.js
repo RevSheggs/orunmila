@@ -5,7 +5,8 @@
 /**
  * eventlog.js
  *
- * The ground truth. Every capture adapter (Claude Code, Cursor, git-fallback, ...)
+ * The record: what the hooks and the standalone Sentinel wrote. Every capture
+ * adapter (Claude Code, Cursor, git-fallback, ...)
  * writes here. Every reconciler and renderer reads from here. Nothing else holds
  * state. This is deliberately a flat JSONL file, not SQLite — zero native deps,
  * human-readable, grep/jq-able, and a forensic trail in its own right.
@@ -52,6 +53,10 @@ const TYPES = Object.freeze({
   // { says: started|tick|exited, root, watched_as, watchers, beat_ms, exclusions, reason, pid }, session_id null.
   // src/opon/watch/from-events.js reads them for a session with no intake log.
   SENTINEL_WATCH: 'sentinel_watch',
+  // E2 (1.2.0, all 34 hooks): one Claude Code hook event the recorder keeps (src/capture/hook-event.js says which
+  // fields): { hook, at_turn, prompt_id?, permission_mode?, fields }. It carries no turn_id, so no per-turn reader
+  // counts it as a turn's evidence; at_turn names the turn it happened in or after, or null.
+  HOOK_EVENT: 'hook_event',
 });
 
 /**
@@ -111,7 +116,17 @@ function logPath() {
 /** Append one event. Fire-and-forget cheap — this must never slow the agent down. */
 function append(event) {
   const record = redactEvent(Object.assign({ ts: new Date().toISOString() }, event));
-  fs.appendFileSync(logPath(), JSON.stringify(record) + '\n', { mode: FILE_MODE });
+  const fd = fs.openSync(logPath(), 'a+', FILE_MODE);
+  try {
+    const size = fs.fstatSync(fd).size;
+    const tail = Buffer.alloc(1);
+    if (size) fs.readSync(fd, tail, 0, 1, size - 1);
+    // Preserve a crash's fragment, but put the next whole record on its own
+    // line. The separator and new record are appended together; concurrent
+    // recoveries can add a harmless empty line, never rewrite another writer.
+    const separator = size && tail[0] !== 0x0a ? '\n' : '';
+    fs.appendFileSync(fd, separator + JSON.stringify(record) + '\n');
+  } finally { fs.closeSync(fd); }
   return record;
 }
 
@@ -184,21 +199,30 @@ function latestSessionId() {
   // continuously those null-session events routinely sit at the tail of the
   // log, so taking the literal last line would report "no session" even
   // though real sessions exist. Skip null-session events — same rule
-  // sessionsByRecency() already applies.
-  const all = readAll();
-  for (let i = all.length - 1; i >= 0; i--) {
-    if (all[i].session_id) return all[i].session_id;
-  }
-  return null;
+  // sessionsByRecency() already applies. F1 (1.2.0): and rank by work, as
+  // sessionsByRecency() does, so a session that only opened and closed is not it.
+  const order = sessionsByRecency();
+  return order.length ? order[order.length - 1] : null;
 }
 
-/** Sessions ordered by when each was last active (oldest first, newest last). */
+/**
+ * Sessions ordered by when each was last active (oldest first, newest last). F1 (1.2.0, Fable's D1): a recorded hook
+ * event (`hook_event`: a session starting or ending, instructions loading, a notification) is not activity, so a session
+ * is ranked by its last other row; one with nothing but recorded rows (Claude Code opened and closed with no prompt)
+ * ranks before every session with work, by its last row, so it is never "the latest" while one with work exists, and
+ * `prune` drops it first. A kept session keeps all its rows, its recorded ones too.
+ */
 function sessionsByRecency() {
-  const lastSeen = new Map(); // session_id -> index of its last event
+  const lastWork = new Map(); // session_id -> index of its last row that is not a recorded hook event
+  const lastAny = new Map();
   readAll().forEach((e, i) => {
-    if (e.session_id) lastSeen.set(e.session_id, i);
+    if (!e.session_id) return;
+    lastAny.set(e.session_id, i);
+    if (e.type !== TYPES.HOOK_EVENT) lastWork.set(e.session_id, i);
   });
-  return [...lastSeen.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  const byIndex = (m) => [...m.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  const idle = byIndex(new Map([...lastAny].filter(([id]) => !lastWork.has(id))));
+  return [...idle, ...byIndex(lastWork)];
 }
 
 /**
@@ -224,7 +248,13 @@ function pruneToRecentSessions(keep) {
   const opener = new Map(); // root -> the last watch row before `from`
   if (from !== null) for (const e of all) if (e.type === TYPES.SENTINEL_WATCH && e.ts && e.ts < from && (!opener.has(e.root) || opener.get(e.root).ts <= e.ts)) opener.set(e.root, e);
   const openers = new Set(opener.values());
-  const survivors = all.filter((e) => kept.has(e.session_id) || (e.type === TYPES.SENTINEL_WATCH && from !== null && (e.ts >= from || openers.has(e))));
+  // Both sources have sessionless rows. Retain them from the earliest kept
+  // timestamp onward, without an upper bound or assigning them to a session.
+  // An undated write or a missing lower bound is not grounds for deletion.
+  const keptDisk = (e) => e.type === TYPES.FILE_WRITE && e.source === 'fs-sentinel' &&
+    (from === null || !e.ts || e.ts >= from);
+  const survivors = all.filter((e) => kept.has(e.session_id) || keptDisk(e) ||
+    (e.type === TYPES.SENTINEL_WATCH && (from === null || !e.ts || e.ts >= from || openers.has(e))));
   const p = logPath();
   const tmp = p + '.tmp';
   fs.writeFileSync(tmp, survivors.map((e) => JSON.stringify(e)).join('\n') + (survivors.length ? '\n' : ''), { mode: FILE_MODE });

@@ -146,10 +146,12 @@ function deriveClassificationFeatures(claim) {
 
 // Outcome mapping. The matcher emits 5 claim-level outcomes plus 2 standalone
 // buckets (undisclosed, silently_dropped); together that's the seven the brief
-// defines. We don't remap names — we preserve the existing seven.
+// defines. We don't remap names — we preserve the existing seven. Docs and pages
+// call every one but verified and unverifiable a claim-reality gap; no key is
+// renamed and no field is added for it (schema 1.0 stands).
 function normalizeClaimOutcome(outcome) {
   if (SEVEN_OUTCOMES.has(outcome)) return outcome;
-  // matcher emits no other values for claim-level today; fall through honestly
+  // matcher emits no other values for claim-level today; fall through as it is
   return outcome || 'unverifiable';
 }
 

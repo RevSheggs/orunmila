@@ -6,8 +6,8 @@ license: Apache-2.0
 
 # Audit what an agent actually did
 
-Orunmila captures every file write (with a real diff), every command (with its
-exit code), and every tool call — then reconciles the agent's own account of
+Orunmila records each file write the agent's hooks report (with a real diff),
+each command (with its exit code, where the agent reports one), and each tool call — then reconciles the agent's own account of
 what it did against that evidence. Free, Apache 2.0, runs entirely locally, no API key.
 
 ## What the user gets
@@ -20,14 +20,16 @@ A report sorting every claim into one of these, each backed by evidence:
 | `partial` | touched, but the diff is scaffolding only — stub, no real logic |
 | `phantom` | claimed, zero matching tool call anywhere in the turn |
 | `phantom_verification` | claimed "tested/works/passes" with no passing command behind it |
-| `unverifiable` | too vague to check ("added some basic validation") |
+| `unverifiable` | too vague to check ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass |
 | `undisclosed` | a file changed that no claim and no part of the ask covers |
 | `silently_dropped` | part of the original ask has no evidence and was never mentioned again |
 | `untracked_write` | a real disk change no tool call accounts for |
 
-It reconciles against **two** sources: the agent's claim (catches confabulation)
-and the original prompt, independently (catches what the agent just stopped
-mentioning — the more common and harder-to-spot failure).
+Every outcome but `verified` and `unverifiable` is a kind of claim-reality gap:
+where what the agent claimed (or was asked) and what the record shows differ,
+never why. It reconciles against **two** sources: the agent's claim (finds claims
+with no record behind them) and the original prompt, independently (finds what the
+agent stopped mentioning — the more common and harder-to-spot gap).
 
 ## Steps
 
@@ -37,7 +39,13 @@ mentioning — the more common and harder-to-spot failure).
    npx orunmila install
    ```
    Add `--global` for every project instead of just this one. For a non-Claude
-   agent, add `--agent <id>` — run `npx orunmila agents` to list them.
+   agent, add `--agent <id>` — run `npx orunmila agents` to list them, each with
+   how far it is supported. Cursor is tested on real sessions; Codex, Gemini CLI,
+   Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot and Grok Build were built from their
+   hook docs and tested against a simulation of them, not yet a real session, so say so (Junie's
+   hooks go in the user's `~/.junie/config.json`, for every project); Aider and Continue have
+   no hooks Orunmila installs into, and `npx orunmila watch-fs` records their file
+   changes.
 3. **Tell the user to start a new session.** Hooks load at session start, so a
    running session will not pick this up. Skipping this is the single most
    common reason someone reports "it isn't working".
@@ -46,7 +54,7 @@ mentioning — the more common and harder-to-spot failure).
    ```bash
    npx orunmila trail
    ```
-   Writes a self-contained HTML file: the complete trail of everything touched,
+   Writes a self-contained HTML file: the recorded trail of everything its hooks saw touched,
    the read→write lineage, and the claim-vs-reality stains, in one page. The
    Report tab carries a copy-paste prompt that sends the agent back to fix every
    flagged item.
@@ -55,7 +63,7 @@ mentioning — the more common and harder-to-spot failure).
    ```bash
    npx orunmila watch
    ```
-   It is worth a measured +5.3 points of detection accuracy, and its watch rows
+   It is worth a measured +4.9 points of detection accuracy, and its watch rows
    (start, a heartbeat each minute, stop) are what let a session read Clean.
 
 ## Want to show them before installing?
@@ -79,7 +87,7 @@ nothing touched in their real log.
   the install turns on a daily check that runs it in the background
   (`npx orunmila install --without-updates` turns that off). The HTML report loads nothing from the internet,
   so opening or sharing it reveals nothing to a third party.
-- **Detection accuracy is 100% on a labelled set of 17 turns / 38 assertions**
+- **Detection accuracy is 100% on a labelled set of 20 turns / 41 assertions**
   (`npm run accuracy` in a clone reproduces it). Say "100% on our labelled set",
   not "100% accurate" — the set is small, and saying so is the point.
 - **Sharing a report is safe by default.** The rendered copy collapses their home

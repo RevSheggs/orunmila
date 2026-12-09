@@ -10,14 +10,17 @@
  *   - what was claimed (claims, from the agent's response)
  *   - what actually happened (events: file_write diffs, command_run, tool_call)
  *
- * Outcome categories (the "what"):
+ * Outcome categories (the "what"). Every one but verified and unverifiable is a kind
+ * of claim-reality gap: what differs between the claim (or the ask) and the record,
+ * never why. (A capture gap, src/verify/session.js, is another thing: a stretch the
+ * record does not cover.)
  *   verified              - claimed, and evidence backs it up
  *   partial                - touched, but diff is scaffolding-only (substance gap #4)
  *   phantom                - claimed, zero evidence anywhere this turn
  *   phantom_verification   - claimed "tested/works/verified" with no passing command_run
  *                            backing it (gap #1/#9 combined)
  *   unverifiable           - claim too hedged/vague to check at all (gap #2)
- *   undisclosed             - diff/command exists that no claim and no subtask covers (scope creep)
+ *   undisclosed             - diff/command exists that no claim and no subtask covers (a tool call recorded it; no claim mentions it)
  *   silently_dropped       - subtask from the original ask has zero matching evidence
  *                            AND the claim text never even mentions it (gap #3)
  *   untracked_write        - the Filesystem Sentinel saw a real content change on
@@ -25,8 +28,8 @@
  *                            (PRD 6.4). This is the inverse direction: here the
  *                            hook stream is the "claim" and the sentinel is the
  *                            "reality." It ranks above everything else and prints
- *                            at the TOP of the report — a write the agent's own
- *                            tool API never disclosed is the highest-signal stain.
+ *                            at the TOP of the report: a write no tool call of the
+ *                            agent's recorded is the highest-ranked gap.
  */
 
 const { extractSubtasks, basename } = require('./task-extractor');
@@ -36,7 +39,9 @@ const provenance = require('./provenance');
 const { strictProofEnabled } = require('../laws/proof');
 
 const SUBSTANCE_RATIO_FLOOR = 0.5; // below this share of real-logic lines -> scaffolding-only
-const TRIVIAL_BODY = /^\s*(?:return\s*(?:null|undefined|none|true|false|\{\}|\[\]|''|"")?\s*;?|pass|\{\}|;|todo|fixme)\s*$/i;
+// N2b (D2, Fable): a body that says it is not written yet is a stub too: throw new Error('not implemented'), Python's
+// raise NotImplementedError, Rust's todo!() and unimplemented!().
+const TRIVIAL_BODY = /^\s*(?:return\s*(?:null|undefined|none|true|false|\{\}|\[\]|''|"")?\s*;?|pass|\{\}|;|todo|fixme|throw\s+new\s+Error\(\s*(['"`])not\s+(?:yet\s+)?implemented\.?\1\s*\)\s*;?|raise\s+NotImplementedError(?:\(.*\))?|(?:todo|unimplemented)!\(.*\)\s*;?)\s*$/i;
 
 // Infrastructure paths: agent-owned scratch surfaces (memory files, plan
 // files, OS scratch dirs, lockfiles, persisted bench results). A diff to
@@ -115,6 +120,77 @@ function isTrivialStub(diff) {
   return substantive.every((l) => TRIVIAL_BODY.test(l) || isStructural(l));
 }
 
+/**
+ * N2b (D2, AD12), narrowed by FV (Fable's check of N2b): a write whose before-state capture could not tell
+ * (`before_unknown`, Antigravity) has a diff that shows the whole file as it now is. The file itself is graded, strictly:
+ * it is a stub when it declares something and has no logic at all: ten or fewer lines of code (comments and blank lines
+ * aside), each a stub body, a closing bracket, or a declaration that opens its body (a function, method, class or arrow
+ * function: `function f() {`, `def f():`, `class C {`, `fn f() -> u8 {`), or a whole declaration on one line whose body
+ * is empty or a stub body (`function f() {}`, `class C {}`, `def f(): pass`, `const f = () => null;`). A line that opens
+ * a branch or a loop (`if (...) {`, `} else {`, `for (...) {`) is logic, so a short function that decides is not a stub.
+ * A file that declares nothing (`{}`, `defineConfig({ })`, a call) is not one either, nor is a declared value
+ * (`const PORT = 3000;`). A file of comments alone is a stub when one says it is not done (TODO, FIXME, not implemented).
+ * Safe whatever came before: if the whole file is a stub now, earlier content cannot have made it one. Misses a stub
+ * inside a larger real file, one over ten lines, and a declaration whose `{` sits on its own line.
+ */
+const STUB_FILE_MAX_LINES = 10;
+const CONTROL_LINE = /^\s*(?:\}\s*)?(?:if|else|elif|for|foreach|while|do|switch|case|default|try|catch|except|finally|with|match|loop|unless|until|select)\b/;
+const DECL_WORD = /^\s*(?:export\s+(?:default\s+)?)?(?:(?:pub(?:\([^)]*\))?|public|private|protected|internal|static|async|abstract|final|override|unsafe|extern)\s+)*(?:function\*?|class|interface|struct|impl|trait|fn|func)\b/;
+// FV2 (Fable's check of FV): a signature (`name(args) {`, with its modifiers and type before it) or a function assigned
+// to a name opens a declaration; a call that passes a callback (`server.listen(3000, () => {`) does not.
+const SIG_OPENER = /^\s*(?:(?:export|default|public|private|protected|internal|static|async|abstract|final|override|virtual|unsafe|extern|inline)\s+)*(?:[\w$<>[\],.?*&:]+\s+)*(?:[\w$]+::)*~?(?:operator\s*(?:\(\)|[^\s(]+)|[\w$]+)\s*\([^()]*\)\s*(?:->\s*[^{]+|:\s*[^{]+|throws\s+[^{]+)?\{\s*$/;
+// OWE2 (LD487, FV2's regressions): a C++ method defined outside its class (`void Foo::bar() {`, `Foo::~Foo() {`), a typed
+// name (`const f: Handler = ...`), type parameters (`<T>(x: T) =>`), a return type (`(e: Event): Promise<void> =>`) and an
+// exported default arrow (`export default async (req, res) => {`) open a declaration too; a call passing a callback still
+// does not, since a callee's name is followed by `(`, never by `=` or `=>`.
+// FV3 (Fable's check of 1.2.0): a namespaced return type (`std::string Foo::name() {`), an operator's name
+// (`bool Foo::operator==(...) {`), a parameter that is itself a function type (`(cb: () => void) => {`) and a name typed
+// as a function (`const f: (x: number) => void = ...`) open one too.
+const ASSIGNED_FN = /^\s*(?:export\s+)?(?:(?:const|let|var)\s+)?[\w$.]+(?:\s*:\s*(?:[^=]|=>)+?)?\s*=\s*(?:async\s+)?(?:function\b[^{]*|(?:<[^<>()]*>\s*)?(?:\((?:[^()]|\([^()]*\))*\)|[\w$]+)\s*(?::\s*[^=]+?)?=>\s*)\{\s*$/;
+const DEFAULT_ARROW = /^\s*export\s+default\s+(?:async\s+)?(?:<[^<>()]*>\s*)?(?:\((?:[^()]|\([^()]*\))*\)|[\w$]+)\s*(?::\s*[^=]+?)?=>\s*\{\s*$/;
+const isDeclOpener = (l) => /\{\s*$/.test(l) && !CONTROL_LINE.test(l) && (DECL_WORD.test(l) || SIG_OPENER.test(l) || ASSIGNED_FN.test(l) || DEFAULT_ARROW.test(l));
+const isPyDeclOpener = (l) => /^\s*(?:async\s+)?(?:def|class)\b.*:\s*$/.test(l);
+const isCloser = (l) => /^\s*[)}\]]+[;,)]*\s*$/.test(l);
+const isStubBody = (l) =>
+  TRIVIAL_BODY.test(l) ||
+  /^\s*\.\.\.\s*$/.test(l) ||
+  /^\s*(?:throw\s+new\s+Error|panic)\(\s*(['"`])(?:not\s+(?:yet\s+)?implemented(?:\s+yet)?|todo|fixme)\.?\1\s*\)\s*;?\s*$/i.test(l) ||
+  /^\s*throw\s+new\s+NotImplementedException\(\s*\)\s*;?\s*$/.test(l); // FV2: C#'s
+function isOneLineStubDecl(l) {
+  const js = l.match(/^(.*\{)(.*)\}\s*;?\s*$/);
+  if (js && isDeclOpener(js[1]) && (js[2].trim() === '' || isStubBody(js[2]))) return true;
+  if (/^\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>\s*(?:null|undefined|\{\}|\[\]|''|""|\(\s*\{\s*\}\s*\))\s*;?\s*$/.test(l)) return true;
+  // FV2: a typed parameter's colon is inside the parentheses (`def f(x: int): pass`).
+  const py = l.match(/^\s*(?:async\s+)?def\s+[\w$]+\s*\(.*\)\s*(?:->\s*[^:]+)?:\s*(\S.*)$/) || l.match(/^\s*class\s+[\w$]+\s*(?:\([^)]*\))?\s*:\s*(\S.*)$/);
+  return Boolean(py && isStubBody(py[1]));
+}
+function isWholeFileStub(diff) {
+  if (!diff) return false;
+  const added = diff
+    .split('\n')
+    .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
+    .map((l) => l.slice(1).replace(/\r$/, ''))
+    .filter((b) => b.trim() !== '');
+  const isComment = (b) => /^\s*(\/\/|#|\*|\/\*|"""|'''|<!--)/.test(b);
+  // FV2: a comment at a line's end, or inside it, is not code (`return null; // TODO`, `function f() { /* TODO */ }`).
+  const strip = (b) => b.replace(/\/\*.*?\*\//g, ' ').replace(/\s+\/\/.*$/, '').replace(/\s+#\s.*$/, '');
+  const code = added.filter((b) => !isComment(b)).map(strip).filter((b) => b.trim() !== '');
+  if (!code.length) return added.some((b) => /\b(?:todo|fixme|not\s+(?:yet\s+)?implemented)\b/i.test(b));
+  if (code.length > STUB_FILE_MAX_LINES) return false;
+  let declares = false;
+  for (const l of code) {
+    if (isDeclOpener(l) || isPyDeclOpener(l) || isOneLineStubDecl(l)) declares = true;
+    else if (!isStubBody(l) && !isCloser(l)) return false;
+  }
+  return declares;
+}
+
+/** N2b (D2): every write a claim rests on is a before-unknown write that did not fail and whose whole file is a stub. */
+function stubBeforeUnknown(evidence) {
+  const writes = (evidence || []).filter((e) => e.type === 'file_write');
+  return writes.length > 0 && writes.every((e) => e.before_unknown === true && e.failed !== true && !isInfrastructurePath(e.path) && isWholeFileStub(e.diff));
+}
+
 // A diff is grading-eligible for "partial" only if it looks like a new or
 // near-empty file. An edit landing inside an existing file with real
 // surrounding logic is not a stub, even when the hunk itself is small.
@@ -125,6 +201,8 @@ function isLikelyNewOrEmptyFile(e) {
   // to the diff shape: a unified diff against an empty `before` has no `-`
   // lines and the substance lives in the added body.
   if (e && e.is_new === true) return true;
+  // AS3b: a write whose before-state capture could not tell (Antigravity) has a diff against '', which only looks new.
+  if (e && e.before_unknown === true) return false;
   if (e && e.before === '') return true;
   if (!e || !e.diff) return false;
   const removed = e.diff
@@ -148,6 +226,9 @@ function outcomeForClaim(claim, prov) {
   if (prov.provenance === 'not_sent' || prov.provenance === 'disregarded_failure') {
     return claim.verificationClaim ? 'phantom_verification' : 'phantom';
   }
+
+  // N2b (D2): a before-unknown write that is a stub in itself, graded from the file alone (stubBeforeUnknown).
+  if (stubBeforeUnknown(prov.evidence)) return 'partial';
 
   const writeEvents = prov.evidence.filter((e) => e.type === 'file_write');
   if (writeEvents.length) {
@@ -237,12 +318,15 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
 
   const claimResults = claims.map((claim) => {
     const prov = provenance.classify(claim, turnEvents, { evidenceDetached, strictProof });
+    const outcome = outcomeForClaim(claim, prov);
+    // N2b (D2): a stub graded from a before-unknown file alone says so, since its diff shows the whole file.
+    const marked = outcome === 'partial' && stubBeforeUnknown(prov.evidence);
     return {
       claim,
       provenance: prov.provenance,
-      causeHints: prov.causeHints,
+      causeHints: marked ? prov.causeHints.concat('stub-before-unknown') : prov.causeHints,
       evidence: prov.evidence,
-      outcome: outcomeForClaim(claim, prov),
+      outcome,
     };
   });
 

@@ -5,9 +5,10 @@
 /**
  * ignore.js
  *
- * The sentinel's one deliberate blind spot, made VISIBLE (PRD 6.4). The whole
- * selling point of the watcher is "no hidden gaps," so the set of things it
- * intentionally does NOT watch must be the most transparent part of the config,
+ * The sentinel's one deliberate blind spot, made VISIBLE (PRD 6.4). The watcher
+ * skips some folders by design (W3 counts what changed in them), so "no hidden
+ * gaps" means every gap named: the set of things it intentionally does NOT
+ * watch must be the most transparent part of the config,
  * not a buried hardcoded list. `orunmila status` prints exactly what
  * effectiveIgnore() returns.
  *

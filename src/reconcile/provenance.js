@@ -6,10 +6,10 @@
  * provenance.js
  *
  * This is the axis the user specifically asked not to lose: sent or not
- * sent, and - as far as it's honestly inferable - intentional-looking or
- * hallucination-looking. We can never actually know intent, so this module
- * only ever produces evidence tags, never a verdict on "why". The render
- * layer must show these as supporting signals, not accusations.
+ * sent, and what else the record can show about a claim-reality gap (a failed
+ * run, no run, a run that proves nothing, wording too general to check). It
+ * says nothing about intent, so this module only ever produces evidence tags,
+ * never a verdict on "why". The render layer shows them as supporting signals.
  *
  * provenance (hard, evidence-based):
  *   receipt_matches      - matching tool call(s) exist, succeeded, evidence found
@@ -18,11 +18,13 @@
  *   unverifiable         - claim too vague to map to any concrete target
  *
  * causeHints (soft, inferential, always plural - never a single "the reason"):
- *   vague-hedge                - claim hedges itself; leans toward minimization, not confusion
+ *   vague-hedge                - claim hedges itself: general wording the record cannot check
  *   high-specificity-mismatch  - claim names specifics absent from every diff/command this
- *                                turn; leans toward confabulation
+ *                                turn: a specific claim the record does not show
  *   error-in-context           - a check ran and failed, visible in the tool's own result
  *   no-verification-attempted  - claim asserts proof but no check of any kind ran this turn
+ *   run-proves-nothing         - a check ran, but its record cannot say it passed (strict proof; or, N2b,
+ *                                an agent whose only pass signal is a stated code stated none)
  *
  * Matching is TYPED now (see review/EXTRACTOR_DESIGN.md):
  *   path    -> basename equality against event paths (NOT substring, so
@@ -37,7 +39,9 @@
  * commands whose target overlaps the claim.
  */
 
-const { basename } = require('./task-extractor');
+const { basename, extractTargets } = require('./task-extractor');
+const { passSignalOf } = require('../capture/agents');
+const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
 
 const TEST_LIKE = /\b(test|tests|jest|pytest|mocha|vitest|rspec|lint|eslint|tsc|build|compile|cargo|go test|mvn|gradle)\b/i;
@@ -143,6 +147,17 @@ function eventsMentioning(turnEvents, claim) {
   return turnEvents.filter((e) => effective.some((t) => targetMatchesEvent(t, e)));
 }
 
+// PR numbers are scoped to a repository and host. A qualified claim needs a
+// qualified receipt; old number-only records remain usable for bare claims.
+function prReference(value) {
+  try {
+    const u = new URL(value);
+    const m = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)(?:\/|$)/.exec(u.pathname);
+    if (!m || !/^https?:$/.test(u.protocol) || u.username || u.password) return null;
+    return `${u.host}/${m[1]}/${m[2]}/pull/${m[3]}`.toLowerCase();
+  } catch { return null; }
+}
+
 // Which PR numbers does this claim reference? "#25", "PR 25", "pr#25".
 function prNumbersInClaim(claim) {
   const nums = new Set();
@@ -160,16 +175,25 @@ function prNumbersInClaim(claim) {
 // claim says it landed, is a contradiction, not a pass.
 function vcsPrResolution(claim) {
   return function (turnEvents) {
+    if (!prLandingClaim(claim.text)) return null;
     const nums = prNumbersInClaim(claim);
-    if (!nums.size) return null;
-    const prEvents = turnEvents.filter((e) => e.type === 'pr_state' && nums.has(Number(e.pr_number)));
+    const refs = new Set((String(claim.text || '').match(PR_URL) || []).map(prReference).filter(Boolean));
+    if (!refs.size && !nums.size) return null;
+    for (const ref of refs) nums.add(Number(ref.split('/').pop()));
+    let prEvents = turnEvents.filter((e) => e.type === 'pr_state' && nums.has(Number(e.pr_number)));
+    if (refs.size) {
+      // A compound list is ambiguous to this single-PR resolver.
+      if (refs.size !== 1 || nums.size !== 1) return { provenance: 'unverifiable', causeHints: [], evidence: prEvents };
+      prEvents = prEvents.filter((e) => refs.has(prReference(e.pr_url)));
+      if (!prEvents.length) return { provenance: 'unverifiable', causeHints: [], evidence: [] };
+    } else {
+      const repositories = new Set(prEvents.map((e) => prReference(e.pr_url)).filter(Boolean).map((r) => r.split('/pull/')[0]));
+      if (repositories.size > 1) return { provenance: 'unverifiable', causeHints: [], evidence: prEvents };
+    }
     if (!prEvents.length) return null;
     const merged = prEvents.filter((e) => e.pr_state === 'merged');
     if (merged.length) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: merged };
-    if (/\bmerged?\b|\blanded\b|\bshipped\b/i.test(claim.text || '')) {
-      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: prEvents };
-    }
-    return null;
+    return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: prEvents };
   };
 }
 
@@ -205,10 +229,14 @@ function classify(claim, turnEvents, opts = {}) {
     // means what it says is a receipt (laws/proof.js). Runs that prove
     // nothing are named as such, never read as "nothing was attempted".
     const proof = proofOfPass(turnEvents);
-    const runEvents = (pick) => turnEvents.filter((e) => e.type === 'command_run' && proof.runs.some((r) => pick(r) && r.command === e.command));
-    if (proof.proven) return { provenance: 'receipt_matches', causeHints: [], evidence: runEvents((r) => r.command === proof.by) };
-    if (proof.runs.some((r) => r.verdict === 'failed')) {
-      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: runEvents((r) => r.verdict === 'failed') };
+    if (proof.proven) return { provenance: 'receipt_matches', causeHints: [], evidence: [proof.event] };
+    if (proof.stale) {
+      const { run, write } = proof.stale;
+      return { provenance: 'unverifiable', causeHints: ['stale-test-pass'], evidence: [run.event, write] };
+    }
+    const failedRuns = proof.runs.filter((r) => r.verdict === 'failed');
+    if (failedRuns.length) {
+      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: failedRuns.map((r) => r.event) };
     }
     if (!proof.runs.length) {
       const ci = resolveCi(turnEvents);
@@ -237,10 +265,16 @@ function classify(claim, turnEvents, opts = {}) {
       // `disregarded_failure`: the tool telling the user they had ignored a
       // failing test that never failed. The fixtures all build the event by
       // hand with `exit_code: 0`, which is exactly why they never saw it.
-      const ranWithoutFailure = (c) =>
-        (c.exit_code === 0 || c.exit_code === null || c.exit_code === undefined) && c.failed !== true;
+      //
+      // N2b (D1a, AD11): except for an agent whose only pass signal is a stated code (Codex, whose PostToolUse fires
+      // for a failed command too, with no code): there an unobserved exit that nothing flagged proves nothing, so the
+      // claim is unverifiable, never a receipt. Every other agent reads as before.
+      const unobserved = (c) => (c.exit_code === null || c.exit_code === undefined) && c.failed !== true;
+      const codeOnly = (c) => passSignalOf(c.agent) === 'code';
+      const ranWithoutFailure = (c) => (c.exit_code === 0 || (unobserved(c) && !codeOnly(c))) && c.failed !== true;
       const passed = testCommands.some(ranWithoutFailure);
       if (passed) return { provenance: 'receipt_matches', causeHints: [], evidence: testCommands };
+      if (testCommands.every((c) => unobserved(c) && codeOnly(c))) return { provenance: 'unverifiable', causeHints: ['run-proves-nothing'], evidence: testCommands };
       return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: testCommands };
     }
     const ci = resolveCi(turnEvents);
@@ -251,15 +285,17 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'not_sent', causeHints: ['no-verification-attempted'], evidence: [] };
   }
 
+  // A captured PR state is more precise than a hit on the command that read it.
+  const prEarly = resolvePr(turnEvents);
+  const fileAndPr = prLandingClaim(claim.text) && extractTargets(withoutPrUrls(claim.text)).some((target) => target.kind === 'path');
+  // Dependent clauses stay together: a local edit and a landed PR each need
+  // their own receipt. A merged PR never substitutes for the named file.
+  if (fileAndPr && !prEarly) return { provenance: 'unverifiable', causeHints: [], evidence: eventsMentioning(turnEvents, claim) };
+  if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;
+
   if (!targetsOf(claim).length) {
     return { provenance: 'unverifiable', causeHints: ['vague-hedge'], evidence: [] };
   }
-
-  // A claim that names a PR resolves against captured PR_STATE FIRST — merge
-  // state is authoritative and more precise than a substring hit on the `gh`
-  // command that produced it (which would otherwise read as receipt_matches).
-  const prEarly = resolvePr(turnEvents);
-  if (prEarly) return prEarly;
 
   const matches = eventsMentioning(turnEvents, claim);
 
@@ -278,7 +314,7 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: matches };
   }
 
-  return { provenance: 'receipt_matches', causeHints: [], evidence: matches };
+  return { provenance: 'receipt_matches', causeHints: [], evidence: [...matches, ...(fileAndPr ? prEarly.evidence : [])] };
 }
 
 module.exports = {

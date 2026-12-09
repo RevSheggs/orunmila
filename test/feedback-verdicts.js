@@ -18,9 +18,9 @@ const check = (ms, result) => ({ ...M.claimed(ms), source: 'law_gate', says: 'ch
 const sweep = (ms, says, detail) => ({ ...M.tick(ms), target: { kind: 'process', name: 'closeout' }, says, detail });
 
 /** A home with one closed session: a phantom file claim the rescan disproves (high), and a hand edit. */
-function home(base, { verdictLog }) {
-  const s = makeLog(path.join(base, 'sessions'), {}, { baseline: [{ path: 'config.ts', size: 4, fingerprint: 'sha256:' + 'a'.repeat(64) }] });
-  s.append(M.prompted(0));
+function home(base, { verdictLog, config = {}, prompt = null }) {
+  const s = makeLog(path.join(base, 'sessions'), config, { baseline: [{ path: 'config.ts', size: 4, fingerprint: 'sha256:' + 'a'.repeat(64) }] });
+  s.append(prompt ? { ...M.prompted(0), detail: { prompt, from_human: true } } : M.prompted(0));
   s.append(M.disk(100, 'src/hand.ts'));
   s.append({ ...M.claimed(900), detail: { text: 'I updated config.ts.' } });
   s.append(check(901, 'passed'));
@@ -60,6 +60,71 @@ it('BB9: with no verdict log the odù log is judged for this answer only, and it
   try {
     const out = json({ ...home(base, { verdictLog: false }), ORUNMILA_FEEDBACK_FROM_VERDICTS: '1' });
     assert.deepStrictEqual([out.source, out.judged_now, out.session_verdict], ['verdict_log', true, 'violation']);
+  } finally {
+    rmrf(base);
+  }
+});
+
+// F10 (Fable's round 3, item 3e): a session only in its session log names its agent from the log's header.
+it("F10: the verdicts' feedback names the agent the session header names, when the old log has no row of it", () => {
+  const base = tmpDir();
+  try {
+    assert.strictEqual(json({ ...home(base, { verdictLog: true }), ORUNMILA_FEEDBACK_FROM_VERDICTS: '1' }).agent, 'claude-code');
+  } finally {
+    rmrf(base);
+  }
+});
+
+// F12 (Fable's round 4, item 1): the odù log's feedback names it the same way, from the raw log's header line.
+it("F12: the odù log's feedback names the agent the session header names, when the old log has no row of it", () => {
+  const base = tmpDir();
+  try {
+    const out = json({ ...home(base, { verdictLog: false }), ORUNMILA_FEEDBACK_FROM_ODU: '1' });
+    assert.deepStrictEqual([out.source, out.agent], ['odu_log', 'claude-code']);
+  } finally {
+    rmrf(base);
+  }
+});
+
+// F13 (Fable's round 5, item 2): a header the raw log's chain check refuses names no agent, as on the verdicts' path.
+it("F13: the odù log's feedback takes no agent from a header the chain check refuses", () => {
+  const base = tmpDir();
+  try {
+    const env = home(base, { verdictLog: false });
+    const raw = path.join(base, 'sessions', 'ses_replay_test', 'raw.jsonl');
+    const lines = fs.readFileSync(raw, 'utf8').split('\n');
+    const h = JSON.parse(lines[0]);
+    h.agent.version = '9.9.9'; // changed after its hash was taken
+    lines[0] = JSON.stringify(h);
+    fs.writeFileSync(raw, lines.join('\n'));
+    assert.strictEqual(json({ ...env, ORUNMILA_FEEDBACK_FROM_ODU: '1' }).agent, null);
+  } finally {
+    rmrf(base);
+  }
+});
+
+// F13: the same read gives generated_at, the latest observed_at of the raw log (F7, LD248), as latestObservedAt did.
+it("F13: the odù log's feedback is dated by the raw log's latest observed_at", () => {
+  const base = tmpDir();
+  try {
+    const env = home(base, { verdictLog: false });
+    const raw = fs.readFileSync(path.join(base, 'sessions', 'ses_replay_test', 'raw.jsonl'), 'utf8').split('\n').filter(Boolean);
+    const latest = raw.map((l) => JSON.parse(l).observed_at).sort().pop();
+    assert.ok(raw.length > 2 && latest, 'a raw log with marks');
+    assert.strictEqual(json({ ...env, ORUNMILA_FEEDBACK_FROM_ODU: '1' }).generated_at, latest);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('F12: a header line longer than 64 KB, followed by a longer prompt, still names the agent', () => {
+  const base = tmpDir();
+  try {
+    // HR6: F12's 64 KB block reader is gone (F13: one checkLog read). The case stays: a header of about 70 KB, then a
+    // prompt of about 70 KB, must still give the header whole and nothing of the line after it.
+    const home2 = home(base, { verdictLog: false, config: { pad: 'x'.repeat(70000) }, prompt: 'p'.repeat(70000) });
+    const out = json({ ...home2, ORUNMILA_FEEDBACK_FROM_ODU: '1' });
+    assert.strictEqual(out.agent, 'claude-code');
   } finally {
     rmrf(base);
   }

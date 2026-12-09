@@ -1,8 +1,14 @@
-# orunmila
+# Orunmila
+
+### What your AI coding agent said it did, checked against what actually happened
 
 **Orunmila is a free command-line tool that checks what your AI coding agent said it did against what actually
 happened on your machine.** It records the agent's own actions, watches your project folder on disk, and shows, claim
 by claim, which claims have a receipt and which don't. No AI model judges anything, and it all runs on your machine.
+
+Orunmila was created by Olusegun Ayoade (RevSheggs) and is free and open source under the Apache 2.0 licence.
+
+Please star ⭐ the repo if you want us to keep developing and improving Orunmila!
 
 [![CI](https://github.com/RevSheggs/orunmila/actions/workflows/ci.yml/badge.svg)](https://github.com/RevSheggs/orunmila/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/orunmila.svg)](https://www.npmjs.com/package/orunmila)
@@ -33,19 +39,20 @@ Original ask, checked independently of what was claimed:
   ℹ️  acknowledged as incomplete - "write a test for it."
 
 Summary: 1 verified, 0 partial, 1 phantom, 1 phantom-verification,
-         0 unverifiable, 0 silently dropped, 0 undisclosed, 0 untracked writes
+         0 unverifiable, 0 silently dropped, 0 undisclosed changes, 0 untracked writes
 ```
 
-*The agent said it added validation, wrote a test, and that the tests pass. It did the first. The test file was
-never written, and no test was run.*
+*The agent said it added validation, wrote a test, and that the tests pass. The record backs the first. It holds no
+write to the test file and no test run.*
 
 **What it is not.** It is not a code reviewer: a green mark means the receipt checks out, not that the code is right.
 It is not an AI model: fixed rules read the record. It is not a sandbox: it can refuse to let a turn end, but it does
 not stop commands as they run. A red mark means a receipt is missing, not that the agent lied.
 
 **How it knows.** Two witnesses, side by side.
-- The **Glove** is the agent's own hooks: every file it read or changed, every command and its exit code, every tool
-  and web call.
+- The **Glove** is the agent's own hooks: each file its file tools read or changed, each command and its exit code
+  (where the agent reports one), each tool and web call; a file a command changes shows as that command.
+  On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).
 - The **Sentinel** watches your project folder on disk, whoever changes it, so a change the agent never mentioned
   still shows.
 
@@ -82,7 +89,8 @@ on Linux and Windows, tested in CI only.
 npm install -g orunmila && orunmila install --with-gate
 ```
 
-**Upgrading from 1.0.x?** Run `orunmila install` again in each project: [what changes](CHANGELOG.md#upgrading-from-10x).
+**Upgrading?** Run `orunmila install` again in each project: what changes [from 1.1.x](CHANGELOG.md#upgrading-from-11x),
+[from 1.0.x](CHANGELOG.md#upgrading-from-10x).
 
 Then **start a new session** of your agent in that folder, because hooks are read when a session starts. After its
 first turn:
@@ -99,7 +107,7 @@ Then:
 - For a chained record anyone can verify: `orunmila install --intake`, then `orunmila intake start`.
 
 **What install writes.**
-- Hooks in your agent's settings for this project. `orunmila agents` shows where.
+- Hooks in your agent's settings for this project (Junie's: your user file). `orunmila agents` shows where.
 - A copy of Orunmila in `~/.orunmila/`, which the hooks run.
 - `orunmila status` shows what is live.
 
@@ -115,7 +123,7 @@ Then:
 - Run `orunmila status` to see what is live.
 
 **For scripts.** `orunmila json`, `trail --json` and `report --verdicts --json` print JSON. The reports exit 0
-whatever they find, so read the JSON, not the exit code; `orunmila verify` exits 1 on a broken record and `leak-check`
+whatever they find, so read the JSON, not the exit code; `verify` and `trail` exit 1 on a broken record, `leak-check`
 on a found value: [exit codes](docs/GUIDE.md#machine-readable-output--feedback-loop).
 
 Claude Code is fully supported. Cursor is supported. Other agents are experimental:
@@ -123,9 +131,10 @@ Claude Code is fully supported. Cursor is supported. Other agents are experiment
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. |
-| Gemini CLI, Codex, Continue, Antigravity, Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider | Experimental, sentinel only (Aider has no hooks). |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Generic | Experimental: built, tested only with sample data; results may be wrong. |
+| Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
 Other routes (pnpm, a project-only install, a git clone) and what an install
@@ -172,7 +181,7 @@ which you have. [The three lenses](docs/GUIDE.md#the-three-lenses) in the guide 
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
 | `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation") | "I fixed it.": it names nothing either witness could have recorded |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
@@ -183,58 +192,48 @@ evidence or a fix on each.
 
 ## What it cannot see
 
-**Orunmila reports evidence, never intent.** A green stain means the receipt
-checks out, not that the code is correct. It narrows where you need to look; it
-does not replace the look. The edges to know first:
+**Orunmila reports evidence, never intent.** A green stain means the receipt checks out, not that the code is correct.
+It narrows where you need to look; it does not replace the look. The edges to know first:
 
-- The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as
-  a follow-up message and advice is not shown. Other agents get the Stain Map.
-- Claims are read by fixed rules over the agent's words, not by a model, so an
-  agent can word a claim the rules miss.
-- The Glove is the agent's own tools reporting on themselves. The Sentinel sees
-  that bytes changed, never who changed them, and nothing outside the folders it
-  watches (folders outside the project only if you choose them:
-  `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). A
-  session whose record does not show the Sentinel watching reads Unproven, never Clean.
-  The event log `orunmila watch` writes its rows to keeps no chain: anything running as
-  you can add a row there. The intake's record is chained.
-- With two agent sessions in one folder, the standalone Sentinel cannot tell
-  their changes apart; the intake's record can.
+- The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as a follow-up message and advice is not
+  shown. Other hooked agents get the Stain Map; Aider and Continue's editor extensions, the Sentinel.
+- Claims are read by fixed rules over the agent's words, not by a model, so an agent can word a claim the rules miss.
+- The Glove is the agent's own tools reporting on themselves. The Sentinel sees that bytes changed, never who changed
+  them, and nothing outside the folders it watches (folders outside the project only if you choose them:
+  `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). A session whose record does not
+  show the Sentinel watching reads Unproven, never Clean. The event log `orunmila watch` writes its rows to keeps no
+  chain: anything running as you can add a row there. The intake's record is chained.
+- With two agent sessions in one folder, the standalone Sentinel cannot tell their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.
 
-Every limit, and the known defects with their status:
-[What it cannot see](docs/GUIDE.md#what-it-cannot-see) in the guide,
-[`review/ISSUES.md`](review/ISSUES.md) (as of 2026-10-28), and the
-[changelog](CHANGELOG.md) for findings since.
+Every limit, and the known defects with their status: [What it cannot see](docs/GUIDE.md#what-it-cannot-see) in the
+guide, [`review/ISSUES.md`](review/ISSUES.md) (as of 2026-10-28), and the [changelog](CHANGELOG.md) for findings since.
 
 ## How accurate is it?
 
 | Measure | Result | Source |
 |---|---|---|
-| Detection accuracy, sentinel ON | **100%** (38 of 38 assertions over 17 turns) | `npm run accuracy` |
-| Detection accuracy, hooks only | 94.7% (36/38) | `npm run accuracy` |
-| **What the sentinel is worth** | **+5.3 percentage points** | the delta between those two |
-| Trail completeness (the glove) | 100% (21/21 events in the trail) | `npm run accuracy` |
+| Detection accuracy, sentinel ON | **100%** (41 of 41 assertions over 20 turns) | `npm run accuracy` |
+| Detection accuracy, hooks only | 95.1% (39/41) | `npm run accuracy` |
+| **What the sentinel is worth** | **+4.9 percentage points** | the delta between those two |
+| Trail completeness (the glove) | 100% (28/28 events in the trail) | `npm run accuracy` |
 | False alarms on ordinary non-work text | 0 — 15/15 cases stayed clean | `test/cases/precision/` |
 | Release gate | publish refused under 95% detection accuracy | `prepublishOnly` in `package.json` |
 
-**Read that honestly: the labelled set is 17 turns and 38 assertions.** That is small. "100% on our labelled set" is
-the claim; "100% accurate" is not. These figures were last re-run on 1.1.1, on 2026-12-04, on macOS. The measurements
-from real sessions, the three false-green defects they found in Orunmila itself, and how each figure was made:
-[How accurate is it?](docs/GUIDE.md#how-accurate-is-it) in the guide, and
+**Read that honestly: the labelled set is 20 turns and 41 assertions.** That is small. "100% on our labelled set" is
+the claim; "100% accurate" is not. The test suite fails when these figures differ from what `npm run accuracy`
+measures; CI runs it on Windows, Linux and macOS. How each figure was made, and the three false-green defects real
+sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accurate-is-it) in the guide, and
 [**I measured how often AI coding agents claim work they didn't do**](docs/MEASURING_AGENT_CLAIMS.md).
 
 ## What's new
 
-- **1.1.1 (2026-12-04):** the docs and the CLI catch up with 1.1.0 (the laws lock, `orunmila uninstall`, the demo's
-  eight outcomes), and the maintainer is named. [Changelog](CHANGELOG.md#111--2026-12-04).
+- **1.2.0 (2026-12-09):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged),
+  and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
 - **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock
   is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
-- **1.0.1 (2026-11-30):** Orunmila's home moved to [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila),
-  and a crash when intakes start at once on Windows is fixed. [Changelog](CHANGELOG.md#101--2026-11-30).
 - **1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification
   ([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
-- **0.2.2 (2026-11-10):** a security patch (see [Security](#security)), and the first release under Apache 2.0.
 
 What is coming in the next release: the [changelog's Unreleased section](CHANGELOG.md#unreleased).
 

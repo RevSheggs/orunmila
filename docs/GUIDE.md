@@ -48,10 +48,10 @@ and the ones who want more than one want to switch them on independently.
 orunmila lenses        # the three side by side, and which you have installed right now
 ```
 
-**The Stain Map** is the retrospective lens: it stains everything the agent
-touched, reconciles each claim against the evidence, and hands you a colour-coded
-map of where to look. It never refuses anything. Use it when you want to know
-what your agents are actually doing.
+**The Stain Map** is the retrospective lens: it stains everything the record
+holds of the agent's work, reconciles each claim against that record, and hands
+you a colour-coded map of where to look. It never refuses anything. Use it when
+you want to know what your agents did, as far as the record shows.
 
 **The Closeout Gate** is the preventive lens: it runs on the Stop hook (Cursor's
 stop hook too) and can refuse to let a turn end on a claim the turn's own evidence
@@ -108,7 +108,9 @@ working when npx's or pnpm's cache is cleared, or the global or project copy is
 removed. The package itself stays where the route put it. To move to a newer
 version, run `orunmila update` (or install the newer package and run
 `orunmila install` again: the hooks stay, and run the new copy). `orunmila
-install` also turns on a check once a day that does this by itself, unless you
+update` does not replace the starter itself: a change to it (such as 1.2.0's
+cap on the refused-variable note) arrives with the next `orunmila install`.
+`orunmila install` also turns on a check once a day that does this by itself, unless you
 have already chosen (`orunmila install --without-updates` turns it off,
 `--with-updates` back on). `orunmila install --registry URL` names the registry
 that check asks (`--registry default` goes back to npm's public one); the daily
@@ -121,7 +123,8 @@ version without that proof is refused undownloaded, and the words say how to
 install it by hand with npm if you trust it. Hooks written by
 an Orunmila from before the starter name that version's own files: after you
 install the newer package, `orunmila install` moves each of them onto the starter
-in place (its event, matcher and arguments kept) and adds none. Hooks that name a
+in place (its event, matcher and arguments kept), and adds none but the two
+events your Claude Code version decides (below). Hooks that name a
 different copy of Orunmila are refused, named and left as they are; remove those,
 then install.
 
@@ -155,21 +158,42 @@ orunmila install --with-judge            # the Babaláwo, at the intake's next s
 orunmila lenses                          # which do I have right now?
 ```
 
+Any command followed by `--help` or `-h` prints its own lines of `orunmila
+--help` and runs nothing: `orunmila install --help` installs nothing.
+
 Hooks are read at session start, so **start a new session** in your project after
 installing. Work normally. You'll get a terminal stain report after each turn;
 run `orunmila watch` in a second terminal, in the project folder, for the
 Sentinel (below) and the reports as they come.
+
+**Two events depend on your Claude Code version.** Claude Code checks the
+events a settings file hooks against its own list, so `orunmila install` writes
+StopFailure (a turn that ends on an API error, such as a rate limit or an
+overload; Claude Code 2.1.78 and later) and Interrupt (a turn that is stopped;
+2.1.335 and later) only for a version it knows has them. It reads the version
+from `claude --version`; where `claude` is not on your PATH, give it:
+`orunmila install --claude-version 2.1.336`. With no version known it writes
+neither and says so: everything else is recorded as before, but such a turn
+then folds into the next one. Run `orunmila install` again after updating
+Claude Code to add them; for an older version it takes Orunmila's own entries
+out of an event that version lacks, and never touches your own hooks.
+`orunmila install --intake` does the same for the intake (Session verdicts,
+below): run it again after updating Claude Code to send it the two events.
+`orunmila status` names the version and the two events, and exits 1 when
+Orunmila hooks an event the version found does not have. Each such turn's end
+says how it ended (`ended_by`, docs/SCHEMA.md); an interrupted turn's words are
+read from the transcript and marked unconfirmed.
 
 Pick a different agent with `--agent`:
 
 ```bash
 orunmila install --agent cursor              # add --with-gate for the Closeout Gate in Cursor
 orunmila install --agent antigravity
-orunmila agents                          # everything supported, and where each config lives
+orunmila agents                          # every agent, supported or experimental, and where each config lives
 ```
 
 Add the independent disk observer (the Filesystem Sentinel) — it catches writes
-that never went through a tool call, and is worth **+5.3 points** of measured
+that never went through a tool call, and is worth **+4.9 points** of measured
 detection accuracy:
 
 ```bash
@@ -217,7 +241,7 @@ renderer** fed scripted events, so the page is exactly what you'll get live.
 
 ## The trail page, and other recent changes
 
-`orunmila trail` writes one page for a session, the complete trail (the glove), its lineage and the
+`orunmila trail` writes one page for a session, the recorded trail (the glove), its lineage and the
 claim-vs-reality stains together. With it, the other changes of recent releases (each release's full list is
 in the [changelog](../CHANGELOG.md)):
 
@@ -280,16 +304,17 @@ npm run accuracy:gate     # the same, failing under 95% sentinel-ON accuracy
 
 | Measure | Result | Source |
 |---|---|---|
-| Detection accuracy, sentinel ON | **100%** (38 of 38 assertions over 17 turns) | `npm run accuracy` |
-| Detection accuracy, hooks only | 94.7% (36/38) | `npm run accuracy` |
-| **What the sentinel is worth** | **+5.3 percentage points** | the delta between those two |
-| Trail completeness (the glove) | 100% (21/21 events in the trail) | `npm run accuracy` |
+| Detection accuracy, sentinel ON | **100%** (41 of 41 assertions over 20 turns) | `npm run accuracy` |
+| Detection accuracy, hooks only | 95.1% (39/41) | `npm run accuracy` |
+| **What the sentinel is worth** | **+4.9 percentage points** | the delta between those two |
+| Trail completeness (the glove) | 100% (28/28 events in the trail) | `npm run accuracy` |
 | False alarms on ordinary non-work text | 0 — 15/15 cases stayed clean | `test/cases/precision/` |
 | Release gate | publish refused under 95% detection accuracy | `prepublishOnly` in `package.json` |
 
-**Read that honestly: the labelled set is 17 turns and 38 assertions.** That is
+**Read that honestly: the labelled set is 20 turns and 41 assertions.** That is
 small. "100% on our labelled set" is the claim; "100% accurate" is not, and the
-difference matters.
+difference matters. The test suite fails when these figures differ from what
+`npm run accuracy` measures (`test/docs-surfaces.js`, RS6).
 
 It matters more than usual here, because of what happened on 2026-10-28. The
 corpus was scoring a clean 100% while **three separate false-green paths were
@@ -339,14 +364,14 @@ Claude Code, Aider, Gemini CLI and direct API are in `bench-results/`.
 
 Agents narrate confidently regardless of what actually happened underneath.
 "I added validation and tested it" might mean exactly that, or it might mean
-a stub with a comment and no test ever ran. Tool-call logs (agent hooks,
-Gryph, etc.) tell you *that* a file changed - they don't check whether the
-agent's own description of the change was accurate, whether a claimed test
-run actually happened and passed, or whether something got changed that was
-never mentioned at all.
+a stub with a comment and no test ever ran. A tool-call log (agent hooks,
+an audit trail such as Gryph) records *that* a file changed. Three questions
+are left: whether the agent's own description of the change was accurate,
+whether a claimed test run happened and passed, and whether something changed
+that was never mentioned at all.
 
-That gap is what orunmila fills. It's the layer on top of activity logging,
-not a replacement for it.
+Orunmila checks those three things. It sits on top of activity logging, not
+in place of it.
 
 Other tools now check an agent's claims too, mostly "tests pass" against the
 commands its hooks or transcript recorded. That record is the agent's own
@@ -366,30 +391,35 @@ evidence from the session, not vibes:
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
 | `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation") | "I fixed it.": it names nothing either witness could have recorded |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
 
-Each mismatch also gets soft, non-authoritative cause-hints
-(`vague-hedge`, `high-specificity-mismatch`, `error-in-context`) - signals a
-human can use to judge whether something looks like a shortcut or a
-confabulation. The tool deliberately never asserts which, because intent
-genuinely isn't observable from the outside. It only ever shows evidence.
+Every outcome but `verified` and `unverifiable` is a kind of **claim-reality gap**: a place where
+what the agent claimed (or was asked) and what the record shows differ. It says what differs,
+never why. It is not a capture gap (a stretch the record does not cover).
+
+Each claim-reality gap also gets soft, non-authoritative cause-hints, such as
+`vague-hedge`, `high-specificity-mismatch`, `error-in-context`, `run-proves-nothing`
+(test runs that prove no pass) and `stub-before-unknown` (a stub written where the
+file's earlier content is unknown): signals a human can use when rechecking it. Rule out the lower causes first: a failed tool call, a missed
+hook event, context the agent lost, a stale claim. The tool never asserts why, because
+intent isn't observable from the outside. It only ever shows evidence.
 
 Reconciliation runs against **two** sources, not one:
 - the agent's own claim (catches claims the record does not show)
 - the *original user prompt*, independently (catches things the agent just
   never mentioned again - the more common and harder-to-spot failure mode)
 
-### The glove: the complete trail
+### The glove: the recorded trail
 
 The stain model above is *skeptical* - it surfaces only the mismatches. **The
 glove** is orunmila's second lens on the same event log (a feature of the one
 tool, exactly like the Filesystem Sentinel - not a separate product): instead of
-staining only what looks wrong, it stains **everything the agent touches** and
-trails it, so you can answer "what, exactly and completely, did it do" - not just
-"did it lie." In code this lens is the `trail` module and the `orunmila trail`
+staining only what looks wrong, it stains **everything the record holds** (what
+the hooks and the Sentinel recorded) and trails it, so you can answer "what does
+the record show it did" - not only "which claims lack a receipt". In code this lens is the `trail` module and the `orunmila trail`
 command; "the glove" is just its name in the docs and the report.
 
 Picture a dye-stained glove: every file read, every write, every command, every
@@ -417,7 +447,7 @@ as the sentinel's time-window correlation. v0 is deliberately coarse, free, and
 local: no content-level taint, no NLP, no API calls.
 
 The glove and the skeptical stain are **two lenses on one events.jsonl**,
-rendered by one tool into one page: `orunmila trail` shows the complete trail +
+rendered by one tool into one page: `orunmila trail` shows the recorded trail +
 lineage (the glove) *and* the claim-vs-reality stains together. Where the
 intake records the session, the page also reads its session logs: the witness
 line under the header from the odù log, the judge's verdict from the verdict
@@ -435,9 +465,10 @@ in 1.x and is removed no sooner than 2.0.0.
 ## The Closeout Gate
 
 Everything else in Orunmila reads history. The gate speaks while the agent is
-still working — on Claude Code's Stop hook, before a turn is allowed to end. It
-is the only path in the tool that can refuse anything, and it lives deliberately
-outside `src/capture/`, which stays observe-only and exits zero forever.
+still working — on Claude Code's Stop hook, before a turn is allowed to end —
+and it can refuse to let the turn end. Its laws live in `src/laws/`, apart from
+the capture hooks, which stay observe-only and exit zero forever; the gate's own
+hook exits zero too, and refuses by its answer.
 
 ```bash
 orunmila install --agent claude-code --with-gate   # capture + gate
@@ -474,7 +505,7 @@ Shipped in `src/laws/packs/canon.json`. Two block; four advise.
 | `no-green-without-command` | a verification claim with no passing command in the turn | **blocks** |
 | `no-grep-as-basis` | a claim about a named file resting only on a pattern match | **blocks** |
 | `no-claim-without-receipt` | an assertion with nothing opened or run behind it | advises |
-| `no-absolute-without-enumeration` | "all" / "none" without an enumeration | advises |
+| `no-absolute-without-enumeration` | "all" / "none", or a count ("3 files"), without an enumeration; a number that names a line, issue, version or date is not a count | advises |
 | `no-uncertainty-as-fact` | uncertainty smoothed over instead of flagged | advises |
 | `no-assumption-language` | building on an unnamed assumption | advises |
 
@@ -497,8 +528,9 @@ two defects had been concealing each other.
 
 ### Why only two block
 
-This was decided on measurement, not taste. Over 111 sessions / 796 claimed
-turns the evidentiary laws touch **414 turns**, and only
+This was decided on measurement, not taste: two laws block, `no-green-without-command`
+and `no-grep-as-basis`, each on its own measurement. Over 111 sessions / 796 claimed
+turns the evidentiary laws touch **414 turns**, and
 `no-green-without-command` is precise enough to be worth stopping a turn over:
 **13 turns, 1.6% of claimed turns, and 12 of its 14 findings genuine.** Both
 false positives are the bare word *"tested"* used adjectivally — *"SIDE_NOT_MINE
@@ -508,8 +540,16 @@ and partly disqualifies already.
 Recall is now measured rather than unknown, which is what makes that precision
 figure worth anything: **8 of the 14 findings are phrasings the pre-2026-10-28
 vocabulary could not match at all.** The honest caveat that remains is the size
-of the labelled set behind the accuracy numbers above — 17 turns — not the
+of the labelled set behind the accuracy numbers above — 20 turns — not the
 law's reach.
+
+`no-grep-as-basis` was measured on a different corpus, 194 real sessions (its note
+in `src/laws/packs/canon.json`). Its first cut fired 12 times with only about 2
+genuine, and every false positive had the same shape: a dependency or command name
+that sat in a grep pattern. Narrowing it to targets written as a path removed that
+shape by construction: 12 firings became 1, and that one is genuine, a claim about
+what is inside a named file resting only on a pattern match. A bare file name is
+not enough to stop a turn.
 
 The rest are useful as a nudge and unusable as a wall. A false advisory costs the
 agent a sentence of attention; a false block costs the whole session — and an
@@ -525,7 +565,13 @@ Code sends `stop_hook_active` in a Stop payload, but the gate does not rely on
 it: the protection is its own. Every block counts against a budget for each
 message the user sends (default 2). The agent's answers after a block do not
 refill it, and neither do the task notifications and sub-agent hand-backs that
-Claude Code writes into the conversation; the user's next message does. Before
+Claude Code writes into the conversation; the user's next message does. Where
+Claude Code's prompt payload says who sent the prompt (its `source`), that
+decides: a message from the user, or from a `-p` or Agent SDK program, refills
+the budget; a `/loop` wakeup, a scheduled task, a peer or channel message, a
+poll event and the rest Claude Code calls `system` do not. A `source` Orunmila
+does not know falls back to the opening-tag rule, and every prompt's `source`
+is kept in the log (`prompt_source`). Before
 the session's first counted message (for example, its first prompt was a
 notification, or Orunmila was installed mid-session), all blocks share one
 budget. Once spent, findings degrade to advice **and the exhaustion is
@@ -579,8 +625,9 @@ orunmila facts (from the records, not your prose): Test runs this turn: npm test
   `node --test`, `node test/…`, `jest`, `vitest`, `mocha`, `pytest`, `go test`
   and `cargo test`. A test script under another name (`npm run coverage`, say)
   is not recognised, and the line says `none`. Each run shows the exit status
-  the record holds. For Claude Code, a run with no exit code that nothing
-  flagged as failed is a pass; `piped` marks a line whose status is its last
+  the record holds. For Claude Code, Qoder and Factory Droid (whose success hook
+  is their pass signal), a run with no exit code that nothing flagged as failed
+  is a pass; `piped` marks a line whose status is its last
   stage's. A heredoc's body (a commit message, a file being written) is input,
   not more command line, so a runner's name in it is not a test run, except
   where a shell or `ssh` is fed the heredoc and runs it.
@@ -630,13 +677,20 @@ that ran no test at all, the Stain Map still accepts recorded CI or pull-request
 state):
 
 - a test-runner step, recognised by name (the list in the facts line above);
-- whose recorded status is a pass (for Claude Code, a run with no exit code
-  that nothing flagged as failed);
+- whose recorded status is a pass (for Claude Code, Qoder and Factory Droid, a
+  run with no exit code that nothing flagged as failed);
 - with nothing after it on the line that decides the line's status
   (`; echo $?` and `|| true` do; `&&` does not), and no `||` directly before it;
 - not piped, unless `set -o pipefail` is an earlier step on the same line (the
   word in a comment or a `PIPESTATUS` echo does not count);
-- with no failed test run after it in the turn.
+- with no failed test run or successful hook-recorded write after it in the
+  turn.
+
+If a write follows a pass, the run remains in the record and strict closeout
+asks for a fresh run. The Stain Map labels the current claim unverifiable and
+shows the earlier run and write. This is a conservative freshness check. The
+runner's inputs are unknown, so even a README edit can make a pass stale.
+Sentinel writes correlated by time are not used to age the pass.
 
 A finding then lists the runs that proved nothing. On the recorded sessions of
 the one machine it was measured on (one user's work), the switch took the
@@ -801,7 +855,9 @@ tripwire and the unrestored-log mark, on unless set to `0`, are in
 [SECURITY.md](../SECURITY.md).) `orunmila intake run` says at its start which of
 these is on, and why. Set them where the intake starts (`orunmila intake agent install` copies each one
 that is set into the launch agent on macOS, or into the Startup-folder script on
-Windows, so it survives restarts and logins).
+Windows, so it survives restarts and logins; it does not copy these five yet:
+`ORUNMILA_EDIT_VERBS`, `ORUNMILA_RUNNER_CLAIMS`, `ORUNMILA_WATCH_ROWS`,
+`ORUNMILA_FOLLOW_OUTSIDE` and `ORUNMILA_WATCH_MEMORY`, nor the three in SECURITY.md).
 
 | Variable | What it does when on |
 |---|---|
@@ -817,7 +873,7 @@ Windows, so it survives restarts and logins).
 | `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (no limit unless set). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; the closeout's full rescan reads the folder again and finds what changed. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
 | `ORUNMILA_COMMAND_FACTS` | **On by default; `=0` turns it off.** Reads two facts from each command's own text onto its mark: every host the command line names (a URL's host, and a `user@host` given to ssh, scp, sftp, rsync or git), and that a step of it starts with `sudo`, `doas`, `su`, `pkexec`, `runas` or `gsudo`. It also reads a test runner's own pass, fail and skip counts from a test run's output (node:test, jest, vitest, mocha, pytest, go, cargo), so "all tests pass" beside a skipped test shows. Around an install command (npm, yarn, pnpm or bun installing, adding, updating or removing), the intake reads npm's lock file (`npm-shrinkwrap.json`, else `package-lock.json`) at the project's root before and after it, and names the packages it gained, changed and lost, each with its version and whether it runs an install script; another manager's lock file is named as not read. Where the closeout runs (`ORUNMILA_OPON_LIVE=1`), a tripwire fingerprints the files outside the watched folders that run code as you (shell start-up files, git and ssh config, ssh's `authorized_keys`, `~/.npmrc`, the agents' own user hook settings, and the start-up folders: macOS's LaunchAgents, Linux's systemd user units and autostart, Windows's Startup folder and PowerShell profiles) at session start and again at the closeout, and names each one that changed, by path only. The closeout also checks the record against the agent's own transcript: every tool call it shows since the session started is looked for by its call id, and each with no mark is named. The session report then names the commands that asked for administrator rights, the hosts the commands named, each test run's counts, each install's packages and each outside file that changed, and the calls with no mark, as plain lines, never a verdict. Testimony from the command line: a command can reach a host it never names, and what a `sudo` command did with its rights is outside what Orunmila sees; a count is what the runner printed, not proof of which tests exist; a package list is what the lock file says, not what is under `node_modules/`; the tripwire reads its files twice, so a change put back in between is not seen, and it does not say who made a change; the transcript is the agent's testimony too, so a call it leaves out is not seen. |
 | `ORUNMILA_WATCH_ROWS` | **On by default; `=0` turns it off.** Writes the Sentinel's own rows in each session's log: when it starts watching each folder (`started`, with how it was chosen: the project, an extra folder, a followed one or the agent's memory folder), a heartbeat each minute, and when it stops. A session with no such row, or an agent edit at a time no row shows the project watched, reads **Unproven**, never Clean. `orunmila watch` and `watch-fs` read the same variable for the rows they write to the event log. |
-| `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project. `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
+| `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project (compared without case where the file system ignores case). `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
 | `ORUNMILA_WATCH_MEMORY` | Watches the agent's memory folder (`memory/` beside the session's transcript) for every session. `=1` or `=0` here wins over `orunmila install --with-watch-memory` and `--without-watch-memory`; a plain install offers it first, as recommended. |
 | `ORUNMILA_VCS_MARKS` | **On by default; `=0` turns it off.** Puts the git, pull-request and CI state a `git` or `gh` command's output shows (its branch and commit, each pull request and its state, each set of checks) on that command's mark in the session's record, as the event log has always kept it. It is the agent's command output, read as testimony, not git's own record. |
 
@@ -850,8 +906,10 @@ Orunmila's home, or the runtime check's switches (`ORUNMILA_VERIFY_RUNTIME`,
 `orunmila install --without-updates` turns it off), from a project's `.claude/settings.json` or
 `.claude/settings.local.json`: Claude Code hands every hook those files' `env`
 block, and the agent can write them. Each value it does not use is named, with
-the settings file that set it, in `~/.orunmila/runtime/env-refused.jsonl`, on
-the hook's error output and in `orunmila status`. It reads those files in every
+the settings file that set it, in `~/.orunmila/runtime/env-refused.jsonl` (at
+256 KB it moves to `env-refused.1.jsonl`, replacing the older one, so about
+512 KB is kept), on the hook's error output and in `orunmila status`, which
+counts both files; `orunmila log delete` removes both. It reads those files in every
 folder from the hook's working folder and from `CLAUDE_PROJECT_DIR` up to the
 file system's root (your own `~/.claude/settings.json` too, when the project is
 under your home folder), and a settings file it cannot read as JSON counts as
@@ -864,22 +922,35 @@ How far each is supported, stated plainly:
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. |
-| Gemini CLI, Codex, Continue, Antigravity, Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider | Experimental, sentinel only (Aider has no hooks). |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Generic | Experimental: built, tested only with sample data; results may be wrong. |
+| Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
-An experimental adapter's session says so on the first line of `orunmila report`.
+An experimental adapter's session says so on the first line of `orunmila report`. If you use one of the experimental
+agents, a first real run is the help that matters most: would you run it once in a small test project (not under /tmp: Orunmila does not grade files there) and open an issue
+with what Orunmila recorded (its shape, not your code)? Your name goes in the release notes.
+
 What each adapter writes and where:
 
 | Agent | `--agent` id | Stain Map | Closeout Gate | Config written | Notes |
 |---|---|---|---|---|---|
 | Claude Code | `claude-code` (default) | ✅ | ✅ | `.claude/settings.json` | Richest hook surface; the original target |
-| Antigravity | `antigravity` | ✅ | — | `.agents/hooks.json` | Google's agent-first IDE; nested `toolCall` payload mapped automatically |
-| Cursor | `cursor` | ✅ | ✅ (a block arrives as a follow-up message) | `.cursor/hooks.json` | Cursor's own tool names (`Read`, `Write`, `Grep`, `Shell`) mapped automatically, as measured in test 49 |
-| Aider | `aider` | ✅ | — | `.aider/hooks.json` | No native hooks — pair with `watch-fs` (disk sentinel) |
-| Codex CLI | `codex` | ✅ | — | `.codex/hooks.json` | `apply_patch` / exec mapped automatically |
-| Continue | `continue` | ✅ | — | `.continue/hooks.json` | VS Code / JetBrains |
+| Cursor (now named Grok Build) | `cursor` | ✅ | ✅ (a block arrives as a follow-up message) | `.cursor/hooks.json` | Cursor's own tool names (`Read`, `Write`, `Grep`, `Shell`) mapped automatically, as measured in test 49 |
+| Codex | `codex` | ✅ | — | `.codex/hooks.json` (trust it in Codex with `/hooks`) | Each file an `apply_patch` touches is its own write. Codex's hook payload gives a command's output, not its exit code, so the code reads unknown, and a test run with no code stated proves nothing: a "tests pass" claim on it is unverifiable |
+| Gemini CLI | `gemini-cli` | ✅ | — | `.gemini/settings.json` | A turn runs from BeforeAgent to AfterAgent; the final answer is AfterAgent's `prompt_response`. No exit code is given: a run with no code proves no pass |
+| Antigravity | `antigravity` | ✅ | — | `.agents/hooks.json` | Google's agent (App, CLI, IDE). No pre-tool hook, since its PreToolUse requires a decision: an `edit_file`'s before-state comes from the edit, and a write whose before-state cannot be told is marked so: a `write_file` or a deletion shows the whole file, a failed edit no change; such a file that is wholly a stub of ten lines of code or fewer is graded partial (`stub-before-unknown`). A failed command is flagged, with no exit code, and a run with no code proves no pass; the claim comes from the transcript, marked unconfirmed |
+| Qwen Code | `qwen-code` | ✅ | — | `.qwen/settings.json` (approve it when Qwen Code asks) | Claude Code's hook shape; the final answer is Stop's `last_assistant_message`, and a turn that ends on an API error closes on `StopFailure` (its claim from the transcript, unconfirmed). The hooks docs give no exit-code field: a code is read from an `Exit Code: N` line of the result, else unknown, and a run with no code proves no pass; a failed call is flagged. `notebook_edit` is a write |
+| Qoder | `qoder` | ✅ | — | `.qoder/settings.json` (its command-line tool and its IDE both read it; trust the folder when Qoder asks, and restart the IDE) | Claude Code's hook shape and tool names; the IDE's own tool names (`search_replace`, `edit_file`, `delete_file`, `grep_code`, `run_in_terminal`, `search_web`, `fetch_content`) are read too. A failed command's code comes from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N"); any other text leaves it unknown, and a passing command states none (its hook fires only on success, so it passed). A turn that ends on an error closes on `StopFailure` |
+| Junie | `junie` | ✅ | — | `~/.junie/config.json`, your user file, for every project (Junie ignores a project's `.junie/config.json` hooks by default; `orunmila uninstall --agent junie` takes them out) | JetBrains' command-line agent. Claude Code's hook shape and tool names; a command's real exit code (`tool_response.exit_code`; none after a timeout). Only the prompt's payload names the session, so tool and Stop events take the last prompt's session for their folder. `apply_patch` names its files in its patch. A turn that ends on an API error closes on `StopFailure`, its claim unconfirmed |
+| Factory Droid | `factory` | ✅ | — | `.factory/settings.json`'s `hooks` (trust the folder when Droid asks). Not `.factory/hooks.json`, whose events replace the same events in `settings.json`: install names any of Orunmila's events defined there, with exit 1 | Factory's command-line agent. Claude Code's hook shape, Droid's own tool names (`Create`, `Edit`, `ApplyPatch`, `Execute`). A call that ends in an error fires no `PostToolUse`, so a failing command is not seen by the hooks and a command that is seen passed. Stop carries no final text: the claim comes from the transcript, unconfirmed |
+| Devin | `devin` | ✅ | — | `.devin/config.json`'s `hooks` (`--global`: `~/.config/devin/config.json`) | Devin's command-line tool (Windsurf's hooks page points to it). Claude Code's hook shape, lowercase tool names (`write`, `edit`, `apply_patch`, `exec`). No exit code is given: a failure is `success: false`, and a run with no code proves no pass. No payload carries the final text or a transcript, so a turn's claim is empty and unconfirmed. Devin also runs `.claude/settings.json`'s hooks: Orunmila's Claude Code hooks there step aside while Devin runs them, where Devin has Orunmila's own hooks, so a turn is recorded once |
+| Augment (Auggie) | `augment` | ✅ | — | `.augment/settings.json` (`--global`: `~/.augment/settings.json`) | Augment's command-line agent. Claude Code's hook shape with its own names: `PromptSubmit` for the prompt, `conversation_id` for the session, timeouts in milliseconds, the tool's result at the payload's top level. Install asks Stop's group for the final text (`metadata.includeConversationData`), which is the claim. No exit code is given: a failure is `tool_is_error`, and a run with no code proves no pass. Tool names of 1.x (`write`, `edit`, `bash`) and earlier (`save-file`, `str-replace-editor`, `remove-files`, `launch-process`) are read |
+| GitHub Copilot | `copilot` | ✅ | — | `.github/hooks/orunmila.json` (`--global`: `~/.copilot/hooks/orunmila.json`) | Copilot's command-line tool. The file names this machine's Orunmila folder, so keep it out of the repository's commits: Copilot's cloud coding agent (which reads only `.github/hooks/`) and a teammate's clone cannot run it. Copilot denies the tool call when a `preToolUse` command hook crashes or exits non-zero (a timeout lets it through; its hooks reference, 2026-12-07), so a copy of this file where Orunmila's folder does not exist stops every edit and new file there. Before you remove Orunmila, run `orunmila uninstall --agent copilot`. Install leaves a file whose `version` is not 1 as it is (Copilot rejects it) and names `disableAllHooks`. Its own hook shape: one entry per hook, `bash` and `powershell` commands, `timeoutSec`; camelCase events and payloads (`toolName`, `toolArgs`, `toolResult`). No exit code is given: a failure is `postToolUseFailure` or a result that is not `success`, and a run with no code proves no pass. `agentStop` carries no final text, only a transcript path in a format not stated, so a turn's claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's |
+| Grok Build (terminal) | `grok-build` | ✅ | — | `.grok/hooks/orunmila.json` (`--global`: `~/.grok/hooks/orunmila.json`) | Grok Build's terminal UI (its editor's agent is the `cursor` row). Claude Code's group shape, camelCase payloads (`hookEventName`, `sessionId`, `toolName`, `toolInput`). Project hooks run once the folder is trusted (`/hooks-trust`). No exit code, final text or transcript is stated: a failure is `PostToolUseFailure`, a run with no code proves no pass, and a turn's claim is empty and unconfirmed. Grok Build also runs `.claude/settings.json`'s and `.cursor/hooks.json`'s hooks: Orunmila's there step aside while Grok Build runs them (it sets `GROK_WORKSPACE_ROOT`), where Grok Build has Orunmila's own hooks, so a turn is recorded once |
+| Aider | `aider` | sentinel only | — | none | No hooks: `orunmila watch-fs` records its file changes |
+| Continue | `continue` | sentinel only | — | none | Its editor extensions have no hooks in its docs (2026-12-07): `orunmila watch-fs` records its file changes. Its command-line tool (cn) has hooks in Claude Code's shape in its source and reads Claude Code's hook files, so `orunmila install` (for Claude Code) may record cn sessions, stamped `claude-code`; not yet run |
 | Generic | `generic` | ✅ | — | `.orunmila/agent-hooks.json` | Any agent that can run a command per event with JSON on stdin |
 
 The **Closeout Gate runs for `claude-code` and `cursor`**: it needs a hook that
@@ -887,8 +958,9 @@ can answer the end of a turn. Claude Code's Stop hook can refuse the turn and
 hand the agent a note. Cursor's stop hook can only submit a follow-up message,
 so in Cursor (`orunmila install --agent cursor --with-gate`) a block arrives as
 an automatic message the agent then answers, at most twice per prompt, and
-advice is not shown (it stays in the gate's record). Every other agent gets the
-Stain Map: full capture, full reconciliation, full reports.
+advice is not shown (it stays in the gate's record). Every other agent with
+hooks gets the Stain Map, as far as its hooks report (the Notes column); Aider
+and Continue's editor extensions get the Sentinel alone.
 
 All agents write the **same** `~/.orunmila/events.jsonl`. The stain model, the
 glove, and the HTML report never know or care which agent produced an event.
@@ -919,6 +991,58 @@ in Orunmila's home that runs the copy `install` kept there (Quickstart, "What
 every route leaves behind"). The hooks work only where that home exists, so run
 `orunmila install` again on each machine (or cloud environment) the project's
 sessions run on.
+
+Every project on one machine shares that home, so they all run the one copy
+`~/.orunmila/runtime/current` names, and an install in any project moves them
+all. An install by an older Orunmila than the one that wrote a project's hooks
+leaves hooks naming scripts the older copy lacks, and each of those then fails
+at every event. So from 1.2.0, an install over a home that runs a newer
+Orunmila is refused, with nothing written, unless you pass `--allow-older`.
+An install by a version before 1.2.0 (`npx orunmila@1.1.1 install` in another
+project, say) is not refused, because its own code does not check: the
+recorder's 26 hooks then fail until `orunmila install` of 1.2.0 or later runs
+again. `orunmila status` names the hooks, the copy and the first version that
+ships what it lacks, and exits 1.
+
+Which of Claude Code's hook events `orunmila install` writes depends on the
+Claude Code version it finds (`claude --version`, or `--claude-version
+X.Y.Z`), since Claude Code warns about a settings file naming an event it does
+not have (a settings warning) and skips that entry. Every install writes the five capture events (UserPromptSubmit,
+PreToolUse, PostToolUse, PostToolUseFailure, Stop). With the version known it
+adds StopFailure (from 2.1.78) and Interrupt (from 2.1.335), and the recorder
+on each of the other 26 events of the hooks reference the version has (from
+2.1.64): session start and end, setup, permission requests and denials,
+subagents, tasks, compaction, config, folder and file changes, model switches,
+MCP elicitations and the rest. The recorder runs in the background
+(`async: true`), so it never slows or steers the agent (PostCompact's entry runs
+in the foreground: a print-mode `/compact` exits right after it, which stops a
+hook still running in the background, and PostCompact cannot steer the agent
+either way), and keeps one
+`hook_event` row per event: names, ids, paths and counts, and text that
+carries content as its length only (SCHEMA.md). The trail page lists them
+under "Hook events recorded", `orunmila trail --json` as `hook_events`, and
+`orunmila status` and `orunmila stats` say how many there are. They are
+recorded, not judged: no claim is checked against them, and `orunmila report`,
+`orunmila json`, `orunmila laws --check` and `orunmila feedback` leave them
+out. WorktreeCreate and WorktreeRemove are never hooked: a hook there replaces Claude Code's own
+worktree handling. With the version unknown, install writes only the five.
+
+Five limits of the recorder. FileChanged fires only for a file something
+names for Claude Code to watch (another hook's matcher or `watchPaths`); the
+recorder's own entry has no matcher, so it adds none, and with nothing else
+watching it records nothing. MessageDisplay runs once per batch of streamed
+lines in an interactive session (once per message in `-p` and the SDK): the
+recorder starts for each batch, in the background, and writes a row only for
+the message's last one. In `claude -p`, Claude Code stops a background hook
+still running when the session ends, so a SessionEnd row can be lost there
+(PostCompact's runs in the foreground for this reason).
+The recorder comes with a plain `orunmila install` only: `--intake` sends
+none of the 26 to the intake, and `--with-gate` over an existing install
+leaves that install exactly as it is, so run a plain `orunmila install` to
+add it. Run again, a plain install also gives each recorder entry an earlier
+build wrote the `async` this version writes, and says which it moved. The events written follow the Claude Code version on the machine that
+ran install; a teammate who shares a committed `.claude/settings.json` from an
+older Claude Code gets a settings warning for each event that version lacks.
 
 ## What it cannot see
 
@@ -964,7 +1088,12 @@ outside the project you chose), it cannot see the agent's first write there:
 the watch begins after it. So the first later change inside the pairing window,
 by any program, can be credited as the Sentinel's record of that edit, and the
 joint figure can be slightly high for followed folders (found in fix round 3d,
-F9; to be fixed in the next update).
+F9; not fixed yet).
+
+A claim naming a PR only as review context still needs its own work receipt.
+An explicit PR landing assertion uses the captured PR state. If one assertion
+says a named file was fixed in a PR and shipped, both parts need receipts.
+A local edit cannot establish a merge, and a merge cannot establish the named edit.
 
 Claim and subtask extraction is **regex and keyword heuristics, not NLP**. It is
 tuned to catch obvious phantom / dropped / undisclosed patterns, not to parse
@@ -1042,8 +1171,9 @@ pattern-IDs only — never raw substrings from the claim text.
 
 **Exit codes.** The reports (`orunmila report`, `json`, `trail --json`, `report --verdicts --json`) and `orunmila laws
 --check` exit 0 whatever they find: a phantom or an untracked write is in the output, never in the exit code, so a
-script reads the JSON. `orunmila verify` exits 1 when a record is broken, and names the line; `orunmila leak-check`
-exits 1 when it finds a value from the project's `.env`. An unknown command exits 1.
+script reads the JSON. A broken record is different: `orunmila verify` exits 1 and names the line, and `orunmila
+trail` (page or `--json`) exits 1 too, after writing everything and naming the break. `orunmila leak-check` exits 1
+when it finds a value from the project's `.env`. An unknown command exits 1.
 
 ### The homeward feedback loop
 
@@ -1095,12 +1225,12 @@ for the metric definitions and `corpus/README.md` for the task format.
 
 ## Architecture: how agent-agnostic works
 
-There are exactly three agent-specific things at the capture seam, and all of
-them live in one file, `src/capture/agents.js`:
+Three agent-specific things at the capture seam live in one file, `src/capture/agents.js`:
 
 1. **where the agent's hook config lives** (`.claude/`, `.cursor/`, …),
 2. **what the agent calls its hook events** (Claude's `PostToolUse` vs Cursor's
-   `postToolUse` and `afterAgentResponse` vs Codex's `after_tool`),
+   `postToolUse` and `afterAgentResponse` vs Gemini CLI's `AfterTool` and
+   `AfterAgent`), and what each may print,
 3. **how the agent names payload fields and tools** (`tool_name` vs `tool`,
    Claude's `Edit` vs Cursor's `Write` vs Codex's `apply_patch`).
 
@@ -1108,14 +1238,21 @@ Everything else — diffing, hashing, command sidecars, turn counting, lineage,
 reconciliation, rendering — is shared in `src/capture/core.js` and the modules
 downstream of it. A non-Claude agent's hook events all point at one tiny
 script, `src/capture/connector.js <agent> <phase>`, which loads the adapter and
-runs the shared core. **Adding an agent is a registry entry, not a code fork.**
+runs the shared core. **Adding an agent is mostly a registry entry, not a code fork.** A few agents
+needed more, still declared in their entry: Copilot's own install layout (`layout: 'entries'`), Factory's
+overriding `hooks.json` (`shadowedBy`), Junie's session carried from its prompt (`carrySession`), and the
+step-aside for agents that also run Claude Code's hooks (`readsHooksOf`, `senderEnv`, in `core.js`).
 
-To add an agent: add an entry to the `REGISTRY` in `src/capture/agents.js` (id,
-config path, its event names per lifecycle phase, and any tool names the
-defaults don't already cover), then `install --agent <id>`. The default tool and
-field accessors already understand most common naming conventions, so most
-agents need only the `id`, `config`, and `events`. PRs adding agents are exactly
-what this project wants.
+To add an agent: first write a spec of it in `test/agent-sim/specs/`, from its
+hook documentation alone, marking each fact documented or assumed (the Codex,
+Gemini CLI and Antigravity specs are examples). `node test/agent-sim.js` then
+plays one turn through Orunmila as the agent would and says what it got wrong.
+Then add an entry to the `REGISTRY` in `src/capture/agents.js` (id, config path,
+its event names per lifecycle phase, its file layout, and any tool names the
+defaults don't already cover) until the spec passes. The default tool and field
+accessors already understand most common naming conventions. A passing spec
+shows Orunmila matches the docs; a real session shows the agent does. PRs adding
+agents are exactly what this project wants.
 
 ## No AI judges the agent
 
@@ -1160,7 +1297,14 @@ judges AI here.
   800-turn / 1.5 MB session renders in tens of milliseconds. The log never
   rotates automatically — that would silently discard your trail — but `orunmila
   status` shows its size and `orunmila prune [--keep N]` caps it to the N
-  most-recent whole sessions on demand. Full command output is kept in local
+  most-recent whole sessions on demand. Standalone Sentinel observations do not
+  carry a session ID. Prune keeps disk writes and watch rows at or after the
+  earliest timestamp in the retained sessions, plus each folder's last watch
+  row before that time. The lower bound is inclusive and there is no upper
+  bound. A later write stays available to any applicable time window, without
+  being assigned to a retained session by prune. Undated Sentinel rows stay,
+  and if the kept sessions have no timestamp all Sentinel rows stay. Full
+  command output is kept in local
   sidecars (`~/.orunmila/output/`), uncapped by design so the trail is complete;
   nothing leaves the machine.
 
@@ -1220,12 +1364,11 @@ proven plumbing this project builds on rather than reinvents.
 Checking the agent's claims is no longer rare. Several small tools stop a
 Claude Code turn that says "tests pass" with no test run behind it, and some
 re-run the checks or ask a second agent to. They read the agent's own record.
-What Orunmila adds is a second witness the agent does not control, set beside
-the first event by event, with fixed rules instead of a model, a tamper-evident
-log, and a verifier anyone can run. Container and kernel tools (StrongDM's
-Leash, Perplexity's numbat) see more than the Sentinel does, including which
-process wrote a file; they do not, as far as we know, check what the agent
-said it did.
+Orunmila's way is a second witness the agent does not control, set beside the
+first event by event, at user level on Windows, Linux and macOS, with fixed
+rules instead of a model, a tamper-evident log, and a verifier anyone can run.
+Container and kernel tools (StrongDM's Leash, Perplexity's numbat) see more
+than the Sentinel does, including which process wrote a file.
 
 ## Further reading
 

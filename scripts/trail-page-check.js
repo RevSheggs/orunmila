@@ -203,6 +203,13 @@ const probe = function () {
       dot.click();
       return [detailShown(), view.querySelectorAll('.gv-tdot').length + ' touches shown'];
     });
+    // S6b (H1, H2): a turn ended by an interrupt or an API error says so in its Timeline column, as in the trail below.
+    check('timeline: each turn that did not end with an ordinary stop says how, as the trail section does', function () {
+      tab('timeline');
+      var cols = $$('#gv-timeline .gv-tcol .ended').map(function (e) { return e.textContent; });
+      var below = $$('.trail-turn .ended').map(function (e) { return e.textContent; });
+      return [cols.length === below.length && cols.every(function (t, i) { return t && t === below[i]; }), cols.length + ' in the Timeline, ' + below.length + ' in the trail' + (cols[0] ? ': ' + cols[0] : '')];
+    });
     check('dashboard: its cards are drawn', function () {
       var view = tab('dashboard');
       var n = view.querySelectorAll('.gv-card').length;

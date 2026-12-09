@@ -33,9 +33,10 @@ it(
   withTree(({ root }) => {
     const a = normalisePath('./src/A.ts', { root, caseInsensitive: true });
     const b = normalisePath('src/a.ts', { root, caseInsensitive: true });
-    assert.deepStrictEqual(a, { path: 'src/a.ts', outside: false });
-    assert.deepStrictEqual(b, a);
-    assert.deepStrictEqual(normalisePath(path.join(root, 'SRC', 'a.TS'), { root, caseInsensitive: true }), a);
+    const key = (n) => ({ path: n.path, outside: n.outside }); // CASE16: one target is one key; the spelling is kept beside it
+    assert.deepStrictEqual(key(a), { path: 'src/a.ts', outside: false });
+    assert.deepStrictEqual(key(b), key(a));
+    assert.deepStrictEqual(key(normalisePath(path.join(root, 'SRC', 'a.TS'), { root, caseInsensitive: true })), key(a));
   }),
 );
 
@@ -103,5 +104,18 @@ it('NF3: a session id becomes a folder name only when it is safe; ../ and separa
     assert.throws(() => sessionFolderName(bad), /session id/, String(bad));
   }
 });
+
+it(
+  "CASE16: where case is folded, the path keeps its spelling as written beside the folded key; where case counts, nothing was folded, or the path is outside, there is no such field",
+  withTree(({ base, root }) => {
+    const ci = { root, caseInsensitive: true };
+    assert.deepStrictEqual(normalisePath('./src/A.ts', ci), { path: 'src/a.ts', outside: false, as_written: 'src/A.ts' });
+    assert.deepStrictEqual(normalisePath(path.join(root, 'SRC', 'a.TS'), ci), { path: 'src/a.ts', outside: false, as_written: 'SRC/a.TS' });
+    assert.deepStrictEqual(normalisePath('src/b.ts', ci), { path: 'src/b.ts', outside: false }, 'nothing folded: no field');
+    assert.deepStrictEqual(normalisePath('src/A.ts', { root, caseInsensitive: false }), { path: 'src/A.ts', outside: false }, 'case counts: no field');
+    assert.strictEqual('as_written' in normalisePath(path.join(base, 'Other.md'), ci), false, 'outside keeps its real path already');
+    assert.deepStrictEqual(normalisePath('.', ci), { path: '.', outside: false });
+  }),
+);
 
 runAll('paths');

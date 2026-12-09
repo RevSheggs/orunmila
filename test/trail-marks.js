@@ -104,7 +104,9 @@ it("test 47: the trail from marks has today's shape: every key today's rows, tur
     t.router.stop('written');
     addSentinel(t, 'src/a.js');
     const trail = JSON.parse(renderTrailJson(trailFromSessionFolder(path.join(t.home, 'sessions', 'm1')), { factsOnly: true }));
-    assert.deepStrictEqual(Object.keys(trail).sort(), ['artifacts', 'facts_only', 'generated_at', 'schema_version', 'sentinel_active', 'session_id', 'totals', 'turns']);
+    // E4a (1.2.0): hook_events, the recorder's rows; the intake's log records none, so it is empty here.
+    assert.deepStrictEqual(Object.keys(trail).sort(), ['artifacts', 'facts_only', 'generated_at', 'hook_events', 'schema_version', 'sentinel_active', 'session_id', 'totals', 'turns']);
+    assert.deepStrictEqual(trail.hook_events, []);
     assert.deepStrictEqual(Object.keys(trail.turns[0]).sort(), ['artifacts', 'prompt', 'trail', 'turn_id']);
     assert.strictEqual(trail.turns[0].prompt, 'edit a');
     for (const r of trail.turns[0].trail) for (const k of ['key', 'type', 'channel', 'ts', 'source', 'failed', 'call_id', 'witnesses']) assert.ok(k in r, `${k} in ${JSON.stringify(r)}`);
@@ -114,7 +116,8 @@ it("test 47: the trail from marks has today's shape: every key today's rows, tur
     const cmd = trail.turns[0].trail.find((r) => r.type === 'command_run');
     assert.strictEqual(cmd.command, 'npm test');
     assert.strictEqual(cmd.channel, 'command');
-    assert.deepStrictEqual(Object.keys(trail.totals).sort(), ['artifacts', 'touches', 'turns']);
+    assert.deepStrictEqual(Object.keys(trail.totals).sort(), ['artifacts', 'hook_events', 'touches', 'turns']);
+    assert.strictEqual(trail.totals.hook_events, 0);
   } finally {
     t.done();
   }
@@ -183,6 +186,150 @@ it('F32 (brief v4 line 747): on a home with only the session log, the kept comma
     assert.ok(cli('laws', '--check', '--session', 'm1').stdout.includes('orunmila report --verdicts --session m1'));
     assert.ok(/ORUNMILA_FEEDBACK_FROM_VERDICTS=1 orunmila json --session m1/.test(cli('feedback', '--session', 'm1', '--dir', path.join(t.root, 'fb')).stderr));
     assert.ok(/1 session log .* not counted here/.test(cli('stats').stdout));
+  } finally {
+    t.done();
+  }
+});
+
+
+it('RN-F03: trail reads every valid continuation part after a torn line', () => {
+  const { createSessionLog, openSessionLog } = require('../src/opon/ledger/session-log');
+  const { verifySession } = require('../src/verify/session');
+  const dir = tmpDir();
+  const head = JSON.parse(JSON.stringify(require('./cases/spec/session-headers.json').good.header));
+  for (const key of ['seq', 'prev_hash', 'hash']) delete head[key];
+  try {
+    let log = createSessionLog(dir, head);
+    let seq = 0;
+    const add = (says, target, detail) => {
+      seq++;
+      const r = log.append({ schema_version: 1, session_id: head.session_id, source: 'hook', agent: 'claude-code', turn: 't1', sub_agent: null,
+        observed_at: new Date(1700000000000 + seq).toISOString(), mono_ns: String(BigInt(seq) * 1000000n), says, target, detail, cause_hint: says === 'prompted' ? null : 'call-' + seq });
+      assert.ok(r.ok, JSON.stringify(r));
+    };
+    add('prompted', { kind: 'turn', id: 't1' }, { prompt: 'read files', from_human: true });
+    add('read', { kind: 'file', path: 'one.txt' }, { tool: 'Read', exit_status: 'pass', read_kind: 'full' });
+    for (const [part, name] of [[1, 'two.txt'], [2, 'three.txt']]) {
+      fs.appendFileSync(path.join(dir, part === 1 ? 'raw.jsonl' : 'raw.' + part + '.jsonl'), '{"cut":');
+      log = openSessionLog(dir);
+      add('read', { kind: 'file', path: name }, { tool: 'Read', exit_status: 'pass', read_kind: 'full' });
+    }
+    assert.ok(verifySession(dir).ok);
+    assert.deepStrictEqual(trailFromSessionFolder(dir).turns.flatMap(t => t.trail).filter(r => r.path).map(r => r.path), ['one.txt', 'two.txt', 'three.txt']);
+  } finally { rmrf(dir); }
+});
+
+
+it('RN-F03 integrity: later readable events stay outside the verified trail in JSON, HTML and terminal output', () => {
+  const { spawnSync } = require('child_process');
+  const { verifySession } = require('../src/verify/session');
+  const t = build();
+  try {
+    t.router.stop('written');
+    const dir = path.join(t.home, 'sessions', 'm1');
+    const log = require('../src/opon/ledger/session-log').openSessionLog(dir);
+    const now = t.clock();
+    const tick = log.append({ schema_version: 1, session_id: 'm1', source: 'process', agent: null, turn: null, sub_agent: null,
+      observed_at: now.wall, mono_ns: now.mono, target: null, says: 'tick', detail: {}, cause_hint: null });
+    assert.ok(tick.ok);
+    const cli = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'orunmila.js'), ...args], {
+      cwd: t.root,
+      env: { ...process.env, ORUNMILA_HOME: t.home },
+      encoding: 'utf8',
+    });
+    // O, 2026-12-06: a broken record makes the trail exit 1, as `verify` does; an intact one still exits 0.
+    const intact = cli('trail', '--marks', '--json', '--session', 'm1');
+    assert.strictEqual(intact.status, 0, `an intact record exits 0: ${intact.stderr}`);
+    assert.strictEqual(JSON.parse(intact.stdout).raw_integrity, undefined);
+    const raw = path.join(dir, 'raw.jsonl');
+    const lines = fs.readFileSync(raw, 'utf8').trimEnd().split('\n');
+    const broken = lines.findIndex((line) => JSON.parse(line).says === 'read');
+    assert.ok(broken > 1);
+    // A malformed fixture record sits between ordinary records written by the router.
+    lines[broken] = '{missing record}';
+    fs.writeFileSync(raw, lines.join('\n') + '\n');
+    const verified = verifySession(dir);
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.raw.line, broken + 1);
+    assert.strictEqual(verified.raw.reason, 'not canonical');
+
+    const output = cli('trail', '--marks', '--json', '--facts-only', '--session', 'm1');
+    assert.strictEqual(output.status, 1, `a broken record exits 1 (trail --marks --json): ${output.stderr}`);
+    const trail = JSON.parse(output.stdout);
+    assert.strictEqual(trail.facts_only, true);
+    assert.strictEqual(trail.totals.touches, 0);
+    assert.ok(trail.raw_integrity, 'incomplete raw chains must carry an integrity result');
+    assert.strictEqual(trail.raw_integrity.status, 'incomplete');
+    assert.strictEqual(trail.raw_integrity.part, 1);
+    assert.strictEqual(trail.raw_integrity.line, broken + 1);
+    assert.strictEqual(trail.raw_integrity.reason, 'not canonical');
+    assert.ok(trail.raw_integrity.unverified_events.some((event) => event.path === 'src/a.js'));
+    assert.ok(trail.raw_integrity.unverified_events.some((event) => event.says === 'tick' && event.target_kind === null));
+    assert.ok(trail.raw_integrity.unverified_events.every((event) => event.line > broken + 1));
+    assert.ok(output.stderr.includes(trail.raw_integrity.message), output.stderr);
+
+    fs.mkdirSync(path.join(t.root, '.orunmila'), { recursive: true });
+    fs.writeFileSync(path.join(t.root, '.orunmila', 'redact'), 'src/a.js\n');
+    const json = cli('trail', '--json', '--session', 'm1');
+    assert.strictEqual(json.status, 1, `a broken record exits 1 (trail --json): ${json.stderr}`);
+    const events = JSON.parse(json.stdout).raw_integrity.unverified_events;
+    assert.ok(events.some((event) => event.path === '[redacted]'));
+    assert.ok(!events.some((event) => event.path === 'src/a.js'));
+
+    const page = path.join(t.root, 'trail.html');
+    const plain = cli('trail', '--session', 'm1', '--out', page);
+    assert.strictEqual(plain.status, 1, `a broken record exits 1 (trail page): ${plain.stderr}`);
+    assert.ok(fs.existsSync(page), 'the page is still written');
+    assert.ok(plain.stdout.includes(trail.raw_integrity.message), plain.stdout);
+    assert.ok(plain.stdout.includes('Later readable events (unverified)'));
+    const html = fs.readFileSync(page, 'utf8');
+    assert.ok(html.includes('Raw log incomplete.'));
+    assert.ok(html.includes(trail.raw_integrity.message));
+    assert.ok(html.includes('Later readable events (unverified)'));
+    assert.ok(html.includes('[redacted]'));
+    assert.ok(!html.includes('src/a.js'));
+  } finally {
+    t.done();
+  }
+});
+
+// S6a (H1, H2; the 1.2.0 hook round): a turn closed by an interrupt or an API error says so in the trail, from the event
+// log and from the intake's session log alike; an ordinary stop adds nothing, so its turns read as before.
+it('S6a (H1, H2): each trail turn names how it ended when not an ordinary stop, from the event log and from the intake\'s log alike', () => {
+  const { buildTrail } = require('../src/trail/index');
+  const e = (turn, over) => ({ ts: '2026-12-06T10:00:00.000Z', session_id: 's', turn_id: turn, agent: 'claude-code', ...over });
+  const fromEvents = buildTrail('s', [
+    e('t1', { type: 'user_prompt', text: 'go' }),
+    e('t1', { type: 'turn_claim', text: '', claim_unconfirmed: true, claim_source: 'transcript' }),
+    e('t1', { type: 'turn_end', ended_by: 'interrupt', interrupt: { source: 'user', reason: 'stop' } }),
+    e('t2', { type: 'user_prompt', text: 'continue' }),
+    e('t2', { type: 'turn_claim', text: 'half' }),
+    e('t2', { type: 'turn_end', ended_by: 'stop_failure', error: 'rate_limit', error_details: '429' }),
+    e('t3', { type: 'user_prompt', text: 'again' }),
+    e('t3', { type: 'turn_claim', text: 'done' }),
+    e('t3', { type: 'turn_end' }),
+  ], () => []);
+  const ending = (turn) => ({ ended_by: turn.ended_by, error: turn.error, error_details: turn.error_details, interrupt: turn.interrupt });
+  const want = [
+    { ended_by: 'interrupt', error: undefined, error_details: undefined, interrupt: { source: 'user', reason: 'stop' } },
+    { ended_by: 'stop_failure', error: 'rate_limit', error_details: '429', interrupt: undefined },
+  ];
+  assert.deepStrictEqual(fromEvents.turns.slice(0, 2).map(ending), want);
+  assert.deepStrictEqual(Object.keys(fromEvents.turns[2]), ['turn_id', 'prompt', 'artifacts', 'edges', 'trail'], 'an ordinary stop: the turn as before');
+  const t = session();
+  try {
+    t.send({ hook_event_name: 'UserPromptSubmit', prompt: 'go' });
+    t.send({ hook_event_name: 'Interrupt', source: 'user', reason: 'stop' });
+    t.send({ hook_event_name: 'UserPromptSubmit', prompt: 'continue' });
+    t.send({ hook_event_name: 'StopFailure', error: 'rate_limit', error_details: '429', last_assistant_message: 'half' });
+    t.send({ hook_event_name: 'UserPromptSubmit', prompt: 'again' });
+    t.send({ hook_event_name: 'Stop', last_assistant_message: 'done' });
+    t.router.stop('written');
+    const fromMarks = trailFromSessionFolder(path.join(t.home, 'sessions', 'm1'));
+    assert.deepStrictEqual(fromMarks.turns.slice(0, 2).map(ending), want);
+    assert.strictEqual(fromMarks.turns.length, 3, fromMarks.turns.map((x) => x.turn_id).join(','));
+    assert.ok(!('ended_by' in fromMarks.turns[2]), 'an ordinary stop names nothing');
+    assert.ok(JSON.parse(renderTrailJson(fromMarks, { factsOnly: true })).turns[0].ended_by === 'interrupt', 'kept in --facts-only: a recording');
   } finally {
     t.done();
   }

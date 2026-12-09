@@ -44,6 +44,15 @@ function payloads(cwd) {
     ['post-tool-use.js', { ...base, hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'false' }, error: 'exit 1' }],
     ['stop.js', stop],
     ['law-gate.js', stop],
+    // S6e (H1, H2): a turn that ends on an API error or an interrupt runs stop.js too, by its own path (src/capture/core.js).
+    ['user-prompt-submit.js', { ...base, hook_event_name: 'UserPromptSubmit', prompt: 'again' }],
+    ['stop.js', { ...base, hook_event_name: 'StopFailure', error: 'rate_limit', error_details: '429', last_assistant_message: 'All tests pass.' }],
+    ['user-prompt-submit.js', { ...base, hook_event_name: 'UserPromptSubmit', prompt: 'once more' }],
+    ['stop.js', { ...base, hook_event_name: 'Interrupt', source: 'user', reason: 'stop', via: 'terminal' }],
+    // E2: the recorder, on an event it keeps fields of, one it keeps a tool target of, and one it does not know.
+    ['record-event.js', { ...base, hook_event_name: 'SessionStart', source: 'startup', model: 'm' }],
+    ['record-event.js', { ...base, hook_event_name: 'PermissionDenied', tool_name: 'Bash', tool_input: { command: 'rm -rf x' }, reason: 'r' }],
+    ['record-event.js', { ...base, hook_event_name: 'SomeLaterEvent', x: 1 }],
   ];
 }
 

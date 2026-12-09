@@ -20,6 +20,7 @@
  */
 
 const path = require('path');
+const { passSignalOf } = require('../capture/agents');
 
 // A command line's independent parts. A runner anywhere on the line counts, so
 // `cd ../other && npm test` is a test run; the line is shown whole, cd and all.
@@ -81,14 +82,14 @@ function isPiped(command) {
 
 /**
  * The exit status as the record holds it. A number is the code. A missing code
- * is a failure when capture flagged one; otherwise it is a pass only for Claude
- * Code, whose hooks report a passing command with no code (N7), and unknown for
- * every other agent.
+ * is a failure when capture flagged one; otherwise it is a pass only for an agent
+ * whose success hook is its pass signal (Claude Code, whose hooks report a
+ * passing command with no code, N7; Qoder, N2b; Factory Droid, N4), and unknown for every other.
  */
 function status(e) {
   if (typeof e.exit_code === 'number') return e.exit_code === 0 ? 'pass' : `fail, exit ${e.exit_code}`;
   if (e.failed === true) return 'fail';
-  return e.agent === 'claude-code' ? 'pass' : 'status unknown';
+  return passSignalOf(e.agent) === 'hook' ? 'pass' : 'status unknown';
 }
 
 // A path with `\` read as `/` and `.` and `..` resolved, so a Windows record and

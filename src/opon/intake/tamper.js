@@ -25,8 +25,9 @@
  * `what`: the rules, byproducts and ignore lists, the law packs, and any other
  * file in `.orunmila/` are `frozen_config`; the agent's hook settings
  * `hook_settings`; Orunmila's own code `orunmila_code`. Fingerprints are plain
- * SHA-256, as the header's. Preventing the change (the separate user) is Phase
- * 5; the change to frozen configuration does not take effect until the next
+ * SHA-256, as the header's. Preventing the change is not built (output 1 has
+ * no separate user: LD257, LD261, LD366); the change to frozen configuration
+ * does not take effect until the next
  * session (Phase 3 reads the header's copy), but Claude Code reloads hook
  * settings at once (NF42), which the mark says.
  */

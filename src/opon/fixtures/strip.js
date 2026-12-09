@@ -61,7 +61,9 @@ const SUB_AGENT_TYPES = new Set(['general-purpose', 'Explore', 'Plan', 'web-fetc
 const { PATTERNS, PREFIXED } = require('../../store/secrets');
 const REDACTION_KINDS = new Set([...PATTERNS, ...PREFIXED].map(([kind]) => kind).concat('env_value'));
 const HEX = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
-const KEEP_FIELDS = new Set(['ts', 'type', 'source', 'agent', 'turn_id', 'failed', 'exit_code', 'read_kind', 'change_kind', 'binary', 'bytes', 'result_bytes', 'channel', 'claim_unconfirmed']);
+// S6d (1.2.0, H1, H2, H6): how a turn ended, where its claim came from, who sent a prompt and whether a person did.
+const KEEP_FIELDS = new Set(['ts', 'type', 'source', 'agent', 'turn_id', 'failed', 'exit_code', 'read_kind', 'change_kind', 'binary', 'bytes', 'result_bytes', 'channel', 'claim_unconfirmed', 'ended_by', 'claim_source', 'prompt_source', 'from_human']);
+const { CLAUDE_PROMPT_SOURCES, CLAUDE_INTERRUPT_VALUES } = require('../../capture/agents');
 // LD84: a kept field keeps a string only from its own fixed list (or shape); its non-string fields keep only
 // booleans, numbers and null. The lists are Orunmila's: the A8 adapter's event types, capture's sources and
 // channel, the agent registry's ids, and today's read and change kinds.
@@ -72,13 +74,17 @@ const KEEP_STRINGS = {
   read_kind: new Set(['full', 'range', 'pattern']),
   change_kind: new Set(['create', 'modify', 'delete']),
   channel: new Set(['network']),
+  ended_by: new Set(['interrupt', 'stop_failure']), // capture's turnEnding (src/capture/agents.js)
+  claim_source: new Set(['transcript']),
+  prompt_source: new Set(Object.keys(CLAUDE_PROMPT_SOURCES)),
 };
 const KEEP_SHAPES = { ts: /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/, turn_id: /^t[0-9]+$/ };
 const ID_FIELDS = new Set(['session_id', 'call_id', 'sub_agent_id']);
 const PATH_FIELDS = new Set(['path', 'rel_path', 'output_path']);
 const HASH_FIELDS = new Set(['hash', 'hash_before', 'hash_after', 'head_sha', 'merged_sha']);
-const TEXT_FIELDS = new Set(['text', 'stdout_excerpt', 'result_excerpt', 'diff']);
-const OTHER_FIELDS = ['command', 'host', 'target', 'tool_name', 'sub_agent_type', 'redactions', 'input', 'branch', 'checks', 'ref', 'read_range'];
+// S6d: an API error's code and details are text Claude Code wrote: their field names are kept, their text masked.
+const TEXT_FIELDS = new Set(['text', 'stdout_excerpt', 'result_excerpt', 'diff', 'error', 'error_details']);
+const OTHER_FIELDS = ['command', 'host', 'target', 'tool_name', 'sub_agent_type', 'redactions', 'input', 'branch', 'checks', 'ref', 'read_range', 'interrupt'];
 // F26: exact capture's read extent (LD94, LD121): line counts and two flags, the shape a read's full or range reading
 // rests on. Its keys are kept from this list, and a value only when it is a number, a boolean or null.
 const READ_RANGE_KEYS = new Set(['asked_limit', 'asked_offset', 'lines', 'start_line', 'total_lines', 'truncated_by_token_cap']);
@@ -211,6 +217,16 @@ function stripEvents(events) {
         }
         o[k] = r;
       }
+      else if (k === 'interrupt' && v && typeof v === 'object' && !Array.isArray(v)) {
+        // S6d (H1): who stopped the turn, why and how: each key and value kept only from capture's lists.
+        const r = {};
+        for (const [ik, iv] of Object.entries(v)) {
+          const list = Object.prototype.hasOwnProperty.call(CLAUDE_INTERRUPT_VALUES, ik) ? CLAUDE_INTERRUPT_VALUES[ik] : null;
+          if (list) r[keep(ik)] = typeof iv === 'string' && list.includes(iv) ? keep(iv) : stripValue(iv);
+          else r[ph('a', ik)] = iv === null ? iv : stripValue(iv);
+        }
+        o[k] = r;
+      }
       else o[k] = stripValue(v);
     }
     return o;
@@ -254,7 +270,7 @@ function leakCheck(raw, stripped) {
 function summary(events) {
   const r = translateEvents(events, { sessionId: 'relevance-check' });
   const kinds = r.marks
-    .map(({ mark: m }) => [m.source, m.says, m.target && m.target.kind, m.detail && m.detail.exit_status, m.detail && m.detail.read_kind].join('|'))
+    .map(({ mark: m }) => [m.source, m.says, m.target && m.target.kind, m.detail && m.detail.exit_status, m.detail && m.detail.read_kind, m.detail && m.detail.ended_by].join('|')) // S6d: how a turn ended
     .sort();
   return { marks: r.marks.length, rejects: r.rejects.length, kinds };
 }

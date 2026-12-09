@@ -26,7 +26,7 @@
  *     The filename embeds the last-event date (not wall-clock), so re-running
  *     on the same session produces an idempotent overwrite, NOT a collision.
  *     Do not add a `-2.json` suffix scheme.
- *   - Zero new runtime dependencies; offline + MIT preserved.
+ *   - Zero new runtime dependencies; offline, under the project's Apache-2.0.
  *
  * Note about cases[] population: a precision case is only USEFUL when its
  * `claim` field carries the actual text — the test loader feeds it through
@@ -44,7 +44,7 @@ const { buildJsonPayload, KNOWN_INCLUDE_FIELDS, deriveClaimType,
   deriveClassificationFeatures, deriveLastEventTs } = require('../render/json');
 const { buildRedactor } = require('../render/redact');
 
-const REPO_URL = 'https://github.com/kalkudiary-ai/orunmila';
+const REPO_URL = 'https://github.com/RevSheggs/orunmila'; // F4 (Fable's D10): the repository moved here on 2026-11-30
 const REPO_PRECISION_DIR = 'test/cases/precision/';
 
 // --- Pure shapers (no fs) --------------------------------------------------

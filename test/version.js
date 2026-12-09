@@ -64,4 +64,49 @@ it('R3e-2: orunmila log delete lists every file it would delete, whole, before i
   }
 });
 
+// HP1 (LD464; O, 2026-12-07: "why is orunmila install --help installing orunmila?"): a command followed by --help or -h
+// prints its own lines of the usage and runs nothing. Before, every command ran: install --help installed into the real
+// home. Each runs here with HOME, USERPROFILE, ORUNMILA_HOME and the working folder empty scratch folders, which must
+// stay empty, every other ORUNMILA_ variable cleared, and ORUNMILA_REGISTRY a closed port, so a command that does run
+// cannot reach the network. The list is the CLI's command table: a new command joins it here.
+const COMMAND_TABLE = ['install', 'uninstall', 'update', 'replay', 'judge', 'intake', 'agents', 'laws', 'stats', 'status', 'prune', 'retention', 'log', 'lenses', 'report', 'html', 'trail', 'glove', 'rescore', 'archives', 'json', 'feedback', 'feedback-import', 'demo', 'watch', 'watch-fs', 'debug-transcript', 'verify', 'leak-check', 'trailer'];
+it('HP1: every command answers --help and -h with its own usage lines, exit 0, and writes nothing', () => {
+  const { tmpDir, rmrf, fs } = require('./helpers');
+  const dirs = { home: tmpDir(), ohome: tmpDir(), cwd: tmpDir() };
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ORUNMILA_')));
+  Object.assign(env, { HOME: dirs.home, USERPROFILE: dirs.home, ORUNMILA_HOME: dirs.ohome, ORUNMILA_REGISTRY: 'http://127.0.0.1:9' });
+  try {
+    for (const name of COMMAND_TABLE) {
+      for (const flag of ['--help', '-h']) {
+        const r = spawnSync(process.execPath, [BIN, name, flag], { encoding: 'utf8', env, cwd: dirs.cwd, timeout: 15000 });
+        const shown = name === 'glove' ? 'trail' : name;
+        const lines = r.stdout.split('\n');
+        assert.deepStrictEqual([r.status, r.stderr, lines[0]], [0, '', 'Usage:'], `${name} ${flag}: ${r.stdout}${r.stderr}`);
+        assert.ok(lines[1].startsWith(`  orunmila ${shown} `) || lines[1] === `  orunmila ${shown}`, `${name} ${flag}: ${lines[1]}`);
+        for (const l of lines.slice(1, lines.indexOf(''))) assert.ok(l.startsWith(`  orunmila ${shown}`) || l.startsWith('   '), `${name} ${flag}: another command's line: ${l}`);
+        assert.ok(r.stdout.endsWith('Nothing was run. Every command: orunmila --help. Every switch and limit: docs/GUIDE.md\n'), `${name} ${flag}`);
+        for (const [which, d] of Object.entries(dirs)) assert.deepStrictEqual(fs.readdirSync(d), [], `${name} ${flag} wrote in ${which}`);
+      }
+    }
+  } finally {
+    for (const d of Object.values(dirs)) rmrf(d);
+  }
+});
+
+it('HP1: the usage names <command> --help; a flag after it, or --help as a later argument, still runs nothing', () => {
+  const full = spawnSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
+  assert.ok(full.stdout.includes('\n  orunmila <command> --help                       that command\'s own lines of this text; it runs nothing (exit 0)\n'), full.stdout);
+  const { tmpDir, rmrf, fs } = require('./helpers');
+  const home = tmpDir();
+  try {
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ORUNMILA_'))), HOME: home, USERPROFILE: home, ORUNMILA_HOME: home };
+    const r = spawnSync(process.execPath, [BIN, 'install', '--with-gate', '--agent', 'claude-code', '--help'], { encoding: 'utf8', env, cwd: home, timeout: 15000 });
+    assert.deepStrictEqual([r.status, r.stdout.split('\n')[0], fs.readdirSync(home)], [0, 'Usage:', []], r.stdout + r.stderr);
+    const block = r.stdout.split('\n').slice(1, r.stdout.split('\n').indexOf(''));
+    assert.ok(block.length > 10 && block.every((l) => l.startsWith('  orunmila install') || l.startsWith('   ')), block.join('\n'));
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll('version');

@@ -190,7 +190,7 @@ git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 
 npm run accuracy          # detection accuracy, glove completeness, phantom precision
-npm test                  # every suite (132 on 2026-12-07, the 1.2.0 hook round)
+npm test                  # every suite (133 on 2026-12-09, release 1.2.0)
 cat bench-results/README.md   # all 29 benchmark runs, with methodology
 
 # re-run a benchmark yourself (a clone only: the runner is not in the npm package,

@@ -61,6 +61,31 @@ change in what one means is named in this file first, in its release's upgrading
   not have (Claude Code checks a settings file's events against its own list, and warns about each event it lacks and
   skips it: a settings warning). It reads a
   settings file holding only the intake's hooks too, and names the install that fixes each route.
+- **Codex, Gemini CLI and Antigravity users: run `orunmila install --agent <id>` again** (the agent adapters round,
+  AS1-AS3). Their earlier installs wrote hooks under event names or in a layout the agent does not read, so those
+  sessions recorded nothing, or one prompt a session (Gemini CLI). Install again rewrites Orunmila's own entries and
+  keeps yours. Codex: trust the new hooks with `/hooks`. Gemini CLI with `--global`: the user file is now
+  `~/.gemini/settings.json`; an earlier `~/.gemini/config/settings.json` is not read by Gemini CLI and can be deleted.
+- **`orunmila install --agent aider` and `--agent continue` write nothing** (AS4): Aider has no hooks; Continue's
+  editor extensions have none, and its command-line tool's hooks are in its source but not its docs (AS4b). The hooks
+  file an earlier install wrote was read by nothing. Install names the Sentinel (`orunmila watch-fs`) instead, and
+  says when an earlier install's hooks are still there to take out with `orunmila uninstall --agent <id>`. Continue's
+  command-line tool (cn) reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions,
+  stamped `claude-code` (not yet run).
+- **`orunmila agents` adds each agent's support status**, is headed "Agents Orunmila knows", and for Aider and
+  Continue says they have no hooks; `orunmila status` and `orunmila lenses` name no hooks file for them (AS4b).
+- **A failed Codex, Gemini CLI, Antigravity, Qwen Code or Qoder command with no stated code is recorded `exit_code: null`**,
+  not `1` (AS3b): `failed: true` still says it failed, and that is what the Stain Map and the laws read; the laws'
+  findings say "exit unknown" for it (AS4b). A script that took `exit_code: 1` as "failed" should read `failed`
+  (docs/SCHEMA.md).
+- **A Codex, Gemini CLI, Antigravity or Qwen Code test run that states no exit code no longer counts as a pass**
+  (N2b, D1a). These agents signal a pass only by a stated code: Codex's hook fires for a failed command too, with no
+  code, so before, a failed Codex test run read as a receipt for "tests pass". Such a run now proves nothing: the
+  claim is `unverifiable` (cause hint `run-proves-nothing`), and the green law's finding lists it under
+  `exit_unknown_commands` (in the finding's JSON; its block text is the finding's sentence only). A run with a stated code reads as before. The agents new in this release that state no code
+  (Junie when a command times out, Devin, Augment, GitHub Copilot, Grok Build) are read the same way. Claude Code's and Qoder's success hooks fire only
+  for a call that did not fail, so their code-less runs pass as before, and a Qoder run now passes the strict proof
+  too (`ORUNMILA_STRICT_PROOF=1`), as Claude Code's does.
 
 ### Added
 
@@ -220,6 +245,153 @@ change in what one means is named in this file first, in its release's upgrading
   later hook-recorded write in the same turn makes it stale for closeout.
   The gate names the write and the Stain Map shows both pieces of evidence. Found and fixed by Artur Onysko, `resonance-null` (issue #21,
   #22).
+- **Codex** (AS1, AS1b): hooks on the four events Codex documents (`UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `Stop`) in `.codex/hooks.json`'s group layout, timeouts in seconds; each file one `apply_patch` adds, updates,
+  deletes or moves is its own `file_write`, against its own before-snapshot; the claim is Stop's
+  `last_assistant_message`; no hook prints anything. Codex's hook payload gives a command's output, not its exit code,
+  so the code is recorded unknown, never invented. A patch on a remote target is recorded as a tool call (its files
+  are not this machine's), and a review-only call takes no snapshot.
+- **Gemini CLI** (AS2, AS2b): a turn runs from `BeforeAgent` to `AfterAgent` (before, from `SessionStart` to
+  `SessionEnd`: one prompt and one claim a session); hooks as lists of groups in `.gemini/settings.json`, named
+  `orunmila-<phase>` for `/hooks`, timeouts in milliseconds; the claim is `prompt_response`; a tool whose response
+  carries `error` is recorded failed; `replace`, `run_shell_command`, `list_directory`, `search_file_content` and
+  `google_web_search` are recognised, and `read_many_files` is a pattern read of its globs. No hook prints anything.
+- **Antigravity** (AS3): `PreInvocation` and `Stop` hooks are bare handler lists, as its docs give them (before,
+  wrapped in groups, so they never ran). The ask is recorded once a turn, though `PreInvocation` fires before every
+  model call. No `PreToolUse` hook, since it requires a decision: an `edit_file`'s before-state is rebuilt from the
+  edit. A failed command is flagged (no exit code is given); the claim comes from the transcript, marked unconfirmed.
+  Each hook answers the JSON its docs give for deciding nothing, Stop's even when its input cannot be read (AS3b).
+- **What the cold verify of AS3, AS1b and AS2b found** (AS3b): an Antigravity `edit_file` that failed is no longer
+  rebuilt into a diff of a change that never happened; a write whose before-state cannot be told (a `write_file`, a
+  deletion, a Replacement found twice, a failed call) says so (`before_unknown`) and is not graded as a stub in a new
+  file; a different ask arriving while an Antigravity turn is open is recorded (before, dropped), in that turn, as any
+  agent's mid-turn message is. Gemini CLI's `grep_search`, `glob` and `search_file_content` keep their pattern as the
+  read's path (AS2b had replaced it with their `dir_path`), and a pattern comes before a `read_many_files`-style
+  `include`.
+- **What the cold verify of AS4 and AS3b found** (AS4b): an Antigravity ask holding a secret was recorded again at
+  every model call (it was compared before redaction with the log's redacted copy); it is recorded once. A failed
+  Antigravity write whose before-state is unknown now shows no change, not the whole file as added. `before_unknown`
+  reaches `orunmila trail --json` and the trail page's complete-trail rows ("before unknown").
+- **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `PostToolUseFailure` and `Stop` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
+  claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code asks you to approve a project's hooks
+  first. Its hooks docs give no exit-code field, so a code is recorded only where a result's `Exit Code: N` line
+  states one; a failed call is flagged.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Qoder** (N2, `--agent qoder`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`
+  and `Stop` in `.qoder/settings.json`, which Qoder's command-line tool and its IDE both read, in the group layout,
+  timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. The IDE's own tool names
+  (`search_replace`, `grep_code`, `search_file`, `run_in_terminal`) and its text `tool_response` are read. A failed
+  command's code is read from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N", the form
+  in its docs' example); any other text leaves it unknown. Qoder runs a project's hooks only in a folder it trusts.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Junie** (N3, `--agent junie`, JetBrains' command-line agent, early access): hooks on `UserPromptSubmit`,
+  `PreToolUse`, `PostToolUse`, `Stop` and `StopFailure` in your user file, `~/.junie/config.json`, since Junie ignores
+  the hooks in a project's `.junie/config.json` by default; they run in every Junie session, in every project, and a
+  plain `orunmila uninstall` in one project leaves them (`orunmila uninstall --agent junie` takes them out). Group
+  layout, timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. Junie gives a
+  command's real exit code (`tool_response.exit_code`; none after a timeout, so unknown there). Only its prompt's payload
+  names the session, so its tool and Stop events take the last prompt's session for their folder. `apply_patch`'s files
+  are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
+  `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
+  session.
+- **GitHub Copilot** (C1, `--agent copilot`, its command-line tool): hooks on
+  `userPromptSubmitted`, `preToolUse`, `postToolUse`, `postToolUseFailure` and `agentStop` in Orunmila's own file,
+  `.github/hooks/orunmila.json` (`--global`: `~/.copilot/hooks/orunmila.json`), in Copilot's own layout: one entry per
+  hook with the same command for `bash` and `powershell`, `timeoutSec`, a matcher on `preToolUse` only. A user's
+  entries in that file are kept. No exit code is given: `postToolUseFailure`'s `error`, or a `toolResult` that is not
+  `success`, is a failure, and a run with no code proves no pass. `agentStop` has no final text (only a transcript path, in a
+  format not stated), so the claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable a hook could
+  tell it by: where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice (named, not fixed).
+  Copilot denies the tool call when a `preToolUse` command hook crashes or exits non-zero (a timeout lets it through),
+  so the file is kept out of commits (it names this machine's Orunmila folder), and `orunmila uninstall --agent copilot`
+  comes before removing Orunmila. Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Grok Build (terminal)** (C1, `--agent grok-build`, Grok Build's terminal UI): hooks on `UserPromptSubmit`,
+  `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure` in `.grok/hooks/orunmila.json`
+  (`--global`: `~/.grok/hooks/orunmila.json`), group layout, seconds, no tool matcher (Grok's own tool names are not
+  stated), no hook prints anything. Project hooks run once the folder is trusted (`/hooks-trust`). No exit code,
+  final text or transcript is stated: `PostToolUseFailure` is a failure, a run with no code proves no pass, the claim
+  is empty and unconfirmed, and a turn ended by `StopFailure` says so. Grok Build also runs `.claude/settings.json`'s
+  and `.cursor/hooks.json`'s hooks; it sets `GROK_WORKSPACE_ROOT` in every hook, so where it has Orunmila's own hooks,
+  Orunmila's Claude Code and Cursor hooks step aside while it runs them and a turn is recorded once. Its Agents
+  Window reads `.cursor/hooks.json`, the `cursor` adapter's file. Experimental: tested against a simulation of its
+  documentation, not yet a real session.
+- **Augment (Auggie)** (N6, `--agent augment`, Augment's command-line agent): hooks on `PromptSubmit`, `PreToolUse`,
+  `PostToolUse` and `Stop` under `hooks` in `.augment/settings.json` (`--global`: `~/.augment/settings.json`), group
+  layout, timeouts in milliseconds, an anchored write matcher, no hook prints anything. Install asks Stop's group for
+  the turn's final text (`metadata: { includeConversationData: true }`), which is the claim. The session is
+  `conversation_id`; the tool's result is read from the payload's top level. No exit code is given: `tool_is_error`
+  is a failure, with its `tool_error`, and a run with no code proves no pass. A turn whose `agent_stop_cause` names an
+  error ends `stop_failure`, an interrupted one `interrupt`. Both 1.x's tool names and the earlier ones are read.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Devin** (N5, `--agent devin`, Devin's command-line tool): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`
+  and `Stop` under `hooks` in `.devin/config.json` (`--global`: `~/.config/devin/config.json`), group layout, timeouts
+  in seconds, an anchored write matcher (Devin's is an unanchored regular expression), no hook prints anything. No exit
+  code is given: `success: false` is a failure, with its error, and a run with no code proves no pass. No payload
+  carries the final text or a transcript, so the claim is empty and unconfirmed. Devin also runs the hooks in
+  `.claude/settings.json`: where Orunmila's Claude Code hooks are there and Devin has Orunmila's own hooks, the Claude
+  Code ones step aside while Devin runs them (it sets `DEVIN_PROJECT_DIR`), so a Devin turn is recorded once, as
+  Devin's. The Closeout Gate's and the intake's Claude Code hooks are not told apart yet. Experimental: tested against
+  a simulation of its documentation, not yet a real session.
+- **Factory Droid** (N4, `--agent factory`, Factory's command-line agent): hooks on `UserPromptSubmit`, `PreToolUse`,
+  `PostToolUse` and `Stop` under `hooks` in `.factory/settings.json`, group layout, timeouts in seconds, no hook prints
+  anything. Not in `.factory/hooks.json`, where Droid's `/hooks` saves: an event defined there replaces the same event
+  in `settings.json`, so Orunmila's would switch a user's own off. The other way round, install names each of Orunmila's
+  events that `hooks.json` defines and exits 1. Droid's tool names (`Create`, `Edit`, `ApplyPatch`, `Execute`, `LS`,
+  `FetchUrl`) are read. A call that ends in an error fires no `PostToolUse`, so a failing command is not seen by the
+  hooks, and a command that is seen passed. Stop carries no final text: the claim is the transcript's, unconfirmed.
+  Droid runs a project's hooks once the folder is trusted. Experimental: tested against a simulation of its
+  documentation, not yet a real session.
+- **`orunmila install --agent <id>` no longer writes over a hooks file it cannot read** (N3). A Codex, Gemini CLI,
+  Qwen Code, Qoder, Cursor, Antigravity or generic hooks file (and, new in this release, the other agents' files) holding a comment or a trailing comma was replaced
+  whole by Orunmila's hooks, the user's settings lost. Install now leaves such a file exactly as it is, says so, and
+  exits 1; an empty file is written as before.
+- **What the cold verify of N1 and AS4b found** (N1b): a Qwen Code `notebook_edit` is a file write, snapshotted
+  before it runs (before, a generic tool call); a Qwen turn that ends on an API error or a loop_detected stop closes on
+  `StopFailure`, which runs instead of `Stop` (before, it never closed), with `ended_by: "stop_failure"` and its claim
+  from the transcript, unconfirmed; the ask is `submitted_prompt`, the text the user typed, when Qwen Code gives it.
+  The laws' "exit unknown" is held at each of their three findings, not only in its helper.
+- **What the cold verify of N2 and N1b found** (N2b): the Qoder IDE's `edit_file` and `delete_file`, which have no
+  Claude-style name, are snapshotted before they run and recorded as file writes (before, `edit_file` showed the whole
+  file as new and `delete_file` was a generic tool call), and its `search_web` and `fetch_content` are network calls.
+  A Qoder turn that ends on an error closes on `StopFailure` (`ended_by: "stop_failure"`, with `error_type`, `error`
+  and `error_details`); were Qoder to fire Stop too for that ending, the turn still ends once. A `success: true` in a
+  Qoder tool's response is no longer taken for exit code 0.
+- **What the cold checks of N2b and N4-N6 found** (FV): Orunmila's Claude Code and Cursor hooks step aside for Devin
+  or Grok Build only where that agent runs them: its variable names a folder that exists, the hook runs in it or below
+  it, and the agent is one documented to run those files (before, the variable set to anything, with Devin's hooks
+  installed with `--global`, made every hook of every other agent record nothing, wherever it ran). A Qoder Stop after
+  the Stop that closed a turn, or a StopFailure after a StopFailure, is recorded as its own ending; only an ending of
+  the other kind is taken for the same one (before, a second ending with the same text was dropped, and a second
+  error was lost). D2's stub rule no longer grades a short function that branches or loops, or a file that declares
+  nothing, as a stub, and finds a one-line empty or stub declaration. `install --agent factory` no longer names a
+  `hooks.json` event whose entry already runs Orunmila's hook, and `uninstall --agent factory` names Orunmila's hooks
+  left in `hooks.json` and exits 1 (Orunmila never writes that file). An Auggie write whose payload gives no folder
+  and a workspace root that is not a string is recorded against the hook's folder (before, it was dropped).
+- **What the cold check of C1 and FV found** (FV2): a relative `DEVIN_PROJECT_DIR` or `GROK_WORKSPACE_ROOT` (`.`,
+  `..`) or the root names no project, so Orunmila's hooks record (before FV2, `.` with a global Devin install made every
+  Claude Code turn record nothing). After a Qoder Stop and the StopFailure paired with it, a further ending is its own.
+  D2: a call that passes an empty callback (`server.listen(3000, () => {`) is not a declaration; `def f(x: int): pass`,
+  a stub body with a comment at its end, an empty body holding a comment and C#'s `NotImplementedException` are stubs.
+  `install --agent copilot` says the file names this machine's Orunmila folder, to be kept out of commits (Copilot's
+  cloud coding agent cannot run it), leaves a file whose `version` is not 1 as it is (Copilot rejects it), exit 1, and
+  names `disableAllHooks`, exit 1.
+- **A stub written where the file's earlier content is unknown is graded `partial` again** (N2b, D2). An Antigravity
+  `write_file` (`before_unknown`) shows the whole file, so since AS3b no such write was graded a stub. Now the file
+  itself is graded, strictly: a file of ten or fewer lines of code that declares something (a function, method, class
+  or arrow function) and holds nothing but stub bodies, closing brackets and declarations that open their body, or a
+  whole declaration on one line whose body is empty or a stub body, makes the claim on it `partial`, marked
+  `stub-before-unknown`. A line that branches or loops is logic, and a file that declares nothing (`{}`, a config
+  call, a declared value) is not a stub. A file of comments alone is one when a comment says it is not done.
+  For every agent, `throw new Error('not implemented')`, `raise NotImplementedError`, `todo!()` and `unimplemented!()`
+  are stub bodies now, as `return null` and `pass` are.
+- **An imitation of each agent, built from its documentation** (AD2, `test/agent-sim/`): it installs, reads the hooks
+  file the agent reads, plays one turn with the documented payloads, and checks what Orunmila recorded. Each fact is
+  marked documented or assumed. Passing shows Orunmila matches the docs, not that the agent does: each adapter it
+  plays apart from Cursor (Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot, Grok
+  Build) is still experimental, not yet run on a real session. If you use one of these agents, a first real run is the
+  help that matters most: would you run it once in a small test project (not under a temp folder such as /tmp: Orunmila does not grade files there) and open an issue with what Orunmila recorded (its
+  shape, not your code)? Your name goes in the release notes.
 
 ### Changed
 

@@ -150,15 +150,49 @@ it("DOC6: docs/START.md has each part the brief asks for, the README's first tab
 
 it("DOC6 (lines 727-732): the support table is the same in START.md, the README and the guide, and says what src/capture/support.js says", () => {
   const { supportOf } = require('../src/capture/support');
-  const rows = (text) => text.split('\n').filter((l) => /^\| (Claude Code|Cursor|Gemini CLI, Codex, Continue, Antigravity, Generic|Aider|Windsurf) \| [A-Z]/.test(l));
+  // AD3, AS4 (2026-12-07): the rows as the agent adapters round left them; the simulated agents' row grows with the
+  // round (N1 on), and DOC7 below holds it to the registry.
+  const rows = (text) => text.split('\n').filter((l) => /^\| (Claude Code|Cursor|Codex, [^|]+|Generic|Aider, Continue|Windsurf) \| [A-Z]/.test(l));
   const start = rows(read('docs/START.md'));
-  assert.strictEqual(start.length, 5);
+  assert.strictEqual(start.length, 6);
   assert.deepStrictEqual(rows(read('README.md')), start);
   assert.ok(start.every((r) => read('docs/GUIDE.md').includes(r)));
   assert.strictEqual(supportOf('claude-code').status, 'supported');
   // CU2: Cursor's row from test 49's result, the same limits the report's source states; CG1 (LD394): its gate.
   for (const w of ['tested on real sessions', "Cursor's command-line agent", 'test 49', 'the Closeout Gate, whose block arrives as an automatic follow-up message', 'not yet run there']) assert.ok(start[1].includes(w) && supportOf('cursor').words.includes(w), `Cursor row: ${w}`);
-  assert.ok(start[3].includes('sentinel only') && start[4].includes('No adapter exists'));
+  assert.ok(start[2].includes('tested against a simulation built from each one\'s hook documentation') && start[2].includes('not yet run on a real session'));
+  assert.ok(start[4].includes('sentinel only') && start[5].includes('No adapter exists'));
+});
+
+// DOC7 (agent adapters round, N1, 2026-12-07): adding Qwen Code passed every suite before any document named it. One
+// copy of the list of agents (the registry), and the docs held to it: each adapter is in START's support table under its
+// label, and in the guide's per-agent table under its id, each table's status words matching support.js.
+it('DOC7 (N1): every adapter in the registry is in the support table by its label and in the guide\'s per-agent table by its id', () => {
+  const { listAgents } = require('../src/capture/agents');
+  const { supportOf } = require('../src/capture/support');
+  // N1b (Fable's check): each table's own rows, from its header to its end, never another table's.
+  const tableAfter = (lines, header) => {
+    const at = lines.indexOf(header);
+    assert.ok(at !== -1, `a table headed ${header}`);
+    const rows = [];
+    for (let i = at + 2; i < lines.length && lines[i].startsWith('|'); i++) rows.push(lines[i]);
+    return rows;
+  };
+  const support = tableAfter(read('docs/START.md').split('\n'), '| Agent | Support |');
+  const perAgent = tableAfter(read('docs/GUIDE.md').split('\n'), '| Agent | `--agent` id | Stain Map | Closeout Gate | Config written | Notes |');
+  const labelsIn = (row) => row.split('|')[1].trim().split(', ');
+  const missing = [];
+  for (const { id, label } of listAgents()) {
+    const name = id === 'generic' ? 'Generic' : label;
+    const row = support.find((r) => labelsIn(r).includes(name));
+    const words = row ? row.split('|')[2].trim() : '';
+    if (!row) missing.push(`START support table: ${name}`);
+    else if (supportOf(id).status === 'experimental' && !words.startsWith('Experimental')) missing.push(`START: ${name} is experimental in support.js`);
+    else if (supportOf(id).status === 'supported' && !/^(Fully supported|Supported)\b/.test(words)) missing.push(`START: ${name} is supported in support.js`);
+    // The id cell opens with the id in backticks ("`claude-code` (default)").
+    if (!perAgent.some((l) => l.split('|')[2] && l.split('|')[2].trim().startsWith(`\`${id}\``))) missing.push(`guide per-agent table: \`${id}\``);
+  }
+  assert.deepStrictEqual(missing, []);
 });
 
 it("SW4 (the close-out's sweep): the help names both agents the Closeout Gate runs for", () => {

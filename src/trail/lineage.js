@@ -125,6 +125,8 @@ function lineageForTurn(turnEvents) {
     if (e.read_kind) trailEntry.read_kind = e.read_kind;
     if (e.output_path) trailEntry.output_path = e.output_path;
     if (e.diff) trailEntry.diff_volume = diffVolume(e.diff);
+    // AS4b: a write whose before-state capture could not tell (Antigravity) says so wherever its lines are counted.
+    if (e.before_unknown === true) trailEntry.before_unknown = true;
     if (typeof e.exit_code === 'number') trailEntry.exit_code = e.exit_code;
     // Who actually made the touch: a sub-agent (Task/sidechain) when present,
     // else the main thread. Absent on main-thread events, so they read clean.

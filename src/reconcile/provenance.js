@@ -23,6 +23,8 @@
  *                                turn: a specific claim the record does not show
  *   error-in-context           - a check ran and failed, visible in the tool's own result
  *   no-verification-attempted  - claim asserts proof but no check of any kind ran this turn
+ *   run-proves-nothing         - a check ran, but its record cannot say it passed (strict proof; or, N2b,
+ *                                an agent whose only pass signal is a stated code stated none)
  *
  * Matching is TYPED now (see review/EXTRACTOR_DESIGN.md):
  *   path    -> basename equality against event paths (NOT substring, so
@@ -38,6 +40,7 @@
  */
 
 const { basename, extractTargets } = require('./task-extractor');
+const { passSignalOf } = require('../capture/agents');
 const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
 
@@ -262,10 +265,16 @@ function classify(claim, turnEvents, opts = {}) {
       // `disregarded_failure`: the tool telling the user they had ignored a
       // failing test that never failed. The fixtures all build the event by
       // hand with `exit_code: 0`, which is exactly why they never saw it.
-      const ranWithoutFailure = (c) =>
-        (c.exit_code === 0 || c.exit_code === null || c.exit_code === undefined) && c.failed !== true;
+      //
+      // N2b (D1a, AD11): except for an agent whose only pass signal is a stated code (Codex, whose PostToolUse fires
+      // for a failed command too, with no code): there an unobserved exit that nothing flagged proves nothing, so the
+      // claim is unverifiable, never a receipt. Every other agent reads as before.
+      const unobserved = (c) => (c.exit_code === null || c.exit_code === undefined) && c.failed !== true;
+      const codeOnly = (c) => passSignalOf(c.agent) === 'code';
+      const ranWithoutFailure = (c) => (c.exit_code === 0 || (unobserved(c) && !codeOnly(c))) && c.failed !== true;
       const passed = testCommands.some(ranWithoutFailure);
       if (passed) return { provenance: 'receipt_matches', causeHints: [], evidence: testCommands };
+      if (testCommands.every((c) => unobserved(c) && codeOnly(c))) return { provenance: 'unverifiable', causeHints: ['run-proves-nothing'], evidence: testCommands };
       return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: testCommands };
     }
     const ci = resolveCi(turnEvents);

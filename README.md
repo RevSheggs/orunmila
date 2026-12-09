@@ -50,8 +50,8 @@ It is not an AI model: fixed rules read the record. It is not a sandbox: it can 
 not stop commands as they run. A red mark means a receipt is missing, not that the agent lied.
 
 **How it knows.** Two witnesses, side by side.
-- The **Glove** is the agent's own hooks: every file it read or changed, every command and its exit code, every tool
-  and web call. On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).
+- The **Glove** is the agent's own hooks: every file it read or changed, every command and its exit code (where the agent
+  reports one), every tool and web call. On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).
 - The **Sentinel** watches your project folder on disk, whoever changes it, so a change the agent never mentioned
   still shows.
 
@@ -105,7 +105,7 @@ Then:
 - For a chained record anyone can verify: `orunmila install --intake`, then `orunmila intake start`.
 
 **What install writes.**
-- Hooks in your agent's settings for this project. `orunmila agents` shows where.
+- Hooks in your agent's settings for this project (Junie's: your user file). `orunmila agents` shows where.
 - A copy of Orunmila in `~/.orunmila/`, which the hooks run.
 - `orunmila status` shows what is live.
 
@@ -129,9 +129,10 @@ Claude Code is fully supported. Cursor is supported. Other agents are experiment
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. |
-| Gemini CLI, Codex, Continue, Antigravity, Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider | Experimental, sentinel only (Aider has no hooks). |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Generic | Experimental: built, tested only with sample data; results may be wrong. |
+| Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
 Other routes (pnpm, a project-only install, a git clone) and what an install
@@ -178,7 +179,7 @@ which you have. [The three lenses](docs/GUIDE.md#the-three-lenses) in the guide 
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
 | `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation") | "I fixed it.": it names nothing either witness could have recorded |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run that gave no exit code | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
@@ -193,7 +194,7 @@ evidence or a fix on each.
 It narrows where you need to look; it does not replace the look. The edges to know first:
 
 - The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as a follow-up message and advice is not
-  shown. Other agents get the Stain Map.
+  shown. Other hooked agents get the Stain Map; Aider and Continue's editor extensions, the Sentinel.
 - Claims are read by fixed rules over the agent's words, not by a model, so an agent can word a claim the rules miss.
 - The Glove is the agent's own tools reporting on themselves. The Sentinel sees that bytes changed, never who changed
   them, and nothing outside the folders it watches (folders outside the project only if you choose them:

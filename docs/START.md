@@ -198,7 +198,8 @@ Everything stays on your machine, readable only by your account.
 
 **To stop recording,** `orunmila uninstall` takes Orunmila's own hooks out of the
 project's agent settings and names each one it removed, from the agent's next
-session; your other hooks and settings stay. The recorded data stays too, until `orunmila log delete` (it lists
+session; your other hooks and settings stay. Junie's hooks are in your user file: `orunmila uninstall --agent junie`
+takes them out. The recorded data stays too, until `orunmila log delete` (it lists
 what it would delete, then deletes with `--yes`).
 
 **Secrets.** Known secret formats (API keys, tokens, private keys, passwords in
@@ -213,9 +214,10 @@ your `.env` values and names where each one is, never the value.
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. |
-| Gemini CLI, Codex, Continue, Antigravity, Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider | Experimental, sentinel only (Aider has no hooks). |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Generic | Experimental: built, tested only with sample data; results may be wrong. |
+| Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
 An experimental adapter's session says so on the first line of `orunmila report`.

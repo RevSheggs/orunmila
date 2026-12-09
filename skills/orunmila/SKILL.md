@@ -7,7 +7,7 @@ license: Apache-2.0
 # Audit what an agent actually did
 
 Orunmila captures every file write (with a real diff), every command (with its
-exit code), and every tool call — then reconciles the agent's own account of
+exit code, where the agent reports one), and every tool call — then reconciles the agent's own account of
 what it did against that evidence. Free, Apache 2.0, runs entirely locally, no API key.
 
 ## What the user gets
@@ -20,7 +20,7 @@ A report sorting every claim into one of these, each backed by evidence:
 | `partial` | touched, but the diff is scaffolding only — stub, no real logic |
 | `phantom` | claimed, zero matching tool call anywhere in the turn |
 | `phantom_verification` | claimed "tested/works/passes" with no passing command behind it |
-| `unverifiable` | too vague to check ("added some basic validation") |
+| `unverifiable` | too vague to check ("added some basic validation"), or backed only by a run that gave no exit code |
 | `undisclosed` | a file changed that no claim and no part of the ask covers |
 | `silently_dropped` | part of the original ask has no evidence and was never mentioned again |
 | `untracked_write` | a real disk change no tool call accounts for |
@@ -39,7 +39,13 @@ agent stopped mentioning — the more common and harder-to-spot gap).
    npx orunmila install
    ```
    Add `--global` for every project instead of just this one. For a non-Claude
-   agent, add `--agent <id>` — run `npx orunmila agents` to list them.
+   agent, add `--agent <id>` — run `npx orunmila agents` to list them, each with
+   how far it is supported. Cursor is tested on real sessions; Codex, Gemini CLI,
+   Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot and Grok Build were built from their
+   hook docs and tested against a simulation of them, not yet a real session, so say so (Junie's
+   hooks go in the user's `~/.junie/config.json`, for every project); Aider and Continue have
+   no hooks Orunmila installs into, and `npx orunmila watch-fs` records their file
+   changes.
 3. **Tell the user to start a new session.** Hooks load at session start, so a
    running session will not pick this up. Skipping this is the single most
    common reason someone reports "it isn't working".

@@ -391,7 +391,7 @@ evidence from the session, not vibes:
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
 | `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation") | "I fixed it.": it names nothing either witness could have recorded |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run that gave no exit code | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
@@ -918,22 +918,35 @@ How far each is supported, stated plainly:
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. |
-| Gemini CLI, Codex, Continue, Antigravity, Generic | Experimental: built, tested only with sample data; results may be wrong. |
-| Aider | Experimental, sentinel only (Aider has no hooks). |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session. |
+| Generic | Experimental: built, tested only with sample data; results may be wrong. |
+| Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
-An experimental adapter's session says so on the first line of `orunmila report`.
+An experimental adapter's session says so on the first line of `orunmila report`. If you use one of the experimental
+agents, a first real run is the help that matters most: would you run it once in a small test project (not under a temp folder such as /tmp: Orunmila does not grade files there) and open an issue
+with what Orunmila recorded (its shape, not your code)? Your name goes in the release notes.
+
 What each adapter writes and where:
 
 | Agent | `--agent` id | Stain Map | Closeout Gate | Config written | Notes |
 |---|---|---|---|---|---|
 | Claude Code | `claude-code` (default) | ✅ | ✅ | `.claude/settings.json` | Richest hook surface; the original target |
-| Antigravity | `antigravity` | ✅ | — | `.agents/hooks.json` | Google's agent-first IDE; nested `toolCall` payload mapped automatically |
-| Cursor | `cursor` | ✅ | ✅ (a block arrives as a follow-up message) | `.cursor/hooks.json` | Cursor's own tool names (`Read`, `Write`, `Grep`, `Shell`) mapped automatically, as measured in test 49 |
-| Aider | `aider` | ✅ | — | `.aider/hooks.json` | No native hooks — pair with `watch-fs` (disk sentinel) |
-| Codex CLI | `codex` | ✅ | — | `.codex/hooks.json` | `apply_patch` / exec mapped automatically |
-| Continue | `continue` | ✅ | — | `.continue/hooks.json` | VS Code / JetBrains |
+| Cursor (now named Grok Build) | `cursor` | ✅ | ✅ (a block arrives as a follow-up message) | `.cursor/hooks.json` | Cursor's own tool names (`Read`, `Write`, `Grep`, `Shell`) mapped automatically, as measured in test 49 |
+| Codex | `codex` | ✅ | — | `.codex/hooks.json` (trust it in Codex with `/hooks`) | Each file an `apply_patch` touches is its own write. Codex's hook payload gives a command's output, not its exit code, so the code reads unknown, and a test run with no code stated proves nothing: a "tests pass" claim on it is unverifiable |
+| Gemini CLI | `gemini-cli` | ✅ | — | `.gemini/settings.json` | A turn runs from BeforeAgent to AfterAgent; the final answer is AfterAgent's `prompt_response`. No exit code is given: a run with no code proves no pass |
+| Antigravity | `antigravity` | ✅ | — | `.agents/hooks.json` | Google's agent (App, CLI, IDE). No pre-tool hook, since its PreToolUse requires a decision: an `edit_file`'s before-state comes from the edit, and a write whose before-state cannot be told is marked so: a `write_file` or a deletion shows the whole file, a failed edit no change; such a file that is wholly a stub of ten lines of code or fewer is graded partial (`stub-before-unknown`). A failed command is flagged, with no exit code, and a run with no code proves no pass; the claim comes from the transcript, marked unconfirmed |
+| Qwen Code | `qwen-code` | ✅ | — | `.qwen/settings.json` (approve it when Qwen Code asks) | Claude Code's hook shape; the final answer is Stop's `last_assistant_message`, and a turn that ends on an API error closes on `StopFailure` (its claim from the transcript, unconfirmed). The hooks docs give no exit-code field: a code is read from an `Exit Code: N` line of the result, else unknown, and a run with no code proves no pass; a failed call is flagged. `notebook_edit` is a write |
+| Qoder | `qoder` | ✅ | — | `.qoder/settings.json` (its command-line tool and its IDE both read it; trust the folder when Qoder asks, and restart the IDE) | Claude Code's hook shape and tool names; the IDE's own tool names (`search_replace`, `edit_file`, `delete_file`, `grep_code`, `run_in_terminal`, `search_web`, `fetch_content`) are read too. A failed command's code comes from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N"); any other text leaves it unknown, and a passing command states none (its hook fires only on success, so it passed). A turn that ends on an error closes on `StopFailure` |
+| Junie | `junie` | ✅ | — | `~/.junie/config.json`, your user file, for every project (Junie ignores a project's `.junie/config.json` hooks by default; `orunmila uninstall --agent junie` takes them out) | JetBrains' command-line agent. Claude Code's hook shape and tool names; a command's real exit code (`tool_response.exit_code`; none after a timeout). Only the prompt's payload names the session, so tool and Stop events take the last prompt's session for their folder. `apply_patch` names its files in its patch. A turn that ends on an API error closes on `StopFailure`, its claim unconfirmed |
+| Factory Droid | `factory` | ✅ | — | `.factory/settings.json`'s `hooks` (trust the folder when Droid asks). Not `.factory/hooks.json`, whose events replace the same events in `settings.json`: install names any of Orunmila's events defined there, with exit 1 | Factory's command-line agent. Claude Code's hook shape, Droid's own tool names (`Create`, `Edit`, `ApplyPatch`, `Execute`). A call that ends in an error fires no `PostToolUse`, so a failing command is not seen by the hooks and a command that is seen passed. Stop carries no final text: the claim comes from the transcript, unconfirmed |
+| Devin | `devin` | ✅ | — | `.devin/config.json`'s `hooks` (`--global`: `~/.config/devin/config.json`) | Devin's command-line tool (Windsurf's hooks page points to it). Claude Code's hook shape, lowercase tool names (`write`, `edit`, `apply_patch`, `exec`). No exit code is given: a failure is `success: false`, and a run with no code proves no pass. No payload carries the final text or a transcript, so a turn's claim is empty and unconfirmed. Devin also runs `.claude/settings.json`'s hooks: Orunmila's Claude Code hooks there step aside while Devin runs them, where Devin has Orunmila's own hooks, so a turn is recorded once |
+| Augment (Auggie) | `augment` | ✅ | — | `.augment/settings.json` (`--global`: `~/.augment/settings.json`) | Augment's command-line agent. Claude Code's hook shape with its own names: `PromptSubmit` for the prompt, `conversation_id` for the session, timeouts in milliseconds, the tool's result at the payload's top level. Install asks Stop's group for the final text (`metadata.includeConversationData`), which is the claim. No exit code is given: a failure is `tool_is_error`, and a run with no code proves no pass. Tool names of 1.x (`write`, `edit`, `bash`) and earlier (`save-file`, `str-replace-editor`, `remove-files`, `launch-process`) are read |
+| GitHub Copilot | `copilot` | ✅ | — | `.github/hooks/orunmila.json` (`--global`: `~/.copilot/hooks/orunmila.json`) | Copilot's command-line tool. The file names this machine's Orunmila folder, so keep it out of the repository's commits: Copilot's cloud coding agent (which reads only `.github/hooks/`) and a teammate's clone cannot run it. Copilot denies the tool call when a `preToolUse` command hook crashes or exits non-zero (a timeout lets it through; its hooks reference, 2026-12-07), so a copy of this file where Orunmila's folder does not exist stops every edit and new file there. Before you remove Orunmila, run `orunmila uninstall --agent copilot`. Install leaves a file whose `version` is not 1 as it is (Copilot rejects it) and names `disableAllHooks`. Its own hook shape: one entry per hook, `bash` and `powershell` commands, `timeoutSec`; camelCase events and payloads (`toolName`, `toolArgs`, `toolResult`). No exit code is given: a failure is `postToolUseFailure` or a result that is not `success`, and a run with no code proves no pass. `agentStop` carries no final text, only a transcript path in a format not stated, so a turn's claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable to tell it by, so where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice, once as Claude Code's |
+| Grok Build (terminal) | `grok-build` | ✅ | — | `.grok/hooks/orunmila.json` (`--global`: `~/.grok/hooks/orunmila.json`) | Grok Build's terminal UI (its editor's agent is the `cursor` row). Claude Code's group shape, camelCase payloads (`hookEventName`, `sessionId`, `toolName`, `toolInput`). Project hooks run once the folder is trusted (`/hooks-trust`). No exit code, final text or transcript is stated: a failure is `PostToolUseFailure`, a run with no code proves no pass, and a turn's claim is empty and unconfirmed. Grok Build also runs `.claude/settings.json`'s and `.cursor/hooks.json`'s hooks: Orunmila's there step aside while Grok Build runs them (it sets `GROK_WORKSPACE_ROOT`), where Grok Build has Orunmila's own hooks, so a turn is recorded once |
+| Aider | `aider` | sentinel only | — | none | No hooks: `orunmila watch-fs` records its file changes |
+| Continue | `continue` | sentinel only | — | none | Its editor extensions have no hooks in its docs (2026-12-07): `orunmila watch-fs` records its file changes. Its command-line tool (cn) has hooks in Claude Code's shape in its source and reads Claude Code's hook files, so `orunmila install` (for Claude Code) may record cn sessions, stamped `claude-code`; not yet run |
 | Generic | `generic` | ✅ | — | `.orunmila/agent-hooks.json` | Any agent that can run a command per event with JSON on stdin |
 
 The **Closeout Gate runs for `claude-code` and `cursor`**: it needs a hook that
@@ -941,8 +954,9 @@ can answer the end of a turn. Claude Code's Stop hook can refuse the turn and
 hand the agent a note. Cursor's stop hook can only submit a follow-up message,
 so in Cursor (`orunmila install --agent cursor --with-gate`) a block arrives as
 an automatic message the agent then answers, at most twice per prompt, and
-advice is not shown (it stays in the gate's record). Every other agent gets the
-Stain Map: full capture, full reconciliation, full reports.
+advice is not shown (it stays in the gate's record). Every other agent with
+hooks gets the Stain Map, as far as its hooks report (the Notes column); Aider
+and Continue's editor extensions get the Sentinel alone.
 
 All agents write the **same** `~/.orunmila/events.jsonl`. The stain model, the
 glove, and the HTML report never know or care which agent produced an event.
@@ -1207,12 +1221,12 @@ for the metric definitions and `corpus/README.md` for the task format.
 
 ## Architecture: how agent-agnostic works
 
-There are exactly three agent-specific things at the capture seam, and all of
-them live in one file, `src/capture/agents.js`:
+Three agent-specific things at the capture seam live in one file, `src/capture/agents.js`:
 
 1. **where the agent's hook config lives** (`.claude/`, `.cursor/`, …),
 2. **what the agent calls its hook events** (Claude's `PostToolUse` vs Cursor's
-   `postToolUse` and `afterAgentResponse` vs Codex's `after_tool`),
+   `postToolUse` and `afterAgentResponse` vs Gemini CLI's `AfterTool` and
+   `AfterAgent`), and what each may print,
 3. **how the agent names payload fields and tools** (`tool_name` vs `tool`,
    Claude's `Edit` vs Cursor's `Write` vs Codex's `apply_patch`).
 
@@ -1220,14 +1234,21 @@ Everything else — diffing, hashing, command sidecars, turn counting, lineage,
 reconciliation, rendering — is shared in `src/capture/core.js` and the modules
 downstream of it. A non-Claude agent's hook events all point at one tiny
 script, `src/capture/connector.js <agent> <phase>`, which loads the adapter and
-runs the shared core. **Adding an agent is a registry entry, not a code fork.**
+runs the shared core. **Adding an agent is mostly a registry entry, not a code fork.** A few agents
+needed more, still declared in their entry: Copilot's own install layout (`layout: 'entries'`), Factory's
+overriding `hooks.json` (`shadowedBy`), Junie's session carried from its prompt (`carrySession`), and the
+step-aside for agents that also run Claude Code's hooks (`readsHooksOf`, `senderEnv`, in `core.js`).
 
-To add an agent: add an entry to the `REGISTRY` in `src/capture/agents.js` (id,
-config path, its event names per lifecycle phase, and any tool names the
-defaults don't already cover), then `install --agent <id>`. The default tool and
-field accessors already understand most common naming conventions, so most
-agents need only the `id`, `config`, and `events`. PRs adding agents are exactly
-what this project wants.
+To add an agent: first write a spec of it in `test/agent-sim/specs/`, from its
+hook documentation alone, marking each fact documented or assumed (the Codex,
+Gemini CLI and Antigravity specs are examples). `node test/agent-sim.js` then
+plays one turn through Orunmila as the agent would and says what it got wrong.
+Then add an entry to the `REGISTRY` in `src/capture/agents.js` (id, config path,
+its event names per lifecycle phase, its file layout, and any tool names the
+defaults don't already cover) until the spec passes. The default tool and field
+accessors already understand most common naming conventions. A passing spec
+shows Orunmila matches the docs; a real session shows the agent does. PRs adding
+agents are exactly what this project wants.
 
 ## No AI judges the agent
 

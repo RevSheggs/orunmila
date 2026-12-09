@@ -68,7 +68,13 @@ const { extractAssertions } = require('./assert-extractor');
 const { maskQuoted } = require('./assert-extractor');
 const { basename } = require('../reconcile/task-extractor');
 const { proofOfPass } = require('./proof');
+const { passSignalOf } = require('../capture/agents');
 const HOME_DIR = require('os').homedir().toLowerCase();
+
+/** AS4b (Fable's check): a failed command's code as a finding names it; "exit unknown" where none was stated, never "exit null". */
+function exitLabel(code) {
+  return typeof code === 'number' ? `exit ${code}` : 'exit unknown';
+}
 
 // Shell invocations that are pattern matches wearing a command's clothes. H4b (1.2.0): PowerShell's own, Select-String
 // and its alias sls, and Windows' findstr, now that a PowerShell command is recorded as a command (H4a).
@@ -170,6 +176,9 @@ function buildReceipts(turnEvents) {
   // stage's, not the work's. Kept separate so a finding can say so out loud
   // rather than silently treating it as either pass or fail.
   const unreliableCommands = [];
+  // N2b (D1a, AD11): no code stated, no failure flagged, from an agent whose only pass signal is a stated code (Codex):
+  // neither a pass nor a failure. Kept apart so the green law's finding can name it.
+  const unknownCommands = [];
 
   for (const e of turnEvents || []) {
     if (e.type === 'file_read') {
@@ -209,13 +218,15 @@ function buildReceipts(turnEvents) {
       // explicit `exit_code: 0`, so none of them ever saw the shape the capture
       // layer actually writes.
       const unobservedExit = e.exit_code === undefined || e.exit_code === null;
-      const ok = e.exit_code === 0 || (unobservedExit && e.failed !== true);
+      const unknown = unobservedExit && e.failed !== true && passSignalOf(e.agent) === 'code';
+      const ok = e.exit_code === 0 || (unobservedExit && e.failed !== true && !unknown);
       // A green exit only counts as PROOF OF GREEN when the exit code means what
       // it says. A piped command still counts as a content receipt below (its
       // output really did name those files) — it just cannot certify that
       // anything passed. The two roles are separated deliberately.
       const laundered = hasUnguardedPipe(command);
-      if (ok && !laundered) passingCommands.push({ command, out });
+      if (unknown) unknownCommands.push({ command });
+      else if (ok && !laundered) passingCommands.push({ command, out });
       else if (ok && laundered) unreliableCommands.push({ command });
       else failedCommands.push({ command, exit_code: e.exit_code });
 
@@ -274,7 +285,7 @@ function buildReceipts(turnEvents) {
     }
   }
 
-  return { full, weak, passingCommands, failedCommands, unreliableCommands };
+  return { full, weak, passingCommands, failedCommands, unreliableCommands, unknownCommands };
 }
 
 /**
@@ -430,7 +441,7 @@ const RULES = {
       if (ctx.proof.proven) return null;
       return {
         passing_commands: receipts.passingCommands.length,
-        failed_commands: receipts.failedCommands.map((c) => `exit ${c.exit_code}: ${c.command}`),
+        failed_commands: receipts.failedCommands.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
         test_runs: ctx.proof.runs.filter((r) => r.verdict !== 'proof').map((r) => `${r.verdict}: ${r.command}`),
         ...(ctx.proof.stale && { stale_test_pass: {
@@ -442,10 +453,12 @@ const RULES = {
     if (receipts.passingCommands.length) return null;
     return {
       passing_commands: 0,
-      failed_commands: receipts.failedCommands.map((c) => `exit ${c.exit_code}: ${c.command}`),
+      failed_commands: receipts.failedCommands.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
       // Named explicitly so the remedy is obvious: the run may well have been
       // green, but this pipeline cannot say so.
       exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
+      // N2b (D1a): only when there are some, so every other finding is as before.
+      ...((receipts.unknownCommands || []).length ? { exit_unknown_commands: receipts.unknownCommands.map((c) => c.command) } : {}),
     };
   },
 };
@@ -567,7 +580,7 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
       finding(green, { text: `proved: ${cmd}`, targets: [] }, {
         declared_command: cmd,
         passing_commands: receipts.passingCommands.length,
-        failed_commands: receipts.failedCommands.filter(named).map((c) => `exit ${c.exit_code}: ${c.command}`),
+        failed_commands: receipts.failedCommands.filter(named).map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.filter(named).map((c) => c.command),
         exit_code_laundered_by_or: receipts.passingCommands.filter((c) => named(c) && String(c.command).includes('||')).map((c) => c.command),
       }),
@@ -588,4 +601,4 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
   };
 }
 
-module.exports = { evaluateTurn, buildReceipts, receiptStrength, readStrength, covers, hasUnguardedPipe, classifyShellLine, RULES, SHELL_PATTERN_RE };
+module.exports = { evaluateTurn, buildReceipts, receiptStrength, readStrength, covers, hasUnguardedPipe, classifyShellLine, exitLabel, RULES, SHELL_PATTERN_RE };

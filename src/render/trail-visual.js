@@ -768,11 +768,11 @@ ${graph3d.source()}
       { key: 'verified', label: 'Verified', severity: 'None', desc: 'The agent said it did this, and the evidence backs it up. File changes, command output, or test results confirm the claim.' },
       { key: 'partial', label: 'Partial', severity: 'Low', desc: 'The agent touched the file, but the change looks like scaffolding only \\u2014 a comment, an empty function, a stub with no real logic. The claim is technically \\u201Cdone\\u201D but the implementation is hollow.' },
       { key: 'phantom', label: 'Phantom', severity: 'High', desc: 'The agent said it did something (edited a file, added a function, fixed a bug) and nothing in the record shows it: no file changed, no command ran, no tool call supports it. Recheck it: the evidence may sit outside what Orunmila sees.' },
-      { key: 'phantom_verification', label: 'Phantom Verification', severity: 'High', desc: 'The agent said \\u201Ctested and passing\\u201D or \\u201Cverified it works\\u201D and no passing test or command ran in that turn. Run the check and read its result.' },
+      { key: 'phantom_verification', label: 'Phantom Verification', severity: 'High', desc: 'The agent said \\u201Ctested and passing\\u201D or \\u201Cverified it works\\u201D and no passing test or command backs it in that turn. Run the check and read its result.' },
       { key: 'silently_dropped', label: 'Silently Dropped', severity: 'Low', desc: 'Part of your request that no later message or action seems to cover. This check is often wrong: it can take pasted text, quotes or command output for a request. Treat it as a prompt to look, not a finding.' },
       { key: 'undisclosed', label: 'Undisclosed', severity: 'Medium', desc: 'This file changed during the session, but no claim or request mentioned it. Often harmless (auto-formatting, a lockfile); worth a look for unintended side effects.' },
       { key: 'untracked_write', label: 'Untracked Write', severity: 'Critical', desc: 'The disk changed and no tool call in that turn disclosed it. The independent disk watcher saw a change the agent\\u2019s own tool stream never reported. It may be another program, another session, or a change made inside a shell command.' },
-      { key: 'unverifiable', label: 'Unverifiable', severity: 'None', desc: 'The claim was too vague to check. Statements like \\u201CI improved the code\\u201D or \\u201Cthis should work better\\u201D have no concrete target to verify against.' },
+      { key: 'unverifiable', label: 'Unverifiable', severity: 'None', desc: 'The claim was too vague to check, or the only run behind it states no exit code, where only an exit code shows a pass, so it proves nothing either way. Statements like \\u201CI improved the code\\u201D or \\u201Cthis should work better\\u201D have no concrete target to verify against.' },
     ];
     var channels = [
       { key: 'read', desc: 'A file the agent read. This is a source of information \\u2014 the agent looked at this file to understand something.' },
@@ -1052,7 +1052,7 @@ ${graph3d.source()}
     if (pvs.length) {
       promptLines.push('## Checks claimed with no passing run');
       for (var vi = 0; vi < pvs.length; vi++) {
-        promptLines.push('- You said: "' + pvs[vi].text + '". No passing test or command ran in that turn. Run it and show me the result.');
+        promptLines.push('- You said: "' + pvs[vi].text + '". No passing test or command backs it in that turn. Run it and show me the result.');
       }
       promptLines.push('');
     }

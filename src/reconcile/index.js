@@ -108,6 +108,9 @@ function loadReport(sessionId, turnId) {
  * given: then it is called with (file, error) and that report is left out (F20: `watch` polls while the Stop hook
  * writes, so it can find a report half-written, and tries it again on its next tick).
  */
+// GS (1.2.0): turn files in their number order (t2 before t10), not as text; a name with no number sorts as text.
+const byTurnNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+
 function listSessionReports(sessionId, { onUnreadable } = {}) {
   const dir = path.join(dataDir(), 'reports', sessionId);
   if (!fs.existsSync(dir)) return [];
@@ -115,7 +118,7 @@ function listSessionReports(sessionId, { onUnreadable } = {}) {
   const files = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
-    .sort();
+    .sort(byTurnNumber);
   if (!onUnreadable) return files.map(read);
   const out = [];
   for (const f of files) {
@@ -128,4 +131,4 @@ function listSessionReports(sessionId, { onUnreadable } = {}) {
   return out;
 }
 
-module.exports = { reconcileAndPersist, loadReport, listSessionReports, reportPath };
+module.exports = { byTurnNumber, reconcileAndPersist, loadReport, listSessionReports, reportPath };

@@ -482,4 +482,22 @@ it('SPEC-NOTE: spec/correlating.md gives the join key, the verdicts a join never
   assert.ok(note.includes(quote), 'the note quotes it');
 });
 
+// GS (the 1.2.0 grid sweep, cell G3): the published formats said what was true while they were drafts, or carried the
+// project's own status words. Every description and $comment of every schema, and the format list, read now.
+it('GS: no schema calls its format unwritten, v1 unshipped, itself provisional or the single trustworthy record, or waits on a decision; the format list says what the verdict header holds', () => {
+  const stale = ['nothing writes or reads this format yet', 'Once v1 ships', "pending O's decision", 'Provisional (Phase', 'The single trustworthy record'];
+  const found = [];
+  const walk = (file, n) => {
+    if (!n || typeof n !== 'object') return;
+    for (const k of ['description', '$comment']) if (typeof n[k] === 'string') for (const w of stale) if (n[k].includes(w)) found.push(`${file}: ${w}`);
+    for (const v of Object.values(n)) walk(file, v);
+  };
+  const files = fs.readdirSync(SPEC).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 15, files.join(' '));
+  for (const f of files) walk(f, load(path.join(SPEC, f)));
+  assert.deepStrictEqual(found, []);
+  const row = fs.readFileSync(path.join(SPEC, 'README.md'), 'utf8').split('\n').find((l) => l.startsWith('| `verdict-header.schema.json` |'));
+  assert.ok(row && row.includes("the hash of the odù log's header it judges") && !row.includes('naming the odù log line it judged up to'), row);
+});
+
 runAll('spec');

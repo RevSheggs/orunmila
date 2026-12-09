@@ -58,7 +58,10 @@ const NOISE_LINE_RES = [
   /^\s*<task-notification>/, // wrapper tags we missed if unclosed
   /^\s*<\/task-notification>/,
   /^\s*\$\s+/, // shell prompt
-  /^\s*kalkufinancialdiary@/i, // hostname-prefixed shell paste
+  // A pasted shell prompt, by its shape and whoever's it is (GS, 1.2.0: this was one machine's user name): user@host,
+  // then bash's `:dir` or zsh's ` dir`, then the prompt sign. At most one word before the sign, so prose naming an
+  // address is kept.
+  /^\s*[\w.-]+@[\w.-]+(?::[^\s$#%]*|\s+[^\s$#%]+)?\s*[$%#](?:\s|$)/,
   /^\s*\d+\/\d+\s+suites?\s+passed/i,
   /^\s*GATE\s+(PASS|FAIL):/i,
 

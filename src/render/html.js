@@ -212,7 +212,7 @@ function renderTrailTurn(turn) {
     <summary>Turn ${esc(turn.turn_id)} &mdash; ${touches} touches across ${(turn.artifacts || []).length} artifacts</summary>
     ${ended ? `<p class="ended">${esc(ended)}</p>` : ''}
     ${turn.prompt ? `<div class="prompt">&ldquo;${esc(turn.prompt.slice(0, 240))}${turn.prompt.length > 240 ? '…' : ''}&rdquo;</div>` : ''}
-    <h4>Complete trail (every action, in order)</h4>
+    <h4>Recorded trail (every action its hooks recorded, in order)</h4>
     ${rows}
     ${edges ? `<h4>Lineage (turn-scoped, inferred &mdash; not proven data-flow)</h4>${edges}` : ''}
   </details>`;
@@ -222,7 +222,7 @@ function renderTrailSection(trail) {
   if (!trail || !trail.turns || !trail.turns.length) return '';
   const t = trail.totals || {};
   return `
-  <h2 class="trail-h">The glove &mdash; complete trail</h2>
+  <h2 class="trail-h">The glove &mdash; the recorded trail</h2>
   <p class="dim">Every contact the agent's hooks recorded, stained on contact: ${esc(t.touches || 0)} touches across ${esc(t.artifacts || 0)} artifacts in ${esc(t.turns || 0)} turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
   ${trail.turns.map(renderTrailTurn).join('\n')}
   `;
@@ -288,7 +288,8 @@ function renderSubtask(t) {
  */
 function endingNote(ended) {
   if (!ended) return '';
-  const from = ended.startsWith('Ended by an interrupt') ? ' Claude Code sends no final text on an interrupt, so the claim checked here is the last text the transcript held.' : '';
+  // GS (1.2.0): Augment's interrupt keeps its final text; Claude Code's sends none.
+  const from = ended.startsWith('Ended by an interrupt') ? ' Where the agent sends no final text on an interrupt (Claude Code), the claim checked here is the last text its transcript held.' : '';
   return `<p class="ended">${esc(ended)}.${from}</p>`;
 }
 

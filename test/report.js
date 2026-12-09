@@ -222,7 +222,7 @@ it('BB8: `orunmila report --verdicts` prints the report of a session folder, and
     const out = run('bin/orunmila.js', { args: ['report', '--verdicts', '--session', 'ses_replay_test'], env });
     assert.strictEqual(out.status, 0, out.stdout + out.stderr);
     assert.ok(out.stdout.startsWith('1 thing to look at'), out.stdout);
-    assert.ok(out.stdout.includes('judged now: this session has no verdict log'), out.stdout);
+    assert.ok(out.stdout.includes('judged now, for this report only: this session has no verdict log'), out.stdout);
     const file = path.join(base, 'r.html');
     const h = run('bin/orunmila.js', { args: ['report', '--verdicts', '--session', 'ses_replay_test', '--html', file], env });
     assert.strictEqual(h.status, 0, h.stdout + h.stderr);
@@ -358,6 +358,44 @@ it("CF5 (LD385): the report says how many of the transcript's tool calls have a 
   assert.ok(renderText(one({ transcript: 'read', calls: 12, unmarked: [] })).includes("Completeness: each of the 12 tool calls the agent's transcript shows since the session started has a mark in this record."));
   assert.ok(renderText(one({ transcript: 'none', calls: 0, unmarked: [] })).includes("Completeness: the agent's transcript was not found, so the record was not checked against it."));
   assert.ok(renderText(one({ transcript: 'too_large', calls: 0, unmarked: [] })).includes("Completeness: the agent's transcript is over 128 MiB, so the record was not checked against it."));
+});
+
+it('GS (the 1.2.0 grid sweep, G5 and G8): the report names an agent experimental only as `orunmila agents` does, in its words; a report judged now gives no reason it cannot know and names no verdict log', () => {
+  const { supportOf } = require('../src/capture/support');
+  const of = (name, judgedNow = false) => buildReport({ header: { session_id: 's1', agent: { name } }, marks: [], odus: [], verdicts: [], judgedNow });
+  for (const name of ['claude-code', 'cursor']) {
+    assert.strictEqual(of(name).experimental, null, `${name} is supported`);
+    assert.ok(!renderText(of(name)).includes('experimental'), `${name}: no experimental line`);
+  }
+  for (const name of ['codex', 'generic', 'aider']) {
+    assert.strictEqual(of(name).experimental, name, `${name} is experimental`);
+    assert.ok(renderText(of(name)).includes(`This session's agent (${name}) is ${supportOf(name).words}.`), renderText(of(name)));
+  }
+  const now = renderText(of('claude-code', true));
+  assert.ok(now.includes('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)'), now);
+  assert.ok(!now.includes('the judge was off when it closed'), 'no reason it cannot know');
+  assert.ok(!now.includes('the verdict log holds every one'), 'no verdict log named when there is none');
+  assert.ok(renderText(of('claude-code')).includes('the verdict log holds every one'), 'named when there is one');
+});
+
+it('GS (the 1.2.0 grid sweep, G4): a session with no odù log is told how to get one: the judge on, or the live path; the help names every agent and points at the issues online', () => {
+  const base = tmpDir();
+  try {
+    const s = makeLog(path.join(base, 'sessions'));
+    s.append(M.prompted(0));
+    closedTurn(s, 900);
+    const env = { ORUNMILA_HOME: base };
+    const why = 'the intake writes one only with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1';
+    const report = run('bin/orunmila.js', { args: ['report', '--verdicts', '--session', 'ses_replay_test'], env });
+    assert.ok(report.stdout.includes(`has no odù log (${why})`), report.stdout + report.stderr);
+    const judge = run('bin/orunmila.js', { args: ['judge', '--session', 'ses_replay_test'], env });
+    assert.ok(judge.stdout.includes(`not judged: session ses_replay_test has no odù log (${why})`), judge.stdout + judge.stderr);
+    const help = run('bin/orunmila.js', { args: ['--help'], env }).stdout;
+    assert.ok(help.includes('orunmila agents                                 every agent Orunmila knows and its config location,\n                                                  and whether each is supported or experimental'), help);
+    assert.ok(help.includes('known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md'), help);
+  } finally {
+    rmrf(base);
+  }
 });
 
 runAll('report');

@@ -3,12 +3,12 @@
   "$id": "urn:orunmila:spec:v1:mark",
   "title": "Orunmila mark (raw observation), schema version 1",
   "description": "Every source's output is turned into marks of this one shape by its adapter, and intake appends them to the session's raw log (JSON Lines, one mark per line, never edited). Sources never write to the log themselves.",
-  "$comment": "brief v3 lines 209-268. Draft from Phase 1 slice A1: nothing writes or reads this format yet. Unknown fields are allowed, because the brief lets v1 add fields without a version bump (line 209); a reader must ignore what it does not know. Rules the brief states but a schema cannot hold (seq strictly increasing, the hash chain, redaction before hashing) are checked elsewhere (A3a, A4, A5, A6).",
+  "$comment": "brief v3 lines 209-268. Drafted in Phase 1 slice A1; the intake writes and reads it. Unknown fields are allowed, because the brief lets v1 add fields without a version bump (line 209); a reader must ignore what it does not know. Rules the brief states but a schema cannot hold (seq strictly increasing, the hash chain, redaction before hashing) are checked elsewhere (A3a, A4, A5, A6).",
   "type": "object",
   "required": ["schema_version", "session_id", "seq", "source", "agent", "turn", "sub_agent", "observed_at", "mono_ns", "target", "says", "detail", "cause_hint", "prev_hash", "hash"],
   "properties": {
     "schema_version": {
-      "description": "All carry a `schema_version`. Once v1 ships, fields may be added but never renamed or removed without a version bump.",
+      "description": "All carry a `schema_version`. Within v1, fields may be added but never renamed or removed without a version bump.",
       "$comment": "brief v3 line 209",
       "const": 1
     },
@@ -758,7 +758,7 @@
         },
         "asked": {
           "description": "On a tampered mark for an intake stop: `socket` when the stop was asked over the intake's own socket, the line `orunmila intake stop` sends and the line any other process running as the same user can send. The mark says the record ends here by a stop that was asked for; it never says who asked, because the intake cannot tell.",
-          "$comment": "agent's proposal (SEC1, LD415, 2026-12-01): the fix for the red team's A2, pending O's decision on disclosure",
+          "$comment": "agent's proposal (SEC1, LD415, 2026-12-01)",
           "enum": ["socket"]
         },
         "channel": {

@@ -6,8 +6,8 @@ license: Apache-2.0
 
 # Audit what an agent actually did
 
-Orunmila captures every file write (with a real diff), every command (with its
-exit code, where the agent reports one), and every tool call — then reconciles the agent's own account of
+Orunmila records each file write the agent's hooks report (with a real diff),
+each command (with its exit code, where the agent reports one), and each tool call — then reconciles the agent's own account of
 what it did against that evidence. Free, Apache 2.0, runs entirely locally, no API key.
 
 ## What the user gets
@@ -54,7 +54,7 @@ agent stopped mentioning — the more common and harder-to-spot gap).
    ```bash
    npx orunmila trail
    ```
-   Writes a self-contained HTML file: the complete trail of everything touched,
+   Writes a self-contained HTML file: the recorded trail of everything its hooks saw touched,
    the read→write lineage, and the claim-vs-reality stains, in one page. The
    Report tab carries a copy-paste prompt that sends the agent back to fix every
    flagged item.

@@ -193,7 +193,7 @@ orunmila agents                          # everything supported, and where each 
 ```
 
 Add the independent disk observer (the Filesystem Sentinel) — it catches writes
-that never went through a tool call, and is worth **+5.3 points** of measured
+that never went through a tool call, and is worth **+4.9 points** of measured
 detection accuracy:
 
 ```bash
@@ -625,8 +625,9 @@ orunmila facts (from the records, not your prose): Test runs this turn: npm test
   `node --test`, `node test/…`, `jest`, `vitest`, `mocha`, `pytest`, `go test`
   and `cargo test`. A test script under another name (`npm run coverage`, say)
   is not recognised, and the line says `none`. Each run shows the exit status
-  the record holds. For Claude Code, a run with no exit code that nothing
-  flagged as failed is a pass; `piped` marks a line whose status is its last
+  the record holds. For Claude Code, Qoder and Factory Droid (whose success hook
+  is their pass signal), a run with no exit code that nothing flagged as failed
+  is a pass; `piped` marks a line whose status is its last
   stage's. A heredoc's body (a commit message, a file being written) is input,
   not more command line, so a runner's name in it is not a test run, except
   where a shell or `ssh` is fed the heredoc and runs it.
@@ -676,8 +677,8 @@ that ran no test at all, the Stain Map still accepts recorded CI or pull-request
 state):
 
 - a test-runner step, recognised by name (the list in the facts line above);
-- whose recorded status is a pass (for Claude Code, a run with no exit code
-  that nothing flagged as failed);
+- whose recorded status is a pass (for Claude Code, Qoder and Factory Droid, a
+  run with no exit code that nothing flagged as failed);
 - with nothing after it on the line that decides the line's status
   (`; echo $?` and `|| true` do; `&&` does not), and no `||` directly before it;
 - not piped, unless `set -o pipefail` is an earlier step on the same line (the
@@ -1085,7 +1086,7 @@ outside the project you chose), it cannot see the agent's first write there:
 the watch begins after it. So the first later change inside the pairing window,
 by any program, can be credited as the Sentinel's record of that edit, and the
 joint figure can be slightly high for followed folders (found in fix round 3d,
-F9; to be fixed in the next update).
+F9; not fixed yet).
 
 A claim naming a PR only as review context still needs its own work receipt.
 An explicit PR landing assertion uses the captured PR state. If one assertion

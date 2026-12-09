@@ -224,7 +224,8 @@ function formatStats(stats) {
     lines.push('');
   }
 
-  lines.push('Sample sizes shown. Statistical significance requires 30+ turns per agent.');
+  // GS (1.2.0): what the figures are, not a rule of thumb printed as a fact.
+  lines.push('Counts, with the sample sizes shown; no significance test is run, so with few turns a difference between agents may be chance.');
   return lines.join('\n');
 }
 

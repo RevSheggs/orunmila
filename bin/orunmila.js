@@ -1661,7 +1661,7 @@ function cmdReportVerdicts() {
   if (!raw.ok) return refuse(`session ${id} has no raw log here, or it does not verify (orunmila verify ${dir})`);
   const recs = raw.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec);
   const oduFile = path.join(dir, 'odu.jsonl');
-  if (!fs.existsSync(oduFile)) return refuse(`session ${id} has no odù log (the intake writes one only with ORUNMILA_OPON_LIVE=1)`);
+  if (!fs.existsSync(oduFile)) return refuse(`session ${id} has no odù log (the intake writes one only with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1)`);
   const oduText = fs.readFileSync(oduFile, 'utf8');
   if (!verifyText(oduText).ok) return refuse(`the odù log of ${id} does not verify (orunmila verify ${dir})`);
   const { testDiffsFromMarks, oduRecords } = require('../src/opon/ledger/beside');
@@ -3067,7 +3067,7 @@ async function cmdJudge() {
   const raw = checkLog(dir, 'raw');
   if (!raw.ok) return refuse(`not judged: the raw log of ${id} is missing or does not verify (orunmila verify ${dir})`);
   const oduFile = path.join(dir, 'odu.jsonl');
-  if (!fs.existsSync(oduFile)) return refuse(`not judged: session ${id} has no odù log (the intake writes one only with ORUNMILA_OPON_LIVE=1)`);
+  if (!fs.existsSync(oduFile)) return refuse(`not judged: session ${id} has no odù log (the intake writes one only with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1)`);
   const file = path.join(dir, 'verdict.jsonl');
   let prior = [];
   if (fs.existsSync(file)) {
@@ -3303,7 +3303,8 @@ Install
   orunmila uninstall [--agent ID] [--global]      take Orunmila's own hooks out of every agent's config here (or one agent's),
                                                   saying what it removed; every other hook and all recorded data kept
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now
-  orunmila agents                                 list supported agents and their config locations
+  orunmila agents                                 every agent Orunmila knows and its config location,
+                                                  and whether each is supported or experimental
   orunmila --version                              the installed version
   orunmila --help                                 this text (exit 0)
   orunmila <command> --help                       that command's own lines of this text; it runs nothing (exit 0)
@@ -3368,7 +3369,7 @@ Both lenses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify proves the record)
 
-Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: review/ISSUES.md
+Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md
 `;
   console.log(ASKS_HELP ? usageOf(USAGE, cmd === 'glove' ? 'trail' : cmd) : USAGE);
   process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;

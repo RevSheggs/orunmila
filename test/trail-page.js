@@ -157,7 +157,7 @@ it('S6b (H1, H2): the page names how a turn ended when it was not an ordinary st
   assert.ok(part(glove, 't3').includes('<p class="ended">Ended on an API error (rate_limit): &lt;b&gt;429&lt;/b&gt;</p>'), 'escaped: ' + part(glove, 't3'));
   const check = html.slice(html.indexOf('<h2 class="trail-h">Claim vs. record'));
   assert.ok(!part(check, 't1').includes('class="ended"'), 'the claim check: nothing on an ordinary stop');
-  assert.ok(part(check, 't2').includes('<p class="ended">Ended by an interrupt (source: user, reason: stop). Claude Code sends no final text on an interrupt, so the claim checked here is the last text the transcript held.</p>'), part(check, 't2'));
+  assert.ok(part(check, 't2').includes('<p class="ended">Ended by an interrupt (source: user, reason: stop). Where the agent sends no final text on an interrupt (Claude Code), the claim checked here is the last text its transcript held.</p>'), part(check, 't2'));
   assert.ok(/^\s*\.ended \{/m.test(html) && /\.gv-tcol \.ended \{/.test(html), 'both places have a style for it');
   assert.ok(!html.includes('\n"'), 'no stray quote opens a line of the page');
 });

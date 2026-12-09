@@ -29,6 +29,7 @@ const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
 const { watchProof, provenVerdict } = require('../../opon/watch/proof');
 const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
+const { supportOf } = require('../../capture/support'); // GS: an agent's support status, as `orunmila agents` gives it
 
 const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
 const LABEL = { violation: 'Violation', look_at_this: 'Look at this', incomplete: 'Incomplete', unproven: 'Unproven', clean: 'Clean' };
@@ -418,7 +419,8 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     quarantined,
     overlapped,
     not_done,
-    experimental: agent !== null && agent !== 'claude-code' ? agent : null,
+    // GS (1.2.0): experimental as `orunmila agents` says it (src/capture/support.js), so Cursor's session is not called so.
+    experimental: agent !== null && supportOf(agent).status !== 'supported' ? agent : null,
     rules_source: session ? session.rules_source : null,
   };
 }
@@ -465,8 +467,8 @@ function lines(rep) {
   if (rep.watch) out.push(rep.watch.sentence); // W1: whether the Sentinel's rows prove it was watching
   if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
-  if (rep.judged_now) out.push('(judged now: this session has no verdict log, so nothing here is recorded; the judge was off when it closed)');
-  if (rep.experimental) out.push(`This session's agent (${rep.experimental}) is experimental: built, tested only with sample data; results may be wrong.`);
+  if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
+  if (rep.experimental) out.push(`This session's agent (${rep.experimental}) is ${supportOf(rep.experimental).words}.`);
   if (rep.findings.length) out.push(`In all: ${summaryWords(rep.findings)}.`, '');
   for (const g of grouped(rep.findings)) {
     const f = g.f;
@@ -514,7 +516,7 @@ function lines(rep) {
   if (rep.quarantined) out.push(`${plural(rep.quarantined, 'badly formatted mark was', 'badly formatted marks were')} kept in the quarantine log, nothing dropped.`);
   if (rep.overlapped.length) out.push(`Sessions overlapped with this one in the same folder: ${rep.overlapped.join(', ')}.`);
   if (rep.not_done && rep.not_done.length) out.push(`The agent said it did not do: ${rep.not_done.map((x) => `"${x.text}" (turn ${x.turn})`).join('; ')}.`); // MR1b3
-  out.push(`${rep.hidden} Clean ${rep.hidden === 1 ? 'event is' : 'events are'} hidden; the verdict log holds every one.`);
+  out.push(`${rep.hidden} Clean ${rep.hidden === 1 ? 'event is' : 'events are'} hidden${rep.judged_now ? '.' : '; the verdict log holds every one.'}`);
   return out;
 }
 

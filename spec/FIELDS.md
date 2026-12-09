@@ -50,7 +50,7 @@ Every source's output is turned into marks of this one shape by its adapter, and
 
 | Field | Type | Required | What it means | Source |
 |---|---|---|---|---|
-| `schema_version` | `1` | yes | All carry a `schema_version`. Once v1 ships, fields may be added but never renamed or removed without a version bump. | brief v3 line 209 |
+| `schema_version` | `1` | yes | All carry a `schema_version`. Within v1, fields may be added but never renamed or removed without a version bump. | brief v3 line 209 |
 | `session_id` | string | yes | The session the mark belongs to. A sub-agent's work belongs to its session. Orunmila uses the id the agent's hooks give the session (Claude Code's `session_id`), never one of its own, the same in every record of the session. | brief v3 lines 218, 256 (the example's field; its format is not set by the brief) |
 | `seq` | integer | yes | One counter per session, assigned by the Opon's intake, strictly increasing. This is the true order of arrival. | brief v3 line 237. Marks start at 1; 0 is the session header (agent's choice, LD10). |
 | `source` | one of `"agent_claim"`, `"hook"`, `"sentinel"`, `"git"`, `"process"`, `"law_gate"` | yes | One of `agent_claim`, `hook`, `sentinel`, `git`, `process`, `law_gate`. New sources are added to this list by contract change. | brief v3 line 243 |
@@ -201,7 +201,7 @@ Every source's output is turned into marks of this one shape by its adapter, and
 | `detail.stamped_by` | `"intake"` | no | If a source cannot stamp mono_ns, intake stamps arrival time and records that here. | brief v3 line 238 |
 | `detail.what` | one of `"hook_settings"`, `"frozen_config"`, `"log_location"`, `"orunmila_code"`, `"foreign_sender"`, `"intake_stop"` | no | On a tampered mark, what was tampered with: `hook_settings`, `frozen_config`, `log_location`, `orunmila_code`, `foreign_sender`, or `intake_stop` (the intake stopped while it held this session: by a signal that no one asked for through `orunmila intake stop`, with `signal`, or over its socket, with `asked`; target the process `intake`). | brief v4 line 245; intake_stop is TE2's kind (LD283, Phase 5 plan section 4), approved by O as part of Q41 (2026-11-24); the socket stop is SEC1 (LD415) |
 | `detail.signal` | one of `"SIGTERM"`, `"SIGINT"`, `"SIGHUP"` | no | On a tampered mark for an intake stop no one asked for: the signal that stopped it. | agent's proposal (TE2, LD283), approved by O as part of Q41 (2026-11-24) |
-| `detail.asked` | one of `"socket"` | no | On a tampered mark for an intake stop: `socket` when the stop was asked over the intake's own socket, the line `orunmila intake stop` sends and the line any other process running as the same user can send. The mark says the record ends here by a stop that was asked for; it never says who asked, because the intake cannot tell. | agent's proposal (SEC1, LD415, 2026-12-01): the fix for the red team's A2, pending O's decision on disclosure |
+| `detail.asked` | one of `"socket"` | no | On a tampered mark for an intake stop: `socket` when the stop was asked over the intake's own socket, the line `orunmila intake stop` sends and the line any other process running as the same user can send. The mark says the record ends here by a stop that was asked for; it never says who asked, because the intake cannot tell. | agent's proposal (SEC1, LD415, 2026-12-01) |
 | `detail.channel` | one of `"http"`, `"command"` | no | Glove marks: how the mark reached intake. `http` for HTTP hooks, whose sender intake pins to the session's process at first contact; `command` for a command hook, which the agent can forge: it runs as the agent's own account (a separate account for Orunmila is not part of the free version). Of Glove marks, only the pinning mark carries `sender_pid`: `http` alone does not mean the mark has one. | brief v4 line 247 (decision I-3, 2026-11-16) |
 | `detail.from` | string | no | On a renamed mark, the old path, normalised like `target.path`. | brief v4 line 265 (open point P3, decided 2026-11-16) |
 | `detail.from_human` | boolean | no | On a prompted mark: false for a prompt the agent's tool wrote itself (a task notification, a sub-agent hand-back), which does not refill the gate's block budget. | brief v4 line 276 (open question 2, decided 2026-11-16) |
@@ -297,7 +297,7 @@ The odù log's first line, where its hash chain starts. It names the session and
 
 ## Orunmila odù record (`odu.schema.json`)
 
-The single trustworthy record of one real event. The Ọpọ́n writes one odù record per real event to a second log, hash-chained and canonically serialised like the raw log. The judge reads only this log.
+The reconciled record of one real event, with both witnesses' accounts. The Ọpọ́n writes one odù record per real event to a second log, hash-chained and canonically serialised like the raw log. The judge reads only this log.
 
 | Field | Type | Required | What it means | Source |
 |---|---|---|---|---|
@@ -469,7 +469,7 @@ One line of the retention log after its header: one session removed whole (its r
 
 ## Orunmila session footer (`session-footer.schema.json`)
 
-footer.json beside a session's logs, written at the closeout's end: the final line of each log by seq and hash, so the logs as they stood at the close can be checked. Provisional (Phase 4, slice K4, LD209; Q17, Q20).
+footer.json beside a session's logs, written at the closeout's end: the final line of each log by seq and hash, so the logs as they stood at the close can be checked.
 
 | Field | Type | Required | What it means | Source |
 |---|---|---|---|---|

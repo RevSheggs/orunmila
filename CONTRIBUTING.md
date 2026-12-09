@@ -129,7 +129,8 @@ real improvement lowers a metric, say so in the PR and we'll talk about it.
 
 orunmila is agent-agnostic by design. Supporting a new agent (Zed, Windsurf,
 whatever) is usually a **registry entry, not a code fork**, and testing an
-experimental one (Gemini CLI, Codex, Continue) on real sessions, or Cursor in its
+experimental one with hooks (any `orunmila agents` marks experimental, such as
+Codex, Gemini CLI or GitHub Copilot) on real sessions, or Cursor in its
 editor, is just as wanted:
 
 1. Add an entry to the `REGISTRY` in `src/capture/agents.js` — its id, where its

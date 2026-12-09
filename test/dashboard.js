@@ -122,4 +122,35 @@ it("R3d-3 (F3), W-D3/W-D4: a card for a session with no session log, whose event
   }
 });
 
+it('GS (the 1.2.0 grid sweep, G5 and G9): a card says "nothing flagged" only when nothing is; a false "tested" claim is one with no passing run behind it; the page names its seven views', async () => {
+  const base = tmpDir();
+  const h = path.join(base, 'home');
+  const sessions = { 'ab12cd34-0000-4000-8000-0000000000a1': { verified: 2, partial: 1, undisclosed_changes: 1 }, 'ab12cd34-0000-4000-8000-0000000000a2': { verified: 2, phantom_verification: 1, untracked_writes: 2 }, 'ab12cd34-0000-4000-8000-0000000000a3': { verified: 3 }, 'ab12cd34-0000-4000-8000-0000000000a4': { verified: 4, undisclosed_changes: 2 } };
+  fs.mkdirSync(h, { recursive: true });
+  fs.writeFileSync(path.join(h, 'events.jsonl'), Object.keys(sessions).map((id) => JSON.stringify({ session_id: id, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n').join(''));
+  for (const [id, summary] of Object.entries(sessions)) {
+    fs.mkdirSync(path.join(h, 'reports', id), { recursive: true });
+    fs.writeFileSync(path.join(h, 'reports', id, 't1.json'), JSON.stringify({ summary }));
+  }
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: h, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const page = (await get(port, '/')).body;
+    assert.strictEqual(page.split('nothing flagged').length - 1, 1, 'only the all-verified card says nothing is flagged');
+    assert.ok(page.includes('all 3 claims verified, nothing flagged'), 'that card');
+    assert.ok(page.includes('4 of 4 claims verified. 2 changes the agent made and never mentioned'), 'every claim verified, but an undisclosed change: not "nothing flagged"');
+    assert.ok(page.includes('2 of 3 claims verified') && page.includes('1 change the agent made and never mentioned'), 'the card with a partial claim and an undisclosed change');
+    assert.ok(page.includes('1 time with no passing test or command behind it') && !page.includes('without running a test'), 'a false "tested" claim');
+    assert.ok(page.includes('2 changes on disk no agent action explains') && !page.includes('without disclosure'), 'an untracked write is not called the agent\'s');
+    assert.ok(page.includes('Timeline, Tree, Graph, 3D Map, Dashboard, Report and Glossary views'), 'the seven views');
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
 runAll('dashboard');

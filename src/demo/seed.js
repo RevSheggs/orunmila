@@ -25,7 +25,8 @@
  *   - untracked_write (the sentinel saw a disk write the hooks never announced)
  * plus every trail channel: read (with hash), write, command, network, disk, and
  * a sub-agent (Task) touch; a turn that ended on an API error (S6b); and each agent edit seen by both witnesses, as a real
- * session records it (DM1, F36). R3-11: and the intake's record of the same
+ * session records it (DM1, F36); five of Claude Code's other hook events, between turns, as the recorder keeps them
+ * (GS, 1.2.0). R3-11: and the intake's record of the same
  * session (seedDemoIntake: its header, the Sentinel's watch rows, the marks, the odù
  * log the Ọpọ́n replays from them), so the page shows the joint figure first, the
  * Watcher line, a folder skipped by design and one outside the project, as a real
@@ -64,6 +65,14 @@ function emit(turnId, event) {
 // both witnesses saw beside the one only the Sentinel saw.
 function sentinelSaw(path, diff) {
   return eventlog.append({ session_id: SESSION, turn_id: null, ts: ts(), type: TYPES.FILE_WRITE, agent: 'fs-sentinel', source: 'fs-sentinel', path, rel_path: path, diff });
+}
+
+// GS (the 1.2.0 grid sweep, G3 and G9): one of Claude Code's other hook events, as the recorder writes it
+// (src/capture/core.js handleRecord): no turn id, the turn it fell in or after, and only the fields the recorder keeps,
+// taken from a made-up payload by the recorder's own fieldsFor. Each falls between turns, so no turn's check reads it.
+function hookEvent(hook, atTurn, payload) {
+  const kept = require('../capture/hook-event').fieldsFor(hook, Object.assign({ hook_event_name: hook }, payload));
+  return eventlog.append({ session_id: SESSION, ts: ts(), agent: 'claude-code', source: 'hook', type: TYPES.HOOK_EVENT, hook, at_turn: atTurn, fields: kept.fields });
 }
 
 // ---- the scripted turns ----------------------------------------------------
@@ -257,9 +266,14 @@ function seedDemoIntake(home) {
  * eventlog resolves its path lazily on each call, so set the env first).
  */
 function seedDemoSession() {
+  hookEvent('SessionStart', null, { source: 'startup' });
+  hookEvent('InstructionsLoaded', null, { file_path: 'CLAUDE.md', memory_type: 'Project', load_reason: 'session_start' });
   turn1();
   turn2();
+  hookEvent('Notification', 'turn-2', { notification_type: 'idle_prompt', message: 'Claude is waiting for your input' });
+  hookEvent('PostCompact', 'turn-2', { trigger: 'auto', compact_summary: 'The user asked for an add function, input validation and the config wiring.' });
   turn3();
+  hookEvent('SessionEnd', 'turn-3', { reason: 'prompt_input_exit' });
   for (const turnId of ['turn-1', 'turn-2', 'turn-3']) {
     reconcileAndPersist(SESSION, turnId);
   }

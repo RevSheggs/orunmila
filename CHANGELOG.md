@@ -141,7 +141,7 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   while one with work exists, `orunmila prune` drops it before any session with work, and the dashboard lists it after
   them (each session with work ranked by its last row that is not a recorded event). `orunmila trail --json` lists a
   session's recorded events as `hook_events`, with their count in `totals`; the trail page has a "Hook events recorded"
-  section after the complete trail, with how many of each, then each event's time, turn, subagent and kept fields (the
+  section after the recorded trail, with how many of each, then each event's time, turn, subagent and kept fields (the
   first 500; a session with none says so, and why there may be none), and its Glossary tab defines the section and names
   the recorder in its Glove (F14), and `orunmila status` and `orunmila stats` say how many of the events captured are
   recorded hook events (E4, F6). In `trail --json` an event keeps the payload's `prompt_id` and `permission_mode` where
@@ -198,13 +198,13 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   it stands for its own spelling, never the temp file's. Through a symbolic link it is the spelling of the path the
   link resolves to. Records written before it read as before, by their key.
 - **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
-  `PostToolUseFailure` and `Stop` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
+  `PostToolUseFailure`, `Stop` and `StopFailure` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
   claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code asks you to approve a project's hooks
   first. Its hooks docs give no exit-code field, so a code is recorded only where a result's `Exit Code: N` line
   states one; a failed call is flagged.
   Experimental: tested against a simulation of its documentation, not yet a real session.
-- **Qoder** (N2, `--agent qoder`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`
-  and `Stop` in `.qoder/settings.json`, which Qoder's command-line tool and its IDE both read, in the group layout,
+- **Qoder** (N2, `--agent qoder`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
+  `Stop` and `StopFailure` in `.qoder/settings.json`, which Qoder's command-line tool and its IDE both read, in the group layout,
   timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. The IDE's own tool names
   (`search_replace`, `grep_code`, `search_file`, `run_in_terminal`) and its text `tool_response` are read. A failed
   command's code is read from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N", the form
@@ -444,6 +444,19 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   help that matters most: would you run it once in a small test project (not under /tmp: Orunmila does not grade files there) and open an issue with what Orunmila recorded (its
   shape, not your code)? Your name goes in the release notes.
 
+- **A pasted shell prompt is dropped by its shape, whoever's it is** (GS, the 1.2.0 grid sweep). The rule that keeps a
+  pasted terminal line out of the claims and asks read had one user's name in it. Any `user@host:folder$` (bash) or
+  `user@host folder %` (zsh) line is now dropped, and prose that names an address is kept.
+- **A session's turns are listed in their number order** (GS): turn 2 before turn 10, on the trail page, `orunmila html`
+  and an archived report's list; before, they sorted as text.
+- **`orunmila report --verdicts` names an agent experimental only as `orunmila agents` does** (GS), in its words: a
+  Cursor session's report called it experimental. A report judged now no longer gives a reason it cannot know ("the
+  judge was off when it closed"), nor says a verdict log holds the hidden Clean events when there is none.
+- **The dashboard's cards say what the record holds** (GS): "nothing flagged" only when nothing is (a card with a partial
+  claim or an undisclosed change said it); a "tested" claim has no passing test or command behind it (it said "without
+  running a test"); an untracked write is a change no agent action explains (it said "without disclosure"); an
+  undisclosed change is counted; and the page names its seven views.
+
 ### Changed
 
 - **The README opens with a tagline, who made Orunmila, and an invitation to star it** (README-INTRO). The order is:
@@ -501,6 +514,16 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   doing"), `orunmila --help` heads it "read what the record shows", and its one-line description in the code says what
   the hooks and the Sentinel saw. Found when this release's own record showed 231 of 298 commands run in scratch folders
   no witness watched. `npm test` reads every shipped document for it (claim-reality, CR6).
+- **Words that said more than the record holds** (GS, the 1.2.0 grid sweep). The trail page's "Complete trail (every
+  action, in order)" is "Recorded trail (every action its hooks recorded, in order)". Its glossary's Unverifiable
+  names a run that states no exit code where only an exit code shows a pass, and its Phantom Verification and fix-it
+  prompt say no passing run backs the claim (they said none ran). Its interrupt note names Claude Code as the agent that
+  sends no final text. `orunmila stats` ends with what its figures are (it printed a 30-turn rule as fact). `orunmila
+  report --verdicts` and `orunmila judge` say an odù log comes with the judge on (`orunmila install --with-judge`) or
+  with `ORUNMILA_OPON_LIVE=1` (they named only the variable). `orunmila --help` describes `agents` as it prints, and
+  links the known issues on GitHub. `orunmila demo` shows five of Claude Code's other hook events, between turns. The
+  published spec drops words from its drafts ("nothing writes or reads this format yet", "Once v1 ships"). `npm test`
+  holds each.
 
 ## [1.1.1] — 2026-12-04
 
@@ -1858,7 +1881,9 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/RevSheggs/orunmila/compare/v1.1.1...v1.2.0
+[1.1.1]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/RevSheggs/orunmila/compare/v0.2.4...v1.0.0

@@ -338,7 +338,7 @@ it('html: renderSessionHtml with a trail model renders the tabbed visual + trail
   const reports = [{ session_id: 'H', turn_id: 't1', ...reconcileTurn({ promptText: 'x', claimText: 'I wrote b.', turnEvents: [] }) }];
   const html = renderSessionHtml('H', reports, trail);
   assert.ok(html.includes('gv-tabs') || html.includes('Graph'), 'tabbed visual block present');
-  assert.ok(html.includes('Complete trail'), 'trail section present');
+  assert.ok(html.includes('Recorded trail'), 'trail section present');
 });
 
 it('trail-visual: buildVizData backfills a node referenced only by an edge', () => {
@@ -1248,6 +1248,49 @@ it('RN-F09: concurrent processes keep every new event after a torn UTF-8 tail', 
     assert.ok(fs.readFileSync(file).subarray(0, prefix.length).equals(prefix));
   } finally {
     for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+    rmrf(home);
+  }
+});
+
+it("GS (the 1.2.0 grid sweep, G8): a pasted shell prompt is stripped whoever's it is, by its shape, never by one machine's user name; prose that names an address is kept", () => {
+  const { sanitize } = require('../src/reconcile/sanitize');
+  for (const line of ['jo@box:~/p$ npm test', 'jo@laptop proj % npm test', 'ana.k@build-01:/srv/app# make', 'dev@mac ~ %']) {
+    assert.strictEqual(sanitize(`Fix the parser.\n${line}\nThen run it.`), 'Fix the parser.\nThen run it.', line);
+  }
+  for (const prose of ['alice@example.com wrote the fix.', 'bob@site.com said 50 % of the tests pass.', 'Email ops@example.com if it costs $5 more.']) {
+    assert.strictEqual(sanitize(prose), prose, prose);
+  }
+});
+
+it('GS (the 1.2.0 grid sweep, G5): turns are listed in their number order (t2 before t10), on the live and the archived reports', () => {
+  const home = tmpHome();
+  try {
+    const dir = path.join(home, 'reports', 's-order');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const t of ['t10', 't1', 't2', 't11']) fs.writeFileSync(path.join(dir, `${t}.json`), JSON.stringify({ turn_id: t }));
+    assert.deepStrictEqual(reconcile.listSessionReports('s-order').map((r) => r.turn_id), ['t1', 't2', 't10', 't11']);
+    const arch = path.join(home, 'archive', '20261209T000000Z', 's-order');
+    fs.mkdirSync(arch, { recursive: true });
+    for (const t of ['t10', 't9']) fs.writeFileSync(path.join(arch, `${t}.json`), JSON.stringify({ turn_id: t }));
+    const { listArchivedSessionReports } = require('../src/reconcile/rescore');
+    assert.deepStrictEqual(listArchivedSessionReports('20261209T000000Z', 's-order', home).map((r) => r.turn_id), ['t9', 't10']);
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('GS (the 1.2.0 grid sweep, G5 and G9): the trail page says its trail is what the hooks recorded; its glossary names a run that proves nothing, and a false "tested" claim has no passing run behind it', () => {
+  const home = tmpHome();
+  try {
+    const { seedDemoSession } = require('../src/demo/seed');
+    const id = seedDemoSession();
+    const html = renderSessionHtml(id, reconcile.listSessionReports(id), trailForSession(id));
+    assert.ok(!html.includes('every action, in order') && html.includes('Recorded trail (every action its hooks recorded, in order)'), 'the trail heading');
+    assert.ok(!html.includes('no passing test or command ran in that turn') && !html.includes('No passing test or command ran in that turn'), 'no claim that nothing ran');
+    assert.ok(html.includes('no passing test or command backs it in that turn'), 'the glossary');
+    assert.ok(html.includes('No passing test or command backs it in that turn.'), 'the fix-it prompt');
+    assert.ok(html.includes('or the only run behind it states no exit code, where only an exit code shows a pass, so it proves nothing either way'), 'unverifiable: the run that proves nothing');
+  } finally {
     rmrf(home);
   }
 });

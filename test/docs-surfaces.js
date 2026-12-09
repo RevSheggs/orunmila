@@ -279,6 +279,8 @@ it("RS6 (F11): the README's and the guide's accuracy figures are the ones npm ru
   const set = `${pct(on.pct)}% on a labelled set of ${turns} turns / ${on.total} assertions`;
   for (const f of ['SKILL.md', 'skills/orunmila/SKILL.md']) assert.ok(flat(f).includes(set), `${f}: ${set}`);
   assert.ok(flat('skills/orunmila/SKILL.md').includes(`a measured +${(on.pct - off.pct).toFixed(1)} points of detection accuracy`), 'the sentinel\'s worth');
+  // GS (the 1.2.0 grid sweep, cell G2): the guide's quickstart sentence on the Sentinel's worth kept 1.1.1's +5.3.
+  assert.ok(flat('docs/GUIDE.md').includes(`is worth **+${(on.pct - off.pct).toFixed(1)} points** of measured detection accuracy`), "the guide's quickstart: the sentinel's worth");
   // The measurement write-up's "Current detection accuracy" paragraph.
   const m = `Current detection accuracy: **${set}**, with the independent disk observer on; ${pct(off.pct)}% without it.`;
   assert.ok(flat('docs/MEASURING_AGENT_CLAIMS.md').includes(m), `the write-up: ${m}`);
@@ -364,6 +366,46 @@ it('ENV12-DOCS: SECURITY.md and the guide name the refused-variable note with it
     const text = read(file).replace(/\s+/g, ' ');
     assert.ok(text.includes('env-refused.jsonl') && text.includes('env-refused.1.jsonl') && text.includes('256 KB'), file);
     assert.ok(text.includes('log delete` removes both'), file + ': log delete removes both');
+  }
+});
+
+// GS (the 1.2.0 grid sweep, cells G1, G2, G6, G7): the documents that lagged the code, each held against the code.
+it('GS: the changelog links every release and compares Unreleased from the newest; the schema, guide, contributing guide and skill name the agents the code reads that way; each new agent names the events install writes', () => {
+  const agents = require('../src/capture/agents');
+  const flat = (f) => read(f).replace(/[ \t]*\n[ \t]*/g, ' ');
+  const log = read('CHANGELOG.md');
+  const lines = log.split('\n');
+  const versions = lines.filter((l) => /^## \[\d+\.\d+\.\d+\]/.test(l)).map((l) => l.slice(4, l.indexOf(']')));
+  const links = new Map(lines.filter((l) => /^\[[^\]]+\]: /.test(l)).map((l) => [l.slice(1, l.indexOf(']')), l.slice(l.indexOf(': ') + 2)]));
+  const tagged = versions.slice(0, versions.indexOf('0.2.2') + 1); // 0.2.2 is the first release with a tag to link to
+  assert.ok(tagged.length > 7, tagged.join(' '));
+  assert.deepStrictEqual(tagged.filter((v) => !links.has(v)), [], 'every tagged release heading has its link');
+  assert.strictEqual(links.get('Unreleased'), `https://github.com/RevSheggs/orunmila/compare/v${versions[0]}...HEAD`, 'Unreleased compares from the newest release');
+  assert.strictEqual(links.get(versions[0]), `https://github.com/RevSheggs/orunmila/compare/v${versions[1]}...v${versions[0]}`, 'the newest release compares from the one before');
+  const NAME = { 'claude-code': 'Claude Code', 'qwen-code': 'Qwen Code', qoder: 'Qoder', junie: 'Junie', augment: 'Augment', 'grok-build': 'Grok Build', antigravity: 'Antigravity', factory: 'Factory Droid', devin: 'Devin', copilot: 'GitHub Copilot' };
+  const ids = agents.listAgents().map((x) => x.id);
+  const schema = flat('docs/SCHEMA.md');
+  const para = (key) => schema.slice(schema.indexOf(`- **\`${key}\`**`), schema.indexOf('- **`', schema.indexOf(`- **\`${key}\`**`) + 5));
+  const ends = ids.filter((id) => { const te = agents.getAdapter(id).fields.turnEnding; return ['StopFailure', 'Interrupt'].some((ev) => te({ hook_event_name: ev, hookEventName: ev, agent_stop_cause: ev === 'StopFailure' ? 'error' : 'interrupted' })); });
+  assert.deepStrictEqual(ends.filter((id) => !para('ended_by').includes(NAME[id])), [], `ended_by names every agent whose turn can end so: ${ends}`);
+  const fromTranscript = ids.filter((id) => agents.getAdapter(id).transcriptClaimUnconfirmed);
+  assert.deepStrictEqual(fromTranscript.filter((id) => !para('claim_source').includes(NAME[id])), [], `claim_source names every agent whose claim is the transcript's: ${fromTranscript}`);
+  assert.ok(!schema.includes('the six capture hooks do not take'), 'the recorder\'s 26 are the events no capture hook takes, Interrupt included');
+  const hookPass = ids.filter((id) => agents.passSignalOf(id) === 'hook');
+  const guide = flat('docs/GUIDE.md');
+  for (const at of ['Each run shows the exit status the record holds.', 'whose recorded status is a pass']) {
+    const s = guide.slice(guide.indexOf(at), guide.indexOf(at) + 260);
+    assert.deepStrictEqual(hookPass.filter((id) => !s.includes(NAME[id])), [], `the guide, after "${at}": ${s}`);
+  }
+  assert.ok(!guide.includes('to be fixed in the next update'), 'no promise of a fix the next release does not hold');
+  const contributing = flat('CONTRIBUTING.md');
+  assert.ok(!contributing.includes('(Gemini CLI, Codex, Continue)'), 'Continue has no hooks to test');
+  const skill = flat('skills/orunmila/SKILL.md');
+  assert.ok(!skill.includes('captures every file write') && !skill.includes('the complete trail of everything touched'), 'the skill says what the hooks record, not everything');
+  for (const [id, head] of [['qwen-code', '- **Qwen Code** (N1'], ['qoder', '- **Qoder** (N2'], ['junie', '- **Junie** (N3']]) {
+    const bullet = log.slice(log.indexOf(head), log.indexOf('\n- **', log.indexOf(head) + 5));
+    const events = Object.values(agents.getAdapter(id).events).flat();
+    assert.deepStrictEqual(events.filter((e) => !bullet.includes(`\`${e}\``)), [], `${id}: the changelog names every event install writes`);
   }
 });
 

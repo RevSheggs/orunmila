@@ -260,7 +260,10 @@ The event log has no `schema_version` and is not yet fully specified here.
   installed only for a Claude Code version that has it. Qwen Code's, Qoder's
   and Junie's StopFailure hooks close a turn the same way (`ended_by:
   "stop_failure"`, with `error` and `error_details` as each gives them, and
-  Qoder's `error_type`, such as `rate_limit`). Were Qoder to fire both Stop and
+  Qoder's `error_type`, such as `rate_limit`). Augment's and Grok Build's endings are recorded too: Augment's
+  `agent_stop_cause` naming an error gives `ended_by: "stop_failure"` with it as `error`, and one naming an interrupt
+  or a cancel gives `ended_by: "interrupt"` with no detail; Grok Build's StopFailure gives `ended_by: "stop_failure"`
+  with no error fields. Were Qoder to fire both Stop and
   StopFailure for one ending, the second (an ending of the other kind, with
   nothing between) is not recorded: the turn ends once. A second ending of the
   same kind is recorded as its own.
@@ -274,7 +277,8 @@ The event log has no `schema_version` and is not yet fully specified here.
   payload carries the final message, so its claim is always the transcript's last
   assistant text (`''` when none can be read). A Factory Droid `turn_claim` carries both for the
   same reason: its Stop payload has no final text, and so does a GitHub Copilot `turn_claim`: its `agentStop` gives
-  only a transcript path. A Qwen Code turn that StopFailure
+  only a transcript path. Devin's and Grok Build's `turn_claim` carry both for the same reason: neither
+  agent's Stop payload carries the final text. A Qwen Code turn that StopFailure
   ended carries both too: that payload's `last_assistant_message` is the
   formatted error, so the claim is the turn's own text in the transcript. (A
   Junie turn that StopFailure ended has no final text at all: `text: ''` with
@@ -338,8 +342,8 @@ The event log has no `schema_version` and is not yet fully specified here.
   kept event on, and for each folder the last row before it.
 - **`type: "hook_event"`** (a new event type, `agent: "claude-code"`,
   `source: "hook"`): one Claude Code hook event the recorder
-  (`src/capture/claude-code/record-event.js`) keeps, for the 26 events the six
-  capture hooks do not take. `hook` is the event's name as Claude Code gives it;
+  (`src/capture/claude-code/record-event.js`) keeps, for the 26 events no capture hook
+  (the six, and Interrupt) takes. `hook` is the event's name as Claude Code gives it;
   `at_turn` the turn it happened in or after (`"t3"`), or `null` when no turn
   record for the session could be read as it was recorded (before its first
   prompt, or with that record missing): an event between a Stop and the next prompt (a

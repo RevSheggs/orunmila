@@ -83,7 +83,7 @@ function loadSessions() {
     sessions.push({ id, agent: s.agent, firstTs: s.firstTs, lastTs: s.lastTs, lastWork: s.lastWork,
       eventCount: s.events, turnCount: s.turns.size, reportedTurns: turnReports.length,
       turnReports, verified: totV, partial: totPa, phantom: totPh, phv: totPhv,
-      dropped: totDr, wild: totWild, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
+      dropped: totDr, wild: totWild, unv: totUnv, und: totUnd, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
   }
   // F5 (Fable's D1): sessions with work first, by their last row that is not a recorded hook event; a session holding
   // only recorded hook events (Claude Code opened and closed, no prompt) after them, by its last row.
@@ -266,7 +266,7 @@ function html() {
   </div>
   <p class="section-desc">
     Real coding sessions captured by Orunmila hooks. Each row is one conversation with an AI agent —
-    click to open the full report with Graph, Tree, Timeline, and Dashboard views.
+    click to open the full report with its Timeline, Tree, Graph, 3D Map, Dashboard, Report and Glossary views.
   </p>
 
   <div class="legend">
@@ -311,17 +311,21 @@ function narrativeFor(s) {
     parts.push(`${phantoms} claim${phantoms === 1 ? '' : 's'} with no evidence behind ${phantoms === 1 ? 'it' : 'them'}`);
   }
   if (s.phv > 0) {
-    parts.push(`claimed "tested and works" ${s.phv} time${s.phv === 1 ? '' : 's'} without running a test`);
+    // GS (1.2.0): a false "tested" claim has no passing run behind it; a test may have run and failed, or passed too early.
+    parts.push(`claimed "tested and works" ${s.phv} time${s.phv === 1 ? '' : 's'} with no passing test or command behind it`);
   }
   if (s.dropped > 0) {
     parts.push(`${s.dropped} part${s.dropped === 1 ? '' : 's'} of the original request no later message seems to cover (this check is often wrong)`);
   }
   if (s.wild > 0) {
-    parts.push(`${s.wild} file${s.wild === 1 ? '' : 's'} changed on disk without disclosure`);
+    // GS (1.2.0): an untracked write is a change no agent action explains; it may not be the agent's.
+    parts.push(`${s.wild} change${s.wild === 1 ? '' : 's'} on disk no agent action explains`);
   }
+  // GS (1.2.0): "nothing flagged" only when nothing is: no partial or unverifiable claim, no undisclosed change either.
   if (!parts.length && s.verified > 0) {
-    parts.push(`all ${s.verified} claims verified — nothing flagged`);
+    parts.push(s.verified === s.claims && !s.und ? `all ${s.verified} claims verified, nothing flagged` : `${s.verified} of ${s.claims} claims verified`);
   }
+  if (s.und > 0) parts.push(`${s.und} change${s.und === 1 ? '' : 's'} the agent made and never mentioned`);
   return parts.join('. ') + (parts.length ? '.' : '');
 }
 

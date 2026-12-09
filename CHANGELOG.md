@@ -144,10 +144,11 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   section after the recorded trail, with how many of each, then each event's time, turn, subagent and kept fields (the
   first 500; a session with none says so, and why there may be none), and its Glossary tab defines the section and names
   the recorder in its Glove (F14), and `orunmila status` and `orunmila stats` say how many of the events captured are
-  recorded hook events (E4, F6). In `trail --json` an event keeps the payload's `prompt_id` and `permission_mode` where
-  it gave them. `orunmila install` says where the rows show; `install --intake`, and `status` on a settings file holding
-  only the intake's hooks, say the recorder is not there and how a plain install adds it for the Claude Code version
-  found (F9): none before 2.1.64, and with no version known, only with `--claude-version X.Y.Z`. `orunmila install`
+  recorded hook events (E4, F6). In `trail --json` an event keeps the payload's `prompt_id`, `permission_mode` and
+  `cwd`, and its subagent's id and type, where it gave them. `orunmila install` says where the rows show;
+  `install --intake`, and `status` on a settings file holding only the intake's hooks, say the recorder is not there and
+  how a plain install adds it for the Claude Code version found (F9): none before 2.1.64, and with no version known,
+  only with `--claude-version X.Y.Z`. `orunmila install`
   wires it (E3) to each of the 26 your Claude Code version has, with `async: true`, so it never slows or steers the
   agent (but PostCompact's, in the foreground so a print-mode `/compact` keeps its row; it cannot steer the agent either
   way, HR7); from Claude Code 2.1.64, the first to run a hook in the background. WorktreeCreate and WorktreeRemove are
@@ -484,7 +485,8 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   tool events (a transcript read back alone) were rescored as phantoms where the live check calls them unverifiable.
   This was so before 1.2.0 too.
 - **A law file changed during an intake session is said to be used from the next turn** (GS3). Its tampered mark said
-  the change takes effect only at the next session, but the Closeout Gate reads the law files at each turn's end.
+  the change takes effect only at the next session, but the Closeout Gate, where it is installed, reads the law files at
+  each turn's end.
 
 ### Changed
 
@@ -567,20 +569,23 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   issues file by its address. npm's keywords name every agent. The README's "What's new" has 1.1.1 and 1.0.1. The
   spec's `interrupt` says its values come from the Agent SDK released with Claude Code 2.1.337, and that Claude Code
   has the hook from 2.1.335. `npm test` holds each (`test/deferred-lags.js`).
-- **What the grid sweep of the last candidate found, brought up to date** (GS3). The trail page counts claims as
-  claims: "2 verified of 7 claims", with the parts of the request dropped beside them (it counted them as claims, "of
-  8"); a turn with one touch says "1 touch across 1 artifact"; its glossary defines the two turn endings it shows and
-  says "recorded trail". `orunmila report --verdicts` names what it counts where its count of grouped findings differs
-  from the verdict log's count of records, which the pages give. The dashboard says its count of changes no agent
-  action explains is counted per turn, names phantom verification as the other pages do, and calls an undisclosed
-  change one no claim or request mentions. `orunmila install` says an experimental adapter is experimental; the help
-  and `orunmila lenses` say the Stain Map covers every agent with hooks (they said "all supported agents"), and the
-  help names `laws --init --project` and `replay --out`. The watch route's outside-folder offer says the intake records
-  Claude Code sessions. The canon's description names the laws lock. The
-  guide says the intake's record is the chained one and that the terminal report prints on Claude Code, and points to
-  each command's own help; the custom-laws skill scaffolds the project's laws file; SECURITY.md names every kind of file
-  the tripwire checks. The spec names PowerShell's RunAs and commands, the prompts `from_human` leaves out, and the
-  odù's `target.path` and `target.outside`, and no longer promises an off-machine anchor. The README's and the guide's
+- **What the grid sweep of the last candidate found, brought up to date** (GS3, and GS3b from its final review). The
+  trail page counts claims as claims: "2 verified of 7 claims", with the parts of the request dropped beside them (it
+  counted them as claims, "of 8"), and so do its headline and bar (the demo's page says "3 claims need review", where it
+  said 4); a count of one says "1 touch across 1 artifact"; its glossary defines the two turn endings it shows, "before
+  unknown" and a path's spelling, and says "recorded trail". `orunmila report --verdicts` names what it counts where its
+  count of grouped findings differs from the verdict log's count of records, which the pages give. The dashboard says
+  its count of changes no agent action explains is counted per turn, names phantom verification as the other pages do,
+  and calls an undisclosed change one no claim or request mentions, as the terminal report now does too.
+  `orunmila install` says an experimental adapter is experimental; the help, `orunmila lenses` and the README's and the
+  guide's lens tables say the Stain Map covers every agent with hooks (they said "all supported agents"), and the help
+  names `laws --init --project` and `replay --out`. The outside-folder offers, on the watch route and at install, say
+  the intake records Claude Code sessions only. The canon's description names the laws lock. The guide says the
+  intake's record is the chained one, that the terminal report prints on Claude Code (the start page says so too), that
+  the command facts read PowerShell's RunAs, and that the dev tooling is four packages, and points to each command's
+  own help; the custom-laws skill scaffolds the project's laws file; SECURITY.md names every kind of file the tripwire
+  checks. The spec names PowerShell's RunAs and commands, the prompts `from_human` leaves out, and the odù's
+  `target.path` and `target.outside`, and no longer promises an off-machine anchor. The README's and the guide's
   screenshots are shown from GitHub (the package does not ship them). `npm test` holds each (`test/grid-sweep-3.js`).
 
 ## [1.1.1] — 2026-12-04

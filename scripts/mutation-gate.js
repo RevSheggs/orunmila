@@ -9339,6 +9339,20 @@ MUTANTS.push(
   {"id":"GS3-14 install does not say an adapter is experimental","file":"bin/orunmila.js","test":"test/grid-sweep-3.js","from":"    if (support.status === 'experimental') console.log(`${adapter.label} is ${support.words}.`);\n","to":"","fails":["GS3-14: the help and the lenses"]},
 );
 
+// GS3b (Fable's final review of GS3, 2026-12-10): install's outside-folder offer, the trail page's headline, bar and
+// counts of one, the Glossary's two words, the terminal report's heading, the law-file reason.
+MUTANTS.push(
+  {"id":"GS3b-2 install's outside-folder offer names no agent","file":"bin/orunmila.js","test":"test/grid-sweep-3.js","from":", and it records Claude Code sessions only","to":"","fails":["GS3b-2: a Cursor install's"]},
+  {"id":"GS3b-3a the headline counts dropped parts of the request as claims","file":"src/render/html.js","test":"test/grid-sweep-3.js","from":"flagged > 0 ? flagged : dropped","to":"problems > 0 ? problems : dropped","fails":["GS3b-3: the trail page's headline"]},
+  {"id":"GS3b-3b the bar divides by the claims and the dropped parts","file":"src/render/html.js","test":"test/grid-sweep-3.js","from":"const pct = (n) => (claims ? (n / claims)","to":"const pct = (n) => (totalClaims ? (n / totalClaims)","fails":["GS3b-3: the trail page's headline"]},
+  {"id":"GS3b-3c one claim \"need review\" again","file":"src/render/html.js","test":"test/grid-sweep-3.js","from":"`claim${flagged === 1 ? ' needs' : 's need'} review`","to":"`claim${flagged === 1 ? '' : 's'} need review`","fails":["GS3b-3: the trail page's headline"]},
+  {"id":"GS3b-3d a count of one takes the plural","file":"src/render/html.js","test":"test/grid-sweep-3.js","from":"Number(n) === 1 ? one : many","to":"many","fails":["GS3b-3: the trail page's headline"]},
+  {"id":"GS3b-6a the Glossary drops \"before unknown\"","file":"src/render/trail-visual.js","test":"test/grid-sweep-3.js","from":"['Before unknown',","to":"['Before',","fails":["GS3b-6: the page's Glossary"]},
+  {"id":"GS3b-6b the Glossary drops a path's spelling","file":"src/render/trail-visual.js","test":"test/grid-sweep-3.js","from":"['Path spelling',","to":"['Spelling',","fails":["GS3b-6: the page's Glossary"]},
+  {"id":"GS3b-7a the terminal report's heading says claims only","file":"src/render/terminal.js","test":"test/grid-sweep-3.js","from":"no claim or request mentions them","to":"never mentioned by any claim","fails":["GS3b-7: the terminal report"]},
+  {"id":"GS3b-7b the law-file reason forgets the gate may not be installed","file":"src/opon/intake/tamper.js","test":"test/grid-sweep-3.js","from":"so where it is installed, each turn","to":"so each turn","fails":["GS3b-7: the terminal report"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

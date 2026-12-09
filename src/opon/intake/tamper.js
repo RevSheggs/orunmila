@@ -48,7 +48,7 @@ const REASON = {
   orunmila_code: "Orunmila's own code changed during the session; the code that records the rest of it may not be the code fingerprinted at its start",
 };
 // GS3 (the grid sweep's G7): a law file is frozen_config too, but its change is used at once.
-const LAW_REASON = "a law file changed during the session; the Closeout Gate reads the law files at each turn's end, so the turns after the change were checked by the changed laws";
+const LAW_REASON = "a law file changed during the session; the Closeout Gate reads the law files at each turn's end, so where it is installed, each turn that ends after the change is checked by the changed laws";
 
 function itemsOf(header, codeRoot, lawPacks) {
   const root = header.project_root;
@@ -110,4 +110,4 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], clock }) {
   return { check, saw };
 }
 
-module.exports = { createTamperWatch };
+module.exports = { createTamperWatch, LAW_REASON };

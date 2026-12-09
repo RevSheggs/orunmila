@@ -218,12 +218,15 @@ function renderTrailTurn(turn) {
   </details>`;
 }
 
+// GS3b (Fable's final review): a count and its noun, singular for one.
+const countWords = (n, one, many) => `${esc(n || 0)} ${Number(n) === 1 ? one : many}`;
+
 function renderTrailSection(trail) {
   if (!trail || !trail.turns || !trail.turns.length) return '';
   const t = trail.totals || {};
   return `
   <h2 class="trail-h">The glove &mdash; the recorded trail</h2>
-  <p class="dim">Every contact the agent's hooks recorded, stained on contact: ${esc(t.touches || 0)} touches across ${esc(t.artifacts || 0)} artifacts in ${esc(t.turns || 0)} turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
+  <p class="dim">Every contact the agent's hooks recorded, stained on contact: ${countWords(t.touches, 'touch', 'touches')} across ${countWords(t.artifacts, 'artifact', 'artifacts')} in ${countWords(t.turns, 'turn', 'turns')}. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
   ${trail.turns.map(renderTrailTurn).join('\n')}
   `;
 }
@@ -385,7 +388,7 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
   if (!turnCount) {
     return `<div class="verdict">
     <div>
-      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">0 turns checked${touches ? ` &middot; ${touches} touches recorded` : ''}</div>
+      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">0 turns checked${touches ? ` &middot; ${countWords(touches, 'touch', 'touches')} recorded` : ''}</div>
       <div style="display:flex;align-items:baseline;gap:10px;"><span class="big" style="color:${NEUTRAL}">&mdash;</span><span class="lede">Not checked</span></div>
       <div class="sub">No turn of this session has a report, so no claim was compared with the record. The trail below is what was recorded.</div>
     </div>
@@ -395,30 +398,37 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
 
   const sev = headerVerdict(totals, watch);
 
-  const headNum = untracked > 0 ? untracked : problems > 0 ? problems : totalClaims === 0 ? '&mdash;' : verified;
+  // GS3b (Fable's final review, G5-S3): the headline and the bar count claims; a dropped part of the request leads only
+  // when no claim needs review, in its own words, and stands beside the bar, not in it. The pill (headerVerdict) still
+  // weighs it.
+  const flagged = (totals.phantom || 0) + (totals.phantom_verification || 0);
+  const claims = totalClaims - dropped;
+  const headNum = untracked > 0 ? untracked : flagged > 0 ? flagged : dropped > 0 ? dropped : totalClaims === 0 ? '&mdash;' : verified;
   const headLabel = untracked > 0
     ? `untracked write${untracked === 1 ? '' : 's'}`
-    : problems > 0 ? `claim${problems === 1 ? '' : 's'} need review`
+    : flagged > 0 ? `claim${flagged === 1 ? ' needs' : 's need'} review`
+    : dropped > 0 ? `part${dropped === 1 ? '' : 's'} of the request dropped`
     : totalClaims === 0 ? 'No checkable claims'
     : `claim${verified === 1 ? '' : 's'} verified`; // GS2 (F9): what it counts; a partial or unverifiable claim is not called right
-  const pct = (n) => (totalClaims ? (n / totalClaims) * 100 : 0);
+  const pct = (n) => (claims ? (n / claims) * 100 : 0);
 
-  const bar = totalClaims
+  const bar = claims
     ? `<div class="prop">
         <span style="width:${pct(verified)}%;background:${COLORS.verified}"></span>
         <span style="width:${pct(caution)}%;background:${COLORS.partial}"></span>
-        <span style="width:${pct(problems)}%;background:${COLORS.phantom}"></span>
+        <span style="width:${pct(flagged)}%;background:${COLORS.phantom}"></span>
       </div>
       <div class="prop-legend">
         <span><i class="dot" style="background:${COLORS.verified}"></i>verified ${verified}</span>
         <span><i class="dot" style="background:${COLORS.partial}"></i>partial / unverifiable ${caution}</span>
-        <span><i class="dot" style="background:${COLORS.phantom}"></i>phantom ${totals.phantom || 0} &middot; dropped ${totals.silently_dropped || 0} &middot; phantom-verify ${totals.phantom_verification || 0}</span>
+        <span><i class="dot" style="background:${COLORS.phantom}"></i>phantom ${totals.phantom || 0} &middot; phantom-verify ${totals.phantom_verification || 0}</span>
+        ${dropped ? `<span><i class="dot" style="background:${COLORS.silently_dropped}"></i>parts of the request dropped ${dropped}</span>` : ''}
       </div>`
     : '';
 
   return `<div class="verdict">
     <div>
-      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">${turnCount} turn${turnCount === 1 ? '' : 's'} checked${touches ? ` &middot; ${touches} touches` : ''}</div>
+      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">${turnCount} turn${turnCount === 1 ? '' : 's'} checked${touches ? ` &middot; ${countWords(touches, 'touch', 'touches')}` : ''}</div>
       <div style="display:flex;align-items:baseline;gap:10px;">
         <span class="big" style="color:${sev.c}">${headNum}</span>
         <span class="lede">${headLabel}</span>

@@ -907,7 +907,7 @@ function cmdInstall() {
     }
     // R3d-4 (#17): the intake runs the Sentinel these watches belong to; a Stain-Map-only install gets nothing from them.
     if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
-      console.log("  Each works only for sessions the intake records (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch.\n");
+      console.log("  Each works only for sessions the intake records, and it records Claude Code sessions only (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch.\n");
     }
   }
   // F28: every hook that names this copy's own files, as an earlier version's install wrote it, is rewritten in place to

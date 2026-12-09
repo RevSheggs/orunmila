@@ -177,4 +177,69 @@ it('GS3-16: the bug template asks for the agent by its id', () => {
   assert.ok(read('.github/ISSUE_TEMPLATE/bug_report.md').includes('its id from `orunmila agents`'), 'bug_report.md');
 });
 
+// GS3b: the final review (Fable) of GS3 found the same words left on sibling surfaces; each is held here.
+it("GS3b-1: the README's and the guide's lens tables say which agents the Stain Map covers as the help does", () => {
+  for (const rel of ['README.md', 'docs/GUIDE.md']) {
+    const s = read(rel);
+    assert.ok(s.includes('| agents | every agent with hooks |'), rel);
+    assert.ok(!s.includes('all supported agents'), rel);
+  }
+});
+
+it("GS3b-2: a Cursor install's outside-folder offer says the intake records Claude Code sessions only", () => {
+  const base = tmpDir();
+  try {
+    const home = path.join(base, 'home');
+    const proj = path.join(base, 'proj');
+    fs.mkdirSync(proj);
+    const r = run('bin/orunmila.js', { args: ['install', '--agent', 'cursor'], cwd: proj, env: { HOME: home, USERPROFILE: home, ORUNMILA_HOME: path.join(home, '.orunmila'), ORUNMILA_UPDATES: '0' } });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('Each works only for sessions the intake records, and it records Claude Code sessions only'), r.stdout);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it("GS3b-3: the trail page's headline and bar count claims, never a dropped part of the request, and say one touch", () => {
+  const { renderSessionHtml } = require('../src/render/html');
+  const page = (summary) => {
+    const reports = [{ turn_id: 't1', summary: { verified: 0, partial: 0, unverifiable: 0, phantom: 0, phantom_verification: 0, silently_dropped: 0, undisclosed_changes: 0, untracked_writes: 0, ...summary }, claims: [], subtasks: [], undisclosed_changes: [], untracked_writes: [] }];
+    const trail = { turns: [{ turn_id: 't1', trail: [{ path: '/p/a.js', channel: 'write', ts: 'x' }], artifacts: ['/p/a.js'] }], totals: { touches: 1, artifacts: 1, turns: 1 }, hook_events: [] };
+    return renderSessionHtml('s', reports, trail, { witnesses: null, judge: null, watch: null });
+  };
+  const head = (html) => (html.match(/class="big"[^>]*>([^<]*)<\/span>\s*<span class="lede">([^<]*)</) || []).slice(1).join(' ');
+  const demo = page({ verified: 2, partial: 1, unverifiable: 1, phantom: 1, phantom_verification: 2, silently_dropped: 1, undisclosed_changes: 1 });
+  assert.strictEqual(head(demo), '3 claims need review');
+  assert.ok(demo.includes(`width:${(2 / 7) * 100}%`), 'the bar is over the 7 claims');
+  assert.ok(demo.includes('phantom 1 &middot; phantom-verify 2</span>') && demo.includes('parts of the request dropped 1</span>'), 'the legend');
+  assert.strictEqual(head(page({ verified: 1, phantom: 1 })), '1 claim needs review');
+  assert.strictEqual(head(page({ verified: 1, silently_dropped: 2 })), '2 parts of the request dropped');
+  assert.ok(demo.includes('1 turn checked &middot; 1 touch<'), 'the header line');
+  assert.ok(demo.includes('1 touch across 1 artifact in 1 turn.'), 'the trail section');
+});
+
+it("GS3b-4: the guide's command facts name PowerShell's RunAs, and its dev tooling names all four", () => {
+  const g = flat(read('docs/GUIDE.md'));
+  assert.ok(g.includes("`gsudo`, or runs PowerShell's `Start-Process` with `-Verb RunAs`"), 'RunAs');
+  assert.ok(g.includes('`eslint`, `@eslint/js`, `prettier` and `c8`'), 'dev tooling');
+});
+
+it('GS3b-5: the start page says the terminal report prints on Claude Code', () => {
+  assert.ok(flat(read('docs/START.md')).includes('On Claude Code, after each turn Orunmila prints a short report'), 'START.md');
+});
+
+it("GS3b-6: the page's Glossary defines \"before unknown\" and a path's spelling", () => {
+  const src = read('src/render/trail-visual.js');
+  assert.ok(src.includes("['Before unknown',"), 'before unknown');
+  assert.ok(src.includes("['Path spelling',"), 'as written');
+});
+
+it('GS3b-7: the terminal report, the tamper reason and the changelog say what the code does', () => {
+  const term = flat(read('src/render/terminal.js'));
+  assert.ok(term.includes('no claim or request mentions them') && !term.includes('never mentioned by any claim'), 'terminal.js');
+  const { LAW_REASON } = require('../src/opon/intake/tamper');
+  assert.ok(LAW_REASON.includes('where it is installed, each turn that ends after the change is checked by the changed laws'), LAW_REASON);
+  assert.ok(flat(read('CHANGELOG.md')).includes("an event keeps the payload's `prompt_id`, `permission_mode` and `cwd`, and its subagent's id and type"), 'CHANGELOG');
+});
+
 runAll('grid-sweep-3');

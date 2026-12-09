@@ -164,7 +164,7 @@ stored the log readable by other accounts and did not redact secrets
 | what it does | records + reports | **refuses** | judges each session's record |
 | when | after each turn | before a turn is allowed to end | at each session's closeout |
 | can it stop the agent? | never | yes — 2 of its 6 laws block | never |
-| agents | all supported agents | `claude-code` and `cursor` | `claude-code`, through the intake (a preview) |
+| agents | every agent with hooks | `claude-code` and `cursor` | `claude-code`, through the intake (a preview) |
 | install | `orunmila install` | `orunmila install --with-gate` | `orunmila install --intake`, then `orunmila install --with-judge` |
 | read it | `orunmila trail` | `orunmila laws` | `orunmila report --verdicts` |
 

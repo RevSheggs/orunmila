@@ -246,7 +246,7 @@ it("R3d-4 (#17): the install's offers to watch the memory folder and folders out
     const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'orunmila.js'), 'install', '--gate-only'], { cwd: base, env, encoding: 'utf8' });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     assert.ok(r.stdout.includes('orunmila install --with-watch-memory') && r.stdout.includes('orunmila install --with-follow-outside'), 'both offers shown');
-    assert.ok(r.stdout.includes("Each works only for sessions the intake records (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch."), r.stdout);
+    assert.ok(r.stdout.includes("Each works only for sessions the intake records, and it records Claude Code sessions only (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch."), r.stdout);
   } finally {
     rmrf(base);
   }

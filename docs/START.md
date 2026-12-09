@@ -30,8 +30,8 @@ orunmila install --with-gate
 ```
 
 Then start a **new** session of your agent in that folder (hooks are read when a
-session starts) and give it a small task. After each turn Orunmila prints a short
-report under the agent's answer. For the whole session as one page:
+session starts) and give it a small task. On Claude Code, after each turn Orunmila
+prints a short report under the agent's answer. For the whole session as one page:
 
 ```bash
 orunmila trail

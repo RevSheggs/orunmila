@@ -32,8 +32,12 @@
  * ORUNMILA_LOG_GUARD and ORUNMILA_WATCH_EXTRA (LA3, LD290), ORUNMILA_ASYNC_START
  * (SN1), ORUNMILA_PEER_BUSY (AT1b, LD330), and ORUNMILA_UPDATES and
  * ORUNMILA_REGISTRY (PM2c2, LD333: the daily update check the intake starts),
- * ORUNMILA_VCS_MARKS (VC1, LD372) and ORUNMILA_SENTINEL_MAX_PENDING (T32, LD374)
- * are copied from the installing environment, and only when set.
+ * ORUNMILA_VCS_MARKS (VC1, LD372) and ORUNMILA_SENTINEL_MAX_PENDING (T32, LD374),
+ * ORUNMILA_COMMAND_FACTS (CF1, LD385), and (C4) ORUNMILA_WATCH_ROWS,
+ * ORUNMILA_FOLLOW_OUTSIDE, ORUNMILA_WATCH_MEMORY, ORUNMILA_EDIT_VERBS,
+ * ORUNMILA_RUNNER_CLAIMS, ORUNMILA_LAWS_LOCK, ORUNMILA_TRIPWIRE_RUNTIME and
+ * ORUNMILA_GUARD_UNRESTORED are copied from the installing environment, and
+ * only when set. ORUNMILA_UPDATE_POLL_MS, which only the tests set, is not.
  */
 
 const fs = require('fs');
@@ -41,7 +45,12 @@ const path = require('path');
 
 const LABEL = 'dev.orunmila.intake';
 // LA2 (LD219): the live flag kept across restarts; LA3 (LD290): every other flag the intake reads, too.
-const ENV_KEYS = ['ORUNMILA_HOME', 'ORUNMILA_VCS_MARKS', 'ORUNMILA_SENTINEL_MAX_PENDING', 'ORUNMILA_COMMAND_FACTS', 'ORUNMILA_INTAKE_PORT', 'ORUNMILA_OPON_LIVE', 'ORUNMILA_JUDGE_LIVE', 'ORUNMILA_LOG_GUARD', 'ORUNMILA_WATCH_EXTRA', 'ORUNMILA_ASYNC_START', 'ORUNMILA_PEER_BUSY', 'ORUNMILA_UPDATES', 'ORUNMILA_REGISTRY'];
+// C4: and every switch the intake reads that came after them (the rows, the followed folders, the memory folder, the
+// claim readers, the three of SECURITY.md); test/launch-agent.js C4 reads a real start's reads against this list.
+const ENV_KEYS = [
+  'ORUNMILA_HOME', 'ORUNMILA_VCS_MARKS', 'ORUNMILA_SENTINEL_MAX_PENDING', 'ORUNMILA_COMMAND_FACTS', 'ORUNMILA_INTAKE_PORT', 'ORUNMILA_OPON_LIVE', 'ORUNMILA_JUDGE_LIVE', 'ORUNMILA_LOG_GUARD', 'ORUNMILA_WATCH_EXTRA', 'ORUNMILA_ASYNC_START', 'ORUNMILA_PEER_BUSY', 'ORUNMILA_UPDATES', 'ORUNMILA_REGISTRY',
+  'ORUNMILA_WATCH_ROWS', 'ORUNMILA_FOLLOW_OUTSIDE', 'ORUNMILA_WATCH_MEMORY', 'ORUNMILA_EDIT_VERBS', 'ORUNMILA_RUNNER_CLAIMS', 'ORUNMILA_LAWS_LOCK', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_GUARD_UNRESTORED',
+];
 const THROTTLE_S = 10;
 
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

@@ -19,7 +19,9 @@
  *                              names, event types, sources, agent ids and the
  *                              other kept fields' values, flags, operators, file
  *                              extensions, URL schemes, common program names and
- *                              public tool names (LD42, LD84, LD86). A key or kept value off its
+ *                              public tool names (LD42, LD84, LD86), and a
+ *                              recorded hook event's name and field names from
+ *                              the recorder's own lists (C5). A key or kept value off its
  *                              list becomes a placeholder. `kept` is that
  *                              vocabulary, for the leak check.
  *   leakCheck(raw, stripped)   the private tokens of the raw events that still
@@ -62,13 +64,25 @@ const { PATTERNS, PREFIXED } = require('../../store/secrets');
 const REDACTION_KINDS = new Set([...PATTERNS, ...PREFIXED].map(([kind]) => kind).concat('env_value'));
 const HEX = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 // S6d (1.2.0, H1, H2, H6): how a turn ended, where its claim came from, who sent a prompt and whether a person did.
-const KEEP_FIELDS = new Set(['ts', 'type', 'source', 'agent', 'turn_id', 'failed', 'exit_code', 'read_kind', 'change_kind', 'binary', 'bytes', 'result_bytes', 'channel', 'claim_unconfirmed', 'ended_by', 'claim_source', 'prompt_source', 'from_human']);
+const KEEP_FIELDS = new Set(['ts', 'type', 'source', 'agent', 'turn_id', 'failed', 'exit_code', 'read_kind', 'change_kind', 'binary', 'bytes', 'result_bytes', 'channel', 'claim_unconfirmed', 'ended_by', 'claim_source', 'prompt_source', 'from_human', 'hook', 'at_turn']);
+// C5 (E2's recorder): a hook_event row's `fields`, by the recorder's own lists (src/capture/hook-event.js). A listed key
+// is kept; a number, a boolean or null under it is kept (counts, sizes, flags); a path, a command, a tool name, an id or
+// a host is stripped as the same kind of field is at the top level; any other value is masked. A key off the lists is
+// a placeholder.
+const { SPECS: HOOK_SPECS } = require('../../capture/hook-event');
+const HOOK_FIELD_KEYS = new Set([
+  ...Object.values(HOOK_SPECS).flatMap((s) => [...(s.keep || []), ...(s.chars || []).map((c) => `${c}_chars`)]),
+  ...['mcp_server_name', 'mcp_server_source', 'permission_suggestions', 'tool_count', 'tool_calls', 'claude_turn_id', 'background_tasks', 'session_crons', 'url_host', 'has_content', 'pricing', 'unknown_event_keys', 'command', 'path'], // the specs' `more`
+]);
+const HOOK_FIELD_PATHS = new Set(['path', 'file_path', 'agent_transcript_path', 'trigger_file_path', 'parent_file_path', 'old_cwd', 'new_cwd', 'directory']);
+const HOOK_FIELD_IDS = new Set(['tool_use_id', 'agent_id', 'message_id', 'elicitation_id', 'task_id', 'claude_turn_id']);
 const { CLAUDE_PROMPT_SOURCES, CLAUDE_INTERRUPT_VALUES } = require('../../capture/agents');
 // LD84: a kept field keeps a string only from its own fixed list (or shape); its non-string fields keep only
 // booleans, numbers and null. The lists are Orunmila's: the A8 adapter's event types, capture's sources and
 // channel, the agent registry's ids, and today's read and change kinds.
 const KEEP_STRINGS = {
-  type: new Set(['command_run', 'file_write', 'file_read', 'tool_call', 'network_call', 'user_prompt', 'turn_claim', 'turn_end', 'git_state', 'pr_state', 'ci_state']),
+  type: new Set(['command_run', 'file_write', 'file_read', 'tool_call', 'network_call', 'user_prompt', 'turn_claim', 'turn_end', 'git_state', 'pr_state', 'ci_state', 'hook_event']),
+  hook: new Set(Object.keys(HOOK_SPECS)), // C5: the events the recorder knows
   source: new Set(['hook', 'fs-sentinel']),
   agent: new Set([...Object.keys(require('../../capture/agents').REGISTRY), 'fs-sentinel']),
   read_kind: new Set(['full', 'range', 'pattern']),
@@ -78,13 +92,13 @@ const KEEP_STRINGS = {
   claim_source: new Set(['transcript']),
   prompt_source: new Set(Object.keys(CLAUDE_PROMPT_SOURCES)),
 };
-const KEEP_SHAPES = { ts: /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/, turn_id: /^t[0-9]+$/ };
+const KEEP_SHAPES = { ts: /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/, turn_id: /^t[0-9]+$/, at_turn: /^t[0-9]+$/ };
 const ID_FIELDS = new Set(['session_id', 'call_id', 'sub_agent_id']);
-const PATH_FIELDS = new Set(['path', 'rel_path', 'output_path']);
+const PATH_FIELDS = new Set(['path', 'rel_path', 'output_path', 'cwd']);
 const HASH_FIELDS = new Set(['hash', 'hash_before', 'hash_after', 'head_sha', 'merged_sha']);
 // S6d: an API error's code and details are text Claude Code wrote: their field names are kept, their text masked.
 const TEXT_FIELDS = new Set(['text', 'stdout_excerpt', 'result_excerpt', 'diff', 'error', 'error_details']);
-const OTHER_FIELDS = ['command', 'host', 'target', 'tool_name', 'sub_agent_type', 'redactions', 'input', 'branch', 'checks', 'ref', 'read_range', 'interrupt'];
+const OTHER_FIELDS = ['command', 'host', 'target', 'tool_name', 'sub_agent_type', 'redactions', 'input', 'branch', 'checks', 'ref', 'read_range', 'interrupt', 'fields'];
 // F26: exact capture's read extent (LD94, LD121): line counts and two flags, the shape a read's full or range reading
 // rests on. Its keys are kept from this list, and a value only when it is a number, a boolean or null.
 const READ_RANGE_KEYS = new Set(['asked_limit', 'asked_offset', 'lines', 'start_line', 'total_lines', 'truncated_by_token_cap']);
@@ -181,10 +195,29 @@ function stripEvents(events) {
     return TOOL_NAMES.has(s) ? keep(s) : ph('a', s);
   };
 
+  const hookValue = (k, v) => {
+    if (v === null || typeof v === 'number' || typeof v === 'boolean') return v;
+    if (typeof v === 'string' && HOOK_FIELD_PATHS.has(k)) return stripPath(v);
+    if (typeof v === 'string' && HOOK_FIELD_IDS.has(k)) return ph('id', v);
+    if (typeof v === 'string' && k === 'command') return stripCommand(v);
+    if (typeof v === 'string' && k === 'tool_name') return stripToolName(v);
+    if (typeof v === 'string' && k === 'url_host') return ph('h', v);
+    if (k === 'tool_calls' && Array.isArray(v)) return v.map((c) => (c && typeof c === 'object' && !Array.isArray(c) ? hookFields(c) : stripValue(c)));
+    return stripValue(v);
+  };
+  const hookFields = (v) => {
+    const r = {};
+    for (const [fk, fv] of Object.entries(v)) {
+      if (HOOK_FIELD_KEYS.has(fk)) r[keep(fk)] = hookValue(fk, fv);
+      else r[ph('a', fk)] = fv === null ? fv : stripValue(fv);
+    }
+    return r;
+  };
+
   const keepField = (k, v) => {
     if (typeof v !== 'string') return v !== null && typeof v === 'object' ? stripValue(v) : v;
     if (KEEP_STRINGS[k] ? KEEP_STRINGS[k].has(v) : KEEP_SHAPES[k] ? KEEP_SHAPES[k].test(v) : false) return keep(v);
-    return k === 'turn_id' ? ph('id', v) : mask(v);
+    return k === 'turn_id' || k === 'at_turn' ? ph('id', v) : mask(v);
   };
 
   const out = events.map((e) => {
@@ -227,6 +260,7 @@ function stripEvents(events) {
         }
         o[k] = r;
       }
+      else if (k === 'fields' && v && typeof v === 'object' && !Array.isArray(v)) o[k] = hookFields(v); // C5
       else o[k] = stripValue(v);
     }
     return o;

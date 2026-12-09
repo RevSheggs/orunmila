@@ -9283,6 +9283,30 @@ MUTANTS.push(
   {"id": "RN-F01w-2 the intake's Sentinel records nothing for a removed folder's files", "file": "src/opon/intake/sentinel.js", "test": "test/intake-sentinel.js", "from": "        for (const k of [...w.store.keys()]) if (k.startsWith(prefix) && !fs.existsSync(k)) change(root, w, k, at);\n", "to": "", "fails": ["RN-F01w"]},
 );
 
+// C3, C4 (deferred from the 1.2.0 grid sweep, taken into 1.2.0 at O's word, 2026-12-10): the tripwire reads every hooked
+// agent's user hook settings from the agent table; the launch agent copies every switch the intake reads at its start
+MUTANTS.push(
+  {"id": "C3-1 the tripwire watches only the four agents it named", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "  for (const e of agentHookPaths(home)) if (!out.some((x) => x.path === e.path)) out.push(e); // C3\n", "to": "", "fails": ["C3: every hooked agent's"]},
+  {"id": "C3-2 the generic agent's file, in Orunmila's own home, is fingerprinted", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "if (a.hookless || a.id === 'generic') continue;", "to": "if (a.hookless) continue;", "fails": ["C3: every hooked agent's"]},
+  {"id": "C3-3 a folder of hooks is read as Orunmila's one file in it", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "a.globalConfig && a.globalConfig.file === 'orunmila.json' ? { path: path.dirname(p), kind: 'dir' }", "to": "false ? { path: path.dirname(p), kind: 'dir' }", "fails": ["C3: every hooked agent's"]},
+  {"id": "C3-4 a file named twice is fingerprinted twice", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "for (const e of agentHookPaths(home)) if (!out.some((x) => x.path === e.path)) out.push(e);", "to": "for (const e of agentHookPaths(home)) out.push(e);", "fails": ["C3: every hooked agent's"]},
+  {"id": "C4-1 the launch agent drops the switches added after LA3 again", "file": "src/opon/intake/launch-agent.js", "test": "test/launch-agent.js", "from": "  'ORUNMILA_WATCH_ROWS', 'ORUNMILA_FOLLOW_OUTSIDE', 'ORUNMILA_WATCH_MEMORY', 'ORUNMILA_EDIT_VERBS', 'ORUNMILA_RUNNER_CLAIMS', 'ORUNMILA_LAWS_LOCK', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_GUARD_UNRESTORED',\n", "to": "", "fails": ["C4: every ORUNMILA_ variable", "C4: the plist carries"]},
+  {"id": "C4-2 the launch agent drops the laws lock's switch", "file": "src/opon/intake/launch-agent.js", "test": "test/launch-agent.js", "from": "'ORUNMILA_RUNNER_CLAIMS', 'ORUNMILA_LAWS_LOCK', ", "to": "'ORUNMILA_RUNNER_CLAIMS', ", "fails": ["C4: every ORUNMILA_ variable", "C4: the plist carries"]},
+);
+
+// C5 (deferred from the 1.2.0 grid sweep, taken into 1.2.0 at O's word, 2026-12-10): a stripped fixture keeps a recorded
+// hook event's shape
+MUTANTS.push(
+  {"id": "C5-1 a hook event's type is masked again", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "'ci_state', 'hook_event']", "to": "'ci_state']", "fails": ["C5: a recorded hook event"]},
+  {"id": "C5-2 the event's name is masked again", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "hook: new Set(Object.keys(HOOK_SPECS)),", "to": "hook: new Set(),", "fails": ["C5: a recorded hook event"]},
+  {"id": "C5-3 the fields are stripped whole again", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "      else if (k === 'fields' && v && typeof v === 'object' && !Array.isArray(v)) o[k] = hookFields(v); // C5\n", "to": "", "fails": ["C5: a recorded hook event"]},
+  {"id": "C5-4 a field's count is zeroed", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "    if (v === null || typeof v === 'number' || typeof v === 'boolean') return v;", "to": "    if (v === null || typeof v === 'boolean') return v;", "fails": ["C5: a recorded hook event"]},
+  {"id": "C5-5 a field's id is copied through", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "HOOK_FIELD_IDS.has(k)) return ph('id', v);", "to": "HOOK_FIELD_IDS.has(k)) return v;", "fails": ["C5: a recorded hook event"]},
+  {"id": "C5-6 a field's path is copied through", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "HOOK_FIELD_PATHS.has(k)) return stripPath(v);", "to": "HOOK_FIELD_PATHS.has(k)) return v;", "fails": ["C5: a recorded hook event"]},
+  {"id": "C5-7 a turn off its shape is masked, not a placeholder", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "k === 'turn_id' || k === 'at_turn' ? ph('id', v)", "to": "k === 'turn_id' ? ph('id', v)", "fails": ["C5: a recorded hook event"]},
+  {"id": "C5-8 the working folder is not a kept path", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "'output_path', 'cwd']", "to": "'output_path']", "fails": ["C5: a recorded hook event"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

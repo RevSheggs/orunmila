@@ -460,6 +460,26 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   run). When a watched folder was removed, its own watch could end before it reported the files in it, so the Sentinel
   recorded nothing for them. Both Sentinels (`orunmila watch-fs` and the intake's) now record each file they held under
   a folder that vanished.
+- **The intake's launch agent keeps every switch the intake reads** (C4, from the grid sweep's final review).
+  `orunmila intake agent install` copies each switch that is set into the launch agent (macOS) or the Startup-folder
+  script (Windows), so it survives restarts and logins. Eight were left out, so a switch set only where the agent was
+  installed was lost at the intake's next restart: `ORUNMILA_WATCH_ROWS`, `ORUNMILA_FOLLOW_OUTSIDE`,
+  `ORUNMILA_WATCH_MEMORY`, `ORUNMILA_EDIT_VERBS`, `ORUNMILA_RUNNER_CLAIMS`, and SECURITY.md's three
+  (`ORUNMILA_LAWS_LOCK`, `ORUNMILA_TRIPWIRE_RUNTIME`, `ORUNMILA_GUARD_UNRESTORED`). Each is now copied when set. Run
+  `orunmila intake agent install` again to copy them. `npm test` starts a real intake and holds every variable it reads
+  at its start to the list.
+- **The outside tripwire fingerprints every hooked agent's own user hook settings** (C3, from the grid sweep). It named
+  four agents' (Claude Code, Cursor, Gemini CLI, Codex's older `config.toml`), so a change to the user hook settings of
+  an agent added in this release was not named at the closeout. It now reads the agent table, so each agent Orunmila
+  writes hooks for is on the list, and one added later is too: Codex's `~/.codex/hooks.json`, Antigravity's, Qwen
+  Code's, Qoder's, Junie's, Factory Droid's, Devin's and Augment's files, and for GitHub Copilot and Grok Build, which
+  run every file in their hooks folder, the folder. Aider and Continue have no hooks, and the generic agent's file is in
+  Orunmila's own home, so none of the three is on it.
+- **A shape-stripped test fixture keeps a recorded hook event's shape** (C5, from the grid sweep). The stripper that
+  turns a recording into a fixture with no private value in it (`src/opon/fixtures/strip.js`) did not know the
+  recorder's `hook_event` rows, so it turned each into placeholders whole. It now keeps the row's type, the event's
+  name and turn, and its field names, counts and flags, from the recorder's own lists; paths, commands, ids and text are
+  stripped as elsewhere.
 
 ### Changed
 
@@ -530,8 +550,8 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   page calls a file no check flagged "nothing flagged" (it said "verified or clean"), and its header counts verified
   claims as verified (it said "checked, none wrong", beside partial claims). A dashboard card names a false "tested"
   claim once (it counted it again as a claim with no evidence). A report on an agent with no adapter says so in a
-  sentence. The guide, the help and the skills call the trail the recorded one, and the guide names the five switches
-  the intake's launch agent does not copy yet (GS2, the final review). `npm test` holds each.
+  sentence. The guide, the help and the skills call the trail the recorded one (GS2, the final review), and the guide
+  says the intake's launch agent copies every switch (C4, above). `npm test` holds each.
 
 ## [1.1.1] — 2026-12-04
 

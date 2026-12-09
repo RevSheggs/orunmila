@@ -29,6 +29,25 @@ it('CF4 (LD385): the files that run code as you, on each OS: shell start-up file
   assert.ok(!rel('linux').includes('dir Library/LaunchAgents'), "one OS's start-up folder is not another's");
 });
 
+// C3 (the 1.2.0 grid sweep, G6; deferred, then taken into 1.2.0 at O's word, 2026-12-10): the list named the user hook
+// settings of four agents (Claude Code, Cursor, Gemini CLI, Codex). 1.2.0 writes hooks for more, so each hooked agent's
+// own user hook settings are on the list, read from the agent table: an agent added later is on it with no edit here.
+it("C3: every hooked agent's user hook settings are on the list, from the agent table: its file, or the folder of hooks where Orunmila writes its own file among the agent's", () => {
+  const { REGISTRY, configPath } = require('../src/capture/agents');
+  const home = '/h';
+  for (const platform of ['darwin', 'linux', 'win32']) {
+    const got = tripwirePaths(home, platform, { APPDATA: '/h/AppData/Roaming' }).map((e) => `${e.kind} ${slash(e.path)}`);
+    for (const a of Object.values(REGISTRY)) {
+      const p = configPath(a, { global: true, home, cwd: home });
+      const want = a.globalConfig && a.globalConfig.file === 'orunmila.json' ? `dir ${slash(path.dirname(p))}` : `file ${slash(p)}`;
+      if (a.hookless || a.id === 'generic') assert.ok(!got.includes(want), `${platform}: ${a.id} has no hooks: ${want} not on the list`);
+      else assert.ok(got.includes(want), `${platform}: ${a.id}: ${want}`);
+    }
+    assert.strictEqual(new Set(got).size, got.length, `${platform}: no path twice`);
+    assert.ok(got.includes('file /h/.codex/config.toml'), "Codex's older config stays on the list");
+  }
+});
+
 it('CF4: fingerprints are keyed (no fingerprint confirms a guessed secret); a change, a new file, a removed file and a link added to a start-up folder are each named, by path only', () => {
   const home = tmpDir();
   try {

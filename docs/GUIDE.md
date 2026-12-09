@@ -855,9 +855,7 @@ tripwire and the unrestored-log mark, on unless set to `0`, are in
 [SECURITY.md](../SECURITY.md).) `orunmila intake run` says at its start which of
 these is on, and why. Set them where the intake starts (`orunmila intake agent install` copies each one
 that is set into the launch agent on macOS, or into the Startup-folder script on
-Windows, so it survives restarts and logins; it does not copy these five yet:
-`ORUNMILA_EDIT_VERBS`, `ORUNMILA_RUNNER_CLAIMS`, `ORUNMILA_WATCH_ROWS`,
-`ORUNMILA_FOLLOW_OUTSIDE` and `ORUNMILA_WATCH_MEMORY`, nor the three in SECURITY.md).
+Windows, so it survives restarts and logins; the three in SECURITY.md too).
 
 | Variable | What it does when on |
 |---|---|

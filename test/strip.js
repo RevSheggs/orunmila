@@ -243,4 +243,41 @@ it("S6d (H1, H2, H6): a fixture keeps how a turn ended, who sent a prompt and wh
   assert.strictEqual(relevance(raw.slice(0, 5), lost).same, false, 'a fixture that lost how a turn ended is not the same fixture');
 });
 
+// C5 (the 1.2.0 grid sweep; deferred, then taken into 1.2.0 at O's word, 2026-12-10): the recorder's hook_event rows
+// (E2) were stripped to placeholders whole: their type, the event's name, the turn and every field name were lost.
+it("C5: a recorded hook event keeps its type, the event's name and turn from the recorder's lists, its field names and counts; its paths, commands, ids and text are stripped", () => {
+  const at = (n) => `2026-11-16T09:02:0${n}.000Z`;
+  const base = { session_id: 'sess-alice-77', agent: 'claude-code', source: 'hook', type: 'hook_event', cwd: '/Users/alice/acme-payroll' };
+  const raw = [
+    { ...base, ts: at(0), hook: 'SessionStart', at_turn: null, fields: { source: 'startup', model: 'claude-acme-model', context_tokens: 1234, session_title_chars: 40 } },
+    { ...base, ts: at(1), hook: 'InstructionsLoaded', at_turn: 't2', fields: { file_path: '/Users/alice/acme-payroll/CLAUDE.md', memory_type: 'Project', globs: ['src/acme/*.ts'] } },
+    { ...base, ts: at(2), hook: 'PermissionRequest', at_turn: 't2', fields: { tool_name: 'Bash', tool_use_id: 'toolu_alice1', command: 'deploytool --tenant-alice', mcp_server_name: 'acmedb', permission_suggestions: 2 } },
+    { ...base, ts: at(3), hook: 'PostToolBatch', at_turn: 't2', fields: { tool_count: 2, tool_calls: [{ tool_name: 'Read', tool_use_id: 'toolu_alice2' }, { tool_name: 'AcmeTool', tool_use_id: 'toolu_alice3' }] } },
+    { ...base, ts: at(4), hook: 'AcmeHook', at_turn: 'acme-turn', fields: { unknown_event_keys: ['alice_key'], acme_field: 'payroll' } },
+  ];
+  const s = stripEvents(raw);
+  const e = s.events;
+  assert.deepStrictEqual(e.map((x) => x.type), raw.map(() => 'hook_event'), 'the type');
+  assert.deepStrictEqual(e.map((x) => x.hook), ['SessionStart', 'InstructionsLoaded', 'PermissionRequest', 'PostToolBatch', 'xxxxxxxx'], "the event's name, from the recorder's list; one off it masked");
+  assert.deepStrictEqual(e.slice(0, 4).map((x) => x.at_turn), [null, 't2', 't2', 't2'], 'the turn');
+  assert.match(e[4].at_turn, /^id[0-9]+$/, 'a turn off its shape is a placeholder');
+  assert.strictEqual(e[0].cwd.split('/').length, raw[0].cwd.split('/').length, 'the working folder keeps its depth');
+  assert.deepStrictEqual(Object.keys(e[0].fields), ['source', 'model', 'context_tokens', 'session_title_chars'], 'field names kept');
+  assert.deepStrictEqual([e[0].fields.context_tokens, e[0].fields.session_title_chars, e[2].fields.permission_suggestions, e[3].fields.tool_count], [1234, 40, 2, 2], 'counts and sizes kept');
+  assert.strictEqual(e[0].fields.model, 'x'.repeat(17), 'text masked to its length');
+  assert.ok(e[1].fields.file_path.endsWith('.md') && e[1].fields.file_path.split('/').length === 5, e[1].fields.file_path);
+  assert.deepStrictEqual([e[2].fields.tool_name, e[3].fields.tool_calls[0].tool_name], ['Bash', 'Read'], 'a public tool name is kept');
+  assert.match(e[3].fields.tool_calls[1].tool_name, /^a[0-9]+$/, 'a tool name off the list is a placeholder');
+  assert.match(e[2].fields.tool_use_id, /^id[0-9]+$/);
+  assert.ok(e[2].fields.command.startsWith('a'), e[2].fields.command);
+  assert.ok(!('acme_field' in e[4].fields) && Object.keys(e[4].fields).length === 2, JSON.stringify(e[4].fields));
+  const text = JSON.stringify(e).toLowerCase();
+  for (const p of ['alice', 'acme', 'payroll', 'tenant', 'deploytool']) assert.ok(!text.includes(p), p);
+  assert.ok(![...s.kept].some((k) => /alice|acme|payroll/.test(k)), 'nothing private in the kept vocabulary');
+  assert.deepStrictEqual(leakCheck(raw, s), []);
+  const all = [...RAW, ...raw];
+  const r = relevance(all, stripEvents(all).events);
+  assert.strictEqual(r.same, true, JSON.stringify(r));
+});
+
 runAll('strip');

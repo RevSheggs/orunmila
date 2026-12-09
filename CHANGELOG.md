@@ -9,7 +9,7 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
-## [1.2.0] — 2026-12-09
+## [1.2.0] — 2026-12-10
 
 A minor release: eight more agents (experimental), Claude Code's other hook events recorded, and Codex, Gemini CLI and
 Antigravity recording again. No command, flag or output field is removed; every change in what one means is below.

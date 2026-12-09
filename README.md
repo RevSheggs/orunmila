@@ -227,7 +227,7 @@ sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accur
 
 ## What's new
 
-- **1.2.0 (2026-12-09):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged),
+- **1.2.0 (2026-12-10):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged),
   and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
 - **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.
 - **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock

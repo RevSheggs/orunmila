@@ -1184,6 +1184,14 @@ judges AI here.
   sidecars (`~/.orunmila/output/`), uncapped by design so the trail is complete;
   nothing leaves the machine.
 
+Matching CI snapshots can support a verdict without a freshness comparison.
+When snapshots disagree, one-row `gh run list` JSON needs the same host,
+repository, run, head, workflow, and any supplied trigger and branch. Attempt
+number and then `updatedAt` establish freshness. For repeated `gh pr checks`,
+hook-log order applies when the same named checks link to the same Actions
+runs. Conflicting snapshots without these ties remain unverifiable. A lone
+pending snapshot does not support a claim that CI passed.
+
 ## Sharing a report (privacy)
 
 **The report reaches no network.** Every tab is self-contained and works

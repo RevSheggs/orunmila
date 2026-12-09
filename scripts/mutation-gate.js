@@ -4232,30 +4232,79 @@ MUTANTS.push(
   },
 );
 
+MUTANTS.push({
+  "id": "RN-F06 regression restored",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "latest = ci.reduce((a, b) => freshness(a, b) < 0 ? b : a);",
+  "to": "latest = ci[ci.length - 1];",
+  "fails": [
+    "RN-F06:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F06 recency ignores workflow identity",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "ci.some((event) => event.ci_scope !== scope)",
+  "to": "false",
+  "fails": [
+    "RN-F06: only proven workflow snapshots supersede earlier states"
+  ]
+});
+
+MUTANTS.push({
+  id: 'RN-F06 ignore log order for repeated PR checks',
+  file: 'src/reconcile/provenance.js',
+  test: 'test/vcs-evidence.js',
+  from: 'latest = ci[ci.length - 1];',
+  to: 'latest = ci[0];',
+  fails: ['RN-F06: polling the same PR checks'],
+});
+
+MUTANTS.push({
+  id: 'RN-F06 mix different pull requests in one polling scope',
+  file: 'src/capture/vcs-evidence.js',
+  test: 'test/vcs-evidence.js',
+  from: "return 'pr-checks:' + JSON.stringify(['pr', ...context, number, required]);",
+  to: "return 'pr-checks:' + JSON.stringify(['pr', ...context, required]);",
+  fails: ['RN-F06: PR-number polling'],
+});
+
+MUTANTS.push({
+  id: 'RN-F06 drop pending and failed PR checks output',
+  file: 'src/capture/vcs-evidence.js',
+  test: 'test/vcs-evidence.js',
+  from: "if (!isPrChecks(cmd) || (exitCode !== 1 && exitCode !== 8)) return [];",
+  to: "return [];",
+  fails: ['RN-F06: polling the same PR checks'],
+});
+
 // VC1 (Phase 7, test 60, LD372): the live path's detail.vcs, behind ORUNMILA_VCS_MARKS=1.
 MUTANTS.push(
   {
     id: 'VC1-1 detail.vcs written with the switch off',
     file: 'src/opon/intake/adapters/claude-code.js',
     test: 'test/adapter-claude-code.js',
-    from: 'if (ctx.vcs === true && !failed) {',
-    to: 'if (!failed) {',
+    from: 'if (ctx.vcs === true) {',
+    to: 'if (true) {',
     fails: ['VC1 (LD372): no detail.vcs with the switch off'],
   },
   {
     id: 'VC1-2 a failed command carries detail.vcs',
     file: 'src/opon/intake/adapters/claude-code.js',
     test: 'test/adapter-claude-code.js',
-    from: 'if (ctx.vcs === true && !failed) {',
-    to: 'if (ctx.vcs === true) {',
+    from: 'deriveVcsEvents(f.command(input), out, { failed, exitCode: code, cwd: f.cwd(payload) })',
+    to: 'deriveVcsEvents(f.command(input), out, { cwd: f.cwd(payload) })',
     fails: ['VC1 (LD372): no detail.vcs with the switch off'],
   },
   {
     id: 'VC1-3 detail.vcs read from the excerpt, not the whole output',
     file: 'src/opon/intake/adapters/claude-code.js',
     test: 'test/adapter-claude-code.js',
-    from: 'const vcs = deriveVcsEvents(f.command(input), out);',
-    to: 'const vcs = deriveVcsEvents(f.command(input), out.slice(0, EXCERPT));',
+    from: 'const vcs = deriveVcsEvents(f.command(input), out, { failed, exitCode: code, cwd: f.cwd(payload) });',
+    to: 'const vcs = deriveVcsEvents(f.command(input), out.slice(0, EXCERPT), { failed, exitCode: code, cwd: f.cwd(payload) });',
     fails: ['test 60: git status -sb, then gh pr list'],
   },
   {

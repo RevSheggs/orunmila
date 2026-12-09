@@ -169,10 +169,9 @@ function translatePayload(payload, ctx = {}) {
     if (code !== null) detail.exit_code = code;
     if (!failed && input.run_in_background) Object.assign(detail, { exit_status: 'unknown', background: true });
     else if (!failed && response.interrupted === true) Object.assign(detail, { exit_status: 'unknown', interrupted: true });
-    if (ctx.vcs === true && !failed) {
-      // VC1 (LD372; brief v4 line 267, test 60): git, pull-request and CI state from the whole output, as today's capture
-      // derives it (core.js), one entry each with today's field names; a failed command asserts nothing.
-      const vcs = deriveVcsEvents(f.command(input), out);
+    if (ctx.vcs === true) {
+      // VC1: use the same exit and output rules as the legacy capture hook.
+      const vcs = deriveVcsEvents(f.command(input), out, { failed, exitCode: code, cwd: f.cwd(payload) });
       if (vcs.length) detail.vcs = vcs;
     }
     if (ctx.facts === true) {

@@ -202,11 +202,35 @@ function vcsCiResolution(claim) {
     if (!ci.length) return null;
     const mentionsCi = /\b(ci|checks?|pipeline|workflow|green|passing)\b/i.test(claim.text || '');
     if (!mentionsCi && !claim.verificationClaim) return null;
-    const anyFail = ci.some((e) => e.checks.some((c) => c.conclusion === 'fail'));
-    const allPass = ci.some((e) => e.checks.every((c) => c.conclusion === 'pass'));
-    if (anyFail && !allPass) return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: ci };
-    if (allPass) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: ci };
-    return null;
+    const scope = ci[0].ci_scope;
+    const unknown = { provenance: 'unverifiable', causeHints: ['ci-context-unknown'], evidence: ci };
+    const checks = (event) => JSON.stringify(event.checks.map((check) => JSON.stringify([check.name, check.conclusion])).sort());
+    let latest = ci[0];
+    let evidence = ci;
+    if (ci.length > 1 && !ci.every((event) => checks(event) === checks(latest))) {
+      if (typeof scope !== 'string' || ci.some((event) => event.ci_scope !== scope)) return unknown;
+      if (scope.startsWith('pr-checks:')) {
+        // A PR poll reports current checks for its scope in hook-log order.
+        latest = ci[ci.length - 1];
+      } else {
+        if (!scope.startsWith('run:') ||
+            ci.some((event) => !Number.isSafeInteger(event.ci_attempt) ||
+              event.ci_attempt < 1 || !Number.isFinite(Date.parse(event.ci_updated_at)))) return unknown;
+        const freshness = (a, b) => a.ci_attempt - b.ci_attempt || Date.parse(a.ci_updated_at) - Date.parse(b.ci_updated_at);
+        latest = ci.reduce((a, b) => freshness(a, b) < 0 ? b : a);
+        // A tie with conflicting snapshots does not establish a latest state.
+        if (ci.some((event) => freshness(event, latest) === 0 && checks(event) !== checks(latest))) return unknown;
+      }
+      evidence = [latest];
+    }
+    const anyFail = latest.checks.some((c) => c.conclusion === 'fail');
+    const allPass = latest.checks.every((c) => c.conclusion === 'pass');
+    if (anyFail) return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence };
+    if (allPass) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence };
+    if (ci.length === 1 && latest.checks.some((c) => c.conclusion === 'pending')) {
+      return { provenance: 'not_sent', causeHints: ['ci-not-complete'], evidence };
+    }
+    return { provenance: 'unverifiable', causeHints: [], evidence };
   };
 }
 

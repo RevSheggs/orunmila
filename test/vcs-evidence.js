@@ -264,4 +264,137 @@ it('RN-F05: compound file and landing assertions require both hook receipts', ()
   }
 });
 
+it('RN-F06: only proven workflow snapshots supersede earlier states', () => {
+  const command = 'gh run list --limit 1 --json name,status,conclusion,headSha,url,workflowDatabaseId,attempt,updatedAt';
+  const receipt = (conclusion, changes = {}) => deriveVcsEvents(command, JSON.stringify([{
+    name: 'test', conclusion, status: 'completed', headSha: 'a'.repeat(40),
+    url: 'https://github.com/widgets/tools/actions/runs/811', workflowDatabaseId: 17,
+    attempt: 1, updatedAt: '2026-11-01T10:00:01Z', ...changes,
+  }]));
+  const outcome = (events) => reconcileTurn({ promptText: 'check CI', claimText: 'CI checks pass.', turnEvents: events }).claims[0];
+  const pass = receipt('success');
+  const fail = receipt('failure', { attempt: 2 });
+
+  assert.strictEqual(outcome([...pass, ...fail]).provenance, 'disregarded_failure');
+  assert.strictEqual(outcome([...fail, ...receipt('success', { attempt: 3 })]).outcome, 'verified');
+  assert.strictEqual(outcome([...pass, ...receipt('', { status: 'in_progress', attempt: 2 })]).provenance, 'unverifiable');
+  for (const context of [
+    { url: 'https://github.com/gadgets/tools/actions/runs/833' },
+    { url: 'https://git.example/widgets/tools/actions/runs/833' },
+    { headSha: 'b'.repeat(40) }, { workflowDatabaseId: 18 },
+  ]) {
+    const other = receipt('failure', { updatedAt: '2026-11-01T10:00:03Z', ...context });
+    assert.strictEqual(outcome([...pass, ...other]).provenance, 'unverifiable');
+    assert.strictEqual(outcome([...other, ...pass]).provenance, 'unverifiable');
+  }
+  const legacy = { type: 'ci_state', ref: null, checks: [{ name: 'test', conclusion: 'pass' }] };
+  assert.strictEqual(outcome([legacy]).outcome, 'verified');
+  assert.strictEqual(outcome([legacy, ...fail]).provenance, 'unverifiable');
+  assert.strictEqual(outcome([legacy, { ...legacy, checks: fail[0].checks }]).provenance, 'unverifiable');
+});
+
+it('RN-F06: trigger, run and source freshness keep distinct CI observations separate', () => {
+  const command = 'gh run list --limit 1 --json name,status,conclusion,headSha,url,workflowDatabaseId,event,headBranch,attempt,updatedAt';
+  const mark = (changes) => deriveVcsEvents(command, JSON.stringify([{
+    name: 'test', conclusion: 'failure', status: 'completed', headSha: 'a'.repeat(40),
+    url: 'https://github.com/widgets/tools/actions/runs/811', workflowDatabaseId: 17,
+    event: 'pull_request', headBranch: 'feature', attempt: 1, updatedAt: '2026-11-01T10:00:02Z', ...changes,
+  }]));
+  const provenanceOf = (turnEvents) => reconcileTurn({ promptText: 'check CI', claimText: 'CI checks pass.', turnEvents }).claims[0].provenance;
+  const fail = mark({});
+  for (const changes of [{ event: 'push' }, { headBranch: 'other' }, { url: 'https://github.com/widgets/tools/actions/runs/812' }]) {
+    const other = mark({ conclusion: 'success', ...changes });
+    assert.strictEqual(provenanceOf([...fail, ...other]), 'unverifiable');
+    assert.strictEqual(provenanceOf([...other, ...fail]), 'unverifiable');
+  }
+  const stale = mark({ conclusion: 'success', updatedAt: '2026-11-01T10:00:01Z' });
+  assert.strictEqual(provenanceOf([...fail, ...stale]), 'disregarded_failure');
+  assert.strictEqual(provenanceOf([...stale, ...fail]), 'disregarded_failure');
+  assert.strictEqual(provenanceOf([...fail, ...mark({ conclusion: 'success', attempt: 2 })]), 'resolved-since');
+  assert.strictEqual(provenanceOf([...fail, ...mark({ conclusion: 'success' })]), 'unverifiable');
+  assert.strictEqual(provenanceOf([...fail, ...mark({ conclusion: 'success', updatedAt: undefined })]), 'unverifiable');
+  assert.strictEqual(provenanceOf([{ type: 'ci_state', checks: [{ name: 'test', conclusion: 'pass' }] }]), 'resolved-since');
+});
+
+it('RN-F06: polling the same PR checks records pending, failure and recovery in order', () => {
+  const { tmpHome, rmrf, run } = require('./helpers');
+  const home = tmpHome();
+  const url = 'https://github.com/widgets/tools/actions/runs/811/job/919';
+  const env = { ORUNMILA_HOME: home };
+  const command = 'gh pr checks 17';
+  const eventlog = require('../src/store/eventlog');
+  try {
+    function observe(bucket, id, action = url, json = false) {
+      const argv = json ? command + ' --json name,bucket,link' : command;
+      const stdout = json ? JSON.stringify([{ name: 'test', bucket, link: action }]) : `test\t${bucket}\t1s\t${action}\n`;
+      const failure = !json && bucket !== 'pass';
+      const result = run('src/capture/claude-code/post-tool-use.js', {
+        env, input: JSON.stringify({ session_id: 'rn-f06-poll', tool_name: 'Bash', tool_use_id: id,
+          hook_event_name: failure ? 'PostToolUseFailure' : 'PostToolUse', tool_input: { command: argv },
+          ...(failure ? { error: `Exit code ${bucket === 'pending' ? 8 : 1}\n${stdout}` } : { tool_response: { stdout, exit_code: 0 } }) }),
+      });
+      assert.strictEqual(result.status, 0, result.stderr);
+    }
+    observe('pending', 'pending');
+    observe('fail', 'fail');
+    observe('pass', 'pass');
+    observe('pass', 'pass-json', url, true);
+    observe('fail', 'other-fail', url.replace('/runs/811/', '/runs/812/'));
+    const savedHome = process.env.ORUNMILA_HOME;
+    let receipts;
+    try {
+      process.env.ORUNMILA_HOME = home;
+      receipts = eventlog.readAll().filter((e) => e.type === 'ci_state');
+    } finally {
+      if (savedHome === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = savedHome;
+    }
+    const grade = (turnEvents) => reconcileTurn({ promptText: 'Check CI', claimText: 'CI checks pass.', turnEvents }).claims[0];
+    assert.deepStrictEqual(receipts.map((e) => e.checks[0].conclusion), ['pending', 'fail', 'pass', 'pass', 'fail']);
+    const [pending, fail, pass, passJson, otherFail] = receipts;
+    assert.strictEqual(grade([pending]).outcome, 'phantom_verification');
+    for (const before of [pending, fail, pass]) {
+      assert.strictEqual(grade([before, passJson]).outcome, 'verified');
+    }
+    assert.strictEqual(grade([pass, fail]).provenance, 'disregarded_failure');
+    assert.strictEqual(grade([fail, pending, passJson]).outcome, 'verified');
+    assert.strictEqual(grade([otherFail, passJson]).outcome, 'verified');
+    assert.strictEqual(grade([passJson, otherFail]).provenance, 'disregarded_failure');
+
+    const legacy = deriveVcsEvents(command, 'test\tpass\t1s\t\n')[0];
+    const pendingNoLink = deriveVcsEvents(command, 'test\tpending\t\t\n')[0];
+    assert.strictEqual(grade([legacy, { ...legacy }]).outcome, 'verified');
+    assert.strictEqual(grade([pendingNoLink, legacy]).outcome, 'verified');
+  } finally { rmrf(home); }
+});
+
+it('RN-F06: PR-number polling orders linkless checks only inside the same repository and filter', () => {
+  const command = 'gh pr checks 12 --json name,state,bucket';
+  const poll = (bucket, query = command, cwd = '/repo') => deriveVcsEvents(query,
+    JSON.stringify([{ name: 'test', state: 'COMPLETED', bucket }]), { cwd })[0];
+  const grade = (turnEvents) => reconcileTurn({ promptText: 'Check the PR',
+    claimText: 'CI checks pass.', turnEvents }).claims[0];
+  const pending = poll('pending');
+  const fail = poll('fail');
+  const pass = poll('pass');
+  for (const before of [pending, fail]) {
+    assert.strictEqual(grade([before, pass]).outcome, 'verified');
+    assert.deepStrictEqual(grade([before, pass]).evidence, [pass]);
+  }
+  assert.strictEqual(grade([pass, fail]).provenance, 'disregarded_failure');
+  const named = poll('fail', 'gh pr checks --repo owner/repo 12 --json name,state,bucket');
+  assert.strictEqual(grade([named, poll('pass', `${command} -R owner/repo`)]).outcome, 'verified');
+  for (const other of [
+    poll('pass', command.replace('12', '13')),
+    poll('pass', command, '/other-repo'),
+    poll('pass', `${command} --required`),
+    poll('pass', `${command} --repo other/repo`),
+    poll('pass', `${command} --jq .`),
+    poll('pass', `${command} && true`),
+  ]) {
+    assert.strictEqual(grade([fail, other]).outcome, 'unverifiable');
+  }
+  assert.strictEqual(grade([named, poll('pass', `${command} -R another/repo`)]).outcome, 'unverifiable');
+});
+
 runAll('vcs-evidence');

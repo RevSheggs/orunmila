@@ -113,6 +113,16 @@ it('VC1 (LD372): no detail.vcs with the switch off (the default), on a failed co
   assert.ok(!('vcs' in only(post('Bash', { command: 'echo "## main"' }, { stdout: '## main\n', stderr: '' }), on).mark.detail), 'not git or gh');
 });
 
+it('RN-F06: opted-in intake keeps the PR checks printed for a pending exit', () => {
+  const cmd = post('Bash', { command: 'gh pr checks 17' }, {});
+  const payload = { ...cmd, hook_event_name: 'PostToolUseFailure',
+    error: 'Exit code 8\ntest\tpending\t\thttps://github.com/widgets/tools/actions/runs/811/job/919' };
+  const enabled = only(payload, { ...ctx, vcs: true }).mark;
+  assert.strictEqual(enabled.detail.exit_code, 8);
+  assert.deepStrictEqual(enabled.detail.vcs[0].checks, [{ name: 'test', conclusion: 'pending' }]);
+  assert.ok(!('vcs' in only(payload).mark.detail), 'capture remains opt-in');
+});
+
 it('long output: the first 2,000 characters in the mark, the whole output kept beside the log', () => {
   const out = 'x'.repeat(2500);
   const { mark, keep } = only(post('Bash', { command: 'make' }, { stdout: out, stderr: 'warn' }));

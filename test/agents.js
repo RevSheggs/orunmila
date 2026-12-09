@@ -1949,4 +1949,43 @@ it("Close-out sweep (2026-12-07): install for an agent the Closeout Gate does no
   rmrf(fakeHome);
 });
 
+it("OWE2 (LD487, FV2's regressions): D2 finds the stubs the rule before FV2 caught: an exported default arrow, a typed or generic arrow, a typed name, C++ methods defined outside their class; a call passing a callback stays no declaration", () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const { unifiedDiff } = require('../src/reconcile/difftool');
+  const grade = (body) => {
+    const e = { type: 'file_write', source: 'hook', agent: 'antigravity', path: '/w/login.ts', diff: unifiedDiff('', body, '/w/login.ts'), before_unknown: true };
+    const c = reconcileTurn({ promptText: '', claimText: 'I implemented login in login.ts.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims[0];
+    return [c.outcome, c.causeHints];
+  };
+  const stubs = [
+    'export default () => {\n};\n',
+    'export default async (req, res) => {\n  return null;\n};\n',
+    'export const handler = async (e: Event): Promise<void> => {\n};\n',
+    'const f: Handler = async (e) => {\n};\n',
+    'const f = <T>(x: T) => {\n};\n',
+    'void Foo::bar() {\n}\n',
+    'Foo::~Foo() {\n}\n',
+  ];
+  for (const body of stubs) assert.deepStrictEqual(grade(body), ['partial', ['stub-before-unknown']], body);
+  const calls = ['server.listen(3000, () => {\n});\n', 'export default app.listen(3000, () => {\n});\n', "router.get('/', async (req, res) => {\n});\n"];
+  for (const body of calls) assert.deepStrictEqual(grade(body), ['verified', []], body);
+});
+
+it("OWE2 (LD487, FV2's regressions): DEVIN_PROJECT_DIR spelled as the root ('//', '/.', '/..', a project followed by enough '..') names no project: a Claude Code hook records, with Devin's hooks installed globally", () => {
+  const home = tmpHome();
+  const R = fs.realpathSync(tmpDir());
+  const fakeHome = tmpDir();
+  const base = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  const claude = (extra, sid) => run('src/capture/claude-code/user-prompt-submit.js', { input: JSON.stringify({ session_id: sid, transcript_path: path.join(R, 'none.jsonl'), cwd: R, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }), env: { ...base, ...extra }, cwd: R });
+  assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'devin', '--global'], env: base, cwd: R }).status, 0);
+  const root = path.parse(R).root;
+  const up = [R, ...R.slice(root.length).split(path.sep).filter(Boolean).map(() => '..')].join(path.sep);
+  const names = process.platform === 'win32' ? [root + '.', root + '..', up] : ['//', '/.', '/..', up];
+  names.forEach((n, i) => claude({ DEVIN_PROJECT_DIR: n }, `S${i}`));
+  assert.deepStrictEqual(readEvents(home).filter((e) => e.type === 'user_prompt').map((e) => e.session_id), names.map((_, i) => `S${i}`), names.join(' | '));
+  rmrf(home);
+  rmrf(R);
+  rmrf(fakeHome);
+});
+
 runAll('agents');

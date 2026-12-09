@@ -378,6 +378,13 @@ change in what one means is named in this file first, in its release's upgrading
   `install --agent copilot` says the file names this machine's Orunmila folder, to be kept out of commits (Copilot's
   cloud coding agent cannot run it), leaves a file whose `version` is not 1 as it is (Copilot rejects it), exit 1, and
   names `disableAllHooks`, exit 1.
+- **What Fable's final check of FV2 found** (OWE2): D2 again finds a stub that FV2's narrower rule had stopped finding:
+  an exported default arrow function (`export default async (req, res) => {`), an arrow with type parameters or a
+  return type, a function assigned to a typed name (`const f: Handler = ...`) and a C++ method defined outside its
+  class (`void Foo::bar() {`, `Foo::~Foo() {`); a call that passes a callback is still no declaration. A
+  `DEVIN_PROJECT_DIR` or `GROK_WORKSPACE_ROOT` that resolves to the root (`//`, `/.`, `/..`, or a project followed by
+  enough `..`) names no project, so Orunmila's Claude Code hooks record there (before, with that agent's hooks installed
+  with `--global`, they stepped aside in every folder).
 - **A stub written where the file's earlier content is unknown is graded `partial` again** (N2b, D2). An Antigravity
   `write_file` (`before_unknown`) shows the whole file, so since AS3b no such write was graded a stub. Now the file
   itself is graded, strictly: a file of ten or fewer lines of code that declares something (a function, method, class

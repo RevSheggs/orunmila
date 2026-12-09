@@ -675,13 +675,16 @@ function stepsAside(adapter) {
       if (!other.senderEnv || !Array.isArray(other.readsHooksOf) || !other.readsHooksOf.includes(adapter.id)) continue;
       const named = process.env[other.senderEnv];
       // FV2: a relative name ('.', '..') or the root names no project folder (Devin's and Grok Build's are absolute).
-      if (!named || !path.isAbsolute(named) || path.dirname(named) === named) continue;
+      // OWE2 (LD487): the root is found after the name is resolved to a real path, so '//', '/.', '/..', a project
+      // followed by enough '..', or a link to the root names no project either.
+      if (!named || !path.isAbsolute(named)) continue;
       let dir;
       try {
         dir = fs.realpathSync.native(named); // a real path, as the hook's own folder is read
       } catch {
         continue; // a folder that does not exist names no project
       }
+      if (path.dirname(dir) === dir) continue;
       if (here === null) here = fs.realpathSync.native(process.cwd());
       const rel = path.relative(dir, here);
       if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) continue; // the hook runs elsewhere

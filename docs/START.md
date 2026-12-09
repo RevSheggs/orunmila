@@ -9,8 +9,9 @@ AI coding agents tell you what they did: "I fixed the bug and the tests pass."
 Sometimes that is true. Sometimes the test was never run, the file named was
 never touched, or a change was made that the agent never mentioned. Orunmila
 checks the agent's account against two witnesses. The **Glove** is the agent's
-own hooks: every file it read or changed, every command it ran and how it
-ended, every tool it called. On Claude Code (2.1.64 and later) it also records
+own hooks: each file its file tools read or changed, each command it ran and
+how it ended, each tool it called; a file a command changes shows as that
+command. On Claude Code (2.1.64 and later) it also records
 the session's other hook events, such as a session starting or ending, a
 permission asked for or a subagent finishing: recorded, not judged. The
 **Sentinel** watches your project folder on disk, whoever changes it. Fixed rules, never an AI model, compare what the agent

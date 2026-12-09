@@ -48,10 +48,10 @@ and the ones who want more than one want to switch them on independently.
 orunmila lenses        # the three side by side, and which you have installed right now
 ```
 
-**The Stain Map** is the retrospective lens: it stains everything the agent
-touched, reconciles each claim against the evidence, and hands you a colour-coded
-map of where to look. It never refuses anything. Use it when you want to know
-what your agents are actually doing.
+**The Stain Map** is the retrospective lens: it stains everything the record
+holds of the agent's work, reconciles each claim against that record, and hands
+you a colour-coded map of where to look. It never refuses anything. Use it when
+you want to know what your agents did, as far as the record shows.
 
 **The Closeout Gate** is the preventive lens: it runs on the Stop hook (Cursor's
 stop hook too) and can refuse to let a turn end on a claim the turn's own evidence

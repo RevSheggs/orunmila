@@ -9232,6 +9232,15 @@ MUTANTS.push(
   {"id": "CREDIT-3 the reattached Sentinel watch's pull request is not credited", "file": "CHANGELOG.md", "test": "test/docs-surfaces.js", "from": "  deletions (#30, by Artur Onysko, `resonance-null`).", "to": "  deletions (#30).", "fails": ["CREDIT: the 1.2.0 CHANGELOG names Artur Onysko"]},
 );
 
+// CR6 (LD508): the Glove and the Stain Map are described as what the record holds
+MUTANTS.push(
+  {"id": "CR6-1 the README's Glove says every file again", "file": "README.md", "test": "test/claim-reality.js", "from": "each file its file tools read or changed, each command", "to": "every file it read or changed, each command", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+  {"id": "CR6-2 START's Glove says every file again", "file": "docs/START.md", "test": "test/claim-reality.js", "from": "own hooks: each file its file tools read or changed,", "to": "own hooks: every file it read or changed,", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+  {"id": "CR6-3 the guide's Stain Map stains everything the agent touched again", "file": "docs/GUIDE.md", "test": "test/claim-reality.js", "from": "it stains everything the record\nholds of the agent's work,", "to": "it stains everything the agent touched,", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+  {"id": "CR6-4 the lens line records everything again", "file": "bin/orunmila.js", "test": "test/claim-reality.js", "from": "\"Records what the agent's hooks and the Sentinel saw, then checks its story against that record.\"", "to": "'Records everything the agent touched, then checks its story against the evidence.'", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+  {"id": "CR6-5 the help reads what happened again", "file": "bin/orunmila.js", "test": "test/claim-reality.js", "from": "The Stain Map — read what the record shows", "to": "The Stain Map — read what happened", "fails": ["CR6: the README's Glove and the Stain Map's lens line"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

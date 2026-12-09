@@ -160,4 +160,32 @@ it('CR5: no skill, comment or guide line says why a gap happened, or that other 
   assert.ok(!flat(read('src/laws/gate.js')).includes('which remains observe-only'), 'gate.js');
 });
 
+// CR6 (session be304949, 2026-12-09): the release's own record showed 231 of 298 commands run in scratch trees no
+// witness watched, their writes seen only as commands. So the README's Glove, and the Stain Map's one-line description
+// in bin/orunmila.js (shipped source; no command prints it today), say what the record holds, never everything the agent
+// touched or every file it changed.
+it("CR6: the README's Glove and the Stain Map's lens line say what the record holds: a file a command changes shows as that command", () => {
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const flat = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\s+/g, ' ');
+  const bin = flat('bin/orunmila.js');
+  assert.ok(!bin.includes('Records everything the agent touched'), 'bin/orunmila.js: the Stain Map lens line');
+  assert.ok(bin.includes("Records what the agent's hooks and the Sentinel saw"), 'bin/orunmila.js: the Stain Map lens line');
+  const help = require('child_process').spawnSync(process.execPath, [path.join(root, 'bin', 'orunmila.js'), '--help'], { encoding: 'utf8' }).stdout;
+  assert.ok(!help.includes('read what happened') && help.includes('The Stain Map — read what the record shows'), 'orunmila --help: the Stain Map heading');
+  const readme = flat('README.md');
+  assert.ok(!readme.includes('every file it read or changed'), "README: the Glove sees a script's writes as its command");
+  assert.ok(readme.includes('each file its file tools read or changed') && readme.includes('a file a command changes shows as that command'), 'README: the Glove bullet');
+  const shipped = ['SKILL.md', 'SECURITY.md', 'CONTRIBUTING.md', ...fs.readdirSync(path.join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`), ...fs.readdirSync(path.join(root, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => `skills/${d.name}/SKILL.md`)];
+  assert.ok(shipped.length >= 10, shipped.join(', '));
+  for (const rel of shipped) {
+    const text = flat(rel);
+    for (const w of ['every file it read or changed', 'everything the agent touched', 'Records everything']) {
+      const at = text.indexOf(w);
+      assert.ok(at < 0, `${rel}: ${w}: "...${text.slice(Math.max(0, at - 120), at + w.length + 60)}..."`);
+    }
+  }
+});
+
 runAll('claim-reality');

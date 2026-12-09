@@ -180,7 +180,7 @@ const LENSES = {
   'stain-map': {
     name: 'The Stain Map',
     verb: 'observes',
-    one_line: 'Records everything the agent touched, then checks its story against the evidence.',
+    one_line: "Records what the agent's hooks and the Sentinel saw, then checks its story against that record.",
     refuses: false,
     agents: 'all supported agents',
     install: 'orunmila install',
@@ -3308,7 +3308,7 @@ Install
   orunmila --help                                 this text (exit 0)
   orunmila <command> --help                       that command's own lines of this text; it runs nothing (exit 0)
 
-The Stain Map — read what happened
+The Stain Map — read what the record shows
   orunmila trail [--session ID] [--out path] [--archive STAMP] [--no-redact-home]
                                                   THE REPORT: complete trail (the glove) + lineage + stains
   orunmila trail --json [--facts-only] [--session ID] [--out path]

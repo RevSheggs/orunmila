@@ -50,8 +50,9 @@ It is not an AI model: fixed rules read the record. It is not a sandbox: it can 
 not stop commands as they run. A red mark means a receipt is missing, not that the agent lied.
 
 **How it knows.** Two witnesses, side by side.
-- The **Glove** is the agent's own hooks: every file it read or changed, every command and its exit code (where the agent
-  reports one), every tool and web call. On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).
+- The **Glove** is the agent's own hooks: each file its file tools read or changed, each command and its exit code
+  (where the agent reports one), each tool and web call; a file a command changes shows as that command.
+  On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).
 - The **Sentinel** watches your project folder on disk, whoever changes it, so a change the agent never mentioned
   still shows.
 

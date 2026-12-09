@@ -494,6 +494,13 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   check; its Closeout Gate section no longer calls the gate "the only path in the tool that can refuse anything": the
   gate can refuse a turn's end, its laws live in `src/laws/`, and its hook exits zero and refuses by its answer. `npm
   test` reads every skill in `skills/`, so a skill added later is held too (claim-reality, CR5).
+- **The Glove is described as what it records** (CR6). The README and START said it records "every file it read or
+  changed"; a file a script changes reaches it as the command, not as a file, so they now say each file its file tools
+  read or changed, and that a file a command changes shows as that command. The guide's Stain Map "stains everything
+  the record holds of the agent's work" (it said "everything the agent touched", and "what your agents are actually
+  doing"), `orunmila --help` heads it "read what the record shows", and its one-line description in the code says what
+  the hooks and the Sentinel saw. Found when this release's own record showed 231 of 298 commands run in scratch folders
+  no witness watched. `npm test` reads every shipped document for it (claim-reality, CR6).
 
 ## [1.1.1] — 2026-12-04
 

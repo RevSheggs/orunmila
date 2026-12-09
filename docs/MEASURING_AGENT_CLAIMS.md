@@ -5,8 +5,8 @@ produced each one is named next to it, and the commands to reproduce them are at
 the bottom. Updated 2026-11-28: the field figures below say which were retired and
 what replaced them, and the closing paragraph says what the tool is today (Apache
 2.0, one network call). Updated 2026-12-04 for 1.1.1: the suite count, and the update's
-provenance check. Updated 2026-12-07: the current detection accuracy, now held to the corpus by a test. The three
-findings are as measured then.*
+provenance check. Updated 2026-12-07: the current detection accuracy, now held to the corpus by a test. Updated
+2026-12-09 for 1.2.0: the suite count. The three findings are as measured then.*
 
 ---
 

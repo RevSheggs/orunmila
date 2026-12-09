@@ -9,7 +9,14 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
-### Upgrading
+## [1.2.0] — 2026-12-09
+
+A minor release: eight more agents (experimental), Claude Code's other hook events recorded, and Codex, Gemini CLI and
+Antigravity recording again. No command, flag or output field is removed; every change in what one means is below.
+
+### Upgrading from 1.1.x
+
+**What changes**
 
 - **An existing home gets the cap on the refused-variable note (ENV12, below) only at its next `orunmila install`.**
   `orunmila update` switches the copy the hooks run, but not the starter every hook names
@@ -88,6 +95,27 @@ change in what one means is named in this file first, in its release's upgrading
   too (`ORUNMILA_STRICT_PROOF=1`), as Claude Code's does. Factory Droid, new in this release, is read as they are: its
   docs say its success hook does not fire for a call that ends in an error (assumed: a command that exits non-zero).
 
+**What to do**
+
+1. Upgrade the package the way you installed it (`npm install -g orunmila`, or as a dev dependency).
+2. Run `orunmila install` again in each project whose sessions you record. It adds the hooks your Claude Code version
+   has (StopFailure, Interrupt, the recorder's 26 events) and the cap on the refused-variable note; with no version
+   found, give one with `--claude-version X.Y.Z`. With the intake, run `orunmila install --intake` again too: it sends
+   StopFailure and Interrupt to the intake, not the 26.
+3. Codex, Gemini CLI and Antigravity: run `orunmila install --agent <id>` again (Codex: then trust the hooks with
+   `/hooks`). Aider and Continue: use `orunmila watch-fs`, and take an earlier install's hooks out with
+   `orunmila uninstall --agent <id>`.
+4. Scripts: read `trail`'s exit 1 as a broken record; read `Events captured: N` by its digits; read `failed`, not
+   `exit_code: 1`, for a failed command.
+
+**What still works**
+
+Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses`, `status`, `trail` (and its alias
+`glove`), `report`, `html`, `json`, `feedback`, `feedback-import`, `laws`, `stats`, `prune`, `rescore`, `archives`,
+`demo`, `watch`, `watch-fs`, `debug-transcript`, `verify`, `update`, `intake`, `retention`, `replay`, `judge`,
+`trailer`, `leak-check` and `log`. New: `orunmila <command> --help`, which runs nothing, and `orunmila install
+--claude-version` and `--allow-older`. The full list of this release's changes follows.
+
 ### Added
 
 - **A command Claude Code runs with its PowerShell tool (Windows) is recorded as a command** (H4): its exit code from
@@ -162,6 +190,76 @@ change in what one means is named in this file first, in its release's upgrading
   `target.as_written` on marks and odù. It is absent where nothing was folded, where case counts (Linux), and for a
   path outside the project, which keeps its real path already; an editor's temp file (`README.md.tmp`) gives the file
   it stands for its own spelling, never the temp file's. Records written before it read as before, by their key.
+- **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `PostToolUseFailure` and `Stop` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
+  claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code asks you to approve a project's hooks
+  first. Its hooks docs give no exit-code field, so a code is recorded only where a result's `Exit Code: N` line
+  states one; a failed call is flagged.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Qoder** (N2, `--agent qoder`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`
+  and `Stop` in `.qoder/settings.json`, which Qoder's command-line tool and its IDE both read, in the group layout,
+  timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. The IDE's own tool names
+  (`search_replace`, `grep_code`, `search_file`, `run_in_terminal`) and its text `tool_response` are read. A failed
+  command's code is read from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N", the form
+  in its docs' example); any other text leaves it unknown. Qoder runs a project's hooks only in a folder it trusts.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Junie** (N3, `--agent junie`, JetBrains' command-line agent, early access): hooks on `UserPromptSubmit`,
+  `PreToolUse`, `PostToolUse`, `Stop` and `StopFailure` in your user file, `~/.junie/config.json`, since Junie ignores
+  the hooks in a project's `.junie/config.json` by default; they run in every Junie session, in every project, and a
+  plain `orunmila uninstall` in one project leaves them (`orunmila uninstall --agent junie` takes them out). Group
+  layout, timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. Junie gives a
+  command's real exit code (`tool_response.exit_code`; none after a timeout, so unknown there). Only its prompt's payload
+  names the session, so its tool and Stop events take the last prompt's session for their folder. `apply_patch`'s files
+  are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
+  `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
+  session.
+- **GitHub Copilot** (C1, `--agent copilot`, its command-line tool): hooks on
+  `userPromptSubmitted`, `preToolUse`, `postToolUse`, `postToolUseFailure` and `agentStop` in Orunmila's own file,
+  `.github/hooks/orunmila.json` (`--global`: `~/.copilot/hooks/orunmila.json`), in Copilot's own layout: one entry per
+  hook with the same command for `bash` and `powershell`, `timeoutSec`, a matcher on `preToolUse` only. A user's
+  entries in that file are kept. No exit code is given: `postToolUseFailure`'s `error`, or a `toolResult` that is not
+  `success`, is a failure, and a run with no code proves no pass. `agentStop` has no final text (only a transcript path, in a
+  format not stated), so the claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable a hook could
+  tell it by: where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice (named, not fixed).
+  Copilot denies the tool call when a `preToolUse` command hook crashes or exits non-zero (a timeout lets it through),
+  so the file is kept out of commits (it names this machine's Orunmila folder), and `orunmila uninstall --agent copilot`
+  comes before removing Orunmila. Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Grok Build (terminal)** (C1, `--agent grok-build`, Grok Build's terminal UI): hooks on `UserPromptSubmit`,
+  `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure` in `.grok/hooks/orunmila.json`
+  (`--global`: `~/.grok/hooks/orunmila.json`), group layout, seconds, no tool matcher (Grok's own tool names are not
+  stated), no hook prints anything. Project hooks run once the folder is trusted (`/hooks-trust`). No exit code,
+  final text or transcript is stated: `PostToolUseFailure` is a failure, a run with no code proves no pass, the claim
+  is empty and unconfirmed, and a turn ended by `StopFailure` says so. Grok Build also runs `.claude/settings.json`'s
+  and `.cursor/hooks.json`'s hooks; it sets `GROK_WORKSPACE_ROOT` in every hook, so where it has Orunmila's own hooks,
+  Orunmila's Claude Code and Cursor hooks step aside while it runs them and a turn is recorded once. Its Agents
+  Window reads `.cursor/hooks.json`, the `cursor` adapter's file. Experimental: tested against a simulation of its
+  documentation, not yet a real session.
+- **Augment (Auggie)** (N6, `--agent augment`, Augment's command-line agent): hooks on `PromptSubmit`, `PreToolUse`,
+  `PostToolUse` and `Stop` under `hooks` in `.augment/settings.json` (`--global`: `~/.augment/settings.json`), group
+  layout, timeouts in milliseconds, an anchored write matcher, no hook prints anything. Install asks Stop's group for
+  the turn's final text (`metadata: { includeConversationData: true }`), which is the claim. The session is
+  `conversation_id`; the tool's result is read from the payload's top level. No exit code is given: `tool_is_error`
+  is a failure, with its `tool_error`, and a run with no code proves no pass. A turn whose `agent_stop_cause` names an
+  error ends `stop_failure`, an interrupted one `interrupt`. Both 1.x's tool names and the earlier ones are read.
+  Experimental: tested against a simulation of its documentation, not yet a real session.
+- **Devin** (N5, `--agent devin`, Devin's command-line tool): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`
+  and `Stop` under `hooks` in `.devin/config.json` (`--global`: `~/.config/devin/config.json`), group layout, timeouts
+  in seconds, an anchored write matcher (Devin's is an unanchored regular expression), no hook prints anything. No exit
+  code is given: `success: false` is a failure, with its error, and a run with no code proves no pass. No payload
+  carries the final text or a transcript, so the claim is empty and unconfirmed. Devin also runs the hooks in
+  `.claude/settings.json`: where Orunmila's Claude Code hooks are there and Devin has Orunmila's own hooks, the Claude
+  Code ones step aside while Devin runs them (it sets `DEVIN_PROJECT_DIR`), so a Devin turn is recorded once, as
+  Devin's. The Closeout Gate's and the intake's Claude Code hooks are not told apart yet. Experimental: tested against
+  a simulation of its documentation, not yet a real session.
+- **Factory Droid** (N4, `--agent factory`, Factory's command-line agent): hooks on `UserPromptSubmit`, `PreToolUse`,
+  `PostToolUse` and `Stop` under `hooks` in `.factory/settings.json`, group layout, timeouts in seconds, no hook prints
+  anything. Not in `.factory/hooks.json`, where Droid's `/hooks` saves: an event defined there replaces the same event
+  in `settings.json`, so Orunmila's would switch a user's own off. The other way round, install names each of Orunmila's
+  events that `hooks.json` defines and exits 1. Droid's tool names (`Create`, `Edit`, `ApplyPatch`, `Execute`, `LS`,
+  `FetchUrl`) are read. A call that ends in an error fires no `PostToolUse`, so a failing command is not seen by the
+  hooks, and a command that is seen passed. Stop carries no final text: the claim is the transcript's, unconfirmed.
+  Droid runs a project's hooks once the folder is trusted. Experimental: tested against a simulation of its
+  documentation, not yet a real session.
 
 ### Fixed
 
@@ -281,76 +379,6 @@ change in what one means is named in this file first, in its release's upgrading
   every model call (it was compared before redaction with the log's redacted copy); it is recorded once. A failed
   Antigravity write whose before-state is unknown now shows no change, not the whole file as added. `before_unknown`
   reaches `orunmila trail --json` and the trail page's complete-trail rows ("before unknown").
-- **Qwen Code** (N1, `--agent qwen-code`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
-  `PostToolUseFailure` and `Stop` in `.qwen/settings.json`'s group layout, named for `/hooks`, timeouts in seconds; the
-  claim is Stop's `last_assistant_message`; no hook prints anything. Qwen Code asks you to approve a project's hooks
-  first. Its hooks docs give no exit-code field, so a code is recorded only where a result's `Exit Code: N` line
-  states one; a failed call is flagged.
-  Experimental: tested against a simulation of its documentation, not yet a real session.
-- **Qoder** (N2, `--agent qoder`): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`
-  and `Stop` in `.qoder/settings.json`, which Qoder's command-line tool and its IDE both read, in the group layout,
-  timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. The IDE's own tool names
-  (`search_replace`, `grep_code`, `search_file`, `run_in_terminal`) and its text `tool_response` are read. A failed
-  command's code is read from `PostToolUseFailure`'s error text ("Command exited with non-zero status code N", the form
-  in its docs' example); any other text leaves it unknown. Qoder runs a project's hooks only in a folder it trusts.
-  Experimental: tested against a simulation of its documentation, not yet a real session.
-- **Junie** (N3, `--agent junie`, JetBrains' command-line agent, early access): hooks on `UserPromptSubmit`,
-  `PreToolUse`, `PostToolUse`, `Stop` and `StopFailure` in your user file, `~/.junie/config.json`, since Junie ignores
-  the hooks in a project's `.junie/config.json` by default; they run in every Junie session, in every project, and a
-  plain `orunmila uninstall` in one project leaves them (`orunmila uninstall --agent junie` takes them out). Group
-  layout, timeouts in seconds; the claim is Stop's `last_assistant_message`; no hook prints anything. Junie gives a
-  command's real exit code (`tool_response.exit_code`; none after a timeout, so unknown there). Only its prompt's payload
-  names the session, so its tool and Stop events take the last prompt's session for their folder. `apply_patch`'s files
-  are read from its patch, in Codex's form or a unified diff's. A turn that ends on an API error closes on
-  `StopFailure`, its claim unconfirmed. Experimental: tested against a simulation of its documentation, not yet a real
-  session.
-- **GitHub Copilot** (C1, `--agent copilot`, its command-line tool): hooks on
-  `userPromptSubmitted`, `preToolUse`, `postToolUse`, `postToolUseFailure` and `agentStop` in Orunmila's own file,
-  `.github/hooks/orunmila.json` (`--global`: `~/.copilot/hooks/orunmila.json`), in Copilot's own layout: one entry per
-  hook with the same command for `bash` and `powershell`, `timeoutSec`, a matcher on `preToolUse` only. A user's
-  entries in that file are kept. No exit code is given: `postToolUseFailure`'s `error`, or a `toolResult` that is not
-  `success`, is a failure, and a run with no code proves no pass. `agentStop` has no final text (only a transcript path, in a
-  format not stated), so the claim is marked unconfirmed. Copilot also runs `.claude/settings.json`'s hooks and names no variable a hook could
-  tell it by: where Orunmila's Claude Code hooks are there too, a Copilot turn is recorded twice (named, not fixed).
-  Copilot denies the tool call when a `preToolUse` command hook crashes or exits non-zero (a timeout lets it through),
-  so the file is kept out of commits (it names this machine's Orunmila folder), and `orunmila uninstall --agent copilot`
-  comes before removing Orunmila. Experimental: tested against a simulation of its documentation, not yet a real session.
-- **Grok Build (terminal)** (C1, `--agent grok-build`, Grok Build's terminal UI): hooks on `UserPromptSubmit`,
-  `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure` in `.grok/hooks/orunmila.json`
-  (`--global`: `~/.grok/hooks/orunmila.json`), group layout, seconds, no tool matcher (Grok's own tool names are not
-  stated), no hook prints anything. Project hooks run once the folder is trusted (`/hooks-trust`). No exit code,
-  final text or transcript is stated: `PostToolUseFailure` is a failure, a run with no code proves no pass, the claim
-  is empty and unconfirmed, and a turn ended by `StopFailure` says so. Grok Build also runs `.claude/settings.json`'s
-  and `.cursor/hooks.json`'s hooks; it sets `GROK_WORKSPACE_ROOT` in every hook, so where it has Orunmila's own hooks,
-  Orunmila's Claude Code and Cursor hooks step aside while it runs them and a turn is recorded once. Its Agents
-  Window reads `.cursor/hooks.json`, the `cursor` adapter's file. Experimental: tested against a simulation of its
-  documentation, not yet a real session.
-- **Augment (Auggie)** (N6, `--agent augment`, Augment's command-line agent): hooks on `PromptSubmit`, `PreToolUse`,
-  `PostToolUse` and `Stop` under `hooks` in `.augment/settings.json` (`--global`: `~/.augment/settings.json`), group
-  layout, timeouts in milliseconds, an anchored write matcher, no hook prints anything. Install asks Stop's group for
-  the turn's final text (`metadata: { includeConversationData: true }`), which is the claim. The session is
-  `conversation_id`; the tool's result is read from the payload's top level. No exit code is given: `tool_is_error`
-  is a failure, with its `tool_error`, and a run with no code proves no pass. A turn whose `agent_stop_cause` names an
-  error ends `stop_failure`, an interrupted one `interrupt`. Both 1.x's tool names and the earlier ones are read.
-  Experimental: tested against a simulation of its documentation, not yet a real session.
-- **Devin** (N5, `--agent devin`, Devin's command-line tool): hooks on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`
-  and `Stop` under `hooks` in `.devin/config.json` (`--global`: `~/.config/devin/config.json`), group layout, timeouts
-  in seconds, an anchored write matcher (Devin's is an unanchored regular expression), no hook prints anything. No exit
-  code is given: `success: false` is a failure, with its error, and a run with no code proves no pass. No payload
-  carries the final text or a transcript, so the claim is empty and unconfirmed. Devin also runs the hooks in
-  `.claude/settings.json`: where Orunmila's Claude Code hooks are there and Devin has Orunmila's own hooks, the Claude
-  Code ones step aside while Devin runs them (it sets `DEVIN_PROJECT_DIR`), so a Devin turn is recorded once, as
-  Devin's. The Closeout Gate's and the intake's Claude Code hooks are not told apart yet. Experimental: tested against
-  a simulation of its documentation, not yet a real session.
-- **Factory Droid** (N4, `--agent factory`, Factory's command-line agent): hooks on `UserPromptSubmit`, `PreToolUse`,
-  `PostToolUse` and `Stop` under `hooks` in `.factory/settings.json`, group layout, timeouts in seconds, no hook prints
-  anything. Not in `.factory/hooks.json`, where Droid's `/hooks` saves: an event defined there replaces the same event
-  in `settings.json`, so Orunmila's would switch a user's own off. The other way round, install names each of Orunmila's
-  events that `hooks.json` defines and exits 1. Droid's tool names (`Create`, `Edit`, `ApplyPatch`, `Execute`, `LS`,
-  `FetchUrl`) are read. A call that ends in an error fires no `PostToolUse`, so a failing command is not seen by the
-  hooks, and a command that is seen passed. Stop carries no final text: the claim is the transcript's, unconfirmed.
-  Droid runs a project's hooks once the folder is trusted. Experimental: tested against a simulation of its
-  documentation, not yet a real session.
 - **`orunmila install --agent <id>` no longer writes over a hooks file it cannot read** (N3). A Codex, Gemini CLI,
   Qwen Code, Qoder, Cursor, Antigravity or generic hooks file (and, new in this release, the other agents' files) holding a comment or a trailing comma was replaced
   whole by Orunmila's hooks, the user's settings lost. Install now leaves such a file exactly as it is, says so, and

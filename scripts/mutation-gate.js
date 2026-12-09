@@ -9085,7 +9085,7 @@ MUTANTS.push({
   "from": "matching the live gate (#24, by Artur Onysko, `resonance-null`).",
   "to": "matching the live gate.",
   "fails": [
-    "CREDIT: the [Unreleased] CHANGELOG names Artur Onysko"
+    "CREDIT: the 1.2.0 CHANGELOG names Artur Onysko"
   ]
 });
 
@@ -9096,7 +9096,7 @@ MUTANTS.push({
   "from": "Found and fixed by Artur Onysko, `resonance-null` (issue #21,\n  #22).",
   "to": "(#21, #22).",
   "fails": [
-    "CREDIT: the [Unreleased] CHANGELOG names Artur Onysko"
+    "CREDIT: the 1.2.0 CHANGELOG names Artur Onysko"
   ]
 });
 
@@ -9181,6 +9181,11 @@ MUTANTS.push(
 // OWE3 (LD505): the upgrading note names every agent whose success hook is its pass signal
 MUTANTS.push(
   {"id": "OWE3-1 the upgrading note leaves out an agent whose code-less run passes", "file": "CHANGELOG.md", "test": "test/agents.js", "from": "as Claude Code's does. Factory Droid, new in this release,", "to": "as Claude Code's does. An agent new in this release,", "fails": ["OWE3 (LD505): the upgrading note"]},
+);
+
+// CREDIT-3 (release 1.2.0, LD506): #30, merged into release/1.2.0 on 2026-12-09, is credited too
+MUTANTS.push(
+  {"id": "CREDIT-3 the reattached Sentinel watch's pull request is not credited", "file": "CHANGELOG.md", "test": "test/docs-surfaces.js", "from": "  deletions (#30, by Artur Onysko, `resonance-null`).", "to": "  deletions (#30).", "fails": ["CREDIT: the 1.2.0 CHANGELOG names Artur Onysko"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

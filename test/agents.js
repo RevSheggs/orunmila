@@ -1921,8 +1921,9 @@ it("OWE1 (LD497, Fable's final check): a run with no exit code makes a claim unv
 
 it("OWE3 (LD505): the upgrading note on test runs with no exit code names every agent whose success hook is its pass signal, as the code reads them", () => {
   const text = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8');
-  const unreleased = text.slice(text.indexOf('## [Unreleased]'), text.indexOf('\n## [', text.indexOf('## [Unreleased]') + 1));
-  const bullets = unreleased.split('\n- ').filter((b) => b.startsWith('**A Codex, Gemini CLI'));
+  const at = text.indexOf('\n## [1.2.0] — ');
+  assert.ok(at > 0, 'the 1.2.0 section was not found');
+  const bullets = text.slice(at, text.indexOf('\n## [', at + 1)).split('\n- ').filter((b) => b.startsWith('**A Codex, Gemini CLI'));
   assert.strictEqual(bullets.length, 1, 'the note on code-less test runs was not found once');
   const note = bullets[0].replace(/\s+/g, ' ');
   const hook = agents.listAgents().map((a) => a.id).filter((id) => agents.passSignalOf(id) === 'hook');

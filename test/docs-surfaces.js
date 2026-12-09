@@ -333,12 +333,14 @@ it('CR1: the guide, the gate skill, gate.js and the PRD say what Orunmila does, 
 
 // CREDIT (O, 2026-12-06, standing: "give folks credit for all contributions"): every outside contributor whose work the
 // release ships is named, with their GitHub handle, in its CHANGELOG entry, so a release cannot ship without the credit.
-it('CREDIT: the [Unreleased] CHANGELOG names Artur Onysko (resonance-null) on each of his merged pull requests, and the stale pass he found (#21)', () => {
+it('CREDIT: the 1.2.0 CHANGELOG names Artur Onysko (resonance-null) on each of his merged pull requests, and the stale pass he found (#21)', () => {
   const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
-  const unreleased = log.slice(log.indexOf('## [Unreleased]'), log.indexOf('\n## [', log.indexOf('## [Unreleased]') + 1));
-  const bullets = unreleased.split('\n- ').slice(1);
+  const at = log.indexOf('\n## [1.2.0] — ');
+  assert.ok(at > 0, 'the 1.2.0 section was not found');
+  const section = log.slice(at, log.indexOf('\n## [', at + 1));
+  const bullets = section.split('\n- ').slice(1);
   const credited = (n) => bullets.some((b) => b.includes(`#${n}`) && b.includes('Artur Onysko') && b.includes('`resonance-null`'));
-  assert.deepStrictEqual([21, 22, 23, 24, 25, 27, 28, 31, 32].filter((n) => !credited(n)), [], 'each merged pull request (and issue #21) credited in its own bullet');
+  assert.deepStrictEqual([21, 22, 23, 24, 25, 27, 28, 30, 31, 32].filter((n) => !credited(n)), [], 'each merged pull request (and issue #21) credited in its own bullet');
 });
 
 

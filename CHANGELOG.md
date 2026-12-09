@@ -23,6 +23,7 @@ change in what one means is named in this file first, in its release's upgrading
 - Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn.
 - Keep distinct full file paths in compound claims even when their basenames match.
 - Preserve standalone Sentinel disk writes needed by sessions retained by `prune`.
+- Reattach Sentinel watches after a subtree is replaced, even if its inode is reused, and preserve queued child deletions.
 - Separate a torn flat-log tail from the next appended record without rewriting the existing fragment.
 - A compound file-change and PR-delivery claim requires evidence for both
   parts. An OPEN or CLOSED PR contradicts delivery even after a local edit.

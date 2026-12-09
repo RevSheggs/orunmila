@@ -8,9 +8,9 @@ license: Apache-2.0
 
 ## Overview
 
-Orunmila hooks into an agent's tool-call lifecycle, captures every file write
-through its edit tools (with a real before/after diff), every command run (with its
-exit code, where the agent reports one), and every other tool call - then reconciles the agent's own claim
+Orunmila hooks into an agent's tool-call lifecycle and records each file write its
+hooks report (with a real before/after diff), each command (with its exit code,
+where the agent reports one), and each other tool call - then reconciles the agent's own claim
 about what it did against that record. It sits on top of activity logging (an
 audit trail such as Gryph records what ran), not in place of it: its job is
 reconciliation, did the claim match the record, and is there a receipt for it at
@@ -110,7 +110,7 @@ words say how to install it by hand with npm.
   ```bash
   npx orunmila trail
   ```
-  Writes a self-contained `.html` file - the complete trail (the glove) plus
+  Writes a self-contained `.html` file - the recorded trail (the glove) plus
   lineage plus the claim-vs-reality stains, in one page that loads nothing from
   the internet. Tabs: Timeline, Tree, Graph, 3D Map, Dashboard, Report, Glossary. The
   Report tab carries a copy-paste prompt that sends the agent back to fix every

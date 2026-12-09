@@ -468,7 +468,8 @@ function lines(rep) {
   if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
-  if (rep.experimental) out.push(`This session's agent (${rep.experimental}) is ${supportOf(rep.experimental).words}.`);
+  // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.
+  if (rep.experimental) out.push(supportOf(rep.experimental).status === 'none' ? `This session's agent (${rep.experimental}) has no Orunmila adapter.` : `This session's agent (${rep.experimental}) is ${supportOf(rep.experimental).words}.`);
   if (rep.findings.length) out.push(`In all: ${summaryWords(rep.findings)}.`, '');
   for (const g of grouped(rep.findings)) {
     const f = g.f;

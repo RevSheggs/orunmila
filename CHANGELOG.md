@@ -522,8 +522,12 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   report --verdicts` and `orunmila judge` say an odù log comes with the judge on (`orunmila install --with-judge`) or
   with `ORUNMILA_OPON_LIVE=1` (they named only the variable). `orunmila --help` describes `agents` as it prints, and
   links the known issues on GitHub. `orunmila demo` shows five of Claude Code's other hook events, between turns. The
-  published spec drops words from its drafts ("nothing writes or reads this format yet", "Once v1 ships"). `npm test`
-  holds each.
+  published spec drops words from its drafts ("nothing writes or reads this format yet", "Once v1 ships"). The trail
+  page calls a file no check flagged "nothing flagged" (it said "verified or clean"), and its header counts verified
+  claims as verified (it said "checked, none wrong", beside partial claims). A dashboard card names a false "tested"
+  claim once (it counted it again as a claim with no evidence). A report on an agent with no adapter says so in a
+  sentence. The guide, the help and the skills call the trail the recorded one, and the guide names the five switches
+  the intake's launch agent does not copy yet (GS2, the final review). `npm test` holds each.
 
 ## [1.1.1] — 2026-12-04
 

@@ -153,4 +153,31 @@ it('GS (the 1.2.0 grid sweep, G5 and G9): a card says "nothing flagged" only whe
   }
 });
 
+it('GS2 (F4): a false "tested" claim is said once, as one with no passing run behind it, never counted again as a claim with no evidence', async () => {
+  const base = tmpDir();
+  const h = path.join(base, 'home');
+  const sessions = { 'ab12cd34-0000-4000-8000-0000000000b1': { verified: 1, phantom_verification: 1 }, 'ab12cd34-0000-4000-8000-0000000000b2': { verified: 1, phantom: 1, phantom_verification: 1 } };
+  fs.mkdirSync(h, { recursive: true });
+  fs.writeFileSync(path.join(h, 'events.jsonl'), Object.keys(sessions).map((id) => JSON.stringify({ session_id: id, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n').join(''));
+  for (const [id, summary] of Object.entries(sessions)) {
+    fs.mkdirSync(path.join(h, 'reports', id), { recursive: true });
+    fs.writeFileSync(path.join(h, 'reports', id, 't1.json'), JSON.stringify({ summary }));
+  }
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: h, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const page = (await get(port, '/')).body;
+    assert.strictEqual(page.split('with no evidence behind').length - 1, 1, 'only the card with a phantom claim says "no evidence"');
+    assert.ok(page.includes('1 claim with no evidence behind it. claimed &quot;tested and works&quot; 1 time') || page.includes('1 claim with no evidence behind it. claimed "tested and works" 1 time'), 'the phantom counted once, the false "tested" claim beside it');
+    assert.ok(!page.includes('2 claims with no evidence'), 'never counted twice');
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
 runAll('dashboard');

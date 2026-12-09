@@ -409,4 +409,45 @@ it('GS: the changelog links every release and compares Unreleased from the newes
   }
 });
 
+// GS2 (the 1.2.0 grid sweep's final review, F1-F3, F5-F7): a fix made on one surface of a fact the others still stated.
+// One check per fact, over every document a user meets and the help, so the next fix of the fact cannot leave one behind.
+it('GS2 (F1-F3, F5-F7): no document or the help calls the trail complete or every agent supported; both skills say what the hooks record; the README\'s sample prints what the tool prints; the guide names the switches the launch agent does not copy', () => {
+  const { spawnSync } = require('child_process');
+  const flat = (t) => t.replace(/\s+/g, ' ');
+  const docs = fs.readdirSync(ROOT).filter((f) => f.endsWith('.md') && f !== 'CHANGELOG.md') // the changelog is history
+    .concat(fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`))
+    .concat(fs.readdirSync(path.join(ROOT, 'spec')).filter((f) => f.endsWith('.md')).map((f) => `spec/${f}`))
+    .concat(fs.readdirSync(path.join(ROOT, 'skills')).map((d) => `skills/${d}/SKILL.md`).filter((f) => fs.existsSync(path.join(ROOT, f))));
+  assert.ok(docs.length >= 15, docs.join(' '));
+  const help = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), '--help'], { encoding: 'utf8' }).stdout;
+  const texts = docs.map((f) => [f, flat(read(f))]).concat([['--help', flat(help)]]);
+  // F1: the page says "Recorded trail" since GS; the hooks record what they are given, never provably everything.
+  assert.deepStrictEqual(texts.filter(([, t]) => /complete trail/i.test(t)).map(([f]) => f), [], 'the trail is the recorded one');
+  // F3: 14 of the 16 agents are experimental; the help says "supported or experimental" since GS.
+  assert.deepStrictEqual(texts.filter(([, t]) => t.includes('everything supported')).map(([f]) => f), [], '`orunmila agents` lists every agent, not every one supported');
+  // F2: D4 fixed the orunmila skill; the root skill, shipped too, kept the words.
+  for (const f of ['SKILL.md', 'skills/orunmila/SKILL.md']) assert.ok(!flat(read(f)).includes('captures every file write'), f);
+  // F6: the README's sample is `orunmila report`'s own summary line for the sample's counts.
+  const { renderTurn } = require('../src/render/terminal');
+  const summary = { verified: 1, partial: 0, phantom: 1, phantom_verification: 1, unverifiable: 0, silently_dropped: 0, undisclosed_changes: 0, untracked_writes: 0 };
+  const printed = renderTurn({ session_id: 'demo1', turn_id: 't1', claims: [], summary }).split('\u001b[').map((p, i) => (i ? p.slice(p.indexOf('m') + 1) : p)).join('').split('\n').find((l) => l.startsWith('Summary:'));
+  assert.ok(flat(read('README.md')).includes(flat(printed)), `the README's sample: ${printed}`);
+  // F7: the caption says what the record holds, as the rest of the README does since CR6.
+  assert.ok(!flat(read('README.md')).includes('The test file was never written, and no test was run.'), 'the caption states a fact the record cannot show');
+  // F5: the guide's intake switches the launch agent (and the Windows Startup script) does not copy are named as not copied.
+  const { ENV_KEYS } = require('../src/opon/intake/launch-agent');
+  const lines = read('docs/GUIDE.md').split('\n');
+  const para = lines.findIndex((l) => l.includes('`orunmila intake agent install` copies'));
+  assert.ok(para > 0, 'the sentence on what the launch agent copies');
+  const head = lines.indexOf('| Variable | What it does when on |', para);
+  const vars = [];
+  for (let i = head + 2; i < lines.length && lines[i].startsWith('|'); i++) vars.push(lines[i].split('`')[1]);
+  assert.ok(vars.length >= 15, vars.join(' '));
+  let start = para;
+  while (start > 0 && lines[start - 1].trim() !== '') start--;
+  const sentence = flat(lines.slice(start, head).join(' '));
+  assert.deepStrictEqual(vars.filter((v) => !ENV_KEYS.includes(v) && !sentence.includes(`\`${v}\``)), [], `named as not copied: ${sentence}`);
+  assert.deepStrictEqual(vars.filter((v) => ENV_KEYS.includes(v) && sentence.includes(`\`${v}\``)), [], 'and only those');
+});
+
 runAll('docs-surfaces');

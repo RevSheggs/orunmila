@@ -500,4 +500,14 @@ it('GS: no schema calls its format unwritten, v1 unshipped, itself provisional o
   assert.ok(row && row.includes("the hash of the odù log's header it judges") && !row.includes('naming the odù log line it judged up to'), row);
 });
 
+// GS2 (the final review, F10): the format list's note on the targets the brief does not shape said a process target
+// keeps only `kind`, while the mark schema gives it a `name` and the intake writes one.
+it('GS2 (F10): the format list says a process target may carry a name, as the mark schema does', () => {
+  const target = load(path.join(SPEC, 'mark.schema.json')).definitions.target.properties;
+  assert.ok(target.name && target.name.description.includes('A process target may name the process'), 'the schema');
+  const bullet = fs.readFileSync(path.join(SPEC, 'README.md'), 'utf8').replace(/\s+/g, ' ').split('- **Targets the brief does not shape.**')[1].split(' - **')[0];
+  assert.ok(!bullet.includes('`process` and `claim` targets keep only `kind`'), bullet);
+  assert.ok(bullet.includes('A `process` target may carry `name`'), bullet);
+});
+
 runAll('spec');

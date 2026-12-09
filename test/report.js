@@ -398,4 +398,11 @@ it('GS (the 1.2.0 grid sweep, G4): a session with no odù log is told how to get
   }
 });
 
+it('GS2 (F11): an agent with no adapter is said to have none, in a sentence', () => {
+  const rep = buildReport({ header: { session_id: 's1', agent: { name: 'windsurf' } }, marks: [], odus: [], verdicts: [] });
+  const text = renderText(rep);
+  assert.ok(text.includes("This session's agent (windsurf) has no Orunmila adapter."), text);
+  assert.ok(!text.includes('is no adapter exists'), 'not the support table\'s cell dropped into a sentence');
+});
+
 runAll('report');

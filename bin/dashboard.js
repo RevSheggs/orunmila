@@ -306,9 +306,9 @@ setInterval(() => {
 
 function narrativeFor(s) {
   const parts = [];
-  const phantoms = s.phantom + s.phv;
-  if (phantoms > 0) {
-    parts.push(`${phantoms} claim${phantoms === 1 ? '' : 's'} with no evidence behind ${phantoms === 1 ? 'it' : 'them'}`);
+  // GS2 (F4): a false "tested" claim is said once, below; a test may have run and failed, so it is not called evidence-free.
+  if (s.phantom > 0) {
+    parts.push(`${s.phantom} claim${s.phantom === 1 ? '' : 's'} with no evidence behind ${s.phantom === 1 ? 'it' : 'them'}`);
   }
   if (s.phv > 0) {
     // GS (1.2.0): a false "tested" claim has no passing run behind it; a test may have run and failed, or passed too early.

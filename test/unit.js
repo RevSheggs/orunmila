@@ -1294,4 +1294,17 @@ it('GS (the 1.2.0 grid sweep, G5 and G9): the trail page says its trail is what 
     rmrf(home);
   }
 });
+
+it('GS2 (F8, F9): the trail page calls an unflagged file "nothing flagged", never clean, and its header counts the verified claims as verified, never as "checked, none wrong"', () => {
+  const claim = (outcome, p, text) => ({ outcome, claim: { text }, evidence: [{ path: p }] });
+  const turn = (claims, summary) => ({ session_id: 's-gs2', turn_id: 't1', claims, subtasks: [], undisclosed: [], untracked: [], summary });
+  const quiet = renderSessionHtml('s-gs2', [turn([claim('verified', 'src/a.js', 'added a'), claim('partial', 'src/b.js', 'stubbed b')], { verified: 1, partial: 1 })], null);
+  assert.ok(!quiet.includes('none wrong'), 'a partial claim was checked too, and is not "verified"');
+  assert.ok(quiet.includes('claim verified'), 'the header counts what it counts');
+  const flagged = renderSessionHtml('s-gs2', [turn([claim('verified', 'src/a.js', 'added a'), claim('phantom', 'src/c.js', 'wrote c')], { verified: 1, phantom: 1 })], null);
+  assert.ok(flagged.includes('1 file with nothing flagged &mdash; hidden'), 'the hidden files');
+  const none = renderSessionHtml('s-gs2', [turn([claim('verified', 'src/a.js', 'added a')], { verified: 1 })], null);
+  assert.ok(none.includes('Nothing worth a look &mdash; nothing flagged on the one touched file.'), 'nothing to rank');
+  for (const html of [quiet, flagged, none]) assert.ok(!html.includes('verified or clean'), 'never "clean", the judge\'s word');
+});
 runAll('unit');

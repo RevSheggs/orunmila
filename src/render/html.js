@@ -146,7 +146,7 @@ function renderFindings(files, trailByPath, checked) {
   const clean = all.filter((x) => CLEAN_OUTCOMES.has(x.info.worstOutcome));
 
   if (!ranked.length) {
-    return `<p class="dim">Nothing worth a look &mdash; all ${all.length} touched files verified or clean.</p>`;
+    return `<p class="dim">Nothing worth a look &mdash; nothing flagged on ${all.length === 1 ? 'the one touched file' : `any of the ${all.length} touched files`}.</p>`;
   }
 
   const maxTouches = Math.max(...ranked.map((x) => x.info.touches));
@@ -160,7 +160,7 @@ function renderFindings(files, trailByPath, checked) {
         <div class="rank">${tail.map(row).join('\n')}</div></details>`
     : '';
   const cleanBlock = clean.length
-    ? `<details class="quiet"><summary>${clean.length} verified or clean file${clean.length === 1 ? '' : 's'} &mdash; hidden</summary>
+    ? `<details class="quiet"><summary>${clean.length} file${clean.length === 1 ? '' : 's'} with nothing flagged &mdash; hidden</summary>
         <div class="rank-quiet">${clean.map((x) => esc(baseLabel(x.p))).join(' &middot; ')}</div></details>`
     : '';
 
@@ -396,7 +396,7 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
     ? `untracked write${untracked === 1 ? '' : 's'}`
     : problems > 0 ? `claim${problems === 1 ? '' : 's'} need review`
     : totalClaims === 0 ? 'No checkable claims'
-    : `claim${verified === 1 ? '' : 's'} checked, none wrong`;
+    : `claim${verified === 1 ? '' : 's'} verified`; // GS2 (F9): what it counts; a partial or unverifiable claim is not called right
   const pct = (n) => (totalClaims ? (n / totalClaims) * 100 : 0);
 
   const bar = totalClaims

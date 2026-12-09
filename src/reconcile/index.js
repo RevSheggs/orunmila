@@ -104,7 +104,7 @@ function loadReport(sessionId, turnId) {
 }
 
 /**
- * A session's turn reports, in file order. A report that cannot be read or parsed throws, unless `onUnreadable` is
+ * A session's turn reports, in turn number order (GS: t2 before t10). A report that cannot be read or parsed throws, unless `onUnreadable` is
  * given: then it is called with (file, error) and that report is left out (F20: `watch` polls while the Stop hook
  * writes, so it can find a report half-written, and tries it again on its next tick).
  */

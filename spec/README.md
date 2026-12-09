@@ -114,5 +114,5 @@ bytes it hashes (`hash-chain.md`), redaction before hashing, and path normalisat
 - **`mono_ns` above 2^53.** JSON numbers are IEEE doubles, so integers are exact only up to 2^53. In nanoseconds that
   is about 104 days of uptime. `mono_ns` is written as a decimal string of the integer, compared as a big integer.
 - **Writes outside the project.** The absolute real path, with `target.outside: true`.
-- **Targets the brief does not shape.** A `renamed` mark carries `detail.from`, the old path. `process` and `claim`
-  targets keep only `kind` until a source that writes them needs more.
+- **Targets the brief does not shape.** A `renamed` mark carries `detail.from`, the old path. A `process` target may carry
+  `name` (`intake`, `closeout` or `sentinel`); a `claim` target carries only `kind`.

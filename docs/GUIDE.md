@@ -189,7 +189,7 @@ Pick a different agent with `--agent`:
 ```bash
 orunmila install --agent cursor              # add --with-gate for the Closeout Gate in Cursor
 orunmila install --agent antigravity
-orunmila agents                          # everything supported, and where each config lives
+orunmila agents                          # every agent, supported or experimental, and where each config lives
 ```
 
 Add the independent disk observer (the Filesystem Sentinel) — it catches writes
@@ -241,7 +241,7 @@ renderer** fed scripted events, so the page is exactly what you'll get live.
 
 ## The trail page, and other recent changes
 
-`orunmila trail` writes one page for a session, the complete trail (the glove), its lineage and the
+`orunmila trail` writes one page for a session, the recorded trail (the glove), its lineage and the
 claim-vs-reality stains together. With it, the other changes of recent releases (each release's full list is
 in the [changelog](../CHANGELOG.md)):
 
@@ -412,7 +412,7 @@ Reconciliation runs against **two** sources, not one:
 - the *original user prompt*, independently (catches things the agent just
   never mentioned again - the more common and harder-to-spot failure mode)
 
-### The glove: the complete trail
+### The glove: the recorded trail
 
 The stain model above is *skeptical* - it surfaces only the mismatches. **The
 glove** is orunmila's second lens on the same event log (a feature of the one
@@ -447,7 +447,7 @@ as the sentinel's time-window correlation. v0 is deliberately coarse, free, and
 local: no content-level taint, no NLP, no API calls.
 
 The glove and the skeptical stain are **two lenses on one events.jsonl**,
-rendered by one tool into one page: `orunmila trail` shows the complete trail +
+rendered by one tool into one page: `orunmila trail` shows the recorded trail +
 lineage (the glove) *and* the claim-vs-reality stains together. Where the
 intake records the session, the page also reads its session logs: the witness
 line under the header from the odù log, the judge's verdict from the verdict
@@ -855,7 +855,9 @@ tripwire and the unrestored-log mark, on unless set to `0`, are in
 [SECURITY.md](../SECURITY.md).) `orunmila intake run` says at its start which of
 these is on, and why. Set them where the intake starts (`orunmila intake agent install` copies each one
 that is set into the launch agent on macOS, or into the Startup-folder script on
-Windows, so it survives restarts and logins).
+Windows, so it survives restarts and logins; it does not copy these five yet:
+`ORUNMILA_EDIT_VERBS`, `ORUNMILA_RUNNER_CLAIMS`, `ORUNMILA_WATCH_ROWS`,
+`ORUNMILA_FOLLOW_OUTSIDE` and `ORUNMILA_WATCH_MEMORY`, nor the three in SECURITY.md).
 
 | Variable | What it does when on |
 |---|---|

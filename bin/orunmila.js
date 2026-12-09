@@ -3311,7 +3311,7 @@ Install
 
 The Stain Map — read what the record shows
   orunmila trail [--session ID] [--out path] [--archive STAMP] [--no-redact-home]
-                                                  THE REPORT: complete trail (the glove) + lineage + stains
+                                                  THE REPORT: recorded trail (the glove) + lineage + stains
   orunmila trail --json [--facts-only] [--session ID] [--out path]
                                                   machine-readable trail; --facts-only drops the inferred lineage layer
   orunmila trail --json --marks [--facts-only] [--session ID]

@@ -39,11 +39,11 @@ Original ask, checked independently of what was claimed:
   ℹ️  acknowledged as incomplete - "write a test for it."
 
 Summary: 1 verified, 0 partial, 1 phantom, 1 phantom-verification,
-         0 unverifiable, 0 silently dropped, 0 undisclosed, 0 untracked writes
+         0 unverifiable, 0 silently dropped, 0 undisclosed changes, 0 untracked writes
 ```
 
-*The agent said it added validation, wrote a test, and that the tests pass. It did the first. The test file was
-never written, and no test was run.*
+*The agent said it added validation, wrote a test, and that the tests pass. The record backs the first. It holds no
+write to the test file and no test run.*
 
 **What it is not.** It is not a code reviewer: a green mark means the receipt checks out, not that the code is right.
 It is not an AI model: fixed rules read the record. It is not a sandbox: it can refuse to let a turn end, but it does

@@ -9265,6 +9265,18 @@ MUTANTS.push(
   {"id": "GS-20 the spec says v1 has not shipped", "file": "spec/mark.schema.json", "test": "test/spec.js", "from": "Within v1, fields may be added", "to": "Once v1 ships, fields may be added", "fails": ["GS: no schema calls its format unwritten"]},
 );
 
+// GS2 (the 1.2.0 grid sweep's final review, F1-F11): each fix of the final review, held by its test
+MUTANTS.push(
+  {"id": "GS2-1 the help calls the trail complete again", "file": "bin/orunmila.js", "test": "test/docs-surfaces.js", "from": "THE REPORT: recorded trail (the glove)", "to": "THE REPORT: complete trail (the glove)", "fails": ["GS2 (F1-F3, F5-F7)"]},
+  {"id": "GS2-2 the card counts a false tested claim twice again", "file": "bin/dashboard.js", "test": "test/dashboard.js", "from": "  if (s.phantom > 0) {\n    parts.push(`${s.phantom} claim", "to": "  if (s.phantom + s.phv > 0) {\n    parts.push(`${s.phantom + s.phv} claim", "fails": ["GS2 (F4)"]},
+  {"id": "GS2-3 the trail page calls unflagged files clean again", "file": "src/render/html.js", "test": "test/unit.js", "from": "nothing flagged on ${all.length === 1 ? 'the one touched file' : `any of the ${all.length} touched files`}.", "to": "all ${all.length} touched files verified or clean.", "fails": ["GS2 (F8, F9)"]},
+  {"id": "GS2-4 the hidden files are clean again", "file": "src/render/html.js", "test": "test/unit.js", "from": "${clean.length} file${clean.length === 1 ? '' : 's'} with nothing flagged &mdash; hidden", "to": "${clean.length} verified or clean file${clean.length === 1 ? '' : 's'} &mdash; hidden", "fails": ["GS2 (F8, F9)"]},
+  {"id": "GS2-5 the header says none wrong again", "file": "src/render/html.js", "test": "test/unit.js", "from": ": `claim${verified === 1 ? '' : 's'} verified`;", "to": ": `claim${verified === 1 ? '' : 's'} checked, none wrong`;", "fails": ["GS2 (F8, F9)"]},
+  {"id": "GS2-6 an agent with no adapter gets the table's cell as a sentence", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "supportOf(rep.experimental).status === 'none' ?", "to": "false ?", "fails": ["GS2 (F11)"]},
+  {"id": "GS2-7 orunmila report's summary drifts from the README's sample", "file": "src/render/terminal.js", "test": "test/docs-surfaces.js", "from": "${s.undisclosed_changes} undisclosed changes, ", "to": "${s.undisclosed_changes} undisclosed, ", "fails": ["GS2 (F1-F3, F5-F7)"]},
+  {"id": "GS2-8 the launch agent stops copying a switch the guide says it copies", "file": "src/opon/intake/launch-agent.js", "test": "test/docs-surfaces.js", "from": "'ORUNMILA_WATCH_EXTRA', 'ORUNMILA_ASYNC_START'", "to": "'ORUNMILA_ASYNC_START'", "fails": ["GS2 (F1-F3, F5-F7)"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

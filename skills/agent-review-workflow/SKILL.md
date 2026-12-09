@@ -94,7 +94,7 @@ The report stamps those edges `inferred`. Treat them as a lead, not a fact.
   sessions were running over the same tree, the standalone disk observer's
   writes carry no session id and each session adopts the other's. Read it as
   "what changed on this machine during this window", not as authorship. (P0-2
-  in `review/ISSUES.md`.) The intake's session report names the sessions that
+  in [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md).) The intake's session report names the sessions that
   overlapped and credits a change only to the one that made it.
 - **The summary line is the fastest read.** `1 verified, 1 phantom,
   1 phantom-verification, 0 silently dropped, 0 undisclosed` tells a reviewer in

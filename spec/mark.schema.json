@@ -688,7 +688,7 @@
           "minLength": 1
         },
         "interrupt": {
-          "description": "With ended_by `interrupt`: what Claude Code's Interrupt hook says, each as given and only when given: `source`, who stopped the turn; `reason`, why; `via`, how (the Agent SDK 0.3.337's types name user, session or system; stop, permission_denied, rewind or other; terminal or client). Kept as text, not a fixed list, so a value a later version adds is still recorded.",
+          "description": "With ended_by `interrupt`: what Claude Code's Interrupt hook says, each as given and only when given: `source`, who stopped the turn; `reason`, why; `via`, how (the Agent SDK 0.3.337's types, released with Claude Code 2.1.337, name user, session or system; stop, permission_denied, rewind or other; terminal or client; Claude Code has the Interrupt hook from 2.1.335). Kept as text, not a fixed list, so a value a later version adds is still recorded.",
           "$comment": "agent's choice (H1, the 1.2.0 hook round, 2026-12-06): today's turn_end field (docs/SCHEMA.md); values from the Agent SDK 0.3.337 types",
           "type": "object",
           "additionalProperties": false,

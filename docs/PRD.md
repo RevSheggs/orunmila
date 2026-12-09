@@ -16,7 +16,9 @@
 > refuse a turn (the Closeout Gate), which §4 ruled out for v1. Its sentences about other tools date from its writing
 > and were not re-checked. §6.4's closing paragraph calls the agent's hooks the "claimed" layer and the Sentinel the
 > "actual" one: today both are witnesses, the Glove (the hooks) and the Sentinel, and what either records, Orunmila
-> has recorded.
+> has recorded. Its own header lines "Status: draft, ready to build from" and "License target: MIT, fully free, no
+> paid tier" are from its writing too: it is design history, the licence is Apache 2.0 (above), and paid products sit
+> beside the free tool. Where it calls a record "ground truth", read it as one witness's record.
 
 # PRD: Orunmila — Claim-vs-Reality Verification for AI Coding Agents
 

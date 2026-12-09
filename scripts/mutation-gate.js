@@ -2824,7 +2824,7 @@ const MUTANTS = [
     fails: ['SN2 (LD295)'] },
   // LA3 (LD290): the launch agent keeps every flag the intake reads.
   { id: "LA3-1 the plist drops the judge's, the guard's and the extra folders' flags", file: 'src/opon/intake/launch-agent.js', test: 'test/launch-agent.js',
-    from: ", 'ORUNMILA_JUDGE_LIVE', 'ORUNMILA_LOG_GUARD', 'ORUNMILA_WATCH_EXTRA', 'ORUNMILA_ASYNC_START', 'ORUNMILA_PEER_BUSY', 'ORUNMILA_UPDATES', 'ORUNMILA_REGISTRY'];", to: ", 'ORUNMILA_PEER_BUSY', 'ORUNMILA_UPDATES', 'ORUNMILA_REGISTRY'];", // SN1, AT1b (LD330) and PM2c2 (LD333) added keys
+    from: ", 'ORUNMILA_JUDGE_LIVE', 'ORUNMILA_LOG_GUARD', 'ORUNMILA_WATCH_EXTRA', 'ORUNMILA_ASYNC_START', 'ORUNMILA_PEER_BUSY', 'ORUNMILA_UPDATES', 'ORUNMILA_REGISTRY',\n", to: ", 'ORUNMILA_PEER_BUSY', 'ORUNMILA_UPDATES', 'ORUNMILA_REGISTRY',\n", // SN1, AT1b (LD330) and PM2c2 (LD333) added keys
     fails: ['LA3 (LD290)'] },
   // Q12 (a) (LD289): extra folders the Sentinel watches.
   { id: 'Q12-1 the extra folders are not watched', file: 'src/opon/intake/router.js', test: 'test/intake-sentinel.js',
@@ -3914,7 +3914,7 @@ const MUTANTS = [
     fails: ['S6b (H2): the demo shows a turn that ended on an API error'] },
   // S6d (1.2.0, H1, H2, H6): a shape-stripped fixture keeps how a turn ended, who sent a prompt and where a claim came from.
   { id: 'HK6d-1 a fixture drops how a turn ended', file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
-    from: ", 'ended_by', 'claim_source', 'prompt_source', 'from_human']);", to: ", 'claim_source', 'prompt_source', 'from_human']);",
+    from: ", 'ended_by', 'claim_source', 'prompt_source', 'from_human', 'hook', 'at_turn']);", to: ", 'claim_source', 'prompt_source', 'from_human', 'hook', 'at_turn']);",
     fails: ['S6d (H1, H2, H6): a fixture keeps'] },
   { id: 'HK6d-2 a fixture masks every ending', file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
     from: "  ended_by: new Set(['interrupt', 'stop_failure']),", to: '  ended_by: new Set([]),',
@@ -3926,7 +3926,7 @@ const MUTANTS = [
     from: '  prompt_source: new Set(Object.keys(CLAUDE_PROMPT_SOURCES)),', to: '  prompt_source: new Set([]),',
     fails: ['S6d (H1, H2, H6): a fixture keeps'] },
   { id: 'HK6d-5 a fixture drops whether a person sent a prompt', file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
-    from: "'prompt_source', 'from_human']);", to: "'prompt_source']);",
+    from: "'prompt_source', 'from_human', 'hook'", to: "'prompt_source', 'hook'",
     fails: ['S6d (H1, H2, H6): a fixture keeps'] },
   { id: "HK6d-6 a fixture drops an error's field names", file: 'src/opon/fixtures/strip.js', test: 'test/strip.js',
     from: "'diff', 'error', 'error_details']);", to: "'diff']);",
@@ -4554,8 +4554,8 @@ MUTANTS.push(
     id: 'PM2c2-7 the launch agent drops the update keys',
     file: 'src/opon/intake/launch-agent.js',
     test: 'test/launch-agent.js',
-    from: ", 'ORUNMILA_UPDATES', 'ORUNMILA_REGISTRY'];",
-    to: '];',
+    from: ", 'ORUNMILA_UPDATES', 'ORUNMILA_REGISTRY',\n",
+    to: ",\n",
     fails: ['LA3 (LD290)'],
   },
   // PM2c3 (LD334): the intake through the starter, and its move onto a switched version.
@@ -5183,8 +5183,8 @@ MUTANTS.push(
     id: 'VC1-5 the launch agent drops the switch',
     file: 'src/opon/intake/launch-agent.js',
     test: 'test/launch-agent.js',
-    from: "['ORUNMILA_HOME', 'ORUNMILA_VCS_MARKS', ",
-    to: "['ORUNMILA_HOME', ",
+    from: "  'ORUNMILA_HOME', 'ORUNMILA_VCS_MARKS', ",
+    to: "  'ORUNMILA_HOME', ",
     fails: ['LA3 (LD290)'],
   },
 );
@@ -9305,6 +9305,23 @@ MUTANTS.push(
   {"id": "C5-6 a field's path is copied through", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "HOOK_FIELD_PATHS.has(k)) return stripPath(v);", "to": "HOOK_FIELD_PATHS.has(k)) return v;", "fails": ["C5: a recorded hook event"]},
   {"id": "C5-7 a turn off its shape is masked, not a placeholder", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "k === 'turn_id' || k === 'at_turn' ? ph('id', v)", "to": "k === 'turn_id' ? ph('id', v)", "fails": ["C5: a recorded hook event"]},
   {"id": "C5-8 the working folder is not a kept path", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "'output_path', 'cwd']", "to": "'output_path']", "fails": ["C5: a recorded hook event"]},
+);
+
+// LAG1-LAG9 (deferred from the 1.2.0 grid sweep, taken into 1.2.0 at O's word, 2026-12-10): what a user meets, brought up
+// to date: install's lines, the trail page's count, the help, the shipped documents' links, keywords, What's new, the spec
+MUTANTS.push(
+  {"id":"LAG1-1 a hookless agent is named twice again","file":"bin/orunmila.js","test":"test/deferred-lags.js","from":"    console.log(`${adapter.hookless}, so there is nothing","to":"    console.log(`${adapter.label}: ${adapter.hookless}, so there is nothing","fails":["L1: install for an agent"]},
+  {"id":"LAG2-1 install says daily updates are on under ORUNMILA_UPDATES=0 again","file":"bin/orunmila.js","test":"test/deferred-lags.js","from":"    if (now.from === 'environment' && !now.on) {","to":"    if (false) {","fails":["L2: install says the daily"]},
+  {"id":"LAG3-1 one line reads 1 lines again","file":"src/render/html.js","test":"test/deferred-lags.js","from":"line${t.diff_volume === 1 ? '' : 's'}","to":"lines","fails":["L3: a one-line change"]},
+  {"id":"LAG4-1 the help leaves out json --out again","file":"bin/orunmila.js","test":"test/deferred-lags.js","from":"[--include claim_text] [--out path]\n","to":"[--include claim_text]\n","fails":["L4: the help names"]},
+  {"id":"LAG4-2 the help does not say feedback-import runs in a clone","file":"bin/orunmila.js","test":"test/deferred-lags.js","from":"run it in a clone of Orunmila, to add","to":"run it where you keep cases, to add","fails":["L4: the help names"]},
+  {"id":"LAG4-3 the help names a build phase again","file":"bin/orunmila.js","test":"test/deferred-lags.js","from":"session log, replayed\n","to":"session log, replayed (Phase 2)\n","fails":["L4: the help names"]},
+  {"id":"LAG5-1 the README links CONTRIBUTING.md, which the package does not ship","file":"README.md","test":"test/deferred-lags.js","from":"[CONTRIBUTING.md](https://github.com/RevSheggs/orunmila/blob/main/CONTRIBUTING.md): a map","to":"[CONTRIBUTING.md](CONTRIBUTING.md): a map","fails":["L5: every relative link"]},
+  {"id":"LAG5-2 a skill names the issues file without its address","file":"skills/orunmila/SKILL.md","test":"test/deferred-lags.js","from":"[`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) in the repo","to":"`review/ISSUES.md` in the repo","fails":["L5: every relative link"]},
+  {"id":"LAG6-1 npm's keywords leave out an agent","file":"package.json","test":"test/deferred-lags.js","from":"    \"copilot\",\n    \"grok-build\",\n","to":"    \"copilot\",\n","fails":["L6: npm's keywords"]},
+  {"id":"LAG7-1 What's new leaves out 1.1.1 again","file":"README.md","test":"test/deferred-lags.js","from":"- **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.\n","to":"","fails":["L7: the README's What's new"]},
+  {"id":"LAG8-1 the spec names only the SDK version again","file":"spec/mark.schema.json","test":"test/deferred-lags.js","from":", released with Claude Code 2.1.337,","to":"","fails":["L8: the spec says"]},
+  {"id":"LAG9-1 the PRD's note leaves its header lines unqualified","file":"docs/PRD.md","test":"test/deferred-lags.js","from":" Its own header lines \"Status: draft, ready to build from\" and \"License target: MIT, fully free, no\n> paid tier\" are from its writing too","to":"","fails":["L9: the PRD's header note"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

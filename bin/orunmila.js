@@ -834,7 +834,7 @@ function cmdInstall() {
   // AS4 (agent adapters round, 2026-12-07): an agent with no hooks gets no hooks file (an earlier install's was read by
   // nothing). What it does is still seen on disk, by the Sentinel; nothing is written here.
   if (adapter.hookless) {
-    console.log(`${adapter.label}: ${adapter.hookless}, so there is nothing for Orunmila to install into, and nothing was written.`);
+    console.log(`${adapter.hookless}, so there is nothing for Orunmila to install into, and nothing was written.`); // L1: the reason names the agent
     console.log("Its file changes are still recorded by the Sentinel, which watches the project's files on disk. Keep this running in the");
     console.log(`project folder while ${adapter.label} works:`);
     console.log('  orunmila watch-fs');
@@ -875,9 +875,17 @@ function cmdInstall() {
   console.log(`Orunmila ${rt.version} is kept in ${rt.dir}${rt.fresh ? '' : ' (already there)'}; every hook runs it through ${rt.starter},`);
   console.log('so the hooks keep working if the copy that ran this install is removed.\n');
   // UD1 (O's word, 2026-11-27; Q33's plan): a user's install turns the daily update check on, unless it is set already.
+  // L2 (1.2.0): ORUNMILA_UPDATES=0 where install runs wins over the switch it sets, so install does not say they are on.
   if (require('../src/opon/intake/switches').setUpdatesDefault(orunmilaHome()).written) {
-    console.log("Daily updates are on: once a day Orunmila asks the npm registry for its latest version, sending only the package's name,");
-    console.log('and switches to it once it is checked and no session is being recorded. Turn them off with: orunmila install --without-updates\n');
+    const now = require('../src/opon/intake/switches').updatesOn(process.env, orunmilaHome());
+    if (now.from === 'environment' && !now.on) {
+      console.log("Daily updates: the switch in Orunmila's home is now on, but ORUNMILA_UPDATES=0 here keeps the check off wherever it is");
+      console.log('set (where the intake starts, and for the hooks). Unset it to let the daily check run, or turn the switch off too with:');
+      console.log('orunmila install --without-updates\n');
+    } else {
+      console.log("Daily updates are on: once a day Orunmila asks the npm registry for its latest version, sending only the package's name,");
+      console.log('and switches to it once it is checked and no session is being recorded. Turn them off with: orunmila install --without-updates\n');
+    }
   }
   // R3-3 (R3-D7): the runtime check is offered at each plain install while its switch holds neither answer.
   if (require('../src/opon/intake/switches').verifyRuntimeOn({}, orunmilaHome()).from === 'default') {
@@ -3320,7 +3328,8 @@ The Stain Map — read what the record shows
                                                   what it finds never changes the exit code)
   orunmila report [--session ID] [--turn ID] [--archive STAMP]   terminal stain report (live, or a pinned snapshot)
   orunmila html [--session ID] [--out path] [--archive STAMP]    the old mismatch-only page (report --verdicts --html replaces it; removed no sooner than 2.0.0)
-  orunmila json [--session ID] [--turn ID] [--include claim_text]   per-turn stain output (schema_version 1.0)
+  orunmila json [--session ID] [--turn ID] [--include claim_text] [--out path]
+                                                  per-turn stain output (schema_version 1.0), to stdout or a file
   orunmila json --session ID --side-by-side       the same beside the odù log's (ORUNMILA_FEEDBACK_FROM_ODU=1: the odù log's alone)
   orunmila demo [--out path]                      sample report from a scripted session — no setup, for a first look
   orunmila watch [--root dir]                     live-tail new turn reports + run the filesystem sentinel; keep it running
@@ -3347,7 +3356,8 @@ Both lenses
   orunmila rescore [--dry-run]                    re-reconcile every persisted report (originals archived, never deleted)
   orunmila archives                               list archived rescore snapshots, readable with --archive <stamp>
   orunmila feedback [--session ID] [--include claim_text]   write sanitized accuracy cases to a local drop folder
-  orunmila feedback-import [--dir path] [--force]  copy those cases into test/cases/precision/
+  orunmila feedback-import [--dir path] [--force]  copy the drop folder's cases into test/cases/precision/ under this
+                                                  folder: run it in a clone of Orunmila, to add them to its corpus
   orunmila debug-transcript <path>                inspect why transcript parsing isn't matching your install
   orunmila verify <session-folder> [--json]       check a session log folder's hash chains, records and kept files
                                                   (the per-session logs the intake writes, in ~/.orunmila/sessions/)
@@ -3360,7 +3370,7 @@ Both lenses
                                                   keep runs it and starts it again after a crash
   orunmila intake agent install|uninstall|status  keep the intake running at login: a launch agent on macOS, a script
                                                   in the Startup folder on Windows (it runs orunmila intake keep)
-  orunmila replay <session-folder> [--expect file]  the Opon's settled groups for a session log, replayed (Phase 2)
+  orunmila replay <session-folder> [--expect file]  the Opon's settled groups for a session log, replayed
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay
   orunmila report --verdicts --session ID [--html FILE] [--json] [--no-redact-home]
                                                   the session report: top line (Unproven when the log does not show the

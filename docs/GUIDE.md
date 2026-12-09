@@ -271,7 +271,7 @@ in the [changelog](../CHANGELOG.md)):
 - **A session only in the intake's record still shows.** When the old event log
   has nothing for a session and its session log is there, `trail` (page and
   `--json`) and `html` show the session log's trail, `json` gives the verdicts'
-  feedback (schema 1.0, with fewer fields on each claim: [docs/SCHEMA.md](SCHEMA.md)),
+  feedback (schema 1.0, with fewer fields on each claim: [docs/SCHEMA.md](https://github.com/RevSheggs/orunmila/blob/main/docs/SCHEMA.md)),
   `status` counts the session logs, and `report`,
   `stats`, `feedback` and `laws --check` name the command that reads them; each
   says it read the session log.
@@ -326,7 +326,7 @@ written by the same hand that wrote the engine, so it only ever asked the
 questions that hand had thought of.
 
 All three are fixed and locked as corpus cases
-([`review/ISSUES.md`](../review/ISSUES.md) P1-6, P1-7, P1-8). The lesson stayed:
+([`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) P1-6, P1-7, P1-8). The lesson stayed:
 curated fixtures confirm what you already thought of, captured sessions find what
 you didn't. If you use this tool, `orunmila feedback` turns your own sessions
 into cases — that is the most valuable contribution this project can receive.
@@ -338,7 +338,7 @@ into cases — that is the most valuable contribution this project can receive.
 | Turns judged across real sessions | 111 sessions / 796 claimed turns | `scripts/measure-laws.js`, re-run 2026-10-28 |
 | How often the evidentiary laws fire | 52% of claimed turns (414 / 796) | same |
 | The strictest blocking law | 13 turns (1.6%); of its 14 findings, 12 genuine | same |
-| Agent harness changes a model's score | same model, 47%–76% reliability depending on harness | [`bench-results/README.md`](../bench-results/README.md) |
+| Agent harness changes a model's score | same model, 47%–76% reliability depending on harness | [`bench-results/README.md`](https://github.com/RevSheggs/orunmila/blob/main/bench-results/README.md) |
 
 These numbers were re-derived on 2026-10-28 and they replace an earlier set
 (*194 sessions / 1,174 turns, 18% firing rate, 8 blocks every one genuine*).
@@ -346,12 +346,12 @@ Treat them as a different measurement, not a correction: the old run was taken
 from a different repo root, where project-level laws apply on top of the canon,
 over a larger corpus. What is **not** corpus-dependent is why the old precision
 figure can no longer be quoted — until 2026-10-28 the blocking law's receipt
-side was broken ([P0-5](../review/ISSUES.md)), so it was judging against a receipt
+side was broken ([P0-5](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md)), so it was judging against a receipt
 set in which 98.4% of all captured commands had been filed as failures.
 
 The full write-up of these measurements, with the methodology and the one run
 that was thrown away for being junk:
-[**I measured how often AI coding agents claim work they didn't do**](MEASURING_AGENT_CLAIMS.md).
+[**I measured how often AI coding agents claim work they didn't do**](https://github.com/RevSheggs/orunmila/blob/main/docs/MEASURING_AGENT_CLAIMS.md).
 
 That last one is the finding most people don't expect: **the measurement
 framework moves the score more than the model does.** Aider's terse
@@ -517,10 +517,10 @@ separate filters were dropping them (a length floor, a state-verb test and a
 first-person filter) and two of them also missed the vocabulary, which required
 `tests` and `pass` to be adjacent. Fixed in `src/laws/assert-extractor.js`, with
 the full phrasing table as a regression test in `test/laws.js`; the history is
-[P0-3](../review/ISSUES.md).
+[P0-3](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md).
 
 Fixing detection alone took the blocking rate from 1.6% to **10.3%** of claimed
-turns, which is unshippable — and that is how [P0-5](../review/ISSUES.md) was
+turns, which is unshippable — and that is how [P0-5](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) was
 found: the law's *receipt* side had been reading an unobserved exit code as a
 failure, so nearly every command ever captured counted as a failed one. With
 both fixed the firing rate is back to 1.6% with materially better recall. The
@@ -764,7 +764,7 @@ switch off or downgrade a law that blocks: a laws file inside the project can ad
 laws and promote one to block, and a line that would weaken a blocking law is
 refused by name. A project's `.claude` settings cannot switch the gate off either
 (`ORUNMILA_LAWS=off` there is read as unset and named). `ORUNMILA_LAWS_LOCK=0` in
-your own shell turns the lock off; [SECURITY.md](../SECURITY.md) has the rest.
+your own shell turns the lock off; [SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md) has the rest.
 
 **Honest limits.** The gate runs for `claude-code` and `cursor` — other agents get
 the Stain Map and the reports, not the refusal. And law findings are **heuristic: they read
@@ -852,7 +852,7 @@ notes, the command facts, the git, pull-request and CI state on a command's
 mark, and the Sentinel's watch rows are on unless set to `0`, and the daily
 update check is on once `orunmila install` has run. (The laws lock, the runtime
 tripwire and the unrestored-log mark, on unless set to `0`, are in
-[SECURITY.md](../SECURITY.md).) `orunmila intake run` says at its start which of
+[SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md).) `orunmila intake run` says at its start which of
 these is on, and why. Set them where the intake starts (`orunmila intake agent install` copies each one
 that is set into the launch agent on macOS, or into the Startup-folder script on
 Windows, so it survives restarts and logins; the three in SECURITY.md too).
@@ -1100,7 +1100,7 @@ kind of contribution.
 
 ### Known defects, with status
 
-[`review/ISSUES.md`](../review/ISSUES.md) tracks each issue with its status,
+[`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) tracks each issue with its status,
 reproduction and acceptance test, as of 2026-10-28 (its own date line); findings
 since then are fixed or named in the [changelog](../CHANGELOG.md). The open ones that
 change how you should read a report:
@@ -1156,7 +1156,7 @@ axes** — `extraction_confidence` (is this text a claim of this type?) and
 `verdict_confidence` (is the outcome right given the parse?) — kept separate
 because fusing them makes calibration analysis impossible. A reserved
 `label` slot is all-null by default so an optional labeling pass can land
-later with no schema bump. Full contract: [docs/SCHEMA.md](SCHEMA.md).
+later with no schema bump. Full contract: [docs/SCHEMA.md](https://github.com/RevSheggs/orunmila/blob/main/docs/SCHEMA.md).
 
 **Privacy is by construction, not by configuration.** Raw text fields
 (`claim_text`, future `prompt_text`/`diff_hunks`/`command_output_snippets`)
@@ -1347,7 +1347,7 @@ redact. Run
 `orunmila leak-check` in your project folder before sharing a report. It reads
 that folder's `.env` files once, searches the data dir and the report files for
 those values, and prints each one's name, file and line, never the value (exit
-1 if any is found). [`SECURITY.md`](../SECURITY.md), "Your `.env` values,
+1 if any is found). [`SECURITY.md`](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md), "Your `.env` values,
 and the leak check", lists what it does not cover.
 
 ## Prior art / what this isn't
@@ -1372,10 +1372,10 @@ than the Sentinel does, including which process wrote a file.
 
 | | |
 |---|---|
-| [**I measured how often AI coding agents claim work they didn't do**](MEASURING_AGENT_CLAIMS.md) | The findings piece: 10 models, 3 harnesses, 29 runs — and the three false-green defects found in this tool itself. Every figure names its source. |
-| [`review/ISSUES.md`](../review/ISSUES.md) | Issues open and closed as of 2026-10-28, each with a reproduction and an acceptance test, re-derived from code then. Findings since are in the changelog. |
+| [**I measured how often AI coding agents claim work they didn't do**](https://github.com/RevSheggs/orunmila/blob/main/docs/MEASURING_AGENT_CLAIMS.md) | The findings piece: 10 models, 3 harnesses, 29 runs — and the three false-green defects found in this tool itself. Every figure names its source. |
+| [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) | Issues open and closed as of 2026-10-28, each with a reproduction and an acceptance test, re-derived from code then. Findings since are in the changelog. |
 | [`skills/`](../skills/) | Four packaged agent skills: a free core audit, plus gate setup, a review workflow, and writing laws for your own codebase. |
-| [`bench-results/README.md`](../bench-results/README.md) | All 29 benchmark runs, the metric definitions, and the framework-effect analysis. |
-| [`docs/SCHEMA.md`](SCHEMA.md) | The `orunmila json` contract (`schema_version` 1.0). |
-| [`docs/PRD.md`](PRD.md) | Design history — why the tool is shaped this way. Not a status report. |
-| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | The most valuable contribution is sharpening claim extraction without adding paid API calls. |
+| [`bench-results/README.md`](https://github.com/RevSheggs/orunmila/blob/main/bench-results/README.md) | All 29 benchmark runs, the metric definitions, and the framework-effect analysis. |
+| [`docs/SCHEMA.md`](https://github.com/RevSheggs/orunmila/blob/main/docs/SCHEMA.md) | The `orunmila json` contract (`schema_version` 1.0). |
+| [`docs/PRD.md`](https://github.com/RevSheggs/orunmila/blob/main/docs/PRD.md) | Design history — why the tool is shaped this way. Not a status report. |
+| [`CONTRIBUTING.md`](https://github.com/RevSheggs/orunmila/blob/main/CONTRIBUTING.md) | The most valuable contribution is sharpening claim extraction without adding paid API calls. |

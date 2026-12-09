@@ -552,6 +552,16 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   claim once (it counted it again as a claim with no evidence). A report on an agent with no adapter says so in a
   sentence. The guide, the help and the skills call the trail the recorded one (GS2, the final review), and the guide
   says the intake's launch agent copies every switch (C4, above). `npm test` holds each.
+- **What else the grid sweep found lagging, brought up to date** (LAG1-LAG9, deferred, then taken into this release).
+  `orunmila install --agent aider` (or `continue`) gives its reason once ("Aider has no hook system, ..."), where it
+  named the agent twice. Install no longer says daily updates are on where `ORUNMILA_UPDATES=0` keeps them off: it
+  says the switch is on and the variable wins. The trail page says "1 line", not "1 lines". `orunmila --help` names
+  `json --out`, says `feedback-import` writes into the folder it runs in (a clone of Orunmila), and drops a build
+  phase's name. Every link in a shipped document reaches a file the package ships, or GitHub's copy of one it does not
+  (CONTRIBUTING.md, SECURITY.md, `review/ISSUES.md`, the schema, the measurement write-up), and the skills name the
+  issues file by its address. npm's keywords name every agent. The README's "What's new" has 1.1.1 and 1.0.1. The
+  spec's `interrupt` says its values come from the Agent SDK released with Claude Code 2.1.337, and that Claude Code
+  has the hook from 2.1.335. `npm test` holds each (`test/deferred-lags.js`).
 
 ## [1.1.1] — 2026-12-04
 
@@ -1800,7 +1810,7 @@ it sits in.
   ships `other`-heavy on purpose; building a real classifier is the first
   thing the corpus loop will drive. Reserves a 3-field `label` slot
   (`value`/`source`/`labeled_at`) so an optional labeling pass can land
-  later with no schema bump. See [docs/SCHEMA.md](docs/SCHEMA.md).
+  later with no schema bump. See [docs/SCHEMA.md](https://github.com/RevSheggs/orunmila/blob/main/docs/SCHEMA.md).
 - **Homeward feedback pipe (`orunmila feedback`).** Writes sanitized
   per-session accuracy cases to a local `.orunmila-feedback/` drop folder.
   Each `cases[i]` entry is a **strict superset of `test/cases/precision/*.json`** —

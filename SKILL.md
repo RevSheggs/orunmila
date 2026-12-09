@@ -250,7 +250,7 @@ engine stops enforcing, it never stops the agent.
   semantic claims is not part of the free version; only updates of Orunmila
   itself may reach the internet.
 
-Status for each known issue, open and closed: `review/ISSUES.md` (as of 2026-10-28); findings since are in `CHANGELOG.md`.
+Status for each known issue, open and closed: [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) (as of 2026-10-28); findings since are in `CHANGELOG.md`.
 
 ## If something looks wrong
 

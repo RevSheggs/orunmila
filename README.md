@@ -78,7 +78,7 @@ or unverifiable, 1 phantom, 2 phantom verifications, 1 silently dropped, 1 undis
 | Use it on your own agent | [Quickstart](#quickstart), below |
 | Know what it can and cannot tell you | [What it catches](#what-it-catches) and [What it cannot see](#what-it-cannot-see) |
 | Look up a command, a law, a switch or a number | [The guide](docs/GUIDE.md) |
-| Change the code | [CONTRIBUTING.md](CONTRIBUTING.md): a map of the system and your first hour |
+| Change the code | [CONTRIBUTING.md](https://github.com/RevSheggs/orunmila/blob/main/CONTRIBUTING.md): a map of the system and your first hour |
 
 ## Quickstart
 
@@ -92,8 +92,7 @@ npm install -g orunmila && orunmila install --with-gate
 **Upgrading?** Run `orunmila install` again in each project: what changes [from 1.1.x](CHANGELOG.md#upgrading-from-11x),
 [from 1.0.x](CHANGELOG.md#upgrading-from-10x).
 
-Then **start a new session** of your agent in that folder, because hooks are read when a session starts. After its
-first turn:
+Then **start a new session** of your agent in that folder (hooks are read when a session starts). After its first turn:
 
 ```bash
 orunmila report
@@ -137,8 +136,7 @@ Claude Code is fully supported. Cursor is supported. Other agents are experiment
 | Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
-Other routes (pnpm, a project-only install, a git clone) and what an install
-leaves in `~/.orunmila/`: [Quickstart: every route](docs/GUIDE.md#quickstart-every-route).
+Other routes and what an install leaves in `~/.orunmila/`: [Quickstart: every route](docs/GUIDE.md#quickstart-every-route).
 
 ## What leaves your machine
 
@@ -152,11 +150,11 @@ leaves in `~/.orunmila/`: [Quickstart: every route](docs/GUIDE.md#quickstart-eve
 
 ## Security
 
-Report a vulnerability privately: [SECURITY.md](SECURITY.md). The only official sources are
-github.com/RevSheggs/orunmila and the `orunmila` npm package. Releases from 1.0.0 carry npm provenance, a signed record
-of the commit and workflow run that built them: `npm audit signatures`, run in a project that installs `orunmila`,
-checks it. On a version before 0.2.2, upgrade, then run
-`orunmila log redact`: those versions stored the log readable by other accounts and did not redact secrets
+Report a vulnerability privately: [SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md). The
+only official sources are github.com/RevSheggs/orunmila and the `orunmila` npm package. Releases from 1.0.0 carry npm
+provenance, a signed record of the commit and workflow run that built them: `npm audit signatures`, run in a project
+that installs `orunmila`, checks it. On a version before 0.2.2, upgrade, then run `orunmila log redact`: those versions
+stored the log readable by other accounts and did not redact secrets
 ([0.2.2 advisory](CHANGELOG.md#022--2026-11-10-security-patch)).
 
 ## The three lenses
@@ -207,7 +205,8 @@ It narrows where you need to look; it does not replace the look. The edges to kn
 - A command's exit 0 means it ran and passed, not that it tested the right thing.
 
 Every limit, and the known defects with their status: [What it cannot see](docs/GUIDE.md#what-it-cannot-see) in the
-guide, [`review/ISSUES.md`](review/ISSUES.md) (as of 2026-10-28), and the [changelog](CHANGELOG.md) for findings since.
+guide, [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) (as of 2026-10-28), and
+the [changelog](CHANGELOG.md) for findings since.
 
 ## How accurate is it?
 
@@ -224,14 +223,16 @@ guide, [`review/ISSUES.md`](review/ISSUES.md) (as of 2026-10-28), and the [chang
 the claim; "100% accurate" is not. The test suite fails when these figures differ from what `npm run accuracy`
 measures; CI runs it on Windows, Linux and macOS. How each figure was made, and the three false-green defects real
 sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accurate-is-it) in the guide, and
-[**I measured how often AI coding agents claim work they didn't do**](docs/MEASURING_AGENT_CLAIMS.md).
+[**I measured how often AI coding agents claim work they didn't do**](https://github.com/RevSheggs/orunmila/blob/main/docs/MEASURING_AGENT_CLAIMS.md).
 
 ## What's new
 
 - **1.2.0 (2026-12-09):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged),
   and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
+- **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.
 - **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock
   is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
+- **1.0.1 (2026-11-30):** Orunmila's home moved to github.com/RevSheggs/orunmila, and a Windows intake start was fixed.
 - **1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification
   ([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
 
@@ -246,9 +247,9 @@ exit codes and the feedback loop; cross-agent comparison; the architecture; shar
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has a map of the system, how to run it from a clone, and the gates a change must
-pass. The most valuable contributions are sharper claim reading without paid API calls, a new agent's adapter, and
-`orunmila feedback` cases from your own sessions.
+[CONTRIBUTING.md](https://github.com/RevSheggs/orunmila/blob/main/CONTRIBUTING.md) has a map of the system, how to run
+it from a clone, and the gates a change must pass. The most valuable contributions are sharper claim reading without
+paid API calls, a new agent's adapter, and `orunmila feedback` cases from your own sessions.
 
 ## License
 

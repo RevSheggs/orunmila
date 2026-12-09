@@ -167,7 +167,7 @@ function renderFindings(files, trailByPath, checked) {
   return `<div class="rank">${head.map(row).join('\n')}</div>${tailBlock}${cleanBlock}`;
 }
 
-// One row of the complete-trail stream: every action, in order, fully shown.
+// One row of the recorded-trail stream: every action its hooks recorded, in order, fully shown.
 function renderTrailEntry(t) {
   const color = CHANNEL_COLORS[t.channel] || '#90a4ae';
   const glyph = CHANNEL_GLYPH[t.channel] || '•';
@@ -179,7 +179,7 @@ function renderTrailEntry(t) {
     esc(t.key);
   const meta = [];
   if (typeof t.exit_code === 'number') meta.push(`exit ${t.exit_code}`);
-  if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} lines`);
+  if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} line${t.diff_volume === 1 ? '' : 's'}`); // L3
   if (t.before_unknown) meta.push(typeof t.diff_volume === 'number' ? 'before unknown: the whole file shown' : 'before unknown');
   if (typeof t.bytes === 'number') meta.push(`${t.bytes} B`);
   if (t.source === 'fs-sentinel') meta.push('disk-observed');

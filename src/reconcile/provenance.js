@@ -210,7 +210,7 @@ function vcsCiResolution(claim) {
     if (ci.length > 1 && !ci.every((event) => checks(event) === checks(latest))) {
       if (typeof scope !== 'string' || ci.some((event) => event.ci_scope !== scope)) return unknown;
       if (scope.startsWith('pr-checks:')) {
-        // The same checks from the same Actions runs, polled in hook-log order.
+        // A PR poll reports current checks for its scope in hook-log order.
         latest = ci[ci.length - 1];
       } else {
         if (!scope.startsWith('run:') ||

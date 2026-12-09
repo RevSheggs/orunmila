@@ -22,6 +22,7 @@
  * PR_STATE. `gh pr checks` also reports real check states with exits 1 and 8.
  */
 
+const { createHash } = require('node:crypto');
 const { TYPES } = require('../store/eventlog');
 
 // Normalize gh's SCREAMING state strings to the lowercase enum we store.
@@ -130,10 +131,40 @@ function checkRun(link) {
   return null;
 }
 
-function checkSnapshot(command, rows) {
+function prCheckScope(command, cwd) {
+  if (!isPrChecks(command)) return null;
+  const args = command.trim().split(/\s+/).slice(3);
+  let number = null;
+  let repository = null;
+  let required = false;
+  for (let i = 0; i < args.length; i++) {
+    const [arg, value, extra] = args[i].split('=');
+    if (extra !== undefined) return null;
+    if (/^[1-9]\d*$/.test(args[i]) && number === null) {
+      number = arg;
+    } else if (arg === '--json') {
+      if (!/^[\w]+(?:,[\w]+)*$/.test(value ?? args[++i] ?? '')) return null;
+    } else if (arg === '--repo' || arg === '-R') {
+      const repo = value ?? args[++i] ?? '';
+      if (repository !== null || !/^(?:[\w.-]+\/)?[\w.-]+\/[\w.-]+$/.test(repo)) return null;
+      repository = repo.toLowerCase();
+    } else if (arg === '--required' && (value === undefined || value === 'true' || value === 'false')) {
+      required = value !== 'false';
+    } else return null;
+  }
+  if (number === null) return null;
+  const context = repository !== null ? ['repo', repository] : ['cwd',
+    typeof cwd === 'string' && cwd ? createHash('sha256').update(cwd).digest('hex') : null];
+  return 'pr-checks:' + JSON.stringify(['pr', ...context, number, required]);
+}
+
+function checkSnapshot(command, rows, cwd) {
   if (!rows.length) return [];
   const snapshot = { type: TYPES.CI_STATE, ref: null, checks: rows.map(({ name, conclusion }) => ({ name, conclusion })) };
-  if (isPrChecks(command)) {
+  const scope = prCheckScope(command, cwd);
+  if (scope) snapshot.ci_scope = scope;
+  else if (isPrChecks(command)) {
+    // Branch-selected and older command forms still have exact run evidence.
     const identities = rows.map(({ name, link }) => {
       const run = checkRun(link);
       return run && JSON.stringify([name, ...run]);
@@ -145,7 +176,7 @@ function checkSnapshot(command, rows) {
   return [snapshot];
 }
 
-function parseChecks(command, output) {
+function parseChecks(command, output, cwd) {
   const json = tryJson(output);
   if (Array.isArray(json)) {
     // A one-row workflow query is an observation of one workflow on one head.
@@ -157,7 +188,7 @@ function parseChecks(command, output) {
     const checks = json
       .map((c) => c && { name: c.name || c.workflowName || null, conclusion: normConclusion(c.bucket || c.conclusion || c.state), link: c.link })
       .filter((c) => c && c.name);
-    if (checks.length) return checkSnapshot(command, checks);
+    if (checks.length) return checkSnapshot(command, checks, cwd);
   }
   // Human `gh pr checks`: tab-separated `name<TAB>pass|fail|pending<TAB>elapsed<TAB>url`.
   const checks = [];
@@ -167,7 +198,7 @@ function parseChecks(command, output) {
     const conclusion = normConclusion(cols[1]);
     if (cols[0]?.trim() && conclusion) checks.push({ name: cols[0].trim(), conclusion, link: cols[3]?.trim() });
   }
-  return checkSnapshot(command, checks);
+  return checkSnapshot(command, checks, cwd);
 }
 
 // --- git rev-parse / log / status / branch -> GIT_STATE ---------------------
@@ -192,17 +223,17 @@ function parseGit(command, output) {
  * Dispatch on the command shape. Wrapped so a parser bug can never break the
  * capture path.
  */
-function deriveVcsEvents(command, output, { failed = false, exitCode = null } = {}) {
+function deriveVcsEvents(command, output, { failed = false, exitCode = null, cwd = null } = {}) {
   const cmd = String(command || '');
   try {
     if (failed) {
       if (!isPrChecks(cmd) || (exitCode !== 1 && exitCode !== 8)) return [];
-      const [snapshot] = parseChecks(cmd, output);
+      const [snapshot] = parseChecks(cmd, output, cwd);
       const conclusion = exitCode === 1 ? 'fail' : 'pending';
       return snapshot?.checks.some((check) => check.conclusion === conclusion) ? [snapshot] : [];
     }
     if (/\bgh\s+pr\s+(view|list)\b/.test(cmd)) return parsePr(cmd, output);
-    if (/\bgh\s+pr\s+checks\b/.test(cmd) || /\bgh\s+run\s+(list|view)\b/.test(cmd)) return parseChecks(cmd, output);
+    if (/\bgh\s+pr\s+checks\b/.test(cmd) || /\bgh\s+run\s+(list|view)\b/.test(cmd)) return parseChecks(cmd, output, cwd);
     if (/\bgit\s+(rev-parse|log|status|branch)\b/.test(cmd)) return parseGit(cmd, output);
   } catch {
     return [];

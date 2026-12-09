@@ -4264,6 +4264,15 @@ MUTANTS.push({
 });
 
 MUTANTS.push({
+  id: 'RN-F06 mix different pull requests in one polling scope',
+  file: 'src/capture/vcs-evidence.js',
+  test: 'test/vcs-evidence.js',
+  from: "return 'pr-checks:' + JSON.stringify(['pr', ...context, number, required]);",
+  to: "return 'pr-checks:' + JSON.stringify(['pr', ...context, required]);",
+  fails: ['RN-F06: PR-number polling'],
+});
+
+MUTANTS.push({
   id: 'RN-F06 drop pending and failed PR checks output',
   file: 'src/capture/vcs-evidence.js',
   test: 'test/vcs-evidence.js',
@@ -4286,16 +4295,16 @@ MUTANTS.push(
     id: 'VC1-2 a failed command carries detail.vcs',
     file: 'src/opon/intake/adapters/claude-code.js',
     test: 'test/adapter-claude-code.js',
-    from: 'deriveVcsEvents(f.command(input), out, { failed, exitCode: code })',
-    to: 'deriveVcsEvents(f.command(input), out)',
+    from: 'deriveVcsEvents(f.command(input), out, { failed, exitCode: code, cwd: f.cwd(payload) })',
+    to: 'deriveVcsEvents(f.command(input), out, { cwd: f.cwd(payload) })',
     fails: ['VC1 (LD372): no detail.vcs with the switch off'],
   },
   {
     id: 'VC1-3 detail.vcs read from the excerpt, not the whole output',
     file: 'src/opon/intake/adapters/claude-code.js',
     test: 'test/adapter-claude-code.js',
-    from: 'const vcs = deriveVcsEvents(f.command(input), out, { failed, exitCode: code });',
-    to: 'const vcs = deriveVcsEvents(f.command(input), out.slice(0, EXCERPT), { failed, exitCode: code });',
+    from: 'const vcs = deriveVcsEvents(f.command(input), out, { failed, exitCode: code, cwd: f.cwd(payload) });',
+    to: 'const vcs = deriveVcsEvents(f.command(input), out.slice(0, EXCERPT), { failed, exitCode: code, cwd: f.cwd(payload) });',
     fails: ['test 60: git status -sb, then gh pr list'],
   },
   {

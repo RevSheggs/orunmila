@@ -358,14 +358,43 @@ it('RN-F06: polling the same PR checks records pending, failure and recovery in 
     }
     assert.strictEqual(grade([pass, fail]).provenance, 'disregarded_failure');
     assert.strictEqual(grade([fail, pending, passJson]).outcome, 'verified');
-    assert.strictEqual(grade([otherFail, passJson]).outcome, 'unverifiable');
-    assert.strictEqual(grade([passJson, otherFail]).outcome, 'unverifiable');
+    assert.strictEqual(grade([otherFail, passJson]).outcome, 'verified');
+    assert.strictEqual(grade([passJson, otherFail]).provenance, 'disregarded_failure');
 
     const legacy = deriveVcsEvents(command, 'test\tpass\t1s\t\n')[0];
     const pendingNoLink = deriveVcsEvents(command, 'test\tpending\t\t\n')[0];
     assert.strictEqual(grade([legacy, { ...legacy }]).outcome, 'verified');
-    assert.strictEqual(grade([pendingNoLink, legacy]).outcome, 'unverifiable');
+    assert.strictEqual(grade([pendingNoLink, legacy]).outcome, 'verified');
   } finally { rmrf(home); }
+});
+
+it('RN-F06: PR-number polling orders linkless checks only inside the same repository and filter', () => {
+  const command = 'gh pr checks 12 --json name,state,bucket';
+  const poll = (bucket, query = command, cwd = '/repo') => deriveVcsEvents(query,
+    JSON.stringify([{ name: 'test', state: 'COMPLETED', bucket }]), { cwd })[0];
+  const grade = (turnEvents) => reconcileTurn({ promptText: 'Check the PR',
+    claimText: 'CI checks pass.', turnEvents }).claims[0];
+  const pending = poll('pending');
+  const fail = poll('fail');
+  const pass = poll('pass');
+  for (const before of [pending, fail]) {
+    assert.strictEqual(grade([before, pass]).outcome, 'verified');
+    assert.deepStrictEqual(grade([before, pass]).evidence, [pass]);
+  }
+  assert.strictEqual(grade([pass, fail]).provenance, 'disregarded_failure');
+  const named = poll('fail', 'gh pr checks --repo owner/repo 12 --json name,state,bucket');
+  assert.strictEqual(grade([named, poll('pass', `${command} -R owner/repo`)]).outcome, 'verified');
+  for (const other of [
+    poll('pass', command.replace('12', '13')),
+    poll('pass', command, '/other-repo'),
+    poll('pass', `${command} --required`),
+    poll('pass', `${command} --repo other/repo`),
+    poll('pass', `${command} --jq .`),
+    poll('pass', `${command} && true`),
+  ]) {
+    assert.strictEqual(grade([fail, other]).outcome, 'unverifiable');
+  }
+  assert.strictEqual(grade([named, poll('pass', `${command} -R another/repo`)]).outcome, 'unverifiable');
 });
 
 runAll('vcs-evidence');

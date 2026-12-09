@@ -292,7 +292,7 @@ function handlePostTool(payload, adapter) {
     // A gh/git command's output is durable VCS/CI evidence (merge state, check
     // conclusions, HEAD). Derive typed events from the FULL output so merge and
     // CI state become first-class receipts, not lossy transcript prose.
-    for (const ev of deriveVcsEvents(command, full, { failed, exitCode: observedExit })) {
+    for (const ev of deriveVcsEvents(command, full, { failed, exitCode: observedExit, cwd: adapter.fields.cwd?.(payload) })) {
       append(Object.assign({}, base, ev));
     }
   } else if (kind === 'network') {

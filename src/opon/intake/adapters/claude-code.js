@@ -171,7 +171,7 @@ function translatePayload(payload, ctx = {}) {
     else if (!failed && response.interrupted === true) Object.assign(detail, { exit_status: 'unknown', interrupted: true });
     if (ctx.vcs === true) {
       // VC1: use the same exit and output rules as the legacy capture hook.
-      const vcs = deriveVcsEvents(f.command(input), out, { failed, exitCode: code });
+      const vcs = deriveVcsEvents(f.command(input), out, { failed, exitCode: code, cwd: f.cwd(payload) });
       if (vcs.length) detail.vcs = vcs;
     }
     if (ctx.facts === true) {

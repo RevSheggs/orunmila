@@ -516,6 +516,11 @@ it('RN-F01: a replaced watched directory captures later edits with both Sentinel
       return (row) => row.hash === expected;
     };
     try {
+      // RNF01b: the first edit waits until the watch delivers events, as every other Sentinel test here does; fs.watch can
+      // return before the OS delivers them, and under load the edit was lost (2 of 3 loaded runs).
+      const probeRel = (p) => slash(path.relative(root, p));
+      const probeSeen = (p) => (mode === 'standalone' ? readAll().some((e) => e.type === 'file_write' && slash(e.rel_path) === probeRel(p)) : marks.some((m) => m.source === 'sentinel' && m.target?.path === probeRel(p)));
+      assert.ok(await awaitWatching(dir, probeSeen, { everyMs: 300, deadlineMs: 15000 }), `${mode}: the watch is live`);
       fs.writeFileSync(file, 'normal edit\n');
       const initial = await observed(-1, writes('normal edit\n'), 'initial edit');
       fs.rmSync(dir, { recursive: true });

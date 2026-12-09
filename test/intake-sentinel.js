@@ -478,6 +478,112 @@ it("SG2c: when a hook's payload is the first thing the intake handles after a 5 
   }
 });
 
+it('RN-F01: a replaced watched directory captures later edits with both Sentinel entry points', async () => {
+  const { startSentinel } = require('../src/capture/fs-sentinel');
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const { readAll } = require('../src/store/eventlog');
+  for (const mode of ['standalone', 'intake']) {
+    const base = tmpDir();
+    const previous = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = path.join(base, 'home');
+    const root = path.join(base, 'project');
+    const dir = path.join(root, 'src');
+    const file = path.join(dir, 'value.txt');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, 'original\n');
+    const marks = [];
+    const s = mode === 'standalone' ? startSentinel({ root, log: () => {} }) : createSentinels({
+      clock: () => ({ wall: new Date().toISOString(), mono: String(process.hrtime.bigint()) }),
+      key: Buffer.alloc(32, 1), diffOf: require('../src/reconcile/difftool').unifiedDiff, emit: (_root, mark) => marks.push(mark),
+    });
+    if (mode === 'intake') s.watch(root, 1024 * 1024);
+    const rel = 'src/value.txt';
+    const observations = () => mode === 'standalone'
+      ? readAll().filter((e) => e.type === 'file_write' && slash(e.rel_path) === rel)
+        .map((e) => ({ kind: e.change_kind, hash: e.hash_after }))
+      : marks.filter((m) => m.source === 'sentinel' && m.target?.path === rel)
+        .map((m) => ({ kind: m.says === 'deleted' ? 'delete' : 'write', hash: m.detail.fingerprint?.slice(7) }));
+    async function observed(after, predicate, stage) {
+      for (let i = 0; i < 160; i++) {
+        const index = observations().findIndex((row, index) => index > after && predicate(row));
+        if (index >= 0) return index;
+        await sleep(25);
+      }
+      assert.fail(`${mode}: expected ${stage} for ${rel}`);
+    }
+    const writes = (bytes) => {
+      const expected = require('crypto').createHash('sha256').update(bytes).digest('hex');
+      return (row) => row.hash === expected;
+    };
+    try {
+      fs.writeFileSync(file, 'normal edit\n');
+      const initial = await observed(-1, writes('normal edit\n'), 'initial edit');
+      fs.rmSync(dir, { recursive: true });
+      const removed = await observed(initial, (row) => row.kind === 'delete', 'deletion');
+      fs.mkdirSync(dir);
+      fs.writeFileSync(file, 'recreated\n');
+      const recreated = await observed(removed, writes('recreated\n'), 'recreated content');
+      fs.writeFileSync(file, 'later edit\n');
+      await observed(recreated, writes('later edit\n'), 'edit after reattachment');
+    } finally {
+      s.stop();
+      if (previous === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = previous;
+      rmrf(base);
+    }
+  }
+});
+
+
+it('RN-F01: a parent deletion notification leaves the child watcher time to report its file', () => {
+  const { EventEmitter } = require('events');
+  const { createWalker } = require('../src/capture/fs-sentinel/walker');
+  const root = tmpDir();
+  const dir = path.join(root, 'src');
+  const file = path.join(dir, 'value.txt');
+  const calls = new Map();
+  const seen = [];
+  const originalWatch = fs.watch;
+  const originalStat = fs.statSync;
+  fs.mkdirSync(dir);
+  fs.writeFileSync(file, 'first');
+  // Model immediate reuse of a directory's device and inode.
+  fs.statSync = (entry, ...options) => {
+    const stat = originalStat(entry, ...options);
+    if (entry === dir) Object.assign(stat, { dev: 1, ino: 1, birthtimeMs: 1 });
+    return stat;
+  };
+  fs.watch = (dir, _options, callback) => {
+    const watcher = new EventEmitter();
+    let closed = false;
+    watcher.close = () => { closed = true; watcher.emit('close'); };
+    calls.set(dir, (name) => { if (!closed) callback('rename', name); });
+    return watcher;
+  };
+  const walker = createWalker({ root, isIgnored: () => false, onPath: (p) => seen.push(p), onError: (err) => { throw err; } });
+  try {
+    assert.deepStrictEqual(walker.start(), [file]);
+    const oldChild = calls.get(dir);
+    fs.rmSync(dir, { recursive: true });
+    calls.get(root)('src');
+    calls.get(dir)('value.txt');
+    assert.deepStrictEqual(seen, [dir, file], 'a queued child deletion must still reach the hash store');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(file, 'recreated');
+    calls.get(root)('src');
+    assert.notStrictEqual(calls.get(dir), oldChild, 'a reported deletion invalidates even a recycled directory identity');
+    oldChild('value.txt');
+    assert.deepStrictEqual(seen, [dir, file, file], 'the old watcher retires after reattachment');
+    calls.get(dir)('value.txt');
+    assert.deepStrictEqual(seen, [dir, file, file, file], 'the new watcher reports the next file event');
+  } finally {
+    walker.close();
+    fs.watch = originalWatch;
+    fs.statSync = originalStat;
+    rmrf(root);
+  }
+});
+
 // SG1b, SG2b (Fable's cold check of e7105d7, 2026-12-07): a session's release flushes too, a change that cannot be
 // recorded at the stop is named and the stop goes on, two stops share one, and the stall rule needs the intake's own tick.
 it("SG1b: a session's release records a change still in its debounce in that session's log, before its watch row exits and its release note", async () => {

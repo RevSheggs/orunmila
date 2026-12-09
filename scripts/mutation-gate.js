@@ -5989,6 +5989,33 @@ MUTANTS.push(
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
 
+MUTANTS.push({
+  id: 'RN-F01 skip reattachment at an already watched path',
+  file: 'src/capture/fs-sentinel/walker.js',
+  test: 'test/intake-sentinel.js',
+  from: '    if (prior) detachTree(absDir);',
+  to: '    if (prior) return;',
+  fails: ['RN-F01: a parent deletion notification'],
+});
+
+MUTANTS.push({
+  id: 'RN-F01 close the child watcher before it reports its last event',
+  file: 'src/capture/fs-sentinel/walker.js',
+  test: 'test/intake-sentinel.js',
+  from: '      markMissing(abs);\n      onPath(abs);',
+  to: '      detachTree(abs);\n      onPath(abs);',
+  fails: ['RN-F01: a parent deletion notification'],
+});
+
+MUTANTS.push({
+  id: 'RN-F01 mistake a recycled directory identity for an existing watch',
+  file: 'src/capture/fs-sentinel/walker.js',
+  test: 'test/intake-sentinel.js',
+  from: '    if (prior && !prior.missing && prior.dev',
+  to: '    if (prior && prior.dev',
+  fails: ['RN-F01: a parent deletion notification'],
+});
+
 // Regression from the December correctness audit.
 MUTANTS.push({
   "id": "RN-F03 regression restored",

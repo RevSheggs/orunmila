@@ -235,6 +235,8 @@ change in what one means is named in this file first, in its release's upgrading
   Artur Onysko, `resonance-null`).
 - Keep distinct full file paths in compound claims even when their basenames match (#27, by Artur Onysko, `resonance-null`).
 - Preserve standalone Sentinel disk writes needed by sessions retained by `prune` (#31, by Artur Onysko, `resonance-null`).
+- Reattach Sentinel watches after a subtree is replaced, even if its inode is reused, and preserve queued child
+  deletions (#30, by Artur Onysko, `resonance-null`).
 - Separate a torn flat-log tail from the next appended record without rewriting the existing fragment (#32, by
   Artur Onysko, `resonance-null`).
 - A compound file-change and PR-delivery claim requires evidence for both

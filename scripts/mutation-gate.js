@@ -5339,11 +5339,20 @@ MUTANTS.push({
   "id": "RN-F07 discard plausible receipts when cwd is absent",
   "file": "src/reconcile/provenance.js",
   "test": "test/unit.js",
-  "from": "if (!root && qualifiedPath(target)) {",
+  "from": "if (!writes.length && qualifiedPath(target)) {",
   "to": "if (false) {",
   "fails": [
     "RN-F07: an Edit receipt without cwd"
   ]
+});
+
+MUTANTS.push({
+  id: 'RN-F07 drop plausible writes for monorepo paths',
+  file: 'src/reconcile/provenance.js',
+  test: 'test/unit.js',
+  from: 'if (!writes.length && qualifiedPath(target)) {',
+  to: 'if (!root && !writes.length && qualifiedPath(target)) {',
+  fails: ['RN-F07: a monorepo suffix'],
 });
 
 MUTANTS.push({

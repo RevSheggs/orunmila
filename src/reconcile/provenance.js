@@ -191,14 +191,19 @@ function namedFileEvidence(events, targets) {
       (event.type === 'file_write' || event.type === 'file_read') && namedFileMatches(event, target, root));
     const writes = observed.filter((event) => event.type === 'file_write');
     for (const event of observed) evidence.add(event);
-    if (!root && qualifiedPath(target)) {
+    if (!writes.length && qualifiedPath(target)) {
       const named = observedPath(target.raw || target.value);
       // A component suffix can identify a possible receipt without proving
-      // which workspace a relative claim refers to.
+      // the identity of a relative path resolved from a different folder.
       if (!absolutePath(named)) {
         for (const event of events) {
-          if (!['file_read', 'file_write'].includes(event.type) || typeof event.path !== 'string' || cwdOf(event)) continue;
-          const seen = receiptPath(event, null);
+          if (!['file_read', 'file_write'].includes(event.type) || typeof event.path !== 'string' || !event.path) continue;
+          const eventRoot = cwdOf(event);
+          const seen = receiptPath(event, root);
+          if (root) {
+            if (event.type !== 'file_write' || event.failed === true) continue;
+            if (eventRoot !== root && !seen.startsWith(root.endsWith('/') ? root : root + '/')) continue;
+          } else if (eventRoot) continue;
           const suffix = windowsPath(seen) ? named.toLowerCase() : named;
           if (!suffix.startsWith('../') && absolutePath(seen) && seen.endsWith('/' + suffix)) evidence.add(event);
         }

@@ -1316,6 +1316,33 @@ it('RN-F07: an Edit receipt without cwd remains visible when the qualified path 
   } finally { rmrf(root); rmrf(home); }
 });
 
+it('RN-F07: a monorepo suffix is possible write evidence, without proving identity', () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const write = { type: 'file_write', cwd: '/p', path: '/p/packages/x/src/a.js', failed: false };
+  const grade = (cwd, name, writes) => reconcileTurn({ promptText: 'update a file',
+    claimText: `I updated ${name}.`, turnEvents: [{ type: 'user_prompt', cwd }, ...writes] }).claims[0];
+  const otherPackage = { ...write, path: '/p/packages/y/src/a.js' };
+  for (const [cwd, name, writes] of [
+    ['/p', 'src/a.js', [write]],
+    ['/p', 'src/a.js', [write, otherPackage]],
+    ['/p/packages/x', 'packages/x/src/a.js', [{ ...write, cwd: '/p/packages/x' }]],
+    ['/p/packages/x/src', 'packages/x/lib/a.js', [{ ...write, cwd: '/p/packages/x/src', path: '/p/packages/x/lib/a.js' }]],
+    ['C:\\Work', 'src\\a.js', [{ ...write, cwd: 'c:/work', path: 'c:/WORK/packages/x/SRC/A.js' }]],
+  ]) {
+    const result = grade(cwd, name, writes);
+    assert.strictEqual(result.outcome, 'unverifiable');
+    assert.deepStrictEqual(result.evidence, writes);
+  }
+  const exact = { ...write, path: '/p/src/a.js' };
+  const verified = grade('/p', 'src/a.js', [exact, write]);
+  assert.strictEqual(verified.outcome, 'verified');
+  assert.deepStrictEqual(verified.evidence, [exact]);
+  assert.strictEqual(grade('/p', 'src/a.js', [{ ...exact, failed: true }, write]).provenance, 'disregarded_failure');
+  assert.strictEqual(grade('/p', 'src/a.js', [{ ...write, failed: true }]).provenance, 'not_sent');
+  assert.strictEqual(grade('/p', 'src/a.js', [{ ...write, path: '/p2/src/a.js', cwd: '/p2' }]).provenance, 'not_sent');
+  assert.strictEqual(grade('/p', '/p/src/a.js', [write]).provenance, 'not_sent');
+});
+
 it('RN-F07: a captured edit resolves a workspace alias without consulting it during replay', () => {
   const { run } = require('./helpers');
   const { reconcileTurn } = require('../src/reconcile/matcher');
@@ -1352,7 +1379,8 @@ it('RN-F07: a captured edit resolves a workspace alias without consulting it dur
     assert.strictEqual(prompt.cwd, fs.realpathSync.native(root));
     assert.strictEqual(write.path, file);
     assert.ok(write.diff.includes('+after'));
-    fs.rmSync(alias);
+    if (process.platform === 'win32') fs.rmdirSync(alias);
+    else fs.unlinkSync(alias);
     fs.symlinkSync(sibling, alias, process.platform === 'win32' ? 'junction' : 'dir');
     const grade = (events) => reconcileTurn({ promptText: 'update the formatter',
       claimText: 'I updated src/format.js.', turnEvents: events }).claims[0];

@@ -242,4 +242,13 @@ it('GS3b-7: the terminal report, the tamper reason and the changelog say what th
   assert.ok(flat(read('CHANGELOG.md')).includes("an event keeps the payload's `prompt_id`, `permission_mode` and `cwd`, and its subagent's id and type"), 'CHANGELOG');
 });
 
+// GS3c (Fable's check of GS3b): the page's Report tab named phantom verification as the Glossary and dashboard do not,
+// and the CHANGELOG said the demo's page reads "3 claims need review" (it leads with its untracked write).
+it("GS3c-1: the Report tab names phantom verification as the Glossary does, and the CHANGELOG describes the demo's page as it is", () => {
+  const src = read('src/render/trail-visual.js');
+  assert.ok(src.includes("phantom_verification: 'Phantom Verification',") && !src.includes("'Phantom Test'"), 'the Report tab');
+  assert.ok(!flat(read('CHANGELOG.md')).includes('the demo\'s page says "3 claims need review"'), 'CHANGELOG');
+  assert.ok(read('docs/GUIDE.md').includes('a phantom, two phantom verifications, a dropped ask'), 'the findings screenshot\'s alt text');
+});
+
 runAll('grid-sweep-3');

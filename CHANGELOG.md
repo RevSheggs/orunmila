@@ -571,10 +571,11 @@ Every command of 1.1.x keeps its name: `install`, `uninstall`, `agents`, `lenses
   has the hook from 2.1.335. `npm test` holds each (`test/deferred-lags.js`).
 - **What the grid sweep of the last candidate found, brought up to date** (GS3, and GS3b from its final review). The
   trail page counts claims as claims: "2 verified of 7 claims", with the parts of the request dropped beside them (it
-  counted them as claims, "of 8"), and so do its headline and bar (the demo's page says "3 claims need review", where it
-  said 4); a count of one says "1 touch across 1 artifact"; its glossary defines the two turn endings it shows, "before
-  unknown" and a path's spelling, and says "recorded trail". `orunmila report --verdicts` names what it counts where its
-  count of grouped findings differs from the verdict log's count of records, which the pages give. The dashboard says
+  counted them as claims, "of 8"), and so do its headline and bar; a count of one says "1 touch across 1 artifact"; its
+  glossary defines the two turn endings it shows, "before unknown" and a path's spelling, and says "recorded trail"; its
+  Report tab names phantom verification as the glossary does (it said "Phantom Test"). `orunmila report --verdicts`
+  names what it counts where its count of grouped findings differs from the verdict log's count of records, which the
+  pages give. The dashboard says
   its count of changes no agent action explains is counted per turn, names phantom verification as the other pages do,
   and calls an undisclosed change one no claim or request mentions, as the terminal report now does too.
   `orunmila install` says an experimental adapter is experimental; the help, `orunmila lenses` and the README's and the

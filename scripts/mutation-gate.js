@@ -9351,6 +9351,7 @@ MUTANTS.push(
   {"id":"GS3b-6b the Glossary drops a path's spelling","file":"src/render/trail-visual.js","test":"test/grid-sweep-3.js","from":"['Path spelling',","to":"['Spelling',","fails":["GS3b-6: the page's Glossary"]},
   {"id":"GS3b-7a the terminal report's heading says claims only","file":"src/render/terminal.js","test":"test/grid-sweep-3.js","from":"no claim or request mentions them","to":"never mentioned by any claim","fails":["GS3b-7: the terminal report"]},
   {"id":"GS3b-7b the law-file reason forgets the gate may not be installed","file":"src/opon/intake/tamper.js","test":"test/grid-sweep-3.js","from":"so where it is installed, each turn","to":"so each turn","fails":["GS3b-7: the terminal report"]},
+  {"id":"GS3c-1 the Report tab calls phantom verification a phantom test again","file":"src/render/trail-visual.js","test":"test/grid-sweep-3.js","from":"phantom_verification: 'Phantom Verification',","to":"phantom_verification: 'Phantom Test',","fails":["GS3c-1: the Report tab"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

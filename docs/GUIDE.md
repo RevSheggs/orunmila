@@ -237,7 +237,7 @@ renderer** fed scripted events, so the page is exactly what you'll get live.
 
 *Every finding becomes a prompt you paste straight back into the agent. It is not a diagnosis you then have to act on — it is the message that makes the agent act.*
 
-![Findings in the demo: a phantom, two phantom tests, a dropped ask, a partial stub, an undisclosed file, an untracked write](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/findings.png)
+![Findings in the demo: a phantom, two phantom verifications, a dropped ask, a partial stub, an undisclosed file, an untracked write](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/findings.png)
 
 ## The trail page, and other recent changes
 

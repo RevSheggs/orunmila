@@ -999,7 +999,7 @@ ${graph3d.source()}
     }
 
     var typeLabels = {
-      phantom: 'Phantom', phantom_verification: 'Phantom Test',
+      phantom: 'Phantom', phantom_verification: 'Phantom Verification',
       partial: 'Partial', silently_dropped: 'Dropped',
       undisclosed: 'Undisclosed', untracked_write: 'Untracked Write'
     };

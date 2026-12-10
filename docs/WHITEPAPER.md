@@ -290,8 +290,8 @@ not stay there.**
 It happened again in the 1.2.0 release work: 231 of 298 commands recorded at one point of that work ran in scratch
 folders no witness watched (the 1.2.0 changelog records it). The Glove records such a command as a command, not as the
 files it wrote, so neither witness held those files. The project then made a rule of it: release work stays in a
-watched folder. The join of both witnesses over the whole session that built 1.2.0, 2,927 rows, left no one-sided row
-unexplained; but only 140 of those rows were seen by both, and 70 are writes in folders no Sentinel watched, some of
+watched folder. The join of both witnesses over the session that built 1.2.0, taken just before the release was
+merged, 2,927 rows, left no one-sided row unexplained; but only 140 of those rows were seen by both, and 70 are writes in folders no Sentinel watched, some of
 them made after the rule. The rule narrows the gap; it does not close it.
 
 What the record, the research and published reports show lies beyond the reach of one or both witnesses:

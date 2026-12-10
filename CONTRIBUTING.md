@@ -116,7 +116,10 @@ purpose, one small change at a time (`scripts/mutation-gate.js` lists each), and
 fails if no test notices; add an entry there for new behaviour. An entry whose
 code runs on some platforms only (a launchd plist, `/proc`) names them in
 `platforms`; elsewhere the gate names it as not run, and CI runs it where it
-belongs.
+belongs. A test whose answer depends on the machine it runs on (whether the file
+system ignores case, a temp folder reached through a link, the package's own
+version) sets that condition itself, so it catches its mutant on every platform:
+the gate runs at `npm publish` on Linux, not on the machine you wrote it on.
 
 **A note on "95%".** The accuracy gate measures **detection accuracy** — how
 often the reconciler reaches the right verdict on a labelled fixture — *not* test

@@ -1679,6 +1679,12 @@ it("FV (Fable's check of N5): a hook steps aside only for an agent that runs its
   assert.deepStrictEqual(sessions(), ['G1', 'G2', 'G3', 'G4'], 'a folder that does not exist, a relative name, a hook run elsewhere, an agent whose files Devin does not run: recorded');
   claude(P, { DEVIN_PROJECT_DIR: P }, 'G5');
   claude(sub, { DEVIN_PROJECT_DIR: P }, 'G6');
+  // RN-ASFV (the 1.2.0 release's mutation gate on Linux, run 48359759555): the folder named through a link is read as its
+  // real path, on every OS. Before, only macOS's linked temp folder made a name differ from its real path, so on Linux a
+  // hook that read the name unresolved still stepped aside, and the mutant that drops the real path survived there.
+  const viaLink = path.join(tmpDir(), 'via-link');
+  fs.symlinkSync(P, viaLink, 'junction'); // a junction on Windows, which needs no administrator rights
+  claude(P, { DEVIN_PROJECT_DIR: viaLink }, 'G6b');
   assert.deepStrictEqual(sessions(), ['G1', 'G2', 'G3', 'G4'], 'run in the folder Devin names, or below it, with its hooks of Orunmila: the Claude Code hook steps aside');
   claude(P, {}, 'G7');
   assert.deepStrictEqual(sessions(), ['G1', 'G2', 'G3', 'G4', 'G7'], 'no variable: recorded');
@@ -1686,6 +1692,7 @@ it("FV (Fable's check of N5): a hook steps aside only for an agent that runs its
   rmrf(P);
   rmrf(Q);
   rmrf(fakeHome);
+  rmrf(path.dirname(viaLink)); // the link's own folder (P, its target, is already gone)
 });
 
 it("FV (Fable's check of N4): install names no hooks.json event whose entry already runs Orunmila's hook, so it can end at exit 0; uninstall names Orunmila's hooks left in hooks.json, exits 1 and never writes it", () => {

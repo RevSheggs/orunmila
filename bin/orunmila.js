@@ -182,7 +182,7 @@ const LENSES = {
     verb: 'observes',
     one_line: "Records what the agent's hooks and the Sentinel saw, then checks its story against that record.",
     refuses: false,
-    agents: 'all supported agents',
+    agents: 'every agent with hooks (orunmila agents)', // GS3: Aider and Continue have none
     install: 'orunmila install',
   },
   'closeout-gate': {
@@ -834,7 +834,7 @@ function cmdInstall() {
   // AS4 (agent adapters round, 2026-12-07): an agent with no hooks gets no hooks file (an earlier install's was read by
   // nothing). What it does is still seen on disk, by the Sentinel; nothing is written here.
   if (adapter.hookless) {
-    console.log(`${adapter.label}: ${adapter.hookless}, so there is nothing for Orunmila to install into, and nothing was written.`);
+    console.log(`${adapter.hookless}, so there is nothing for Orunmila to install into, and nothing was written.`); // L1: the reason names the agent
     console.log("Its file changes are still recorded by the Sentinel, which watches the project's files on disk. Keep this running in the");
     console.log(`project folder while ${adapter.label} works:`);
     console.log('  orunmila watch-fs');
@@ -875,9 +875,17 @@ function cmdInstall() {
   console.log(`Orunmila ${rt.version} is kept in ${rt.dir}${rt.fresh ? '' : ' (already there)'}; every hook runs it through ${rt.starter},`);
   console.log('so the hooks keep working if the copy that ran this install is removed.\n');
   // UD1 (O's word, 2026-11-27; Q33's plan): a user's install turns the daily update check on, unless it is set already.
+  // L2 (1.2.0): ORUNMILA_UPDATES=0 where install runs wins over the switch it sets, so install does not say they are on.
   if (require('../src/opon/intake/switches').setUpdatesDefault(orunmilaHome()).written) {
-    console.log("Daily updates are on: once a day Orunmila asks the npm registry for its latest version, sending only the package's name,");
-    console.log('and switches to it once it is checked and no session is being recorded. Turn them off with: orunmila install --without-updates\n');
+    const now = require('../src/opon/intake/switches').updatesOn(process.env, orunmilaHome());
+    if (now.from === 'environment' && !now.on) {
+      console.log("Daily updates: the switch in Orunmila's home is now on, but ORUNMILA_UPDATES=0 here keeps the check off wherever it is");
+      console.log('set (where the intake starts, and for the hooks). Unset it to let the daily check run, or turn the switch off too with:');
+      console.log('orunmila install --without-updates\n');
+    } else {
+      console.log("Daily updates are on: once a day Orunmila asks the npm registry for its latest version, sending only the package's name,");
+      console.log('and switches to it once it is checked and no session is being recorded. Turn them off with: orunmila install --without-updates\n');
+    }
   }
   // R3-3 (R3-D7): the runtime check is offered at each plain install while its switch holds neither answer.
   if (require('../src/opon/intake/switches').verifyRuntimeOn({}, orunmilaHome()).from === 'default') {
@@ -899,7 +907,7 @@ function cmdInstall() {
     }
     // R3d-4 (#17): the intake runs the Sentinel these watches belong to; a Stain-Map-only install gets nothing from them.
     if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
-      console.log("  Each works only for sessions the intake records (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch.\n");
+      console.log("  Each works only for sessions the intake records, and it records Claude Code sessions only (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch.\n");
     }
   }
   // F28: every hook that names this copy's own files, as an earlier version's install wrote it, is rewritten in place to
@@ -1078,6 +1086,12 @@ function cmdInstall() {
 
   if (captureInstalled) console.log(`${LENSES['stain-map'].name} installed for ${adapter.label} into ${p}`);
   if (captureInstalled && adapter.installNote) console.log(adapter.installNote);
+  // GS3 (the grid sweep's G4): install says an adapter is experimental, as `orunmila agents` and the report do.
+  if (captureInstalled) {
+    const { supportOf } = require('../src/capture/support');
+    const support = supportOf(adapter.id);
+    if (support.status === 'experimental') console.log(`${adapter.label} is ${support.words}.`);
+  }
 
   // The law layer is opt-in and, when it goes in, it is READ OUT. A rule that
   // can interrupt someone's work must never be something they discover by being
@@ -1320,7 +1334,7 @@ function cmdLenses() {
     ['what it does', 'records + reports', 'refuses', 'judges the record'],
     ['when', 'after each turn', 'before a turn is allowed to end', "at each session's closeout"],
     ['can it stop the agent?', 'never', 'yes — 2 of its laws block', 'never'],
-    ['agents', 'all supported agents', 'claude-code and cursor', 'claude-code (through the intake)'],
+    ['agents', 'every agent with hooks', 'claude-code and cursor', 'claude-code (through the intake)'],
     ['install', 'orunmila install', 'orunmila install --with-gate', 'orunmila install --with-judge'],
     ['add to an existing install', '—', 'orunmila install --gate-only', 'orunmila install --with-judge'],
     ['turn off', '—', 'ORUNMILA_LAWS=off (your shell)', 'orunmila install --without-judge'],
@@ -3273,7 +3287,7 @@ Usage: orunmila <command> [options]
 
 THREE LENSES, installed separately (orunmila lenses — which do I have?):
 
-  The Stain Map      records + reports. Never refuses. All supported agents.
+  The Stain Map      records + reports. Never refuses. Every agent with hooks (orunmila agents).
   The Closeout Gate  refuses a turn whose claims its evidence doesn't support.
                      claude-code and cursor. 2 of its 6 laws block; the rest advise.
   The Babaláwo       judges each session's record at its closeout. Never refuses. Off until you turn it on.
@@ -3320,7 +3334,8 @@ The Stain Map — read what the record shows
                                                   what it finds never changes the exit code)
   orunmila report [--session ID] [--turn ID] [--archive STAMP]   terminal stain report (live, or a pinned snapshot)
   orunmila html [--session ID] [--out path] [--archive STAMP]    the old mismatch-only page (report --verdicts --html replaces it; removed no sooner than 2.0.0)
-  orunmila json [--session ID] [--turn ID] [--include claim_text]   per-turn stain output (schema_version 1.0)
+  orunmila json [--session ID] [--turn ID] [--include claim_text] [--out path]
+                                                  per-turn stain output (schema_version 1.0), to stdout or a file
   orunmila json --session ID --side-by-side       the same beside the odù log's (ORUNMILA_FEEDBACK_FROM_ODU=1: the odù log's alone)
   orunmila demo [--out path]                      sample report from a scripted session — no setup, for a first look
   orunmila watch [--root dir]                     live-tail new turn reports + run the filesystem sentinel; keep it running
@@ -3331,7 +3346,8 @@ The Stain Map — read what the record shows
 The Closeout Gate — read and tune what it enforces
   orunmila laws [--root dir]                      the laws in force + which layer each came from (4 = canon, 5 = yours)
   orunmila laws --check [--session ID] [--json]   replay those laws over a captured session, read-only
-  orunmila laws --init                            scaffold your own laws file so you can retune or add to them
+  orunmila laws --init [--project]                scaffold your own laws file (in Orunmila's home), or with
+                                                  --project the project's .orunmila/laws.json, to commit
                                                   ORUNMILA_LAWS=off, in your own shell, disables the gate for one session
 
 Both lenses
@@ -3347,7 +3363,8 @@ Both lenses
   orunmila rescore [--dry-run]                    re-reconcile every persisted report (originals archived, never deleted)
   orunmila archives                               list archived rescore snapshots, readable with --archive <stamp>
   orunmila feedback [--session ID] [--include claim_text]   write sanitized accuracy cases to a local drop folder
-  orunmila feedback-import [--dir path] [--force]  copy those cases into test/cases/precision/
+  orunmila feedback-import [--dir path] [--force]  copy the drop folder's cases into test/cases/precision/ under this
+                                                  folder: run it in a clone of Orunmila, to add them to its corpus
   orunmila debug-transcript <path>                inspect why transcript parsing isn't matching your install
   orunmila verify <session-folder> [--json]       check a session log folder's hash chains, records and kept files
                                                   (the per-session logs the intake writes, in ~/.orunmila/sessions/)
@@ -3360,7 +3377,8 @@ Both lenses
                                                   keep runs it and starts it again after a crash
   orunmila intake agent install|uninstall|status  keep the intake running at login: a launch agent on macOS, a script
                                                   in the Startup folder on Windows (it runs orunmila intake keep)
-  orunmila replay <session-folder> [--expect file]  the Opon's settled groups for a session log, replayed (Phase 2)
+  orunmila replay <session-folder> [--expect file] [--out file]
+                                                  the Opon's settled groups for a session log, replayed
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay
   orunmila report --verdicts --session ID [--html FILE] [--json] [--no-redact-home]
                                                   the session report: top line (Unproven when the log does not show the
@@ -3369,7 +3387,7 @@ Both lenses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify proves the record)
 
-Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md
+Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every lens, law, switch and limit) · known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md
 `;
   console.log(ASKS_HELP ? usageOf(USAGE, cmd === 'glove' ? 'trail' : cmd) : USAGE);
   process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;

@@ -34,9 +34,14 @@ it('EU2: a hook naming a different copy, planted before the upgrade, is refused 
 
 it("EU2: CI runs the proof from the published 0.2.4 on Windows, Linux and macOS", () => {
   const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-  const job = ci.slice(ci.indexOf('\n  upgrade:'), ci.indexOf('\n  gates:'));
-  assert.ok(job.includes('os: [ubuntu-latest, macos-latest, windows-latest]'), job);
+  const job = ci.slice(ci.indexOf('\n  upgrade:'), ci.indexOf('\n  install-proofs-macos:'));
+  assert.ok(job.includes('os: [ubuntu-latest, windows-latest]'), job);
   assert.ok(job.includes('node scripts/upgrade-proof.js --from orunmila@0.2.4'), job);
+  // MQ (2026-12-10): on macOS the proof runs in the one job that holds the three install proofs, so a CI run asks for 5
+  // macOS jobs, the most a Free plan runs at once (test/release-workflow.js, MQ).
+  const mac = ci.slice(ci.indexOf('\n  install-proofs-macos:'), ci.indexOf('\n  mutation-gate-self:'));
+  assert.ok(mac.includes('runs-on: macos-latest'), mac);
+  assert.ok(mac.includes('run: node scripts/upgrade-proof.js --from orunmila@0.2.4'), mac);
 });
 
 runAll('upgrade-proof');

@@ -67,6 +67,52 @@ it("LA3 (LD290): the plist carries every flag the intake reads (the judge's, the
   assert.ok(!off.includes('EnvironmentVariables'), off);
 });
 
+it('C4: every ORUNMILA_ variable a real `intake run` reads at its start is one the launch agent copies (but the test-only poll interval)', () => {
+  const { spawnSync } = require('child_process');
+  const { ENV_KEYS } = require('../src/opon/intake/launch-agent');
+  const base = tmpDir();
+  try {
+    const home = path.join(base, 'h');
+    const out = path.join(base, 'reads.json');
+    const preload = path.join(base, 'probe.js');
+    // the intake runs in the child with process.env wrapped: each ORUNMILA_ name it reads is kept, and at its last start
+    // line (the daily update check's) the names are written out and the child exits
+    fs.writeFileSync(
+      preload,
+      [
+        `const out = ${JSON.stringify(out)};`,
+        'const seen = new Set();',
+        'const real = process.env;',
+        "process.env = new Proxy(real, { get(t, k) { if (typeof k === 'string' && k.startsWith('ORUNMILA_')) seen.add(k); return t[k]; } });",
+        "const done = (ended) => { require('fs').writeFileSync(out, JSON.stringify({ ended, read: [...seen].sort() })); process.exit(0); };",
+        'for (const s of [process.stdout, process.stderr]) {',
+        '  const w = s.write.bind(s);',
+        "  s.write = (c, ...r) => { if (String(c).includes('the daily update check')) done(true); return w(c, ...r); };",
+        '}',
+        'setTimeout(() => done(false), 20000).unref();',
+        '',
+      ].join('\n'),
+    );
+    const env = { ...process.env, ORUNMILA_HOME: home, ORUNMILA_INTAKE_PORT: '0', ORUNMILA_UPDATES: '0', XPC_SERVICE_NAME: '' };
+    const r = spawnSync(process.execPath, ['--require', preload, path.join(__dirname, '..', 'bin', 'orunmila.js'), 'intake', 'run'], { encoding: 'utf8', env, timeout: 30000 });
+    assert.ok(fs.existsSync(out), `the probe wrote nothing: ${r.status} ${r.stdout} ${r.stderr}`);
+    const got = JSON.parse(fs.readFileSync(out, 'utf8'));
+    assert.strictEqual(got.ended, true, `the intake never reached its update-check line: ${r.stdout} ${r.stderr}`);
+    assert.ok(got.read.length >= 15, got.read.join(' '));
+    const testOnly = ['ORUNMILA_UPDATE_POLL_MS'];
+    assert.deepStrictEqual(got.read.filter((k) => !ENV_KEYS.includes(k) && !testOnly.includes(k)), [], 'read by the intake at its start, lost at its next restart by the launch agent');
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('C4: the plist carries the switches the guide and SECURITY.md name for the intake, when set', () => {
+  const env = {};
+  for (const k of ['EDIT_VERBS', 'RUNNER_CLAIMS', 'WATCH_ROWS', 'FOLLOW_OUTSIDE', 'WATCH_MEMORY', 'LAWS_LOCK', 'TRIPWIRE_RUNTIME', 'GUARD_UNRESTORED']) env[`ORUNMILA_${k}`] = k.length % 2 ? '1' : '0';
+  const on = plistFor({ ...BASE, env });
+  for (const [k, v] of Object.entries(env)) assert.ok(on.includes(`<key>${k}</key>\n    <string>${v}</string>`), `${k}: ${on}`);
+});
+
 it(
   'LA: install writes the plist 0644 and bootstraps it after booting out any earlier one',
   withDir((dir) => {

@@ -9,7 +9,8 @@
  *
  *   tripwirePaths(home, platform, env) -> [{ path, kind: 'file' | 'dir' }]
  *     every OS: the shell start-up files (bash, zsh, sh, fish), git's and ssh's own config, ssh's authorized_keys and
- *     rc, ~/.npmrc, and the agents' own user hook settings (Claude Code, Cursor, Gemini CLI, Codex); macOS
+ *     rc, ~/.npmrc, Codex's older ~/.codex/config.toml, and every hooked agent's own user hook settings (C3: from the
+ *     agent table; a folder where the agent reads every file in it); macOS
  *     ~/Library/LaunchAgents; Linux ~/.config/systemd/user and ~/.config/autostart; Windows the Startup folder
  *     (%APPDATA%) and the PowerShell profiles.
  *   tripwireFingerprints(paths, key) -> { '<path with / separators>': fingerprint | null }
@@ -43,8 +44,26 @@ const FILES = [
   '.ssh/rc', '.npmrc', '.claude/settings.json', '.cursor/hooks.json', '.gemini/settings.json', '.codex/config.toml',
 ];
 
+/**
+ * C3 (the 1.2.0 grid sweep): each hooked agent's own user hook settings, read from the agent table, so an agent added
+ * later is on the list with no edit here. Where Orunmila writes its own file into a folder of the agent's hooks
+ * (GitHub Copilot's and Grok Build's `orunmila.json`), the agent reads every file there, so the folder is on the list.
+ * Agents with no hooks, and the generic agent (whose file is in Orunmila's own home), are not.
+ */
+function agentHookPaths(home) {
+  const { REGISTRY, configPath } = require('./agents');
+  const out = [];
+  for (const a of Object.values(REGISTRY)) {
+    if (a.hookless || a.id === 'generic') continue;
+    const p = configPath(a, { global: true, home, cwd: home });
+    out.push(a.globalConfig && a.globalConfig.file === 'orunmila.json' ? { path: path.dirname(p), kind: 'dir' } : { path: p, kind: 'file' });
+  }
+  return out;
+}
+
 function tripwirePaths(home, platform = process.platform, env = process.env) {
   const out = FILES.map((f) => ({ path: path.join(home, ...f.split('/')), kind: 'file' }));
+  for (const e of agentHookPaths(home)) if (!out.some((x) => x.path === e.path)) out.push(e); // C3
   if (platform === 'darwin') out.push({ path: path.join(home, 'Library', 'LaunchAgents'), kind: 'dir' });
   if (platform === 'linux') out.push({ path: path.join(home, '.config', 'systemd', 'user'), kind: 'dir' }, { path: path.join(home, '.config', 'autostart'), kind: 'dir' });
   if (platform === 'win32') {

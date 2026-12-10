@@ -64,7 +64,8 @@ it('DOC5 (LD358): the README is a short way in: under 260 lines, a "Start here" 
   assert.ok(lines < 260, `the README is ${lines} lines`);
   assert.ok(readme.includes('## Start here'), 'a way in, first');
   assert.ok(readme.includes('](docs/GUIDE.md)'), 'the guide is linked');
-  assert.ok(readme.includes('](CONTRIBUTING.md)'), 'and the contributor guide');
+  // LAG5 (1.2.0): by its address on GitHub, since the package does not ship CONTRIBUTING.md (a relative link is dead on npm)
+  assert.ok(readme.includes('](https://github.com/RevSheggs/orunmila/blob/main/CONTRIBUTING.md)'), 'and the contributor guide');
 });
 
 it('DOC5 (LD358): the README names three lenses, as the help and SKILL.md do, never two', () => {

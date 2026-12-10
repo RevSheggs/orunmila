@@ -12,7 +12,7 @@
  *
  * THE BOUNDARY BUG THIS FIXES (measured 2026-08-10, 195 sessions / 1183 turns).
  * The counter used to advance ONLY in the prompt phase, and Stop never touched
- * it. Two failures followed, and both corrupt the ground truth the whole tool
+ * it. Two failures followed, and both corrupt the record the whole tool
  * rests on:
  *
  *   1. A Stop with no prompt before it — a user message arriving mid-turn, an

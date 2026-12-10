@@ -224,7 +224,7 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
   const outside = outsideOf(root, marks || [], [...roots.values()]);
   const word = (o) => (o.how === 'named' ? "named as a write target in a command's text, not seen written; " : '') + (o.watched ? `watched: ${o.watched}` : 'not watched');
   const offer = watchRoute
-    ? " A folder outside the project is watched only for sessions the intake records, and only if you choose: orunmila install --intake, then orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder)."
+    ? " A folder outside the project is watched only for sessions the intake records (it records Claude Code sessions), and only if you choose: orunmila install --intake, then orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder)."
     : " A folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder).";
   const outsideSentence = outside.length
     ? `Outside the project the agent wrote in ${outside.length} ${outside.length === 1 ? 'folder' : 'folders'}: ${outside.map((o) => `${o.folder} (${word(o)})`).join(', ')}.${outside.some((o) => !o.watched) ? offer : ''}`

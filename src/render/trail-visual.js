@@ -37,11 +37,11 @@ const EXPLAIN = {
   verified: 'The agent said it did this, and the evidence backs it up.',
   partial: 'Touched, but the change looks like scaffolding only.',
   phantom: 'Claimed, but nothing in the record shows it.',
-  phantom_verification: 'Claimed it was tested/works, but no passing check ran.',
+  phantom_verification: 'Claimed it was tested/works, but no passing test or command backs it.',
   unverifiable: 'The claim was too vague to check, or the only run behind it gave no exit code, from an agent where only an exit code shows a pass.',
   undisclosed: 'This file changed but no claim or request mentioned it.',
   silently_dropped: 'Part of your request no later message seems to cover. Often wrong: pasted text can look like a request.',
-  untracked_write: 'The disk changed but no tool call ever disclosed it.',
+  untracked_write: 'The disk changed but no tool call in that turn disclosed it.',
   clean: 'Touched during the session; no check flagged it (not a verdict that it is right).',
   read: 'A file the agent read (a source of information).',
   write: 'A file the agent changed.',
@@ -820,7 +820,12 @@ ${graph3d.source()}
     var words = [
       ['The Glove', 'Orunmila\\u2019s record of what the agent\\u2019s own hooks reported: each prompt, tool call, command and claim. On Claude Code (${ASYNC_FLOOR} and later) it also records the session\\u2019s other hook events: recorded, not judged.'],
       // F14 (the hooks round's close-out sweep): the section the 1.2.0 recorder added, defined where a reader looks.
-      ['Hook events recorded', 'The section after the complete trail: Claude Code\\u2019s other hook events (a session starting or ending, a permission asked for, a subagent finishing, and more) as the recorder kept them, each with the turn on record when it came, where there was one. Recorded, not judged: no claim is checked against them. orunmila trail --json holds them all, as hook_events.'],
+      ['Hook events recorded', 'The section after the recorded trail: Claude Code\\u2019s other hook events (a session starting or ending, a permission asked for, a subagent finishing, and more) as the recorder kept them, each with the turn on record when it came, where there was one. Recorded, not judged: no claim is checked against them. orunmila trail --json holds them all, as hook_events.'],
+      // GS3 (the grid sweep's G5): the turn endings the claim checks and the trail show (turnEnding), defined here too.
+      ['Ended on an API error, ended by an interrupt', 'How a turn ended when it did not end with an ordinary stop, as the agent\\u2019s hooks reported it: on an error from the model\\u2019s API (Claude Code\\u2019s StopFailure, with its code and details), or by an interrupt (with the source or reason the hook named). The turn\\u2019s claim is still checked; where the agent sends no final text on an interrupt (Claude Code), the claim checked is the last text its transcript held.'],
+      // GS3b (Fable's final review, G5-S5): two more words the page shows, defined here too.
+      ['Before unknown', 'On a write\\u2019s line count: the file\\u2019s contents before the write were not kept (its agent\\u2019s hooks do not send them, as Antigravity\\u2019s do not), so the count covers the whole file as written, not only the lines that changed.'],
+      ['Path spelling', 'Where the file system ignores case (as macOS and Windows do by default), Orunmila matches a file by its path in lower case, and names it as it was written (README.md, not readme.md) where that spelling is known.'],
       ['The Sentinel', 'Orunmila\\u2019s own watcher of the disk, which sees a file change whoever made it, inside the folders it watches.'],
       ['Both witnesses', 'A change both the Glove and the Sentinel recorded. One witness alone is still a fact; the page says which one, and why the other has nothing.'],
       ['odù', 'One thing that happened, put together from every mark of it (an edit, a command, a change on disk), as the session log keeps it.'],
@@ -994,7 +999,7 @@ ${graph3d.source()}
     }
 
     var typeLabels = {
-      phantom: 'Phantom', phantom_verification: 'Phantom Test',
+      phantom: 'Phantom', phantom_verification: 'Phantom Verification',
       partial: 'Partial', silently_dropped: 'Dropped',
       undisclosed: 'Undisclosed', untracked_write: 'Untracked Write'
     };

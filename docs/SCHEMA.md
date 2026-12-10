@@ -197,8 +197,8 @@ corpus.
 
 - **`outcome`** (claim-level): `verified | partial | phantom |
   phantom_verification | unverifiable`. Top-level `undisclosed_changes[]`
-  and `silently_dropped[]` carry the other two of the seven canonical
-  outcomes.
+  and `silently_dropped[]` carry two more of the eight canonical
+  outcomes; the eighth, `untracked_write`, is in `untracked_writes[]`.
 - **`claim_type`**: `did | tested | fixed | added | unverifiable | other`.
 - **`extraction_confidence`** / **`verdict_confidence`**: `high | medium | low`.
 - **`label.value`**: `null | claim | not_claim | ambiguous`.

@@ -9,8 +9,8 @@
  * The Filesystem Sentinel entry point — PRD 6.4, "the most important addition."
  * This is the independent observer: it watches the project tree itself and logs
  * a file_write event for every real content change, whether or not any agent
- * hook announced it. The hook stream is what the agent SAYS it did; this stream
- * is what the disk actually shows. The gap between them is the untracked_write
+ * hook announced it. The hooks record what the agent's tools did; this stream
+ * records what changed on disk. A change only this stream has is the untracked_write
  * the reconciler later surfaces at the top of the report.
  *
  * It deliberately reuses the SAME event log and the SAME unifiedDiff() the hook

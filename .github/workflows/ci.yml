@@ -13,9 +13,18 @@ on:
 permissions:
   contents: read
 
+# MQ (2026-12-10): a push to a branch with an open pull request runs the same commit twice; the second run cancels the
+# first, so macOS jobs are not asked for twice (test/release-workflow.js, MQ).
+concurrency:
+  group: ci-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+# MQ: a Free plan runs at most 5 macOS jobs at once, and GitHub cancels a macOS job no runner takes in time ("not acquired
+# by Runner of type hosted even after multiple attempts", every cancelled macOS job of the 1.2.0 runs). So one run asks
+# for 5: test on three Nodes, the three install proofs in one job, and the mutation gate's own job.
 jobs:
   # The full test suite runs on every supported Node across all three OSes.
-  # orunmila has zero runtime deps, so `npm ci` only installs the c8 devdep.
+  # orunmila has zero runtime deps, so `npm ci` installs only its dev tooling (c8, eslint, @eslint/js, prettier).
   test:
     name: test (node ${{ matrix.node }} / ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -47,7 +56,7 @@ jobs:
           - { os: windows-latest, shell: cmd }
           - { os: windows-latest, shell: bash }
           - { os: ubuntu-latest, shell: sh }
-          - { os: macos-latest, shell: sh }
+          # macOS: in install-proofs-macos (MQ)
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -65,7 +74,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS: in install-proofs-macos (MQ)
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -84,13 +94,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS: in install-proofs-macos (MQ)
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: 0.2.4, then this build over it
+        run: node scripts/upgrade-proof.js --from orunmila@0.2.4
+
+  # MQ: on macOS, smoke (hooks as installed, sh), install routes and upgrade run one after another in one job, so a CI run
+  # asks for 5 macOS jobs, not 7. Each step runs even when one before it failed, so one failure hides none of the others.
+  install-proofs-macos:
+    name: install proofs (smoke, install routes, upgrade / macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: The hooks, run as written
+        run: node scripts/smoke-hooks.js
+      - name: Every route, run and checked
+        if: success() || failure()
+        run: node scripts/install-routes.js
+      - name: 0.2.4, then this build over it
+        if: success() || failure()
         run: node scripts/upgrade-proof.js --from orunmila@0.2.4
 
   # F44 (LD399): the mutation gate's own suite, run inside the gate as `npm publish` runs it (prepublishOnly). On Linux

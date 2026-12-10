@@ -8,8 +8,7 @@
  * The literal dye-stain visual. Two parts:
  *   1. A file grid - every file touched this session, tinted by the worst
  *      outcome that touched it and sized by how much diff volume it carried.
- *      This is the "map of where the agent actually went" the project is
- *      named after.
+ *      This is the map of what the record shows the agent touched.
  *   2. A turn-by-turn accordion with the same color language, so a quick
  *      glance at the grid and a deep-dive per turn use one consistent
  *      vocabulary.
@@ -167,7 +166,7 @@ function renderFindings(files, trailByPath, checked) {
   return `<div class="rank">${head.map(row).join('\n')}</div>${tailBlock}${cleanBlock}`;
 }
 
-// One row of the complete-trail stream: every action, in order, fully shown.
+// One row of the recorded-trail stream: every action its hooks recorded, in order, fully shown.
 function renderTrailEntry(t) {
   const color = CHANNEL_COLORS[t.channel] || '#90a4ae';
   const glyph = CHANNEL_GLYPH[t.channel] || '•';
@@ -179,7 +178,7 @@ function renderTrailEntry(t) {
     esc(t.key);
   const meta = [];
   if (typeof t.exit_code === 'number') meta.push(`exit ${t.exit_code}`);
-  if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} lines`);
+  if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} line${t.diff_volume === 1 ? '' : 's'}`); // L3
   if (t.before_unknown) meta.push(typeof t.diff_volume === 'number' ? 'before unknown: the whole file shown' : 'before unknown');
   if (typeof t.bytes === 'number') meta.push(`${t.bytes} B`);
   if (t.source === 'fs-sentinel') meta.push('disk-observed');
@@ -207,9 +206,10 @@ function renderTrailTurn(turn) {
     `<div class="edge"><code>${esc(baseLabel(e.from))}</code> &rarr; <code>${esc(baseLabel(e.to))}</code> <span class="dim">${esc(e.kind)} (inferred)</span></div>`
   ).join('\n');
   const touches = (turn.trail || []).length;
+  const artifacts = (turn.artifacts || []).length; // GS3: "1 touch across 1 artifact", as LAG3's "1 line"
   const ended = turnEnding(turn); // S6b (H1, H2)
   return `<details class="turn trail-turn">
-    <summary>Turn ${esc(turn.turn_id)} &mdash; ${touches} touches across ${(turn.artifacts || []).length} artifacts</summary>
+    <summary>Turn ${esc(turn.turn_id)} &mdash; ${touches} touch${touches === 1 ? '' : 'es'} across ${artifacts} artifact${artifacts === 1 ? '' : 's'}</summary>
     ${ended ? `<p class="ended">${esc(ended)}</p>` : ''}
     ${turn.prompt ? `<div class="prompt">&ldquo;${esc(turn.prompt.slice(0, 240))}${turn.prompt.length > 240 ? '…' : ''}&rdquo;</div>` : ''}
     <h4>Recorded trail (every action its hooks recorded, in order)</h4>
@@ -218,12 +218,15 @@ function renderTrailTurn(turn) {
   </details>`;
 }
 
+// GS3b (Fable's final review): a count and its noun, singular for one.
+const countWords = (n, one, many) => `${esc(n || 0)} ${Number(n) === 1 ? one : many}`;
+
 function renderTrailSection(trail) {
   if (!trail || !trail.turns || !trail.turns.length) return '';
   const t = trail.totals || {};
   return `
   <h2 class="trail-h">The glove &mdash; the recorded trail</h2>
-  <p class="dim">Every contact the agent's hooks recorded, stained on contact: ${esc(t.touches || 0)} touches across ${esc(t.artifacts || 0)} artifacts in ${esc(t.turns || 0)} turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
+  <p class="dim">Every contact the agent's hooks recorded, stained on contact: ${countWords(t.touches, 'touch', 'touches')} across ${countWords(t.artifacts, 'artifact', 'artifacts')} in ${countWords(t.turns, 'turn', 'turns')}. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
   ${trail.turns.map(renderTrailTurn).join('\n')}
   `;
 }
@@ -376,12 +379,16 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
   const untracked = totals.untracked_writes || 0;
 
   const touches = trail && trail.totals ? trail.totals.touches || 0 : 0;
+  // GS3 (the grid sweep's G5): a part of the request no later message covers is an ask, not a claim; the sub line counts
+  // the claims as the dashboard's score does, and the dropped parts beside them.
+  const dropped = totals.silently_dropped || 0;
+  const claimsWords = (n) => `${n} claim${n === 1 ? '' : 's'}`;
 
   // F17 (LD303): nothing checked is said plainly, never shown as clean.
   if (!turnCount) {
     return `<div class="verdict">
     <div>
-      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">0 turns checked${touches ? ` &middot; ${touches} touches recorded` : ''}</div>
+      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">0 turns checked${touches ? ` &middot; ${countWords(touches, 'touch', 'touches')} recorded` : ''}</div>
       <div style="display:flex;align-items:baseline;gap:10px;"><span class="big" style="color:${NEUTRAL}">&mdash;</span><span class="lede">Not checked</span></div>
       <div class="sub">No turn of this session has a report, so no claim was compared with the record. The trail below is what was recorded.</div>
     </div>
@@ -391,35 +398,42 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
 
   const sev = headerVerdict(totals, watch);
 
-  const headNum = untracked > 0 ? untracked : problems > 0 ? problems : totalClaims === 0 ? '&mdash;' : verified;
+  // GS3b (Fable's final review, G5-S3): the headline and the bar count claims; a dropped part of the request leads only
+  // when no claim needs review, in its own words, and stands beside the bar, not in it. The pill (headerVerdict) still
+  // weighs it.
+  const flagged = (totals.phantom || 0) + (totals.phantom_verification || 0);
+  const claims = totalClaims - dropped;
+  const headNum = untracked > 0 ? untracked : flagged > 0 ? flagged : dropped > 0 ? dropped : totalClaims === 0 ? '&mdash;' : verified;
   const headLabel = untracked > 0
     ? `untracked write${untracked === 1 ? '' : 's'}`
-    : problems > 0 ? `claim${problems === 1 ? '' : 's'} need review`
+    : flagged > 0 ? `claim${flagged === 1 ? ' needs' : 's need'} review`
+    : dropped > 0 ? `part${dropped === 1 ? '' : 's'} of the request dropped`
     : totalClaims === 0 ? 'No checkable claims'
     : `claim${verified === 1 ? '' : 's'} verified`; // GS2 (F9): what it counts; a partial or unverifiable claim is not called right
-  const pct = (n) => (totalClaims ? (n / totalClaims) * 100 : 0);
+  const pct = (n) => (claims ? (n / claims) * 100 : 0);
 
-  const bar = totalClaims
+  const bar = claims
     ? `<div class="prop">
         <span style="width:${pct(verified)}%;background:${COLORS.verified}"></span>
         <span style="width:${pct(caution)}%;background:${COLORS.partial}"></span>
-        <span style="width:${pct(problems)}%;background:${COLORS.phantom}"></span>
+        <span style="width:${pct(flagged)}%;background:${COLORS.phantom}"></span>
       </div>
       <div class="prop-legend">
         <span><i class="dot" style="background:${COLORS.verified}"></i>verified ${verified}</span>
         <span><i class="dot" style="background:${COLORS.partial}"></i>partial / unverifiable ${caution}</span>
-        <span><i class="dot" style="background:${COLORS.phantom}"></i>phantom ${totals.phantom || 0} &middot; dropped ${totals.silently_dropped || 0} &middot; phantom-verify ${totals.phantom_verification || 0}</span>
+        <span><i class="dot" style="background:${COLORS.phantom}"></i>phantom ${totals.phantom || 0} &middot; phantom-verify ${totals.phantom_verification || 0}</span>
+        ${dropped ? `<span><i class="dot" style="background:${COLORS.silently_dropped}"></i>parts of the request dropped ${dropped}</span>` : ''}
       </div>`
     : '';
 
   return `<div class="verdict">
     <div>
-      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">${turnCount} turn${turnCount === 1 ? '' : 's'} checked${touches ? ` &middot; ${touches} touches` : ''}</div>
+      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">${turnCount} turn${turnCount === 1 ? '' : 's'} checked${touches ? ` &middot; ${countWords(touches, 'touch', 'touches')}` : ''}</div>
       <div style="display:flex;align-items:baseline;gap:10px;">
         <span class="big" style="color:${sev.c}">${headNum}</span>
         <span class="lede">${headLabel}</span>
       </div>
-      <div class="sub">${verified} verified of ${totalClaims} claims &middot; ${undisclosed} undisclosed change${undisclosed === 1 ? '' : 's'} &middot; ${untracked} untracked write${untracked === 1 ? '' : 's'}</div>
+      <div class="sub">${verified} verified of ${claimsWords(totalClaims - dropped)}${dropped ? ` &middot; ${dropped} part${dropped === 1 ? '' : 's'} of the request dropped` : ''} &middot; ${undisclosed} undisclosed change${undisclosed === 1 ? '' : 's'} &middot; ${untracked} untracked write${untracked === 1 ? '' : 's'}</div>
     </div>
     <span class="pill" style="background:${sev.c}">${sev.txt}</span>
   </div>

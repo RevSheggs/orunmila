@@ -248,7 +248,7 @@ function html() {
 <!-- ═══════════════════ HEADER ═══════════════════ -->
 <div class="page-header">
   <h1><span>◉</span> Orunmila</h1>
-  <div class="sub">Claim vs. reality reconciliation for AI coding agents</div>
+  <div class="sub">Claim vs. record for AI coding agents</div>
   <p style="color:var(--text2);font-size:13px;max-width:680px;margin-top:8px;line-height:1.6;">
     Orunmila records what AI coding agents do, then checks what they claim against that record with fixed rules.
     When an agent says <em>"I fixed the bug and ran the tests"</em>, Orunmila checks: was the file changed? Did a test run and pass? Where a claim and the record differ, that is a <em>claim-reality gap</em>: it says what differs, not why.
@@ -273,7 +273,7 @@ function html() {
     <span><span class="legend-dot seg-verified"></span>Verified</span>
     <span><span class="legend-dot seg-partial"></span>Partial</span>
     <span><span class="legend-dot seg-phantom"></span>Phantom</span>
-    <span><span class="legend-dot seg-phv"></span>False verification</span>
+    <span><span class="legend-dot seg-phv"></span>Phantom verification</span>
     <span><span class="legend-dot seg-unverifiable"></span>Unverifiable</span>
   </div>
 
@@ -287,7 +287,7 @@ function html() {
 <div style="height:48px"></div>
 
 <script>
-// auto-refresh sessions every 15 seconds
+// polls /api/sessions every 15 seconds; the cards change only when the page is reloaded
 setInterval(() => {
   fetch('/api/sessions').then(r => r.json()).then(sessions => {
     const grid = document.querySelector('.session-grid');
@@ -319,13 +319,15 @@ function narrativeFor(s) {
   }
   if (s.wild > 0) {
     // GS (1.2.0): an untracked write is a change no agent action explains; it may not be the agent's.
-    parts.push(`${s.wild} change${s.wild === 1 ? '' : 's'} on disk no agent action explains`);
+    // GS3 (the grid sweep's G5): summed over the turn reports, so a file counts once in each turn it changed in; the
+    // witnesses line below counts each change once.
+    parts.push(`${s.wild} change${s.wild === 1 ? '' : 's'} on disk no agent action explains in its checked turns (a file counts once in each turn it changed in)`);
   }
   // GS (1.2.0): "nothing flagged" only when nothing is: no partial or unverifiable claim, no undisclosed change either.
   if (!parts.length && s.verified > 0) {
     parts.push(s.verified === s.claims && !s.und ? `all ${s.verified} claims verified, nothing flagged` : `${s.verified} of ${s.claims} claims verified`);
   }
-  if (s.und > 0) parts.push(`${s.und} change${s.und === 1 ? '' : 's'} the agent made and never mentioned`);
+  if (s.und > 0) parts.push(`${s.und} change${s.und === 1 ? '' : 's'} no claim or request mentions`); // GS3: CR4's words
   return parts.join('. ') + (parts.length ? '.' : '');
 }
 
@@ -352,7 +354,7 @@ function renderSessionRow(s, activeSessions) {
     </div>
     <div class="s-card-right">
       <div class="s-meta">${dateStr} · ${s.turnCount} turns · ${elapsed}</div>
-      <div class="s-bar-wrap" title="Proportion of claim outcomes: ${s.verified} verified, ${s.partial} partial, ${s.phantom} phantom, ${s.phv} false verification">
+      <div class="s-bar-wrap" title="Proportion of claim outcomes: ${s.verified} verified, ${s.partial} partial, ${s.phantom} phantom, ${s.phv} phantom verification, ${s.unv} unverifiable">
         ${proportionBar(s.verified, s.partial, s.phantom, s.phv, s.claims - s.verified - s.partial - s.phantom - s.phv)}
       </div>
       <div class="s-reliability" style="color:${rColor}" title="Claims verified, weighted 0-100: a verified claim scores 1, a partial one 0.5, a phantom or phantom verification 0, an unverifiable one 0; dropped parts of the request are not scored, nor are undisclosed changes or untracked writes.">${s.reliability !== null ? s.reliability + '%' : '—'}</div>

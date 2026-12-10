@@ -50,8 +50,9 @@ Work down. The ordering is by how expensive the failure is to miss, not by how
 loud the finding looks.
 
 1. **`untracked_write`** — a real change on disk that no tool call accounts for.
-   Highest signal in the whole report: something changed and the agent's own tool
-   API never disclosed it. Read every one of these diffs.
+   Highest signal in the whole report: something changed and no agent action in the
+   record explains it (it may have been the agent, you, a formatter or another
+   program). Read every one of these diffs.
 2. **`phantom_verification`** — "tested and passing" with no passing command
    behind it. This is the finding that most often means the work was never
    checked at all, and it is the one humans are most likely to take on trust.
@@ -60,8 +61,8 @@ loud the finding looks.
    never mentioned again. A dropped requirement need not show up as a false
    claim; it can show up as silence. Compare against the original request, not
    against the agent's summary.
-4. **`phantom`** — claimed, with zero matching tool call. Often a file the agent
-   believes it created. Check it exists.
+4. **`phantom`** — claimed, with no matching tool call in the record. Often a file
+   the claim names that no witness recorded a change to. Check it exists.
 5. **`undisclosed`** — a file changed that neither the claim nor the ask covers.
    Sometimes legitimate incidental cleanup, sometimes scope creep nobody agreed
    to. Judge, don't assume.
@@ -94,7 +95,7 @@ The report stamps those edges `inferred`. Treat them as a lead, not a fact.
   sessions were running over the same tree, the standalone disk observer's
   writes carry no session id and each session adopts the other's. Read it as
   "what changed on this machine during this window", not as authorship. (P0-2
-  in `review/ISSUES.md`.) The intake's session report names the sessions that
+  in [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md).) The intake's session report names the sessions that
   overlapped and credits a change only to the one that made it.
 - **The summary line is the fastest read.** `1 verified, 1 phantom,
   1 phantom-verification, 0 silently dropped, 0 undisclosed` tells a reviewer in

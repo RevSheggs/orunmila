@@ -29,7 +29,7 @@ assignees: ""
 - orunmila version (`orunmila --version` / `package.json`):
 - OS:
 - Node version (`node --version`):
-- Agent (Claude Code / Cursor / Aider / other):
+- Agent (its id from `orunmila agents`, for example claude-code or cursor):
 
 ## Anything else
 

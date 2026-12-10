@@ -109,6 +109,68 @@ it('R2: the publish job runs the gates first, and package.json asks npm for prov
   assert.deepStrictEqual(pkg.publishConfig, { provenance: true, access: 'public' });
 });
 
+// MQ (O, 2026-12-10: "If GitHub keeps cancelling macOS Node 18... can you actually investigate and fix this?"): every
+// cancelled macOS job of the 1.2.0 runs (48329070580, 48340715439, 48340731814, 48359750794) ran no step, and GitHub's
+// annotation said "The job was not acquired by Runner of type hosted even after multiple attempts", with a notice of
+// limited macOS arm64 capacity. A Free plan runs at most 5 macOS jobs at once (docs.github.com/en/actions/reference/limits);
+// one CI run asked for 7, and a push with an open pull request ran the same commit twice, 14. So one run asks for at most
+// 5, and a second run of the same commit cancels the first.
+const CI = path.join(ROOT, '.github', 'workflows', 'ci.yml');
+const ciLines = () => fs.readFileSync(CI, 'utf8').split('\n');
+/** `[a, b]` as a list of its words. */
+const flowList = (v) => v.replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+
+/** The macOS jobs a workflow's run asks for: each job's matrix expanded (its axes, or its include list), its runs-on resolved. */
+function macJobs(ls) {
+  const jobs = block('jobs', 0, ls);
+  const out = [];
+  for (const id of keysAt(jobs, 2)) {
+    const job = block(id, 2, jobs);
+    const runsOn = job.find((l) => indentOf(l) === 4 && l.trim().startsWith('runs-on:')).trim().slice('runs-on:'.length).trim();
+    const strategy = block('strategy', 4, job);
+    const matrix = strategy ? block('matrix', 6, strategy) : null;
+    let combos = [{}];
+    if (matrix) {
+      const include = block('include', 8, matrix);
+      if (include) {
+        combos = include.map((l) => Object.fromEntries(l.trim().replace(/^- \{|\}$/g, '').split(',').map((kv) => kv.split(':').map((x) => x.trim()))));
+      } else {
+        for (const l of matrix.filter((x) => indentOf(x) === 8)) {
+          const [k, v] = [l.trim().split(':')[0], l.trim().slice(l.trim().indexOf(':') + 1).trim()];
+          combos = combos.flatMap((c) => flowList(v).map((x) => ({ ...c, [k]: x })));
+        }
+      }
+    }
+    for (const c of combos) {
+      const os = runsOn === '${{ matrix.os }}' ? c.os : runsOn;
+      if (String(os).startsWith('macos')) out.push(`${id} ${JSON.stringify(c)}`);
+    }
+  }
+  return out;
+}
+
+it('MQ: one CI run asks for at most 5 macOS jobs, the most a Free plan runs at once, and every macOS check is still run', () => {
+  const mac = macJobs(ciLines());
+  assert.ok(mac.length <= 5, `${mac.length} macOS jobs: ${mac.join('; ')}`);
+  const runs = ciLines().map((l) => l.trim().replace(/^- /, '')).filter((t) => t.startsWith('run:')).map((t) => t.slice(4).trim());
+  for (const script of ['node scripts/smoke-hooks.js', 'node scripts/install-routes.js', 'node scripts/upgrade-proof.js --from orunmila@0.2.4']) assert.ok(runs.includes(script), `${script} still runs`);
+  const install = block('install-proofs-macos', 2, block('jobs', 0, ciLines()));
+  assert.ok(install && install.some((l) => l.trim() === 'runs-on: macos-latest'), 'the three install proofs run on macOS in one job');
+  for (const script of ['node scripts/smoke-hooks.js', 'node scripts/install-routes.js', 'node scripts/upgrade-proof.js --from orunmila@0.2.4']) assert.ok(install.some((l) => l.trim() === `run: ${script}`), `${script} on macOS`);
+  assert.strictEqual(install.filter((l) => l.trim() === 'if: success() || failure()').length, 2, 'each proof after the first runs even when one before it failed');
+});
+
+it('MQ: a second CI run of the same commit (a push and its pull request) cancels the first', () => {
+  const c = block('concurrency', 0, ciLines());
+  assert.ok(c, 'a workflow-level concurrency block');
+  assert.deepStrictEqual(c.map((l) => l.trim()), ['group: ci-${{ github.event.pull_request.head.sha || github.sha }}', 'cancel-in-progress: true']);
+});
+
+it('MQ: the count reads a matrix as GitHub expands it (axes multiplied, an include list one job per entry)', () => {
+  const y = ['jobs:', '  a:', '    runs-on: ${{ matrix.os }}', '    strategy:', '      matrix:', '        os: [ubuntu-latest, macos-latest]', '        node: [18, 20, 22]', '    steps:', '      - run: x', '  b:', '    runs-on: ${{ matrix.os }}', '    strategy:', '      matrix:', '        include:', '          - { os: macos-latest, shell: sh }', '          - { os: windows-latest, shell: cmd }', '  c:', '    runs-on: macos-latest', '    steps:', '      - run: y'];
+  assert.deepStrictEqual(macJobs(y), ['a {"os":"macos-latest","node":"18"}', 'a {"os":"macos-latest","node":"20"}', 'a {"os":"macos-latest","node":"22"}', 'b {"os":"macos-latest","shell":"sh"}', 'c {}']);
+});
+
 // RS (O, 2026-12-04: "make these fixes required for every version update"): scripts/release-surface-check.js, run after
 // every release, compares what the public meets with the release. Its network parts are run by hand; the parts that
 // decide PASS or FAIL are held here.

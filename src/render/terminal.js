@@ -80,7 +80,7 @@ function renderTurn(report) {
   }
 
   if (report.undisclosed && report.undisclosed.length) {
-    lines.push(paint('\nUndisclosed changes (touched, never mentioned by any claim):', C.bold));
+    lines.push(paint('\nUndisclosed changes (changed; no claim or request mentions them):', C.bold));
     for (const u of report.undisclosed) {
       const count = u.occurrences && u.occurrences > 1 ? `  ${paint('\u00d7' + u.occurrences, C.dim)}` : '';
       lines.push(`  \u2795 ${paint(u.path, C.magenta)}${count}`);

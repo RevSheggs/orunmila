@@ -774,6 +774,14 @@ it('F3: status names a home whose copy lacks a hook\'s script as moved by anothe
     // F7 (Fable's round 2, N1): the version that first ships the script, never the reader's own.
     assert.strictEqual(require('../src/runtime/install').SCRIPT_SINCE['src/capture/claude-code/record-event.js'], '1.2.0');
     assert.ok(r.stdout.includes('Run orunmila install with Orunmila 1.2.0 or later'), r.stdout);
+    // RN-HK34 (the 1.2.0 release's mutation gate, run 48359759555): the same, read by a copy whose own version is not the
+    // script's. From 1.2.0 the two were equal, so a status naming the reader's own version read as right, and the mutant
+    // that does so survived on every OS.
+    const preload = path.join(t.home, 'reader-version.js');
+    fs.writeFileSync(preload, `require(${JSON.stringify(path.join(__dirname, '..', 'package.json'))}).version = '0.0.0-reader';\n`);
+    const other = spawnSync(process.execPath, ['--require', preload, BIN, 'status'], { cwd: t.proj, encoding: 'utf8', env: { ...process.env, HOME: t.home, USERPROFILE: t.home, ORUNMILA_HOME: path.join(t.home, '.orunmila'), ORUNMILA_CLAUDE_VERSION: '2.1.336' } });
+    assert.ok(other.stdout.includes('Run orunmila install with Orunmila 1.2.0 or later'), other.stdout);
+    assert.ok(!other.stdout.includes('0.0.0-reader or later'), 'never the reader\'s own version: ' + other.stdout);
     assert.ok(!r.stdout.includes("a package runner's cache"), 'not the cache');
     fs.rmSync(path.join(t.home, '.orunmila', 'runtime', '1.0.0_cccccccccccc'), { recursive: true });
     const gone = statusIn(t, '2.1.336');

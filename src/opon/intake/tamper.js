@@ -26,10 +26,10 @@
  * file in `.orunmila/` are `frozen_config`; the agent's hook settings
  * `hook_settings`; Orunmila's own code `orunmila_code`. Fingerprints are plain
  * SHA-256, as the header's. Preventing the change is not built (output 1 has
- * no separate user: LD257, LD261, LD366); the change to frozen configuration
- * does not take effect until the next
- * session (Phase 3 reads the header's copy), but Claude Code reloads hook
- * settings at once (NF42), which the mark says.
+ * no separate user: LD257, LD261, LD366). A law file's change is used from the
+ * next turn on (GS3: src/laws/gate.js decideForTurn loads the law files at each
+ * turn's end), and Claude Code reloads hook settings at once (NF42); each mark's
+ * reason says which.
  */
 
 const path = require('path');
@@ -47,6 +47,8 @@ const REASON = {
   hook_settings: "the agent's hook settings changed during the session; Claude Code may already use the change (NF42), so the record from here on may not be what was frozen",
   orunmila_code: "Orunmila's own code changed during the session; the code that records the rest of it may not be the code fingerprinted at its start",
 };
+// GS3 (the grid sweep's G7): a law file is frozen_config too, but its change is used at once.
+const LAW_REASON = "a law file changed during the session; the Closeout Gate reads the law files at each turn's end, so where it is installed, each turn that ends after the change is checked by the changed laws";
 
 function itemsOf(header, codeRoot, lawPacks) {
   const root = header.project_root;
@@ -54,7 +56,7 @@ function itemsOf(header, codeRoot, lawPacks) {
   const items = [];
   for (const name of ['rules', 'byproducts', 'ignore']) items.push({ what: 'frozen_config', abs: path.join(root, '.orunmila', name), frozen: fz[name] === undefined ? null : fz[name], now: plain });
   for (const [name, fp] of Object.entries(fz.law_packs || {})) {
-    if (lawPacks && lawPacks[name]) items.push({ what: 'frozen_config', abs: lawPacks[name], frozen: fp, now: plain });
+    if (lawPacks && lawPacks[name]) items.push({ what: 'frozen_config', reason: LAW_REASON, abs: lawPacks[name], frozen: fp, now: plain });
   }
   for (const [p, fp] of Object.entries(fz.hook_settings || {})) items.push({ what: 'hook_settings', abs: p, frozen: fp, now: plain });
   if (codeRoot && header.orunmila) items.push({ what: 'orunmila_code', abs: codeRoot, dir: true, frozen: header.orunmila.code_fingerprint, now: (p) => codeFingerprint(p) });
@@ -65,6 +67,7 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], clock }) {
   const items = itemsOf(header, codeRoot, lawPacks);
   const last = new Map(items.map((i) => [i.abs, i.frozen])); // abs path -> the last fingerprint recorded
   const whatOf = new Map(items.map((i) => [i.abs, i.what]));
+  const reasonOf = new Map(items.map((i) => [i.abs, i.reason || REASON[i.what]]));
   // W3b: a recorded path has `/` separators (an outside one is absolute: C:/x on Windows); path.resolve gives the native
   // spelling the items are keyed by, so after a restart a change already recorded is not recorded again on Windows either.
   const absOf = (m) => path.resolve(header.project_root, m.target.path);
@@ -83,7 +86,7 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], clock }) {
       mono_ns: now.mono,
       target: { kind: dir ? 'dir' : 'file', path: abs },
       says: 'tampered',
-      detail: { what, fingerprint_before: before, fingerprint: after, reason: REASON[what] },
+      detail: { what, fingerprint_before: before, fingerprint: after, reason: reasonOf.get(abs) || REASON[what] },
       cause_hint: null,
     };
   }
@@ -107,4 +110,4 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], clock }) {
   return { check, saw };
 }
 
-module.exports = { createTamperWatch };
+module.exports = { createTamperWatch, LAW_REASON };

@@ -142,8 +142,8 @@ it('GS (the 1.2.0 grid sweep, G5 and G9): a card says "nothing flagged" only whe
     const page = (await get(port, '/')).body;
     assert.strictEqual(page.split('nothing flagged').length - 1, 1, 'only the all-verified card says nothing is flagged');
     assert.ok(page.includes('all 3 claims verified, nothing flagged'), 'that card');
-    assert.ok(page.includes('4 of 4 claims verified. 2 changes the agent made and never mentioned'), 'every claim verified, but an undisclosed change: not "nothing flagged"');
-    assert.ok(page.includes('2 of 3 claims verified') && page.includes('1 change the agent made and never mentioned'), 'the card with a partial claim and an undisclosed change');
+    assert.ok(page.includes('4 of 4 claims verified. 2 changes no claim or request mentions'), 'every claim verified, but an undisclosed change: not "nothing flagged"');
+    assert.ok(page.includes('2 of 3 claims verified') && page.includes('1 change no claim or request mentions'), 'the card with a partial claim and an undisclosed change');
     assert.ok(page.includes('1 time with no passing test or command behind it') && !page.includes('without running a test'), 'a false "tested" claim');
     assert.ok(page.includes('2 changes on disk no agent action explains') && !page.includes('without disclosure'), 'an untracked write is not called the agent\'s');
     assert.ok(page.includes('Timeline, Tree, Graph, 3D Map, Dashboard, Report and Glossary views'), 'the seven views');

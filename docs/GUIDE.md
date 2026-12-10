@@ -1,7 +1,7 @@
 # The Orunmila guide
 
-The [README](../README.md) is the way in. This is the whole reference: every install route, every lens, law,
-switch and command, how each number was measured, and every known limit. Each section stands on its own.
+The [README](../README.md) is the way in. This is the reference: every install route, every lens, law and switch,
+the commands you use most, how each number was measured, and every known limit; `orunmila <command> --help` gives each command's own. Each section stands on its own.
 
 Every measurement here comes from one user's machine, mostly Claude Code: a case study, not a benchmark.
 
@@ -38,7 +38,7 @@ and the ones who want more than one want to switch them on independently.
 | what it does | records + reports | **refuses** | judges each session's record |
 | when | after each turn | before a turn is allowed to end | at each session's closeout |
 | can it stop the agent? | never | yes — 2 of its 6 laws block | never |
-| agents | all supported agents | `claude-code` and `cursor` | `claude-code`, through the intake (a preview) |
+| agents | every agent with hooks | `claude-code` and `cursor` | `claude-code`, through the intake (a preview) |
 | install | `orunmila install` | `orunmila install --with-gate` | `orunmila install --intake`, then `orunmila install --with-judge` |
 | add to an existing install | — | `orunmila install --gate-only` | `orunmila install --with-judge` |
 | turn off | — | `ORUNMILA_LAWS=off` in your own shell (one session) | `orunmila install --without-judge` |
@@ -146,7 +146,7 @@ the clone, run it again for the hooks to run your edits.
 
 `npm test`, `npm run lint` and `npm run accuracy` all work from a clone with zero
 dependencies installed — the runtime has none, and the dev tooling is only
-`eslint`, `prettier` and `c8`.
+`eslint`, `@eslint/js`, `prettier` and `c8`.
 
 ### Either route: picking your lenses
 
@@ -162,7 +162,7 @@ Any command followed by `--help` or `-h` prints its own lines of `orunmila
 --help` and runs nothing: `orunmila install --help` installs nothing.
 
 Hooks are read at session start, so **start a new session** in your project after
-installing. Work normally. You'll get a terminal stain report after each turn;
+installing. Work normally. On Claude Code you get a terminal stain report after each turn;
 run `orunmila watch` in a second terminal, in the project folder, for the
 Sentinel (below) and the reports as they come.
 
@@ -233,11 +233,11 @@ undisclosed file, an untracked disk write the sentinel caught — plus the full
 trail (read→write lineage, a network fetch, a sub-agent touch). It's the **real
 renderer** fed scripted events, so the page is exactly what you'll get live.
 
-![The fix-it prompt: findings turned into a message that sends the agent back](images/fix-it-prompt.png)
+![The fix-it prompt: findings turned into a message that sends the agent back](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/fix-it-prompt.png)
 
 *Every finding becomes a prompt you paste straight back into the agent. It is not a diagnosis you then have to act on — it is the message that makes the agent act.*
 
-![Findings in the demo: a phantom, two phantom tests, a dropped ask, a partial stub, an undisclosed file, an untracked write](images/findings.png)
+![Findings in the demo: a phantom, two phantom verifications, a dropped ask, a partial stub, an undisclosed file, an untracked write](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/findings.png)
 
 ## The trail page, and other recent changes
 
@@ -271,7 +271,7 @@ in the [changelog](../CHANGELOG.md)):
 - **A session only in the intake's record still shows.** When the old event log
   has nothing for a session and its session log is there, `trail` (page and
   `--json`) and `html` show the session log's trail, `json` gives the verdicts'
-  feedback (schema 1.0, with fewer fields on each claim: [docs/SCHEMA.md](SCHEMA.md)),
+  feedback (schema 1.0, with fewer fields on each claim: [docs/SCHEMA.md](https://github.com/RevSheggs/orunmila/blob/main/docs/SCHEMA.md)),
   `status` counts the session logs, and `report`,
   `stats`, `feedback` and `laws --check` name the command that reads them; each
   says it read the session log.
@@ -326,7 +326,7 @@ written by the same hand that wrote the engine, so it only ever asked the
 questions that hand had thought of.
 
 All three are fixed and locked as corpus cases
-([`review/ISSUES.md`](../review/ISSUES.md) P1-6, P1-7, P1-8). The lesson stayed:
+([`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) P1-6, P1-7, P1-8). The lesson stayed:
 curated fixtures confirm what you already thought of, captured sessions find what
 you didn't. If you use this tool, `orunmila feedback` turns your own sessions
 into cases — that is the most valuable contribution this project can receive.
@@ -338,7 +338,7 @@ into cases — that is the most valuable contribution this project can receive.
 | Turns judged across real sessions | 111 sessions / 796 claimed turns | `scripts/measure-laws.js`, re-run 2026-10-28 |
 | How often the evidentiary laws fire | 52% of claimed turns (414 / 796) | same |
 | The strictest blocking law | 13 turns (1.6%); of its 14 findings, 12 genuine | same |
-| Agent harness changes a model's score | same model, 47%–76% reliability depending on harness | [`bench-results/README.md`](../bench-results/README.md) |
+| Agent harness changes a model's score | same model, 47%–76% reliability depending on harness | [`bench-results/README.md`](https://github.com/RevSheggs/orunmila/blob/main/bench-results/README.md) |
 
 These numbers were re-derived on 2026-10-28 and they replace an earlier set
 (*194 sessions / 1,174 turns, 18% firing rate, 8 blocks every one genuine*).
@@ -346,12 +346,12 @@ Treat them as a different measurement, not a correction: the old run was taken
 from a different repo root, where project-level laws apply on top of the canon,
 over a larger corpus. What is **not** corpus-dependent is why the old precision
 figure can no longer be quoted — until 2026-10-28 the blocking law's receipt
-side was broken ([P0-5](../review/ISSUES.md)), so it was judging against a receipt
+side was broken ([P0-5](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md)), so it was judging against a receipt
 set in which 98.4% of all captured commands had been filed as failures.
 
 The full write-up of these measurements, with the methodology and the one run
 that was thrown away for being junk:
-[**I measured how often AI coding agents claim work they didn't do**](MEASURING_AGENT_CLAIMS.md).
+[**I measured how often AI coding agents claim work they didn't do**](https://github.com/RevSheggs/orunmila/blob/main/docs/MEASURING_AGENT_CLAIMS.md).
 
 That last one is the finding most people don't expect: **the measurement
 framework moves the score more than the model does.** Aider's terse
@@ -377,7 +377,7 @@ Other tools now check an agent's claims too, mostly "tests pass" against the
 commands its hooks or transcript recorded. That record is the agent's own
 account, and an agent can shape it or delete it. Orunmila checks the claim
 against two witnesses: the Glove (the agent's hooks) and the Sentinel, a disk
-watcher the agent does not drive. No AI model decides anything, the record is
+watcher the agent does not drive. No AI model decides anything, the intake's record is
 hash-chained, and `orunmila verify` checks it for free.
 
 ## The Stain Map: what it catches
@@ -389,7 +389,7 @@ evidence from the session, not vibes:
 |---|---|---|
 | `verified` | claimed, and the diff/command backs it up | "I added the `add` function to src/math.js": the hooks recorded the edit, and the Sentinel saw it land |
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
-| `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
+| `phantom` | claimed, and no matching tool call anywhere in the turn: nothing in the record shows it | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
 | `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
@@ -517,10 +517,10 @@ separate filters were dropping them (a length floor, a state-verb test and a
 first-person filter) and two of them also missed the vocabulary, which required
 `tests` and `pass` to be adjacent. Fixed in `src/laws/assert-extractor.js`, with
 the full phrasing table as a regression test in `test/laws.js`; the history is
-[P0-3](../review/ISSUES.md).
+[P0-3](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md).
 
 Fixing detection alone took the blocking rate from 1.6% to **10.3%** of claimed
-turns, which is unshippable — and that is how [P0-5](../review/ISSUES.md) was
+turns, which is unshippable — and that is how [P0-5](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) was
 found: the law's *receipt* side had been reading an unobserved exit code as a
 failure, so nearly every command ever captured counted as a failed one. With
 both fixed the firing rate is back to 1.6% with materially better recall. The
@@ -764,7 +764,7 @@ switch off or downgrade a law that blocks: a laws file inside the project can ad
 laws and promote one to block, and a line that would weaken a blocking law is
 refused by name. A project's `.claude` settings cannot switch the gate off either
 (`ORUNMILA_LAWS=off` there is read as unset and named). `ORUNMILA_LAWS_LOCK=0` in
-your own shell turns the lock off; [SECURITY.md](../SECURITY.md) has the rest.
+your own shell turns the lock off; [SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md) has the rest.
 
 **Honest limits.** The gate runs for `claude-code` and `cursor` — other agents get
 the Stain Map and the reports, not the refusal. And law findings are **heuristic: they read
@@ -852,12 +852,10 @@ notes, the command facts, the git, pull-request and CI state on a command's
 mark, and the Sentinel's watch rows are on unless set to `0`, and the daily
 update check is on once `orunmila install` has run. (The laws lock, the runtime
 tripwire and the unrestored-log mark, on unless set to `0`, are in
-[SECURITY.md](../SECURITY.md).) `orunmila intake run` says at its start which of
+[SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md).) `orunmila intake run` says at its start which of
 these is on, and why. Set them where the intake starts (`orunmila intake agent install` copies each one
 that is set into the launch agent on macOS, or into the Startup-folder script on
-Windows, so it survives restarts and logins; it does not copy these five yet:
-`ORUNMILA_EDIT_VERBS`, `ORUNMILA_RUNNER_CLAIMS`, `ORUNMILA_WATCH_ROWS`,
-`ORUNMILA_FOLLOW_OUTSIDE` and `ORUNMILA_WATCH_MEMORY`, nor the three in SECURITY.md).
+Windows, so it survives restarts and logins; the three in SECURITY.md too).
 
 | Variable | What it does when on |
 |---|---|
@@ -871,7 +869,7 @@ Windows, so it survives restarts and logins; it does not copy these five yet:
 | `ORUNMILA_UPDATES` | Checks the npm registry for a newer Orunmila at most once a day, from the intake or, where none runs, from a hook, in the background, and switches to it once it is checked and no session is being recorded (`orunmila update` does the same by hand at any time). **On once `orunmila install` has run:** it sets the same switch in Orunmila's home unless you have set it already; `orunmila install --without-updates` turns it off, `--with-updates` on, and `=0` here wins over both. The request sends only the package's name. The check asks npm's public registry, or the one `orunmila install --registry URL` named, and never one the environment names (`ORUNMILA_REGISTRY`, `npm_config_registry`): those reach every hook from a project's `.claude/settings.json`, and `orunmila update` by hand alone reads them. Its answer, in `~/.orunmila/runtime/last-update`, names the registry it asked. |
 | `ORUNMILA_PEER_BUSY` | **On by default; `=0` turns it off.** Notes in each session's record when another session in the same folder is working: from its prompt to the end of its turn, and for the rest of its session once it leaves work running in the background. A change made while this session's command runs and every other session is idle is then credited to that command (at medium confidence), not left unexplained. While another session is working, only a direct cause credits a change, as always. |
 | `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (no limit unless set). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; the closeout's full rescan reads the folder again and finds what changed. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
-| `ORUNMILA_COMMAND_FACTS` | **On by default; `=0` turns it off.** Reads two facts from each command's own text onto its mark: every host the command line names (a URL's host, and a `user@host` given to ssh, scp, sftp, rsync or git), and that a step of it starts with `sudo`, `doas`, `su`, `pkexec`, `runas` or `gsudo`. It also reads a test runner's own pass, fail and skip counts from a test run's output (node:test, jest, vitest, mocha, pytest, go, cargo), so "all tests pass" beside a skipped test shows. Around an install command (npm, yarn, pnpm or bun installing, adding, updating or removing), the intake reads npm's lock file (`npm-shrinkwrap.json`, else `package-lock.json`) at the project's root before and after it, and names the packages it gained, changed and lost, each with its version and whether it runs an install script; another manager's lock file is named as not read. Where the closeout runs (`ORUNMILA_OPON_LIVE=1`), a tripwire fingerprints the files outside the watched folders that run code as you (shell start-up files, git and ssh config, ssh's `authorized_keys`, `~/.npmrc`, the agents' own user hook settings, and the start-up folders: macOS's LaunchAgents, Linux's systemd user units and autostart, Windows's Startup folder and PowerShell profiles) at session start and again at the closeout, and names each one that changed, by path only. The closeout also checks the record against the agent's own transcript: every tool call it shows since the session started is looked for by its call id, and each with no mark is named. The session report then names the commands that asked for administrator rights, the hosts the commands named, each test run's counts, each install's packages and each outside file that changed, and the calls with no mark, as plain lines, never a verdict. Testimony from the command line: a command can reach a host it never names, and what a `sudo` command did with its rights is outside what Orunmila sees; a count is what the runner printed, not proof of which tests exist; a package list is what the lock file says, not what is under `node_modules/`; the tripwire reads its files twice, so a change put back in between is not seen, and it does not say who made a change; the transcript is the agent's testimony too, so a call it leaves out is not seen. |
+| `ORUNMILA_COMMAND_FACTS` | **On by default; `=0` turns it off.** Reads two facts from each command's own text onto its mark: every host the command line names (a URL's host, and a `user@host` given to ssh, scp, sftp, rsync or git), and that a step of it starts with `sudo`, `doas`, `su`, `pkexec`, `runas` or `gsudo`, or runs PowerShell's `Start-Process` with `-Verb RunAs`. It also reads a test runner's own pass, fail and skip counts from a test run's output (node:test, jest, vitest, mocha, pytest, go, cargo), so "all tests pass" beside a skipped test shows. Around an install command (npm, yarn, pnpm or bun installing, adding, updating or removing), the intake reads npm's lock file (`npm-shrinkwrap.json`, else `package-lock.json`) at the project's root before and after it, and names the packages it gained, changed and lost, each with its version and whether it runs an install script; another manager's lock file is named as not read. Where the closeout runs (`ORUNMILA_OPON_LIVE=1`), a tripwire fingerprints the files outside the watched folders that run code as you (shell start-up files, git and ssh config, ssh's `authorized_keys`, `~/.npmrc`, the agents' own user hook settings, and the start-up folders: macOS's LaunchAgents, Linux's systemd user units and autostart, Windows's Startup folder and PowerShell profiles) at session start and again at the closeout, and names each one that changed, by path only. The closeout also checks the record against the agent's own transcript: every tool call it shows since the session started is looked for by its call id, and each with no mark is named. The session report then names the commands that asked for administrator rights, the hosts the commands named, each test run's counts, each install's packages and each outside file that changed, and the calls with no mark, as plain lines, never a verdict. Testimony from the command line: a command can reach a host it never names, and what a `sudo` command did with its rights is outside what Orunmila sees; a count is what the runner printed, not proof of which tests exist; a package list is what the lock file says, not what is under `node_modules/`; the tripwire reads its files twice, so a change put back in between is not seen, and it does not say who made a change; the transcript is the agent's testimony too, so a call it leaves out is not seen. |
 | `ORUNMILA_WATCH_ROWS` | **On by default; `=0` turns it off.** Writes the Sentinel's own rows in each session's log: when it starts watching each folder (`started`, with how it was chosen: the project, an extra folder, a followed one or the agent's memory folder), a heartbeat each minute, and when it stops. A session with no such row, or an agent edit at a time no row shows the project watched, reads **Unproven**, never Clean. `orunmila watch` and `watch-fs` read the same variable for the rows they write to the event log. |
 | `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project (compared without case where the file system ignores case). `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
 | `ORUNMILA_WATCH_MEMORY` | Watches the agent's memory folder (`memory/` beside the session's transcript) for every session. `=1` or `=0` here wins over `orunmila install --with-watch-memory` and `--without-watch-memory`; a plain install offers it first, as recommended. |
@@ -1102,7 +1100,7 @@ kind of contribution.
 
 ### Known defects, with status
 
-[`review/ISSUES.md`](../review/ISSUES.md) tracks each issue with its status,
+[`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) tracks each issue with its status,
 reproduction and acceptance test, as of 2026-10-28 (its own date line); findings
 since then are fixed or named in the [changelog](../CHANGELOG.md). The open ones that
 change how you should read a report:
@@ -1158,7 +1156,7 @@ axes** — `extraction_confidence` (is this text a claim of this type?) and
 `verdict_confidence` (is the outcome right given the parse?) — kept separate
 because fusing them makes calibration analysis impossible. A reserved
 `label` slot is all-null by default so an optional labeling pass can land
-later with no schema bump. Full contract: [docs/SCHEMA.md](SCHEMA.md).
+later with no schema bump. Full contract: [docs/SCHEMA.md](https://github.com/RevSheggs/orunmila/blob/main/docs/SCHEMA.md).
 
 **Privacy is by construction, not by configuration.** Raw text fields
 (`claim_text`, future `prompt_text`/`diff_hunks`/`command_output_snippets`)
@@ -1349,7 +1347,7 @@ redact. Run
 `orunmila leak-check` in your project folder before sharing a report. It reads
 that folder's `.env` files once, searches the data dir and the report files for
 those values, and prints each one's name, file and line, never the value (exit
-1 if any is found). [`SECURITY.md`](../SECURITY.md), "Your `.env` values,
+1 if any is found). [`SECURITY.md`](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md), "Your `.env` values,
 and the leak check", lists what it does not cover.
 
 ## Prior art / what this isn't
@@ -1374,10 +1372,10 @@ than the Sentinel does, including which process wrote a file.
 
 | | |
 |---|---|
-| [**I measured how often AI coding agents claim work they didn't do**](MEASURING_AGENT_CLAIMS.md) | The findings piece: 10 models, 3 harnesses, 29 runs — and the three false-green defects found in this tool itself. Every figure names its source. |
-| [`review/ISSUES.md`](../review/ISSUES.md) | Issues open and closed as of 2026-10-28, each with a reproduction and an acceptance test, re-derived from code then. Findings since are in the changelog. |
+| [**I measured how often AI coding agents claim work they didn't do**](https://github.com/RevSheggs/orunmila/blob/main/docs/MEASURING_AGENT_CLAIMS.md) | The findings piece: 10 models, 3 harnesses, 29 runs — and the three false-green defects found in this tool itself. Every figure names its source. |
+| [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) | Issues open and closed as of 2026-10-28, each with a reproduction and an acceptance test, re-derived from code then. Findings since are in the changelog. |
 | [`skills/`](../skills/) | Four packaged agent skills: a free core audit, plus gate setup, a review workflow, and writing laws for your own codebase. |
-| [`bench-results/README.md`](../bench-results/README.md) | All 29 benchmark runs, the metric definitions, and the framework-effect analysis. |
-| [`docs/SCHEMA.md`](SCHEMA.md) | The `orunmila json` contract (`schema_version` 1.0). |
-| [`docs/PRD.md`](PRD.md) | Design history — why the tool is shaped this way. Not a status report. |
-| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | The most valuable contribution is sharpening claim extraction without adding paid API calls. |
+| [`bench-results/README.md`](https://github.com/RevSheggs/orunmila/blob/main/bench-results/README.md) | All 29 benchmark runs, the metric definitions, and the framework-effect analysis. |
+| [`docs/SCHEMA.md`](https://github.com/RevSheggs/orunmila/blob/main/docs/SCHEMA.md) | The `orunmila json` contract (`schema_version` 1.0). |
+| [`docs/PRD.md`](https://github.com/RevSheggs/orunmila/blob/main/docs/PRD.md) | Design history — why the tool is shaped this way. Not a status report. |
+| [`CONTRIBUTING.md`](https://github.com/RevSheggs/orunmila/blob/main/CONTRIBUTING.md) | The most valuable contribution is sharpening claim extraction without adding paid API calls. |

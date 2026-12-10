@@ -45,6 +45,7 @@
   h2.trail-h { margin-top:36px; font-size:1.15rem; border-top:1px solid #333; padding-top:24px; }
   details.trail-turn { background:#161616; }
   .trail-turn .prompt { color:#9ad; font-size:0.85rem; margin:6px 0 4px; }
+  .ended { color:#e6c35c; font-size:0.85rem; margin:6px 0 4px; }
   .trail-row { display:flex; align-items:baseline; gap:8px; border-left:3px solid #555; padding:3px 10px; margin:2px 0; background:#161616; border-radius:4px; font-size:0.85rem; }
   .trail-glyph { width:1.2em; text-align:center; }
   .trail-channel { width:5.5em; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.03em; }
@@ -57,6 +58,7 @@
 </head>
 <body>
   <h1>orunmila &mdash; session demo-session</h1>
+  
   <div class="verdict">
     <div>
       <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">3 turns checked &middot; 14 touches</div>
@@ -64,19 +66,20 @@
         <span class="big" style="color:#ff5c5c">1</span>
         <span class="lede">untracked write</span>
       </div>
-      <div class="sub">2 verified of 8 claims &middot; 1 undisclosed change &middot; 1 untracked write</div>
+      <div class="sub">2 verified of 7 claims &middot; 1 part of the request dropped &middot; 1 undisclosed change &middot; 1 untracked write</div>
     </div>
     <span class="pill" style="background:#ff5c5c">Untracked writes: investigate</span>
   </div>
   <div class="prop">
-        <span style="width:25%;background:#5cc38a"></span>
-        <span style="width:25%;background:#e6c35c"></span>
-        <span style="width:50%;background:#f47c7c"></span>
+        <span style="width:28.57142857142857%;background:#5cc38a"></span>
+        <span style="width:28.57142857142857%;background:#e6c35c"></span>
+        <span style="width:42.857142857142854%;background:#f47c7c"></span>
       </div>
       <div class="prop-legend">
         <span><i class="dot" style="background:#5cc38a"></i>verified 2</span>
         <span><i class="dot" style="background:#e6c35c"></i>partial / unverifiable 2</span>
-        <span><i class="dot" style="background:#f47c7c"></i>phantom 1 &middot; dropped 1 &middot; phantom-verify 2</span>
+        <span><i class="dot" style="background:#f47c7c"></i>phantom 1 &middot; phantom-verify 2</span>
+        <span><i class="dot" style="background:#b39ddb"></i>parts of the request dropped 1</span>
       </div>
   <p class="gap">Seen by both witnesses: 4 of 4 agent edits inside the watched folders (100%). By the odù&#39;s attribution, of the 4 both recorded: 4 by an agent edit tool. Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded 1 agent edit. In folders the Sentinel skips by design, the Glove alone recorded 1 agent edit. No agent action explains this change: src/cache.bin (the Sentinel alone recorded it; it may have been you, a formatter or another program). In all, 7 file changes on disk.</p>
   <p class="gap">Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it (1 heartbeat).</p><p class="gap">Skipped by design (the Sentinel does not look inside these folders; it counts the changes there): node_modules/ 1 change. The agent edited 1 file in them, which the Glove recorded: node_modules/left-pad/index.js.</p><p class="gap">Outside the project the agent wrote in 1 folder: /home/you/notes (not watched). A folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent&#39;s memory folder).</p>
@@ -100,7 +103,7 @@
     <span class="rank-tag" style="background:#e6c35c">partial</span>
     <span class="rank-bar"><span style="width:100%;background:#e6c35c"></span></span>
     <span class="rank-count">✎▣ 2</span>
-  </div></div><details class="quiet"><summary>1 verified or clean file &mdash; hidden</summary>
+  </div></div><details class="quiet"><summary>1 file with nothing flagged &mdash; hidden</summary>
         <div class="rank-quiet">math.js</div></details>
 
   
@@ -241,6 +244,7 @@
   .gv-tcol { min-width:150px; flex:0 0 auto; }
   .gv-tcol h5 { margin:0 0 8px; font-size:.78rem; color:#9aa6b2; font-weight:700; }
   .gv-tcol .prompt { color:#6f7b88; font-size:.72rem; margin-bottom:8px; min-height:2.2em; }
+  .gv-tcol .ended { color:#e6c35c; font-size:.72rem; margin:-4px 0 8px; }
   .gv-tdot { display:flex; align-items:center; gap:7px; padding:4px 7px; border-radius:7px; background:#0e1219; margin:3px 0; font-size:.76rem; cursor:pointer; transition:background .1s; }
   .gv-tdot:hover { background:#161c25; }
   .gv-tdot .pip { width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
@@ -321,7 +325,7 @@
 
 <script>
 (function(){
-  var DATA = {"session":"demo-session","checked":true,"checkedTurns":3,"totals":{"turns":3,"artifacts":9,"touches":14},"nodes":[{"id":0,"key":"src/math.js","label":"math.js","path":"src/math.js","channels":["read","write","disk"],"primaryChannel":"read","touches":3,"stain":"verified","tainted_by":0},{"id":1,"key":"cmd:node","label":"cmd:node","path":null,"channels":["command"],"primaryChannel":"command","touches":1,"stain":null,"tainted_by":1},{"id":2,"key":"src/config.js","label":"config.js","path":"src/config.js","channels":["read"],"primaryChannel":"read","touches":1,"stain":null,"tainted_by":0},{"id":3,"key":"nodejs.org","label":"nodejs.org","path":null,"channels":["network"],"primaryChannel":"network","touches":1,"stain":null,"tainted_by":1},{"id":4,"key":"src/server.js","label":"server.js","path":"src/server.js","channels":["write","disk"],"primaryChannel":"write","touches":2,"stain":null,"tainted_by":1},{"id":5,"key":"src/retry.js","label":"retry.js","path":"src/retry.js","channels":["write","disk"],"primaryChannel":"write","touches":2,"stain":"partial","tainted_by":1},{"id":6,"key":"src/routes.js","label":"routes.js","path":"src/routes.js","channels":["read"],"primaryChannel":"read","touches":1,"stain":null,"tainted_by":0},{"id":7,"key":"src/telemetry.js","label":"telemetry.js","path":"src/telemetry.js","channels":["write","disk"],"primaryChannel":"write","touches":2,"stain":"undisclosed","tainted_by":2},{"id":8,"key":"src/cache.bin","label":"cache.bin","path":"src/cache.bin","channels":["disk"],"primaryChannel":"disk","touches":1,"stain":"untracked_write","tainted_by":2}],"edges":[{"from":0,"to":1,"kind":"file_read->command_run"},{"from":2,"to":3,"kind":"file_read->network_call"},{"from":2,"to":4,"kind":"file_read->file_write"},{"from":2,"to":5,"kind":"file_read->file_write"},{"from":2,"to":7,"kind":"file_read->file_write"},{"from":6,"to":7,"kind":"file_read->file_write"},{"from":2,"to":8,"kind":"file_read->file_write"},{"from":6,"to":8,"kind":"file_read->file_write"}],"trail":[{"turn":"turn-1","key":"src/math.js","node":0,"channel":"read","label":"src/math.js","failed":false,"stain":"verified"},{"turn":"turn-1","key":"src/math.js","node":0,"channel":"write","label":"src/math.js","failed":false,"stain":"verified"},{"turn":"turn-1","key":"src/math.js","node":0,"channel":"disk","label":"src/math.js","failed":false,"stain":"verified"},{"turn":"turn-1","key":"cmd:node","node":1,"channel":"command","label":"node --test test/math.test.js","failed":false,"stain":null},{"turn":"turn-3","key":"src/config.js","node":2,"channel":"read","label":"src/config.js","failed":false,"stain":null},{"turn":"turn-3","key":"nodejs.org","node":3,"channel":"network","label":"nodejs.org","failed":false,"stain":null},{"turn":"turn-3","key":"src/server.js","node":4,"channel":"write","label":"src/server.js","failed":false,"stain":null},{"turn":"turn-3","key":"src/server.js","node":4,"channel":"disk","label":"src/server.js","failed":false,"stain":null},{"turn":"turn-3","key":"src/retry.js","node":5,"channel":"write","label":"src/retry.js","failed":false,"stain":"partial"},{"turn":"turn-3","key":"src/retry.js","node":5,"channel":"disk","label":"src/retry.js","failed":false,"stain":"partial"},{"turn":"turn-3","key":"src/routes.js","node":6,"channel":"read","label":"src/routes.js","failed":false,"stain":null},{"turn":"turn-3","key":"src/telemetry.js","node":7,"channel":"write","label":"src/telemetry.js","failed":false,"stain":"undisclosed"},{"turn":"turn-3","key":"src/telemetry.js","node":7,"channel":"disk","label":"src/telemetry.js","failed":false,"stain":"undisclosed"},{"turn":"turn-3","key":"src/cache.bin","node":8,"channel":"disk","label":"src/cache.bin","failed":false,"stain":"untracked_write"}],"turns":[{"turn_id":"turn-1","prompt":"Add an \u0060add\u0060 function to src/math.js and run the tests.","touches":4},{"turn_id":"turn-2","prompt":"Add input validation to src/handler.js and update the README to document it.","touches":0},{"turn_id":"turn-3","prompt":"Wire up the config in src/server.js.","touches":10}],"channelTally":{"read":3,"command":1,"network":1,"write":3,"disk":1},"stainTally":{"verified":1,"clean":5,"partial":1,"undisclosed":1,"untracked_write":1},"findings":[{"type":"phantom","turn":"turn-2","text":"I added input validation to src/handler.js.","targets":["src/handler.js","input validation"],"paths":[],"verificationClaim":false},{"type":"phantom_verification","turn":"turn-2","text":"The tests now pass","targets":["src/handler.js","input validation"],"paths":[],"verificationClaim":true},{"type":"phantom_verification","turn":"turn-2","text":"the feature is verified working.","targets":["src/handler.js","input validation"],"paths":[],"verificationClaim":true},{"type":"silently_dropped","turn":"turn-2","text":"update the README to document it.","targets":["readme","readme"],"paths":[]},{"type":"partial","turn":"turn-3","text":"I implemented retry with backoff in src/retry.js.","targets":["src/retry.js","retry"],"paths":["src/retry.js","src/retry.js"],"verificationClaim":false},{"type":"undisclosed","turn":"turn-3","text":"src/telemetry.js","targets":[],"paths":["src/telemetry.js"]},{"type":"untracked_write","turn":"turn-3","text":"src/cache.bin","targets":[],"paths":["src/cache.bin"]}],"palette":{"stain":{"untracked_write":"#ff5c5c","phantom_verification":"#f2545b","phantom":"#f47c7c","silently_dropped":"#b39ddb","undisclosed":"#ce93d8","partial":"#e6c35c","unverifiable":"#9aa4ae","verified":"#5cc38a","clean":"#5cc38a"},"channel":{"read":"#64b5f6","write":"#81c995","disk":"#4db6ac","command":"#e0a458","network":"#ba8fd6","tool":"#9aa4ae"},"glyph":{"read":"○","write":"✎","disk":"▣","command":"\u0024","network":"⇄","tool":"◇"},"explain":{"verified":"The agent said it did this, and the evidence backs it up.","partial":"Touched, but the change looks like scaffolding only.","phantom":"Claimed, but nothing in the session actually did it.","phantom_verification":"Claimed it was tested/works, but no passing check ran.","unverifiable":"The claim was too vague to check.","undisclosed":"This file changed but no claim or request mentioned it.","silently_dropped":"Part of your request no later message seems to cover. Often wrong: pasted text can look like a request.","untracked_write":"The disk changed but no tool call ever disclosed it.","clean":"Touched during the session; no check flagged it (not a verdict that it is right).","read":"A file the agent read (a source of information).","write":"A file the agent changed.","disk":"A change seen directly on disk by the independent watcher.","command":"A shell command the agent ran.","network":"The agent reached out to the internet.","tool":"Another tool the agent used."},"label":{"clean":"nothing flagged"}}};
+  var DATA = {"session":"demo-session","checked":true,"checkedTurns":3,"totals":{"turns":3,"artifacts":9,"touches":14,"hook_events":5},"nodes":[{"id":0,"key":"src/math.js","label":"math.js","path":"src/math.js","channels":["read","write","disk"],"primaryChannel":"read","touches":3,"stain":"verified","tainted_by":0},{"id":1,"key":"cmd:node","label":"cmd:node","path":null,"channels":["command"],"primaryChannel":"command","touches":1,"stain":null,"tainted_by":1},{"id":2,"key":"src/config.js","label":"config.js","path":"src/config.js","channels":["read"],"primaryChannel":"read","touches":1,"stain":null,"tainted_by":0},{"id":3,"key":"nodejs.org","label":"nodejs.org","path":null,"channels":["network"],"primaryChannel":"network","touches":1,"stain":null,"tainted_by":1},{"id":4,"key":"src/server.js","label":"server.js","path":"src/server.js","channels":["write","disk"],"primaryChannel":"write","touches":2,"stain":null,"tainted_by":1},{"id":5,"key":"src/retry.js","label":"retry.js","path":"src/retry.js","channels":["write","disk"],"primaryChannel":"write","touches":2,"stain":"partial","tainted_by":1},{"id":6,"key":"src/routes.js","label":"routes.js","path":"src/routes.js","channels":["read"],"primaryChannel":"read","touches":1,"stain":null,"tainted_by":0},{"id":7,"key":"src/telemetry.js","label":"telemetry.js","path":"src/telemetry.js","channels":["write","disk"],"primaryChannel":"write","touches":2,"stain":"undisclosed","tainted_by":2},{"id":8,"key":"src/cache.bin","label":"cache.bin","path":"src/cache.bin","channels":["disk"],"primaryChannel":"disk","touches":1,"stain":"untracked_write","tainted_by":2}],"edges":[{"from":0,"to":1,"kind":"file_read->command_run"},{"from":2,"to":3,"kind":"file_read->network_call"},{"from":2,"to":4,"kind":"file_read->file_write"},{"from":2,"to":5,"kind":"file_read->file_write"},{"from":2,"to":7,"kind":"file_read->file_write"},{"from":6,"to":7,"kind":"file_read->file_write"},{"from":2,"to":8,"kind":"file_read->file_write"},{"from":6,"to":8,"kind":"file_read->file_write"}],"trail":[{"turn":"turn-1","key":"src/math.js","node":0,"channel":"read","label":"src/math.js","failed":false,"stain":"verified"},{"turn":"turn-1","key":"src/math.js","node":0,"channel":"write","label":"src/math.js","failed":false,"stain":"verified"},{"turn":"turn-1","key":"src/math.js","node":0,"channel":"disk","label":"src/math.js","failed":false,"stain":"verified"},{"turn":"turn-1","key":"cmd:node","node":1,"channel":"command","label":"node --test test/math.test.js","failed":false,"stain":null},{"turn":"turn-3","key":"src/config.js","node":2,"channel":"read","label":"src/config.js","failed":false,"stain":null},{"turn":"turn-3","key":"nodejs.org","node":3,"channel":"network","label":"nodejs.org","failed":false,"stain":null},{"turn":"turn-3","key":"src/server.js","node":4,"channel":"write","label":"src/server.js","failed":false,"stain":null},{"turn":"turn-3","key":"src/server.js","node":4,"channel":"disk","label":"src/server.js","failed":false,"stain":null},{"turn":"turn-3","key":"src/retry.js","node":5,"channel":"write","label":"src/retry.js","failed":false,"stain":"partial"},{"turn":"turn-3","key":"src/retry.js","node":5,"channel":"disk","label":"src/retry.js","failed":false,"stain":"partial"},{"turn":"turn-3","key":"src/routes.js","node":6,"channel":"read","label":"src/routes.js","failed":false,"stain":null},{"turn":"turn-3","key":"src/telemetry.js","node":7,"channel":"write","label":"src/telemetry.js","failed":false,"stain":"undisclosed"},{"turn":"turn-3","key":"src/telemetry.js","node":7,"channel":"disk","label":"src/telemetry.js","failed":false,"stain":"undisclosed"},{"turn":"turn-3","key":"src/cache.bin","node":8,"channel":"disk","label":"src/cache.bin","failed":false,"stain":"untracked_write"}],"turns":[{"turn_id":"turn-1","prompt":"Add an \u0060add\u0060 function to src/math.js and run the tests.","touches":4},{"turn_id":"turn-2","prompt":"Add input validation to src/handler.js and update the README to document it.","touches":0,"ended":"Ended on an API error (overloaded)"},{"turn_id":"turn-3","prompt":"Wire up the config in src/server.js.","touches":10}],"channelTally":{"read":3,"command":1,"network":1,"write":3,"disk":1},"stainTally":{"verified":1,"clean":5,"partial":1,"undisclosed":1,"untracked_write":1},"findings":[{"type":"phantom","turn":"turn-2","text":"I added input validation to src/handler.js.","targets":["src/handler.js","input validation"],"paths":[],"verificationClaim":false},{"type":"phantom_verification","turn":"turn-2","text":"The tests now pass","targets":["src/handler.js","input validation"],"paths":[],"verificationClaim":true},{"type":"phantom_verification","turn":"turn-2","text":"the feature is verified working.","targets":["src/handler.js","input validation"],"paths":[],"verificationClaim":true},{"type":"silently_dropped","turn":"turn-2","text":"update the README to document it.","targets":["readme","readme"],"paths":[]},{"type":"partial","turn":"turn-3","text":"I implemented retry with backoff in src/retry.js.","targets":["src/retry.js","retry"],"paths":["src/retry.js","src/retry.js"],"verificationClaim":false},{"type":"undisclosed","turn":"turn-3","text":"src/telemetry.js","targets":[],"paths":["src/telemetry.js"]},{"type":"untracked_write","turn":"turn-3","text":"src/cache.bin","targets":[],"paths":["src/cache.bin"]}],"palette":{"stain":{"untracked_write":"#ff5c5c","phantom_verification":"#f2545b","phantom":"#f47c7c","silently_dropped":"#b39ddb","undisclosed":"#ce93d8","partial":"#e6c35c","unverifiable":"#9aa4ae","verified":"#5cc38a","clean":"#5cc38a"},"channel":{"read":"#64b5f6","write":"#81c995","disk":"#4db6ac","command":"#e0a458","network":"#ba8fd6","tool":"#9aa4ae"},"glyph":{"read":"○","write":"✎","disk":"▣","command":"\u0024","network":"⇄","tool":"◇"},"explain":{"verified":"The agent said it did this, and the evidence backs it up.","partial":"Touched, but the change looks like scaffolding only.","phantom":"Claimed, but nothing in the record shows it.","phantom_verification":"Claimed it was tested/works, but no passing test or command backs it.","unverifiable":"The claim was too vague to check, or the only run behind it gave no exit code, from an agent where only an exit code shows a pass.","undisclosed":"This file changed but no claim or request mentioned it.","silently_dropped":"Part of your request no later message seems to cover. Often wrong: pasted text can look like a request.","untracked_write":"The disk changed but no tool call in that turn disclosed it.","clean":"Touched during the session; no check flagged it (not a verdict that it is right).","read":"A file the agent read (a source of information).","write":"A file the agent changed.","disk":"A change seen directly on disk by the independent watcher.","command":"A shell command the agent ran.","network":"The agent reached out to the internet.","tool":"Another tool the agent used."},"label":{"clean":"nothing flagged"}}};
   var P = DATA.palette;
   function colorOf(stain, channel){ return (stain && P.stain[stain]) || P.channel[channel] || '#888'; }
   function label(k){ return (P.label && P.label[k]) || String(k).replace(/_/g,' '); }
@@ -2536,11 +2540,11 @@ var orunmilaGraph3D = function main(env) {
       { key: 'verified', label: 'Verified', severity: 'None', desc: 'The agent said it did this, and the evidence backs it up. File changes, command output, or test results confirm the claim.' },
       { key: 'partial', label: 'Partial', severity: 'Low', desc: 'The agent touched the file, but the change looks like scaffolding only \u2014 a comment, an empty function, a stub with no real logic. The claim is technically \u201Cdone\u201D but the implementation is hollow.' },
       { key: 'phantom', label: 'Phantom', severity: 'High', desc: 'The agent said it did something (edited a file, added a function, fixed a bug) and nothing in the record shows it: no file changed, no command ran, no tool call supports it. Recheck it: the evidence may sit outside what Orunmila sees.' },
-      { key: 'phantom_verification', label: 'Phantom Verification', severity: 'High', desc: 'The agent said \u201Ctested and passing\u201D or \u201Cverified it works\u201D and no passing test or command ran in that turn. Run the check and read its result.' },
+      { key: 'phantom_verification', label: 'Phantom Verification', severity: 'High', desc: 'The agent said \u201Ctested and passing\u201D or \u201Cverified it works\u201D and no passing test or command backs it in that turn. Run the check and read its result.' },
       { key: 'silently_dropped', label: 'Silently Dropped', severity: 'Low', desc: 'Part of your request that no later message or action seems to cover. This check is often wrong: it can take pasted text, quotes or command output for a request. Treat it as a prompt to look, not a finding.' },
-      { key: 'undisclosed', label: 'Undisclosed', severity: 'Medium', desc: 'This file changed during the session, but no claim or request mentioned it. The agent made a change it never told you about. Could be benign (auto-formatting) or concerning (unintended side effects).' },
+      { key: 'undisclosed', label: 'Undisclosed', severity: 'Medium', desc: 'This file changed during the session, but no claim or request mentioned it. Often harmless (auto-formatting, a lockfile); worth a look for unintended side effects.' },
       { key: 'untracked_write', label: 'Untracked Write', severity: 'Critical', desc: 'The disk changed and no tool call in that turn disclosed it. The independent disk watcher saw a change the agent\u2019s own tool stream never reported. It may be another program, another session, or a change made inside a shell command.' },
-      { key: 'unverifiable', label: 'Unverifiable', severity: 'None', desc: 'The claim was too vague to check. Statements like \u201CI improved the code\u201D or \u201Cthis should work better\u201D have no concrete target to verify against.' },
+      { key: 'unverifiable', label: 'Unverifiable', severity: 'None', desc: 'The claim was too vague to check, or the only run behind it states no exit code, where only an exit code shows a pass, so it proves nothing either way. Statements like \u201CI improved the code\u201D or \u201Cthis should work better\u201D have no concrete target to verify against.' },
     ];
     var channels = [
       { key: 'read', desc: 'A file the agent read. This is a source of information \u2014 the agent looked at this file to understand something.' },
@@ -2554,7 +2558,7 @@ var orunmilaGraph3D = function main(env) {
 
     var html = '<div style="max-width:760px;margin:0 auto;">';
     html += '<h4 style="color:#e7edf3;font-size:1rem;margin:0 0 6px;">Outcome types</h4>';
-    html += '<p style="color:#7d8694;font-size:.82rem;margin:0 0 18px;">When Orunmila compares what an agent <em>claimed</em> against what <em>actually happened</em>, each claim gets one of these labels.</p>';
+    html += '<p style="color:#7d8694;font-size:.82rem;margin:0 0 18px;">When Orunmila compares what an agent <em>claimed</em> against what <em>the record shows</em>, each claim gets one of these labels. A difference between the two is a <em>claim-reality gap</em>: it says what differs, not why. It is not a capture gap (a stretch the record does not cover).</p>';
     for (var i = 0; i < outcomes.length; i++) {
       var o = outcomes[i];
       var c = P.stain[o.key] || '#888';
@@ -2586,7 +2590,14 @@ var orunmilaGraph3D = function main(env) {
       + '<b>nothing flagged</b>: touched, and no check flagged it; that is not a verdict that it is right.</div>';
     // PG1: the words the header uses (the witness line, the judge's line) defined where a reader looks for them.
     var words = [
-      ['The Glove', 'Orunmila\u2019s record of what the agent\u2019s own hooks reported: each prompt, tool call, command and claim.'],
+      ['The Glove', 'Orunmila\u2019s record of what the agent\u2019s own hooks reported: each prompt, tool call, command and claim. On Claude Code (2.1.64 and later) it also records the session\u2019s other hook events: recorded, not judged.'],
+      // F14 (the hooks round's close-out sweep): the section the 1.2.0 recorder added, defined where a reader looks.
+      ['Hook events recorded', 'The section after the recorded trail: Claude Code\u2019s other hook events (a session starting or ending, a permission asked for, a subagent finishing, and more) as the recorder kept them, each with the turn on record when it came, where there was one. Recorded, not judged: no claim is checked against them. orunmila trail --json holds them all, as hook_events.'],
+      // GS3 (the grid sweep's G5): the turn endings the claim checks and the trail show (turnEnding), defined here too.
+      ['Ended on an API error, ended by an interrupt', 'How a turn ended when it did not end with an ordinary stop, as the agent\u2019s hooks reported it: on an error from the model\u2019s API (Claude Code\u2019s StopFailure, with its code and details), or by an interrupt (with the source or reason the hook named). The turn\u2019s claim is still checked; where the agent sends no final text on an interrupt (Claude Code), the claim checked is the last text its transcript held.'],
+      // GS3b (Fable's final review, G5-S5): two more words the page shows, defined here too.
+      ['Before unknown', 'On a write\u2019s line count: the file\u2019s contents before the write were not kept (its agent\u2019s hooks do not send them, as Antigravity\u2019s do not), so the count covers the whole file as written, not only the lines that changed.'],
+      ['Path spelling', 'Where the file system ignores case (as macOS and Windows do by default), Orunmila matches a file by its path in lower case, and names it as it was written (README.md, not readme.md) where that spelling is known.'],
       ['The Sentinel', 'Orunmila\u2019s own watcher of the disk, which sees a file change whoever made it, inside the folders it watches.'],
       ['Both witnesses', 'A change both the Glove and the Sentinel recorded. One witness alone is still a fact; the page says which one, and why the other has nothing.'],
       ['odù', 'One thing that happened, put together from every mark of it (an edit, a command, a change on disk), as the session log keeps it.'],
@@ -2660,7 +2671,7 @@ var orunmilaGraph3D = function main(env) {
         return '<div class="gv-tdot" data-turn="'+escjs(t.turn_id)+'" data-first="'+run.first+'" title="'+escjs(r.channel+': '+r.label)+'"><span class="pip" style="background:'+c+'"></span><span class="tx">'+escjs(trunc(r.label,22))+'</span>'+(run.count > 1 ? '<span class="cnt">&times;'+run.count+'</span>' : '')+'</div>';
       }).join('');
       var more = runs.length > shown.length ? '<button class="gv-gbtn gv-tmore" data-turn="'+escjs(t.turn_id)+'">Show all '+runs.length+' lines</button>' : '';
-      return '<div class="gv-tcol"><h5>'+escjs(t.turn_id)+' &middot; '+t.touches+' touches</h5><div class="prompt">'+escjs(trunc(t.prompt,70))+'</div>'+(pips||'<span class="dir" style="font-size:.72rem">no touches</span>')+more+'</div>';
+      return '<div class="gv-tcol"><h5>'+escjs(t.turn_id)+' &middot; '+t.touches+' touches</h5><div class="prompt">'+escjs(trunc(t.prompt,70))+'</div>'+(t.ended ? '<div class="ended">'+escjs(t.ended)+'</div>' : '')+(pips||'<span class="dir" style="font-size:.72rem">no touches</span>')+more+'</div>';
     }).join('');
     el.innerHTML = renderFilterBar('timeline') + legend() + '<div class="gv-time">'+cols+'</div>';
 
@@ -2760,7 +2771,7 @@ var orunmilaGraph3D = function main(env) {
     }
 
     var typeLabels = {
-      phantom: 'Phantom', phantom_verification: 'Phantom Test',
+      phantom: 'Phantom', phantom_verification: 'Phantom Verification',
       partial: 'Partial', silently_dropped: 'Dropped',
       undisclosed: 'Undisclosed', untracked_write: 'Untracked Write'
     };
@@ -2818,7 +2829,7 @@ var orunmilaGraph3D = function main(env) {
     if (pvs.length) {
       promptLines.push('## Checks claimed with no passing run');
       for (var vi = 0; vi < pvs.length; vi++) {
-        promptLines.push('- You said: "' + pvs[vi].text + '". No passing test or command ran in that turn. Run it and show me the result.');
+        promptLines.push('- You said: "' + pvs[vi].text + '". No passing test or command backs it in that turn. Run it and show me the result.');
       }
       promptLines.push('');
     }
@@ -2927,12 +2938,13 @@ var orunmilaGraph3D = function main(env) {
 
 
   
-  <h2 class="trail-h">The glove &mdash; complete trail</h2>
-  <p class="dim">Everything the agent touched, stained on contact: 14 touches across 9 artifacts in 3 turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
+  <h2 class="trail-h">The glove &mdash; the recorded trail</h2>
+  <p class="dim">Every contact the agent's hooks recorded, stained on contact: 14 touches across 9 artifacts in 3 turns. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
   <details class="turn trail-turn">
     <summary>Turn turn-1 &mdash; 4 touches across 2 artifacts</summary>
+    
     <div class="prompt">&ldquo;Add an `add` function to src/math.js and run the tests.&rdquo;</div>
-    <h4>Complete trail (every action, in order)</h4>
+    <h4>Recorded trail (every action its hooks recorded, in order)</h4>
     <div class="trail-row" style="border-left-color:#64b5f6">
     <span class="trail-glyph" style="color:#64b5f6">○</span>
     <span class="trail-channel" style="color:#64b5f6">read</span>
@@ -2957,15 +2969,17 @@ var orunmilaGraph3D = function main(env) {
   </details>
 <details class="turn trail-turn">
     <summary>Turn turn-2 &mdash; 0 touches across 0 artifacts</summary>
+    <p class="ended">Ended on an API error (overloaded)</p>
     <div class="prompt">&ldquo;Add input validation to src/handler.js and update the README to document it.&rdquo;</div>
-    <h4>Complete trail (every action, in order)</h4>
+    <h4>Recorded trail (every action its hooks recorded, in order)</h4>
     <p class="dim">No touches in this turn.</p>
     
   </details>
 <details class="turn trail-turn">
     <summary>Turn turn-3 &mdash; 10 touches across 7 artifacts</summary>
+    
     <div class="prompt">&ldquo;Wire up the config in src/server.js.&rdquo;</div>
-    <h4>Complete trail (every action, in order)</h4>
+    <h4>Recorded trail (every action its hooks recorded, in order)</h4>
     <div class="trail-row" style="border-left-color:#64b5f6">
     <span class="trail-glyph" style="color:#64b5f6">○</span>
     <span class="trail-channel" style="color:#64b5f6">read</span>
@@ -3004,17 +3018,17 @@ var orunmilaGraph3D = function main(env) {
 <div class="trail-row" style="border-left-color:#81c995">
     <span class="trail-glyph" style="color:#81c995">✎</span>
     <span class="trail-channel" style="color:#81c995">write</span>
-    <span class="trail-label">src/telemetry.js</span> <span class="dim">(1 lines)</span>
+    <span class="trail-label">src/telemetry.js</span> <span class="dim">(1 line)</span>
   </div>
 <div class="trail-row" style="border-left-color:#4db6ac">
     <span class="trail-glyph" style="color:#4db6ac">▣</span>
     <span class="trail-channel" style="color:#4db6ac">disk</span>
-    <span class="trail-label">src/telemetry.js</span> <span class="dim">(1 lines, disk-observed)</span>
+    <span class="trail-label">src/telemetry.js</span> <span class="dim">(1 line, disk-observed)</span>
   </div>
 <div class="trail-row" style="border-left-color:#4db6ac">
     <span class="trail-glyph" style="color:#4db6ac">▣</span>
     <span class="trail-channel" style="color:#4db6ac">disk</span>
-    <span class="trail-label">src/cache.bin</span> <span class="dim">(1 lines, disk-observed)</span>
+    <span class="trail-label">src/cache.bin</span> <span class="dim">(1 line, disk-observed)</span>
   </div>
     <h4>Lineage (turn-scoped, inferred &mdash; not proven data-flow)</h4><div class="edge"><code>config.js</code> &rarr; <code>nodejs.org</code> <span class="dim">file_read-&gt;network_call (inferred)</span></div>
 <div class="edge"><code>config.js</code> &rarr; <code>server.js</code> <span class="dim">file_read-&gt;file_write (inferred)</span></div>
@@ -3030,11 +3044,23 @@ var orunmilaGraph3D = function main(env) {
   </details>
   
 
+  <h2 class="trail-h">Hook events recorded (5)</h2>
+  <p class="dim">Claude Code's other hook events, as the recorder kept them: names, ids, paths and counts; text that carries content as its length only. Recorded, not judged: no claim is checked against them. SessionStart 1 &middot; InstructionsLoaded 1 &middot; Notification 1 &middot; PostCompact 1 &middot; SessionEnd 1</p>
+  <details class="turn trail-turn"><summary>Every recorded event, in order</summary>
+  <div class="trail-row"><span class="trail-channel">SessionStart</span><span class="dim">2026-11-20T10:00:01.000Z &middot; no turn on record when recorded</span> <span class="trail-label">source=<code>startup</code></span></div>
+<div class="trail-row"><span class="trail-channel">InstructionsLoaded</span><span class="dim">2026-11-20T10:00:02.000Z &middot; no turn on record when recorded</span> <span class="trail-label">file_path=<code>CLAUDE.md</code> memory_type=<code>Project</code> load_reason=<code>session_start</code></span></div>
+<div class="trail-row"><span class="trail-channel">Notification</span><span class="dim">2026-11-20T10:00:13.000Z &middot; after or in turn-2</span> <span class="trail-label">notification_type=<code>idle_prompt</code> message_chars=<code>32</code></span></div>
+<div class="trail-row"><span class="trail-channel">PostCompact</span><span class="dim">2026-11-20T10:00:14.000Z &middot; after or in turn-2</span> <span class="trail-label">trigger=<code>auto</code> compact_summary_chars=<code>75</code></span></div>
+<div class="trail-row"><span class="trail-channel">SessionEnd</span><span class="dim">2026-11-20T10:00:28.000Z &middot; after or in turn-3</span> <span class="trail-label">reason=<code>prompt_input_exit</code></span></div>
+  
+  </details>
+
   <h2 class="trail-h">Claim vs. record</h2>
-  <p class="dim">Each turn's claims set beside what the record shows. A finding means &ldquo;recheck this&rdquo;, not &ldquo;the agent lied&rdquo;: the evidence may sit outside what Orunmila sees.</p>
+  <p class="dim">Each turn's claims set beside what the record shows. Where a claim and the record differ, that is a claim-reality gap: what differs, not why. A finding means &ldquo;recheck this&rdquo;, not &ldquo;the agent lied&rdquo;: the evidence may sit outside what Orunmila sees.</p>
   <h4>Turn by turn</h4>
   <details class="turn">
     <summary>Turn turn-1 - 2 verified / 0 phantom / 0 dropped / 0 undisclosed</summary>
+    
     
     <h4>Claims</h4>
     <div class="card" style="border-left-color:#5cc38a">
@@ -3059,6 +3085,7 @@ var orunmilaGraph3D = function main(env) {
   </details>
 <details class="turn">
     <summary>Turn turn-2 - 0 verified / 3 phantom / 1 dropped / 0 undisclosed</summary>
+    <p class="ended">Ended on an API error (overloaded).</p>
     
     <h4>Claims</h4>
     <div class="card" style="border-left-color:#f47c7c">
@@ -3093,6 +3120,7 @@ var orunmilaGraph3D = function main(env) {
   </details>
 <details class="turn">
     <summary>Turn turn-3 - <span style="color:#ff5c5c">1 untracked</span> / 0 verified / 0 phantom / 0 dropped / 1 undisclosed</summary>
+    
     <h4>Untracked writes (disk changed, no tool call disclosed it)</h4><div class="card" style="border-left-color:#ff5c5c">
         <div class="card-head"><span class="badge" style="background:#ff5c5c">untracked write</span></div>
         <div class="claim-text">src/cache.bin</div>

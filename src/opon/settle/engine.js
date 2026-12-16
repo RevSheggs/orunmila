@@ -348,7 +348,23 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     const r = fk(fwd(m.detail.root)).replace(/(.)\/+$/, '$1');
     if (m.says === 'exited') for (const f of followed) if (f.root === r && f.to === null) f.to = BigInt(m.mono_ns);
     if (m.says === 'started' && m.detail.watched_as !== 'project') followed.push({ root: r, folder: m.detail.watched_as === 'followed', from: BigInt(m.mono_ns), to: null });
+    rowBlind(m, r); // WB1
   }
+  // WB1 (step 1.1): the times the Sentinel's own rows say its watch of the project held no folder (`watchers` 0, the
+  // schema's "nothing there was being seen": a folder too broad to watch, or a watch that lost its folders), from that
+  // row to the next row that holds one, or its exited row. Inside the project, the Sentinel is down then, never a witness
+  // that saw nothing.
+  const blind = []; // { from, to | null }
+  const projectKey = () => (typeof root === 'string' && root ? fk(fwd(root)).replace(/(.)\/+$/, '$1') : null); // at a row's time: `ci` is set below
+  function rowBlind(m, r) {
+    if (projectKey() === null || r !== projectKey() || !Number.isInteger(m.detail.watchers)) return;
+    const at = BigInt(m.mono_ns);
+    const open = blind.find((b) => b.to === null);
+    if (m.detail.watchers === 0 && m.says !== 'exited') {
+      if (!open) blind.push({ from: at, to: null });
+    } else if (open) open.to = at;
+  }
+  const inBlind = (g) => blind.some((b) => b.from <= g.last && (b.to === null || b.to >= g.first));
   const inFollowed = (abs, t) => followed.some((f) => f.from <= t && (f.to === null || t <= f.to) && (f.folder ? path.posix.dirname(fk(abs)) === f.root : fk(abs) === f.root || fk(abs).startsWith(f.root + '/')));
   const inWatchedExtra = (p, t = null) => typeof p === 'string' && (watchExtra.some((x) => p === x || p.startsWith(x.endsWith('/') ? x : x + '/')) || (t !== null && inFollowed(p, t)));
   const due = []; // L1b: the paths of settled file changes due a fingerprint, in the order they settled
@@ -419,6 +435,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       if (g.target && g.target.outside && !inWatchedExtra(g.target.path, g.first)) return { status: 'out_of_scope', scope: 'outside_root' };
       // W2: a folder skipped by design that the rows say was followed, at this group's time, is watched.
       if (g.target && isIgnored(g.target.path, exclusions) && !(root && !g.target.outside && inFollowed(fwd(root).replace(/\/+$/, '') + '/' + g.target.path, g.first))) return { status: 'out_of_scope', scope: 'excluded' };
+      if (!(g.target && g.target.outside) && inBlind(g)) return { status: 'down' }; // WB1: the rows say the watch held nothing
     }
     if (gaps.some((x) => (x.who === 'both' || x.who === name) && x.from <= g.last && x.to >= g.first)) return { status: 'down' };
     return { status: 'saw_nothing' };
@@ -891,11 +908,11 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       rescannedPaths.clear();
       unknownPaths.clear();
     }
-    if (m.says === 'tick') return out;
     if (isWatchRow(m)) {
-      rowWatch(m); // W2: which folders beyond the project were watched, and when
+      rowWatch(m); // W2: which folders beyond the project were watched, and when; WB1: its heartbeat rows too
       return out; // W1 (fix round 3): the Sentinel's own watch rows move time, as ticks do, and are no event
     }
+    if (m.says === 'tick') return out;
     let key = keyOf(m);
     let target = m.target;
     let real = true;

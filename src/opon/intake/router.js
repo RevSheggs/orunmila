@@ -145,6 +145,7 @@ const { unifiedDiff } = require('../../reconcile/difftool');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { getAdapter } = require('../../capture/agents');
 const { createSentinels } = require('./sentinel');
+const { refusedRoot } = require('./root-guard');
 const { createTamperWatch } = require('./tamper');
 const { snapshot, baselineMap } = require('../net/baseline');
 const { createLive } = require('./live');
@@ -327,7 +328,8 @@ function createRouter(o) {
   function watchFor(s, initial = null) {
     if (!sentinels || s.watched) return;
     s.watched = true;
-    sentinels.watch(s.root, s.limit, initial); // SN1: `initial`, the Sentinel's first read made off the intake's thread
+    // WB1: a folder too broad to watch is never walked; its rows say the watch held nothing, and a gap says why (apply).
+    if (!s.refused) sentinels.watch(s.root, s.limit, initial); // SN1: `initial`, the Sentinel's first read made off the intake's thread
     s.extras = extrasFor(s.root); // Q12 (a)
     for (const x of s.extras) sentinels.watch(x, s.limit);
   }
@@ -427,6 +429,41 @@ function createRouter(o) {
     const text = redactText(JSON.stringify(payload === undefined ? null : payload) || '').text.slice(0, ERROR_TEXT);
     fs.appendFileSync(path.join(intakeDir, 'errors.jsonl'), JSON.stringify({ observed_at: clock().wall, reason, payload: text }) + '\n', { mode: 0o600 });
     return { ok: false, reason, results: [] };
+  }
+
+  /**
+   * WB1 (step 1.1, the watch budget): why a session's folder is too broad to walk (root-guard.js), or null. The folder
+   * comes from the payload, so it is judged before the Sentinel watches it, the baseline snapshots it, or the closeout
+   * rescans it: the file system's root, the user's home folder or one above it, Orunmila's record folder or one holding
+   * it, the temp folder itself, a system folder. `ci`: the folder's own case probe.
+   */
+  function refusalFor(root, ci) {
+    const real = (p) => {
+      try {
+        return fs.realpathSync(p);
+      } catch {
+        return p;
+      }
+    };
+    const tmp = os.tmpdir();
+    let native = root; // W-D10: on Windows, a folder given in its short 8.3 form is judged by its long form too
+    if (process.platform === 'win32') {
+      try {
+        native = fs.realpathSync.native(root);
+      } catch {
+        /* not there: judged as written */
+      }
+    }
+    return refusedRoot(root, { home: real(o.outsideHome || os.homedir()), tmp: [tmp, real(tmp)], orunmilaHome: real(home), platform: process.platform, env: process.env, caseInsensitive: ci, alsoAs: native !== root ? [native] : [] });
+  }
+
+  /** WB1: the gap that names a refused folder, once each time the session's watch begins. */
+  function nameRefusal(id, s) {
+    if (!s.refused || s.refusalNamed || (!sentinels && !o.baseline)) return;
+    s.refusalNamed = true;
+    const now = clock();
+    const lost = `changes on disk under ${s.root}: it is ${s.refused.words}, which the Sentinel does not watch, snapshot or rescan, because that would read every file under it and hold them in memory. This session's hooks are still recorded; a change on disk here is not seen live. Start the agent in a project folder to have both witnesses.`;
+    engine.receive(normalise(s, { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root: s.root }, cause_hint: null }), {});
   }
 
   /** K5 (LD208): what the closeout needs of a session: its baseline, exclusions and lag grace (from its header). */
@@ -596,7 +633,8 @@ function createRouter(o) {
     // K5b (LD210 (1)): swept before: never again; ended and not swept: a lag grace after this reopen.
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
-    return { log, root, ci: isCaseInsensitive(root), n: t.n, open: t.open, ended: t.ended, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
+    const ci = isCaseInsensitive(root);
+    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -606,6 +644,7 @@ function createRouter(o) {
     const entries = readEnvEntries(root).entries;
     const now = at;
     const ci = isCaseInsensitive(root);
+    const refused = refusalFor(root, ci); // WB1
     // Q42 (LD299, LD328): the extra folders this session's Sentinel watches, as an outside mark's path is written (the real
     // path, `/` separators), so replay reads a file there it saw no change to as saw_nothing; no field when there are none.
     const extras = sentinels ? extrasFor(root).map((x) => x.split(path.sep).join('/')).sort() : [];
@@ -629,7 +668,7 @@ function createRouter(o) {
       rules: Boolean(o.judge), // the judge's flag (BB6): the rules file's text in the header (Q34)
       tripwire: o.commandFacts === true ? tripwireNow() : null, // CF4 (LD385)
     });
-    return { root, entries, ci, header, at };
+    return { root, entries, ci, header, at, refused };
   }
 
   /**
@@ -639,9 +678,9 @@ function createRouter(o) {
   function start(id, p, prepared = null) {
     const dir = path.join(sessionsDir, sessionFolderName(id));
     if (!prepared && fs.existsSync(path.join(dir, 'raw.jsonl'))) return reopen(id, dir);
-    const { root, entries, ci, header, at: now } = prepared || freshHeader(id, p);
+    const { root, entries, ci, header, at: now, refused } = prepared || freshHeader(id, p);
     let baseline = null;
-    if (o.baseline) {
+    if (o.baseline && !refused) {
       // Station 4's baseline, at session start (brief v4 lines 385, 387): the same exclusions the header records.
       const b = prepared && prepared.baseline ? prepared.baseline : snapshot(root, { exclusions: header.config.exclusions, key: o.installKey, envValues: entries.map((e) => e.value) });
       header.baseline = { fingerprint: b.fingerprint };
@@ -653,7 +692,7 @@ function createRouter(o) {
     const baseMap = baseline === null ? null : baselineMap(baseline);
     if (live) lv = live.open(dir, log.header(), baseMap, log); // TE1's rest (LD285)
     const tamper = createTamperWatch({ header: { ...header, project_root: root }, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), clock });
-    return { log, root, ci, n: 0, open: false, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
+    return { log, root, ci, refused, n: 0, open: false, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
   }
 
   function normalise(s, m) {
@@ -732,6 +771,7 @@ function createRouter(o) {
     } catch {
       return null; // apply() writes why to the error log
     }
+    if (f.refused) return null; // WB1: no walk off the thread either; apply() starts it with no baseline
     const q = { f, queue: [] };
     starting.set(id, q);
     enqueue(q, p, from);
@@ -816,6 +856,7 @@ function createRouter(o) {
     const tp = CC.fields.transcriptPath(p);
     if (typeof tp === 'string' && tp) s.transcriptPath = tp; // CF5: the transcript the closeout reads
     watchFor(s);
+    nameRefusal(id, s); // WB1
     if (o.watchMemory === true && sentinels && memoryDir(s) && fs.existsSync(memoryDir(s))) follow(id, s, memoryDir(s), 'memory'); // W2
     // What was frozen at session start, fingerprinted again at every payload (B3, LD147).
     const tampered = s.tamper.check().map((m) => engine.receive(normalise(s, { ...m, session_id: id }), {}));

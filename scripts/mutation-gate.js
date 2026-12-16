@@ -1477,10 +1477,10 @@ const MUTANTS = [
     fails: ['N1a: every file under the root'] },
   // Slice N1b: the baseline beside the log, its fingerprint in the header, behind ORUNMILA_OPON_LIVE=1 (LD170).
   { id: 'N1b-1 the router never takes the baseline', file: 'src/opon/intake/router.js', test: 'test/baseline.js',
-    from: '    if (o.baseline) {', to: '    if (false) {',
+    from: '    if (o.baseline && !refused) {', to: '    if (false) {',
     fails: ['N1b: with the baseline on', 'N1b: verify says so', 'N1b: `orunmila intake run`'] },
   { id: 'N1b-2 the router always takes the baseline', file: 'src/opon/intake/router.js', test: 'test/baseline.js',
-    from: '    if (o.baseline) {', to: '    if (true) {',
+    from: '    if (o.baseline && !refused) {', to: '    if (true) {',
     fails: ['N1b: with the baseline off', 'N1b: `orunmila intake run`'] },
   { id: 'N1b-3 the intake never passes the flag', file: 'bin/orunmila.js', test: 'test/baseline.js',
     from: '      baseline: livePath.on,', to: '      baseline: false,',
@@ -3953,6 +3953,29 @@ const MUTANTS = [
   { id: 'HK6e-2 measure-laws does not say what it left out', file: 'scripts/measure-laws.js', test: 'test/laws.js',
     from: 'console.log(`${stats.not_gated_turns} turn(s) ended by an interrupt or an API error, which the live gate does not judge: not measured.\\n`);', to: "console.log('');",
     fails: ['S6e (H1, H2): scripts/measure-laws.js'] },
+  // WB1 (1.2.1, step 1.1 of the 2026-12-16 plan): a session folder too broad to watch is never walked, snapshotted or
+  // rescanned, and replay reads the Sentinel as down where its rows say the watch held nothing.
+  { id: 'WB1-1 the home folder is not refused', file: 'src/opon/intake/root-guard.js', test: 'test/watch-budget.js',
+    from: "    if (valid(home) && isSame(r, home)) return verdict('home');", to: '    if (false) return null;',
+    fails: ['WB1: the folders too broad'] }, // the home folder still holds itself: refused as above_home, so only the unit test tells
+  { id: 'WB1-2 the temp folder is not refused', file: 'src/opon/intake/root-guard.js', test: 'test/watch-budget.js',
+    from: "  for (const r of spellings) if (temps.some((t) => isSame(r, t))) return verdict('temp');", to: '',
+    fails: ['WB1: the folders too broad'] },
+  { id: "WB1-3 a folder holding Orunmila's records is not refused", file: 'src/opon/intake/root-guard.js', test: 'test/watch-budget.js',
+    from: "    if (valid(orunmilaHome) && (holds(r, orunmilaHome) || holds(orunmilaHome, r))) return verdict('records');", to: '',
+    fails: ['WB1: the folders too broad', "WB1: a session whose folder holds Orunmila's own record folder"] },
+  { id: 'WB1-4 a refused folder is watched anyway', file: 'src/opon/intake/router.js', test: 'test/watch-budget.js',
+    from: '    if (!s.refused) sentinels.watch(s.root, s.limit, initial);', to: '    sentinels.watch(s.root, s.limit, initial);',
+    fails: ["WB1: a session whose folder is the user's home folder", "WB1: a session whose folder holds Orunmila's own record folder"] },
+  { id: 'WB1-5 a refused folder is snapshotted anyway', file: 'src/opon/intake/router.js', test: 'test/watch-budget.js',
+    from: '    if (o.baseline && !refused) {', to: '    if (o.baseline) {',
+    fails: ["WB1: a session whose folder is the user's home folder"] },
+  { id: 'WB1-6 replay reads a watch that held nothing as a witness that saw nothing', file: 'src/opon/settle/engine.js', test: 'test/watch-budget.js',
+    from: "      if (!(g.target && g.target.outside) && inBlind(g)) return { status: 'down' };", to: '',
+    fails: ["WB1: a session whose folder is the user's home folder"] },
+  { id: 'WB1-7 the refusal is named in no gap', file: 'src/opon/intake/router.js', test: 'test/watch-budget.js',
+    from: '    nameRefusal(id, s); // WB1\n', to: '',
+    fails: ["WB1: a session whose folder is the user's home folder", "WB1: a session whose folder holds Orunmila's own record folder"] },
 ];
 
 function copyRepo(root) {

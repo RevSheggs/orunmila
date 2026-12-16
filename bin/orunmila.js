@@ -3056,9 +3056,9 @@ function leakCheck() {
  * LD132): one per machine, on a Unix socket in Orunmila's home. `run` serves in
  * the foreground (what a launch agent runs); `start` runs it detached and waits
  * up to 5 s for it to answer; `status` exits 0 when one answers, 1 when none
- * does; `stop` asks it to stop over its socket (TE2, LD283; SIGTERM after 2 s for an intake from before TE2) and
- * waits for it to go. A signal no one asked for is recorded as tampering and exits 1, so the launch agent restarts it.
- * Nothing sends to it yet: the hooks' sender is slice B2.
+ * does; `stop` asks it to stop over its socket with this run's stop token (TE2, LD283; D12, 1.2.1), sends SIGTERM
+ * only with --force, and waits for it to go. A stop by a signal is recorded as one, not as a stop with the token, and
+ * exits 1, so the launch agent restarts it.
  */
 /**
  * PM2c3 (LD334): what node runs for `intake run`: the starter and the current version's CLI, when `install` made them
@@ -3164,8 +3164,8 @@ async function cmdIntake() {
     const onStop = async (reason) => {
       if (stopping) return;
       stopping = true;
-      // SEC1 (LD415): the line `orunmila intake stop` sends is the line anything else running as this user can send, so
-      // a stop over the socket is a mark in every held session (router.stop, socket) and a note the next start names
+      // SEC1 (LD415): the line `orunmila intake stop` sends, with this run's stop token (D12), is one anything else running
+      // as this user can send too once it reads the token, so a stop over the socket is a mark in every held session (router.stop, socket) and a note the next start names
       // (prior-end.js); it still exits 0, so the launch agent and the keeper read it as a stop asked for (D-SEC1-b).
       const held = router.held().length;
       await server.stop(`stopped as asked: ${reason}`, { socket: true });
@@ -3279,7 +3279,7 @@ async function cmdIntake() {
   if (sub === 'keep') {
     // W2b (LD338): the intake kept running, as launchd's KeepAlive keeps the launch agent's: started (through the
     // starter when installed, so each start runs the current version), and started again after a failed exit (a crash,
-    // a stop no one asked for, a move onto an update); a stop asked for (exit 0) ends it. Another intake already
+    // a stop by a signal, a move onto an update); a stop asked for (exit 0) ends it. Another intake already
     // running (exit 3): tried again every 10 s, as the launch agent's ThrottleInterval.
     for (;;) {
       const r = require('child_process').spawnSync(process.execPath, intakeArgv(home, 'run'), { stdio: 'inherit', env: { ...process.env, ORUNMILA_KEPT: '1' }, windowsHide: true });
@@ -3340,8 +3340,8 @@ async function cmdIntake() {
     }
     // D12 (c), LD523: the stop carries this run's token, read from <home>/intake/stop.token; an intake refuses a stop
     // without it, and runs on. The answer is read: a refusal, or no answer, ends here; only --force sends SIGTERM, which
-    // the intake's record names as a stop no one asked for through this command (TE2). An intake from before 1.2.1 takes
-    // the stop without a token, as before.
+    // the intake's record names as a stop by a signal, not one with this run's token (TE2). An intake from before 1.2.1
+    // takes the stop without a token, as before.
     let token = null;
     try {
       token = fs.readFileSync(p.stopToken, 'utf8').trim() || null;
@@ -3823,8 +3823,10 @@ Both lenses
                                                   records nothing: a hook script that is not there, hooks that record to
                                                   another Orunmila home, a setting that switches hooks off, a sandbox or an
                                                   allowedHttpHookUrls list that drops the intake's HTTP hooks, or Claude
-                                                  Code sessions here that stopped reaching Orunmila; and when a held
-                                                  session's log was removed while the intake held it
+                                                  Code sessions here that stopped reaching Orunmila; a hook on an event
+                                                  this Claude Code version does not have, or the recorder on events it
+                                                  cannot record; and when a held session's log was removed while the
+                                                  intake held it
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
   orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole (the log guard's copy
@@ -3847,11 +3849,12 @@ Both lenses
                                                   a version not published by Orunmila's publisher (its npm provenance
                                                   names a GitHub Actions run of RevSheggs/orunmila) is refused undownloaded
   orunmila intake run|start|status|stop|keep      the intake server, one per machine (install --intake sends to it);
-                                                  keep runs it and starts it again after a crash
+                                                  keep runs it and starts it again after a failed exit (a crash, a stop
+                                                  by a signal)
   orunmila intake stop [--force]                  stop it, sending the stop token it wrote at its start (in its folder,
                                                   ~/.orunmila/intake); refused or unanswered: exit 1 and nothing more
                                                   sent, unless --force: then SIGTERM, which the record names as a stop
-                                                  no one asked for
+                                                  by a signal, not one with this run's token
   orunmila intake agent install|uninstall|status  keep the intake running at login: a launch agent on macOS, a script
                                                   in the Startup folder on Windows (it runs orunmila intake keep); none on Linux
   orunmila replay <session-folder> [--expect file] [--out file]

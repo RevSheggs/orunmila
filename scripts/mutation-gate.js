@@ -10099,6 +10099,12 @@ MUTANTS.push(
   {"id":"GW-5 the Glossary drops the refused stop","file":"src/render/trail-visual.js","test":"test/grid-sweep-121.js","from":"['Refused stop',","to":"['Stop',","fails":["GS121-4"]},
   {"id":"GW-6 the route to a proven session forgets the project folder","file":"src/render/html.js","test":"test/grid-sweep-121.js","from":"then orunmila intake start) with the agent started in a project folder","to":"then orunmila intake start)","fails":["GS121-4"]},
   {"id":"GW-7 1.2.1's upgrade steps skip install again","file":"CHANGELOG.md","test":"test/grid-sweep-121.js","from":"run `orunmila install` again in each project","to":"restart the intake in each project","fails":["GS121-6"]},
+  // The 1.2.1 final review (Fable, LD537): S1 in code, and the words GS121-7 holds.
+  {"id":"GX-7 a watch down part way reads proven again","file":"src/opon/watch/proof.js","test":"test/watch-proof.js","from":" : dropped ? 'held_nothing' : null;","to":" : null;","fails":["S1 (1.2.1 final review)"]},
+  {"id":"GW-8 the help names a forced stop as one no one asked for again","file":"bin/orunmila.js","test":"test/grid-sweep-121.js","from":"                                                  by a signal, not one with this run's token","to":"                                                  no one asked for","fails":["GS121-7"]},
+  {"id":"GW-9 the spec names a signal stop as one no one asked for again","file":"spec/mark.schema.json","test":"test/grid-sweep-121.js","from":"by a signal, not by a stop with the run's stop token (`orunmila intake stop --force` sends SIGTERM), with `signal`;","to":"by a signal that no one asked for, with `signal`;","fails":["GS121-7"]},
+  {"id":"GW-10 the flood gap promises a rescan with the live path off","file":"src/opon/intake/sentinel.js","test":"test/grid-sweep-121.js","from":" only when the live path is on (ORUNMILA_OPON_LIVE=1, or the judge on), and with it off nothing reads them again","to":"","fails":["GS121-7"]},
+  {"id":"GW-11 a socket stop before 1.2.1 is said to carry a token","file":"src/opon/intake/prior-end.js","test":"test/grid-sweep-121.js","from":"; before 1.2.1 with no token)","to":")","fails":["GS121-7"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

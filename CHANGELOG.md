@@ -55,7 +55,7 @@ that names a system says what was run there.
 - **`orunmila intake stop` reads the intake's answer, and sends a signal only with `--force`** (D12). A refusal, or no
   answer within 2 s, ends with exit 1 and nothing more sent. Before, it sent SIGTERM itself when the intake did not
   stop in time. `--force` sends SIGTERM, which the record names as a stop by a signal; under the launch agent, launchd
-  then starts the intake again, as after any stop by a signal.
+  then starts the intake again (read from its settings, not run), as after any stop by a signal.
 - **A resumed session is recorded as its own again** (D12). A resumed session (`claude --resume`) posts from a new
   process, and Orunmila pins a session to the process that first posted for it. Before, every one of its payloads was
   recorded as tampered (R17, a Violation). Now, when the pinned process is gone (not running, or running another
@@ -125,7 +125,7 @@ that names a system says what was run there.
   - Codex's `allow_managed_hooks_only = true` in its requirements file (`/etc/codex/requirements.toml` on macOS and
     Linux, `%ProgramData%\OpenAI\Codex\requirements.toml` on Windows): Codex then ignores user, project and session
     hooks. The paths are from Codex's source; Codex was not run. Not read: the Windows registry value that can name
-    another file, and macOS's managed preferences.
+    another file, macOS's managed preferences, and a cloud bundle.
   - For Claude Code, macOS's managed preferences, Windows' registry policy and `--settings` are not read, so a switch
     set there is not named.
 - **Claude Code's `allowedHttpHookUrls` is read** (step 1.7). Where it is set and no pattern matches the intake's URL,
@@ -147,7 +147,7 @@ that names a system says what was run there.
 2. Restart the intake: `orunmila intake stop`, then `orunmila intake start`. A 1.2.0 `orunmila intake stop` (an older
    copy a script still runs) sends no token: a 1.2.1 intake refuses its stop, and that command then sends SIGTERM, which
    the record names as a stop by a signal (on macOS the launch agent then starts the intake again; on Linux nothing
-   does, so start it, and `orunmila intake keep` keeps it running).
+   does, so start it, and `orunmila intake keep` keeps it running; both read from the code, not run).
 3. A script that stopped the intake with its own line on the socket must send the token in
    `~/.orunmila/intake/stop.token` (`{"op":"stop","token":"..."}`), or call `orunmila intake stop`.
 
@@ -173,10 +173,13 @@ that names a system says what was run there.
 - **On Windows, a stop of the intake by Ctrl+Break is in the record** (D12). The intake handles SIGBREAK there, and its
   mark named a signal the record format did not allow, so the mark went to the session's quarantine log instead. The
   format now takes `SIGBREAK`. (Checked against the 1.2.0 format on macOS; not run on Windows.)
-- **`orunmila trail --json --marks` says what the odù says of a Glove write the Sentinel did not record.** Where the
-  session's watch rows say the watch held no folder, or a gap covers the write, the Sentinel reads `down`; in a folder
-  skipped by design (unless a row shows it followed then), `out_of_scope`. Before, both read `saw_nothing`, as if the
-  Sentinel had watched there and seen nothing.
+- **`orunmila trail --json --marks` says what the odù says of a Glove write the Sentinel did not record,** in most
+  cases. Where the session's watch rows say the watch held no folder, or a gap with a start and an end covers the write,
+  the Sentinel reads `down`; in a folder skipped by design (unless a row shows it followed then), `out_of_scope`.
+  Before, both read `saw_nothing`, as if the Sentinel had watched there and seen nothing. Two cases still differ (not
+  fixed): a gap at one instant (a flood or text-budget gap) between a call's start and its write, and watch rows that
+  name the project folder in another case on a file system that ignores case. There `trail --json --marks` reads
+  `saw_nothing` where the odù reads `down`.
 - **Replay reads the Sentinel as down where its watch rows say the watch held nothing** (`watchers: 0`, as the schema
   defines it). Before, an agent's edit there read as one the Sentinel saw nothing of, with an
   `unconfirmed_by_filesystem` conflict.

@@ -294,7 +294,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
         const prev = w.pending.get(abs);
         if (!prev && w.pending.size >= maxPending) {
           // T32 (test 32, LD374): flooded past its limit, the Sentinel drops what comes after it, and says so once per flood.
-          if (!w.dropping) gap(root, `changes under ${root}: more than ${maxPending} paths were waiting at once, so the Sentinel dropped the rest of this flood and did not record them live; the closeout's rescan reads the folder again`, at);
+          if (!w.dropping) gap(root, `changes under ${root}: more than ${maxPending} paths were waiting at once, so the Sentinel dropped the rest of this flood and did not record them live; the closeout's rescan reads the folder again only when the live path is on (ORUNMILA_OPON_LIVE=1, or the judge on), and with it off nothing reads them again`, at);
           w.dropping = true;
           return;
         }

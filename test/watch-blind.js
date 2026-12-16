@@ -14,7 +14,8 @@
  * watch held 331 folders, so the proof read the time as watched.
  *
  * The loss is made here on every OS by a watch that drops what it reports in its first `DEAD_MS` (as a new macOS watch
- * did); BW1-0 shows the loss is real with the fix off, so the other tests' passes are the fix's.
+ * did); BW1-0 shows the loss is real with the fix off, so the other tests' passes are the fix's. On Windows a folder's
+ * watch also reports a change inside a folder under it, which heals the loss there; the stand-in drops that report (W121).
  *
  *   BW1-0  control: with no settle walk and no sweep, a folder made in the dead time is never watched
  *   BW1-1  the settle walk: the new folder is walked again once its watch has had time; the folder made in the dead
@@ -68,18 +69,35 @@ async function waitFor(cond, ms = 4000) {
 
 const DEAD_MS = 600;
 const realWatch = fs.watch;
+/**
+ * W121 (the 1.2.1 CI run on Windows; Fable's cold check of 86b6926): on Windows a folder's watch also reports a change of
+ * a folder under it when an entry is made inside that one, so the walker walks it again and the loss heals by itself;
+ * macOS and Linux send no such report. Every watch here drops it, so the loss is made the same way on every OS.
+ */
+function plainWatch(p, opts, cb) {
+  return realWatch.call(fs, p, opts, (ev, f) => {
+    if (ev === 'change' && f) {
+      try {
+        if (fs.statSync(path.join(String(p), String(f))).isDirectory()) return;
+      } catch {
+        /* gone: reported as it came */
+      }
+    }
+    cb(ev, f);
+  });
+}
 /** Every watch begun from now drops what it reports in its first DEAD_MS, as a new macOS watch did (NF65). */
 function deadStart() {
   fs.watch = function watch(p, opts, cb) {
     const born = Date.now();
-    return realWatch.call(fs, p, opts, (ev, f) => {
+    return plainWatch(p, opts, (ev, f) => {
       if (Date.now() - born < DEAD_MS) return;
       cb(ev, f);
     });
   };
 }
 const liveStart = () => {
-  fs.watch = realWatch;
+  fs.watch = plainWatch;
 };
 
 /** A walker on a new root, live (a probe seen), with what it reports gathered. */
@@ -108,6 +126,7 @@ async function blindFolder({ root, walker }) {
 }
 
 async function main() {
+  liveStart(); // W121: the stand-in watch from the first walker on
   // BW1-0: the control. With the settle walk and the sweep off, the loss is real.
   {
     const t = await setUp({ settleMs: 0, sweepMs: 0 });

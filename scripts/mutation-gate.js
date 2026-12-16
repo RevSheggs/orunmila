@@ -4432,6 +4432,9 @@ const MUTANTS = [
   { id: "I6-17 no Claude Code folder says nothing", file: 'bin/orunmila.js', test: 'test/status-hooks.js',
     from: "    console.log(`  Claude Code's sessions for this folder: none found in ${dir}`);", to: '',
     fails: ["item 6: in a folder with Orunmila's hooks"] },
+  { id: 'W121-1 a root no longer there is read as given, not through its nearest folder', file: 'bin/orunmila.js', test: 'test/status-hooks.js',
+    from: '      return up === p ? path.resolve(p) : path.join(real(up), path.basename(p));', to: '      return path.resolve(p);',
+    fails: ["item 6: in a folder with Orunmila's hooks"] },
   // Item 2 of the 10 Dec list (step 1.7, LD528): under Claude Code's sandbox the intake's hooks go by the command sender;
   // status names HTTP hooks the sandbox drops; a session that ends with no prompt while the agent replied gets a gap.
   { id: 'I2-1 the managed drop-in folder is not read', file: 'src/capture/claude-code/settings-scopes.js', test: 'test/settings-scopes.js',

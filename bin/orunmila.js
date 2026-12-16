@@ -193,11 +193,14 @@ function holdsOurHook(settings) {
  */
 function sayFolderRecord(ls, eventIds) {
   const home = orunmilaHome();
+  // W121 (the 1.2.1 CI run on Windows): a root no longer there is read through its nearest folder that is, so one recorded
+  // through a link or a short name (macOS's /var, Windows' RUNNER~1) still compares with this folder's real path.
   const real = (p) => {
     try {
       return fs.realpathSync.native(p);
     } catch {
-      return path.resolve(p);
+      const up = path.dirname(p);
+      return up === p ? path.resolve(p) : path.join(real(up), path.basename(p));
     }
   };
   const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);

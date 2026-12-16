@@ -40,7 +40,8 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 function managedFiles(platform, managedRoot) {
   const dir = managedRoot || MANAGED[platform] || MANAGED.linux;
-  const join = platform === 'win32' && !managedRoot ? path.win32.join : path.join;
+  // W121 (the 1.2.1 CI run on Windows): each platform's managed folder joined by its own rules, whatever the host's.
+  const join = managedRoot ? path.join : platform === 'win32' ? path.win32.join : path.posix.join;
   const files = [join(dir, 'managed-settings.json')];
   let names = [];
   try {

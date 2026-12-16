@@ -412,6 +412,13 @@ it("item 2: under Claude Code's sandbox (any settings file the folder loads, by 
     put(local, { sandbox: { enabled: true } });
     const r = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    if (process.platform === 'win32') {
+      // W121 (the 1.2.1 CI run on Windows): native Windows has no Bash sandbox (sandboxOf; Claude Code's sandboxing page),
+      // so the HTTP hooks stay, and nothing is said of the sandbox.
+      for (const ev of INTAKE_HTTP) assert.strictEqual(read(m).hooks[ev][0].hooks[0].type, 'http', ev);
+      assert.ok(r.stdout.includes('  HTTP hooks to http://127.0.0.1:47390/hook for') && !r.stdout.includes("Claude Code's sandbox"), r.stdout);
+      return;
+    }
     const s = read(m);
     assert.deepStrictEqual(Object.keys(s.hooks), [...INTAKE_COMMAND, ...INTAKE_HTTP, 'StopFailure', 'Interrupt'], 'the same events, in the same order');
     for (const ev of Object.keys(s.hooks)) assert.deepStrictEqual(s.hooks[ev], [{ matcher: '*', hooks: [{ type: 'command', command: m.senderCmd }] }], ev);
@@ -450,6 +457,12 @@ it("item 2 (status): the intake's HTTP hooks where Claude Code's sandbox drops t
     s.sandbox = { enabled: true };
     fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
     const r = status(m, '2.1.336');
+    if (process.platform === 'win32') {
+      // W121: no Bash sandbox on native Windows: nothing is named, and status exits 0.
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      assert.ok(!r.stdout.includes("Claude Code's sandbox"), r.stdout);
+      return;
+    }
     assert.strictEqual(r.status, 1, r.stdout + r.stderr);
     assert.ok(
       r.stdout.includes(`  \x1b[31mClaude Code's sandbox is on here (sandbox.enabled in ${m.settings}), and it drops the intake's HTTP hooks in ${m.settings}\x1b[0m, with nothing said: 127.0.0.1:47390 is not in sandbox.network.allowedDomains, so no prompt, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "127.0.0.1:47390" to sandbox.network.allowedDomains.\n`),
@@ -570,6 +583,11 @@ it("1.7d: install --intake where allowedHttpHookUrls lets no HTTP hook to the in
     put(local, { sandbox: { enabled: true } });
     const both = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
     assert.strictEqual(read(m).hooks.Stop[0].hooks[0].command, m.senderCmd);
+    if (process.platform === 'win32') {
+      // W121: native Windows has no Bash sandbox, so the list's reason is the only one.
+      assert.ok(both.stdout.includes(URL_DROP(user)), both.stdout);
+      return;
+    }
     assert.ok(
       both.stdout.includes(`  No HTTP hook: Claude Code's sandbox is on here (sandbox.enabled in ${local}), and it drops an HTTP hook to a host its sandbox.network.allowedDomains does not list, with nothing said (checked with Claude Code 2.1.341); and allowedHttpHookUrls (in ${user}) has no pattern that matches http://127.0.0.1:47390/hook, and Claude Code drops an HTTP hook whose whole URL matches none, with nothing said (checked with Claude Code 2.1.341). So every event goes by the command sender, which runs outside the sandbox. It records the same, but no session is pinned to the claude process, so a payload another program sends for a session is not told apart.\n  To keep the HTTP hooks: add "127.0.0.1:47390" to sandbox.network.allowedDomains (the agent's sandboxed commands can then reach the intake's port too), and "http://127.0.0.1:47390/hook" to allowedHttpHookUrls, then run orunmila install --intake again. Orunmila never changes your settings.\n`),
       both.stdout,

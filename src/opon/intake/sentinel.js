@@ -224,6 +224,22 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return w && w.blind ? w.blindLost : null;
   }
 
+  /** The words of the gap for a part of root the walker could not watch or read (N2). */
+  const attachLost = (root, err) => `the Sentinel's watch of part of ${root}: ${err.message}; changes there are not recorded live`;
+
+  /**
+   * BW1e (Fable's final review of the 1.2.1 fix round, F2): the words of every gap a session that joins root's watch now
+   * is told, as the sessions watching then were: the stopped watch's (F5), else one for each folder the walker cannot
+   * watch now (it names such a folder once, to the sessions watching then). None when root is not watched.
+   */
+  function joinWords(root) {
+    const w = watched.get(root);
+    if (!w) return [];
+    const blind = blindWords(root);
+    if (blind) return [blind];
+    return w.walker.unwatchable().map((err) => attachLost(root, err));
+  }
+
   function gap(root, lost, at) {
     const now = at || clock();
     emit(root, { schema_version: 1, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root }, cause_hint: null }, []);
@@ -330,7 +346,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
         }, debounceMs);
         w.pending.set(abs, { timer, at });
       },
-      onError: (err) => gap(root, `the Sentinel's watch of part of ${root}: ${err.message}; changes there are not recorded live`),
+      onError: (err) => gap(root, attachLost(root, err)),
     });
     const listed = w.walker.start();
     for (const f of w.blind ? [] : listed) {
@@ -484,7 +500,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary, blindWords, sweepMs };
+  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

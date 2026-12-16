@@ -59,6 +59,9 @@
  * its birth time; a watch that fails while live is dropped, so the next sweep
  * watches the folder again and names it; the first window opens before the
  * first walk.
+ * BW1e (Fable's final review of the 1.2.1 fix round): a watch that succeeds forgets the error named for its folder, so
+ * one that fails again later is named again; unwatchable() gives the error named for each folder it cannot watch now
+ * (one there and not held), so a caller can tell a listener that comes later.
  */
 
 const fs = require('fs');
@@ -79,7 +82,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   let lastSweep = null; // BW1: when the sweep before (or the start) ran, ms
   let attached = 0; // BW1: watches begun, so a settle walk knows it found a folder
   let sweeping = null; // BW1c: a timed sweep under way: { stack, found, at, done: [resolve...] }
-  const failed = new Map(); // BW1d (C1): absDir -> the attach error named for it, so the sweep's retries name it once
+  const failed = new Map(); // BW1d (C1): absDir -> { code, error } named for it, so the sweep's retries name it once
   const limitOf = (x) => (typeof x === 'function' ? x() : x);
   function over(kind, limit) {
     if (exceeded) return;
@@ -167,6 +170,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       if (onWatcherCount) onWatcherCount(watchers.size);
     });
     watchers.set(absDir, entry);
+    failed.delete(absDir); // BW1e (F3): watched now, so a later failure is named again
     attached++;
     watcher.on('close', () => {
       if (watchers.get(absDir) !== entry) return;
@@ -273,23 +277,33 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   /** BW1d (C1): name a folder's attach error once: the sweep tries each folder it does not hold every minute. */
   function failOnce(absDir, err) {
     const code = (err && (err.code || err.message)) || 'error';
-    if (failed.get(absDir) === code) return;
-    failed.set(absDir, code);
-    reportAttachError(absDir, err);
+    const had = failed.get(absDir);
+    if (had && had.code === code) return;
+    failed.set(absDir, { code, error: reportAttachError(absDir, err) });
   }
 
+  /**
+   * BW1e (F2): the error named for each folder the walker cannot watch now, oldest first: one still there (a watch that
+   * succeeds forgets its folder's error, in attach).
+   */
+  function unwatchable() {
+    const out = [];
+    for (const [dir, f] of failed) if (fs.existsSync(dir)) out.push(f.error);
+    return out;
+  }
+
+  /** The error named for absDir, given to onError, and returned (BW1e). */
   function reportAttachError(absDir, err) {
-    if (err && err.code === 'ENOSPC') {
-      onError(
-        new Error(
-          `fs-sentinel: inotify watch limit hit attaching to ${absDir}. ` +
-            'Raise it with: echo fs.inotify.max_user_watches=524288 | ' +
-            'sudo tee -a /etc/sysctl.conf && sudo sysctl -p'
-        )
-      );
-    } else {
-      onError(new Error(`fs-sentinel: cannot watch ${absDir}: ${err && err.message}`));
-    }
+    const e =
+      err && err.code === 'ENOSPC'
+        ? new Error(
+            `fs-sentinel: inotify watch limit hit attaching to ${absDir}. ` +
+              'Raise it with: echo fs.inotify.max_user_watches=524288 | ' +
+              'sudo tee -a /etc/sysctl.conf && sudo sysctl -p'
+          )
+        : new Error(`fs-sentinel: cannot watch ${absDir}: ${err && err.message}`);
+    onError(e);
+    return e;
   }
 
   // Something changed at `abs`. If it's a (new) directory, start watching it and
@@ -427,7 +441,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     return watchers.size;
   }
 
-  return { start, walk, attach, close, watcherCount, sweep, sweepSoon };
+  return { start, walk, attach, close, watcherCount, sweep, sweepSoon, unwatchable };
 }
 
 module.exports = { createWalker, SETTLE_MS, SETTLE_ROUNDS, SWEEP_MS, SWEEP_SLICE };

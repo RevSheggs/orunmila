@@ -1117,8 +1117,10 @@ const MUTANTS = [
   { id: "B1d-3 a .env file's diff kept", file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
     from: 'if (onRedactionList(abs)) return f;', to: 'void 0;',
     fails: ['test 54, mark side'] },
+  // RF1 (round 3): snap() reads a file whole only within the limit since 5e8c955, so the length check after it never
+  // fires and its fault survived; the fault now sits on the check that does fire, held here by the router's test 62.
   { id: 'B1d-4 the diff size limit ignored', file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
-    from: "if (before.length > limit || after.length > limit) return { ...f, noDiff: 'too_large' };", to: 'void limit;',
+    from: "if (pre.big || post.big) return { ...f, noDiff: 'too_large' };", to: 'void pre;',
     fails: ['test 62, mark side'] },
   { id: 'B1d-5 a lost diff left silent', file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
     from: 'if (file && file.diffLost) {', to: 'if (false) {',
@@ -2586,7 +2588,7 @@ const MUTANTS = [
     fails: ["BB7: the footer's verdict line"] },
   // BB8: the session report.
   { id: 'BB8-1 a finding does not name the witnesses', file: 'src/babalawo/report/index.js', test: 'test/report.js',
-    from: 'sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq)}`', to: 'sentence: `${ruleWords(v, o, bySeq)}.`',
+    from: 'sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, sentinelGap(v, o, bySeq))}`', to: 'sentence: `${ruleWords(v, o, bySeq)}.`',
     fails: ['tests 67 and 74'] },
   { id: 'BB8-2 silent changes are not grouped', file: 'src/babalawo/report/index.js', test: 'test/report.js',
     from: "    if (v.rule === 'R2') {", to: '    if (false) {',
@@ -10068,7 +10070,7 @@ MUTANTS.push(
   {"id":"FB-F7-1 a spool note whose time cannot be read waits for ever again","file":"src/opon/intake/spool.js","test":"test/spool.js","from":"!(now - Date.parse(notes[notes.length - 1].at) <= holdMs)","to":"now - Date.parse(notes[notes.length - 1].at) > holdMs","fails":["F7"]},
   {"id":"FB-F4-1 the closeout rescans a refused folder that has a baseline again","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"    if (s.baseMap && !s.refused) {","to":"    if (s.baseMap) {","fails":["F4 (Fable"]},
   {"id":"FB-F4-2 the closeout walks a refused folder off the thread again","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"if (!s.baseMap || s.refused) return sweepClose(id, s, ctx, undefined);","to":"if (!s.baseMap) return sweepClose(id, s, ctx, undefined);","fails":["F4 (Fable"]},
-  {"id":"FB-F5-1 a session joining a stopped watch keeps no gap to name","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"      if (was) joined.push({ lost: was, root });","to":"","fails":["F5 (Fable"]},
+  {"id":"FB-F5-1 a session joining a stopped watch keeps no gap to name","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"      for (const lost of was) joined.push({ lost, root });","to":"","fails":["F5 (Fable"]},
   {"id":"FB-F5-2 the joined gap is never written","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"    nameJoinedBlind(id, s); // F5","to":"    // F5","fails":["F5 (Fable"]},
   {"id":"FB-F5-3 the joined gap is written at every payload","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"    const gaps = s.joinedBlind;\n    s.joinedBlind = null;","to":"    const gaps = s.joinedBlind;","fails":["F5 (Fable"]},
   {"id":"FB-F5-4 the Sentinel never says a watch has stopped","file":"src/opon/intake/sentinel.js","test":"test/watch-budget.js","from":"    return w && w.blind ? w.blindLost : null;","to":"    return null;","fails":["F5 (Fable"]},
@@ -10118,12 +10120,18 @@ MUTANTS.push(
   {"id":"BX-10 a timed sweep runs in one slice, holding the process","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"        sweepSome(s, sweepSlice);","to":"        sweepSome(s, Infinity);","fails":["BW1-6"]},
   {"id":"GX-8 an old row that held nothing marks a later session down again","file":"src/opon/watch/proof.js","test":"test/watch-proof.js","from":"!pt.holds && meets(s, i)","to":"!pt.holds","fails":["S1b"]},
   // The 1.2.1 delta sweep and Fable's cold check of 86b6926 (LD542): C1-C4, the stalled slice, and R9's words for a Sentinel gap.
-  {"id":"BX-11 a folder that cannot be watched is named at every sweep","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    if (failed.get(absDir) === code) return;\n","to":"","fails":["BW1-7 "]},
+  {"id":"BX-11 a folder that cannot be watched is named at every sweep","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    if (had && had.code === code) return;\n","to":"","fails":["BW1-7 "]},
   {"id":"BX-12 the sweep re-watches a held folder whose birth time reads differently","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      if (!heldNow(dir) && attach(dir)) {","to":"      if (attach(dir)) {","fails":["BW1-8 "]},
   {"id":"BX-13 a watch that fails while live stays counted as held","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      reportAttachError(absDir, err);\n      if (watchers.get(absDir) !== entry) return;","to":"      reportAttachError(absDir, err);\n      return;","fails":["BW1-9 "]},
   {"id":"BX-14 the first window opens after the first walk","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    lastSweep = Date.now(); // BW1: the first sweep's window opens at the start, before the first walk (BW1d, C4)\n    const files = walk(root);","to":"    const files = walk(root);\n    lastSweep = Date.now();","fails":["BW1-10 "]},
   {"id":"BX-15 a timed sweep's next slice waits for another wake","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"          setImmediate(step); // BW1d","to":"          setImmediate(step).unref(); // BW1d","fails":["BW1-11 "]},
   {"id":"RX-1 a Sentinel gap reads as process lost events again","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"      if (d.root && d.lost) return `The Sentinel's record is missing ${d.lost}`;\n","to":"","fails":["BW1d "]},
+  // Fable's final review of 6f31007 (LD543): F2, F3, F4.
+  {"id":"BX-16 a watch that succeeds keeps the error named for its folder","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    failed.delete(absDir); // BW1e (F3): watched now, so a later failure is named again\n","to":"","fails":["BW1-12 "]},
+  {"id":"BX-17 a removed folder is still listed as one the watch cannot take","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    for (const [dir, f] of failed) if (fs.existsSync(dir)) out.push(f.error);","to":"    for (const [, f] of failed) out.push(f.error);","fails":["BW1-12 "]},
+  {"id":"BX-18 a session that joins is not told of a folder the watch cannot take","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"    return w.walker.unwatchable().map((err) => attachLost(root, err));","to":"    return [];","fails":["BW1-13 "]},
+  {"id":"BX-19 the router tells a joining session nothing","file":"src/opon/intake/router.js","test":"test/watch-blind.js","from":"      for (const lost of was) joined.push({ lost, root });","to":"","fails":["BW1-13 "]},
+  {"id":"RX-2 a Sentinel's gap reads 'the Sentinel had nothing to see' again","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"${witnessWords(v.witness_status, bySeq, sentinelGap(v, o, bySeq))}","to":"${witnessWords(v.witness_status, bySeq)}","fails":["BW1e "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

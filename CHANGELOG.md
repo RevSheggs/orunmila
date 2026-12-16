@@ -171,10 +171,11 @@ that names a system says what was run there.
   - The standalone Sentinel (`watch-fs`, the hooks' route) names the folder in its own output only, since the event
     log has no row for it yet; its watch rows still read that window as watched.
   - A folder the watch cannot take (no permission; on Linux, no inotify watch left) is named once, not again at every
-    sweep. A watch that fails while live is dropped, so it is not counted as held, and the next sweep watches the folder
-    again and names it. The sweep knows a folder it holds by device and inode, never its birth time (on Linux without
-    statx that reads as the folder's last change). The first sweep's window opens when the watch starts, before its
-    first walk.
+    sweep, and again if it is watched later and then fails again. The intake's Sentinel tells a session that starts
+    later on the same folder too. A watch that fails while live is dropped, so it is not counted as held, and the next
+    sweep watches the folder again and names it. The sweep knows a folder it holds by device and inode, never its birth
+    time (on Linux without statx that reads as the folder's last change). The first sweep's window opens when the watch
+    starts, before its first walk.
 - **A file over the diff size limit is read in chunks and never held whole** (WB4), by the intake's Sentinel and by
   the intake when it takes a hook's mark. Its fingerprint is the same as before, and its mark still says `too_large`.
   The Stain Map's own hooks still read a file whole to diff it, as before. The standalone Sentinel (`orunmila watch`,

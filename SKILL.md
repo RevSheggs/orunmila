@@ -254,6 +254,11 @@ engine stops enforcing, it never stops the agent.
   project only if the user chose it, through the intake (`orunmila install
   --with-watch-memory`, `--with-follow-outside`); the report names each outside
   folder the agent wrote in, watched or not.
+- The intake's Sentinel does not watch a folder too broad to watch (your home
+  folder or one above it, the file system's root, the temporary folder itself, a
+  system folder, or Orunmila's records folder), nor one past its watch budget
+  (25,000 folders or 250,000 files unless raised): a gap in the record says so,
+  and an edit there reads the Sentinel as down.
 - **No AI model and no internet call does Orunmila's work.** An AI pass over
   semantic claims is not part of the free version; only updates of Orunmila
   itself may reach the internet.

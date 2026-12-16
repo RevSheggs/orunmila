@@ -327,6 +327,11 @@ function renderFindings(findings, { blocking }) {
     if (ev.failed_commands && ev.failed_commands.length) {
       lines.push(`  commands that did not exit zero: ${ev.failed_commands.slice(0, 3).join(' | ')}`);
     }
+    // 1.5 (D2b, LD513): set only when a run was blocked, so every other finding reads as before.
+    if (ev.sandbox_blocked_commands && ev.sandbox_blocked_commands.length) {
+      lines.push(`  commands blocked by the sandbox while they ran: ${ev.sandbox_blocked_commands.slice(0, 3).join(' | ')}`);
+      lines.push('  a blocked run proves no pass, whatever it exited: rerun it where nothing it needs is blocked.');
+    }
     // Only strict proof sets this field, so with its switch off the text is unchanged.
     if (ev.test_runs && ev.test_runs.length) {
       lines.push(`  test runs that prove no pass: ${ev.test_runs.slice(0, 3).join(' | ')}`);
@@ -501,7 +506,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
         // The lexical laws and strict proof read commands: the turn's, from its marks.
         turnEvents = t.marks
           .filter((m) => m.source === 'hook' && m.says === 'exited' && m.target && m.target.kind === 'command')
-          .map((m) => ({ type: 'command_run', command: String(m.target.text || ''), exit_code: Number.isInteger(m.detail && m.detail.exit_code) ? m.detail.exit_code : null, failed: (m.detail || {}).exit_status === 'fail', stdout_excerpt: String((m.detail || {}).output_excerpt || '') }));
+          .map((m) => ({ type: 'command_run', command: String(m.target.text || ''), exit_code: Number.isInteger(m.detail && m.detail.exit_code) ? m.detail.exit_code : null, failed: (m.detail || {}).exit_status === 'fail', stdout_excerpt: String((m.detail || {}).output_excerpt || ''), ...((m.detail || {}).exit_status === 'blocked' ? { sandbox_blocked: true } : {}) }));
         if (strictProofEnabled()) proofEvents = require('../opon/gate/receipts').proofEventsFromMarks(t.marks);
       }
     }

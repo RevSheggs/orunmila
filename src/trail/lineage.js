@@ -128,6 +128,8 @@ function lineageForTurn(turnEvents) {
     // AS4b: a write whose before-state capture could not tell (Antigravity) says so wherever its lines are counted.
     if (e.before_unknown === true) trailEntry.before_unknown = true;
     if (typeof e.exit_code === 'number') trailEntry.exit_code = e.exit_code;
+    // 1.5 (D2b, LD513): the agent's sandbox blocked something while the command ran; only then, so other entries are as before.
+    if (e.sandbox_blocked === true) trailEntry.sandbox_blocked = true;
     // Who actually made the touch: a sub-agent (Task/sidechain) when present,
     // else the main thread. Absent on main-thread events, so they read clean.
     if (e.sub_agent_id) {

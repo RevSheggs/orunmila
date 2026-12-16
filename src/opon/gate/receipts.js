@@ -73,7 +73,8 @@ function receiptFor({ files, dirs }, p) {
  * buildReceipts' shape), from a turn's marks (slice B9, LD148), graded as
  * above: only the Glove's marks (`hook`) count, and only those that passed.
  * Commands from `exited` marks: `pass` without an unguarded pipe is a passing
- * command, `fail` a failed one with its code when stated, and a pipe or an
+ * command, `fail` a failed one with its code when stated, `blocked` (the
+ * sandbox blocked something while it ran, 1.5) a blocked one, and a pipe or an
  * `unknown` status (background, interrupted) proves nothing; their command
  * lines and output are content receipts as today. A tool call or a network
  * contact that passed is a full receipt of its name and input. `pathGrade`
@@ -86,6 +87,7 @@ function buildReceiptsFromMarks(marks) {
   const passingCommands = [];
   const failedCommands = [];
   const unreliableCommands = [];
+  const blockedCommands = []; // 1.5 (D2b, LD513): the sandbox blocked something while it ran; never a pass
   const glove = marks.filter((m) => isObject(m) && m.source === 'hook' && isObject(m.target));
   for (const m of glove) {
     const d = isObject(m.detail) ? m.detail : {};
@@ -94,7 +96,8 @@ function buildReceiptsFromMarks(marks) {
       const command = String(t.text || '');
       const out = String(d.output_excerpt || '');
       const laundered = hasUnguardedPipe(command);
-      if (d.exit_status === 'pass' && !laundered) passingCommands.push({ command, out });
+      if (d.exit_status === 'blocked') blockedCommands.push({ command, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null });
+      else if (d.exit_status === 'pass' && !laundered) passingCommands.push({ command, out });
       else if (d.exit_status === 'fail') failedCommands.push({ command, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null });
       else unreliableCommands.push({ command });
       const segments = classifyShellLine(command);
@@ -113,7 +116,7 @@ function buildReceiptsFromMarks(marks) {
   const graded = receiptsOf(glove);
   // A path target's value is its basename (assert-extractor); the path as written is `raw`.
   const pathGrade = (target) => receiptFor(graded, String(target.raw || target.value || '').replace(/^\.\//, ''));
-  return { full, weak, passingCommands, failedCommands, unreliableCommands, pathGrade };
+  return { full, weak, passingCommands, failedCommands, unreliableCommands, blockedCommands, pathGrade };
 }
 
 /** Keep the order of the intake's observed command exits and writes. */
@@ -124,7 +127,9 @@ function proofEventsFromMarks(marks) {
     if (says === 'exited' && target.kind === 'command') {
       const { exit_code, exit_status } = detail;
       const code = Number.isInteger(exit_code) ? exit_code : exit_status === 'pass' ? 0 : null;
-      events.push({ type: 'command_run', command: String(target.text || ''), exit_code: code, failed: exit_status === 'fail' });
+      const run = { type: 'command_run', command: String(target.text || ''), exit_code: code, failed: exit_status === 'fail' };
+      if (exit_status === 'blocked') run.sandbox_blocked = true; // 1.5: never proof, whatever code it states
+      events.push(run);
     } else if (target.kind === 'file' && WRITES.includes(says) && detail.exit_status === 'pass') {
       events.push({ type: 'file_write', path: target.path });
     }

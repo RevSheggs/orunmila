@@ -402,9 +402,9 @@
           "minLength": 1
         },
         "exit_status": {
-          "description": "`pass`, `fail` or `unknown`. Every outcome mark carries it.",
-          "$comment": "brief v3 lines 240, 258",
-          "enum": ["pass", "fail", "unknown"]
+          "description": "`pass`, `fail`, `unknown` or `blocked`. Every outcome mark carries it. `blocked`: the agent's sandbox blocked something while the command ran, as the agent's own outcome payload names it (Claude Code's `<sandbox_violations>` block, kept in the output); the exit code it states, if any, stays in `exit_code`. A blocked run is never a pass.",
+          "$comment": "brief v3 lines 240, 258; `blocked` is the plan's D2b (step 1.5), approved by O 2026-12-16 (LD513)",
+          "enum": ["pass", "fail", "unknown", "blocked"]
         },
         "exit_code": {
           "description": "Only when it is truly known. Never invent a code. Only a command's outcome carries it. Claude Code gives a passing command no code, and states a failed one's only in its failure text (\"Exit code N\"); the code is carried when stated, and a failure that states none has no exit_code.",

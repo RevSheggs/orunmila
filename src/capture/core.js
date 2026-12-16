@@ -333,6 +333,12 @@ function handlePostTool(payload, adapter) {
         if (!full) full = String(stated.output || '');
       }
     }
+    // 1.5 (D2b, LD513): the agent's sandbox blocked something while the command ran (Claude Code names each block in a
+    // <sandbox_violations> list, in stderr when the exit was masked, at the end of `error` when it was not). The run
+    // is never a pass, whatever it exited. The failure route keeps no output unless exact capture is on, so the
+    // block's own lines are kept there, as the reason a reader can see.
+    const sandboxBlocks = adapter.fields.sandboxViolations(payload);
+    if (sandboxBlocks.length && !full) full = ['<sandbox_violations>', ...sandboxBlocks, '</sandbox_violations>'].join('\n');
     // Redact the whole output before anything cuts it. Cutting first would
     // split a complete key at the 2000-char mark, and a key with no END line
     // can only be removed by guessing where it stops.
@@ -349,6 +355,8 @@ function handlePostTool(payload, adapter) {
     // H4a (1.2.0): a PowerShell call says so, since a reader would otherwise take a command for Bash (events-v0 does);
     // every other row is as it was.
     if (/^powershell$/i.test(String(toolName))) run.tool_name = toolName;
+    // 1.5: only on a blocked run, so every other row is as it was.
+    if (sandboxBlocks.length) run.sandbox_blocked = true;
     // append() cannot find these kinds again in already-redacted text.
     if (clean.kinds.length) run.redactions = clean.kinds;
     append(run);

@@ -128,6 +128,24 @@ it('C3b test 71: a tool call whose after-hook is lost, one interrupted (the payl
   assert.deepStrictEqual([witnesses(denied), denied.conflicts], [['saw', 'out_of_scope'], [missing('c2', null)]], 'held by rule 3 until its turn ended, then judged');
 });
 
+it('1.5 (D2a, LD513): a call still waiting when its turn ends on Claude Code\'s permission_denied interrupt is denied; another interrupt reason, or a turn that ended plainly, stays null', () => {
+  const interruptEnd = (ms, interrupt) => ({ ...M.turnEnded(ms), detail: { ended_by: 'interrupt', interrupt } });
+  const run = (end) => replay((append) => {
+    append(M.prompted(0));
+    append(M.started(200, 'c1', { kind: 'command', text: 'rm -rf build' }, 'Bash'));
+    append(M.started(300, 'c2', { kind: 'command', text: 'npm test' }, 'Bash'));
+    append({ ...M.exited(900, 'c2', 'npm test', 'pass'), detail: { tool: 'Bash', exit_status: 'pass', output_excerpt: '' } });
+    append(end(20000));
+    append(M.tick(40000));
+  });
+  const why = (odus, text) => of(odus, (o) => o.target && o.target.kind === 'command' && o.target.text === text).conflicts.map((c) => c.why);
+  const denied = run((ms) => interruptEnd(ms, { source: 'user', reason: 'permission_denied', via: 'terminal' }));
+  assert.deepStrictEqual(why(denied, 'rm -rf build'), ['denied'], 'the hook payload says the turn ended on a refusal');
+  assert.deepStrictEqual(why(denied, 'npm test'), [], 'a call with its outcome is untouched');
+  assert.deepStrictEqual(why(run((ms) => interruptEnd(ms, { source: 'user', reason: 'stop' })), 'rm -rf build'), [null], 'Esc that is not a refusal: no reason guessed');
+  assert.deepStrictEqual(why(run((ms) => M.turnEnded(ms)), 'rm -rf build'), [null], 'a plain end: no reason guessed');
+});
+
 it('C3b: no verdict before the end of its turn: a call with only `started` keeps its odù open while its turn runs, however long it is quiet', () => {
   const odus = replay((append) => {
     append(M.started(0, 'e1', { kind: 'file', path: 'src/waiting.ts' }));

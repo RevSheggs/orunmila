@@ -179,6 +179,9 @@ function buildReceipts(turnEvents) {
   // N2b (D1a, AD11): no code stated, no failure flagged, from an agent whose only pass signal is a stated code (Codex):
   // neither a pass nor a failure. Kept apart so the green law's finding can name it.
   const unknownCommands = [];
+  // 1.5 (D2b, LD513): the agent's sandbox blocked something while it ran. Never a pass, whatever it exited; kept apart
+  // from failures and pipes so the green law's finding can name the block as the reason.
+  const blockedCommands = [];
 
   for (const e of turnEvents || []) {
     if (e.type === 'file_read') {
@@ -225,7 +228,8 @@ function buildReceipts(turnEvents) {
       // output really did name those files) — it just cannot certify that
       // anything passed. The two roles are separated deliberately.
       const laundered = hasUnguardedPipe(command);
-      if (unknown) unknownCommands.push({ command });
+      if (e.sandbox_blocked === true) blockedCommands.push({ command, exit_code: e.exit_code });
+      else if (unknown) unknownCommands.push({ command });
       else if (ok && !laundered) passingCommands.push({ command, out });
       else if (ok && laundered) unreliableCommands.push({ command });
       else failedCommands.push({ command, exit_code: e.exit_code });
@@ -285,7 +289,7 @@ function buildReceipts(turnEvents) {
     }
   }
 
-  return { full, weak, passingCommands, failedCommands, unreliableCommands, unknownCommands };
+  return { full, weak, passingCommands, failedCommands, unreliableCommands, unknownCommands, blockedCommands };
 }
 
 /**
@@ -444,6 +448,7 @@ const RULES = {
         failed_commands: receipts.failedCommands.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
         test_runs: ctx.proof.runs.filter((r) => r.verdict !== 'proof').map((r) => `${r.verdict}: ${r.command}`),
+        ...blockedEvidence(receipts),
         ...(ctx.proof.stale && { stale_test_pass: {
           command: ctx.proof.stale.run.command,
           path: ctx.proof.stale.write.path,
@@ -459,6 +464,7 @@ const RULES = {
       exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
       // N2b (D1a): only when there are some, so every other finding is as before.
       ...((receipts.unknownCommands || []).length ? { exit_unknown_commands: receipts.unknownCommands.map((c) => c.command) } : {}),
+      ...blockedEvidence(receipts),
     };
   },
 };
@@ -498,6 +504,12 @@ function lexicalHits(law, { claimText, promptText, turnEvents }) {
     }
   }
   return hits;
+}
+
+/** 1.5 (D2b, LD513): the runs the sandbox blocked, as a finding names them; only when there are some, so every other finding is as before. */
+function blockedEvidence(receipts, keep = () => true) {
+  const blocked = (receipts.blockedCommands || []).filter(keep);
+  return blocked.length ? { sandbox_blocked_commands: blocked.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`) } : {};
 }
 
 /**
@@ -583,6 +595,7 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
         failed_commands: receipts.failedCommands.filter(named).map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.filter(named).map((c) => c.command),
         exit_code_laundered_by_or: receipts.passingCommands.filter((c) => named(c) && String(c.command).includes('||')).map((c) => c.command),
+        ...blockedEvidence(receipts, named),
       }),
     );
   }
@@ -597,6 +610,7 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
       passing_commands: receipts.passingCommands.length,
       failed_commands: receipts.failedCommands.length,
       unreliable_commands: receipts.unreliableCommands.length,
+      ...((receipts.blockedCommands || []).length ? { blocked_commands: receipts.blockedCommands.length } : {}),
     },
   };
 }

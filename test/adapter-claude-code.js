@@ -85,6 +85,25 @@ it('NF66: a command launched in the background, or interrupted, is exit_status u
   assert.strictEqual(cut.detail.interrupted, true);
 });
 
+// 1.5's shapes, as Claude Code 2.1.341 sent them on macOS (probed 2026-12-16; made-up host and command, the probe's own form).
+const VIOL = '<sandbox_violations>\ndeny network-outbound example.com:443 (user denied)\n</sandbox_violations>';
+
+it('1.5 (D2b, LD513): a command the sandbox blocked while it ran is exit_status blocked, on either route; the code it states stays, and the block stays in its output', () => {
+  // Its exit masked (`; echo`): PostToolUse, the block in tool_response.stderr.
+  const masked = only(post('Bash', { command: 'curl -sS https://example.com ; echo exit=$?' }, { stdout: 'curl: (56) CONNECT tunnel failed, response 403\nexit=56', stderr: VIOL, interrupted: false })).mark.detail;
+  assert.deepStrictEqual([masked.exit_status, 'exit_code' in masked], ['blocked', false]);
+  assert.ok(masked.output_excerpt.includes('deny network-outbound example.com:443'), masked.output_excerpt);
+  // Not masked: PostToolUseFailure, the block at the end of `error`.
+  const failed = only({ ...post('Bash', { command: 'curl -sS https://example.com' }, {}), hook_event_name: 'PostToolUseFailure', error: 'Exit code 56\ncurl: (56) CONNECT tunnel failed, response 403\n\n' + VIOL }).mark.detail;
+  assert.deepStrictEqual([failed.exit_status, failed.exit_code], ['blocked', 56]);
+  assert.ok(failed.output_excerpt.endsWith('</sandbox_violations>'), failed.output_excerpt);
+  // An empty block, the tag on stdout, and no block: as before.
+  assert.strictEqual(only(post('Bash', { command: 'x' }, { stdout: '', stderr: '<sandbox_violations>\n</sandbox_violations>' })).mark.detail.exit_status, 'pass', 'a block naming nothing blocked nothing');
+  assert.strictEqual(only(post('Bash', { command: 'cat notes' }, { stdout: VIOL, stderr: '' })).mark.detail.exit_status, 'pass', "the tag in the command's own stdout is not Claude Code's block");
+  assert.strictEqual(only({ ...post('Bash', { command: 'false' }, {}), hook_event_name: 'PostToolUseFailure', error: 'Exit code 1' }).mark.detail.exit_status, 'fail');
+  assert.strictEqual(only(post('Bash', { command: 'npm run soak', run_in_background: true }, { stdout: '', stderr: VIOL })).mark.detail.exit_status, 'blocked', 'a block said at once outranks a background start');
+});
+
 // VC1 (LD372): the live path's git, pull-request and CI state, as today's capture derives it from a command's output,
 // on the command's own exited mark (brief v4 line 267); with the intake's ORUNMILA_VCS_MARKS=1 only, off by default.
 it('test 60: git status -sb, then gh pr list --json number,state showing two pull requests: detail.vcs on each exited mark, one entry with the branch, then one per pull request; source hook, never git', () => {
@@ -231,6 +250,8 @@ it('every translated mark is accepted by the session log', () => {
       [post('Read', { file_path: 'src/a.ts', offset: 1, limit: 3 }, { type: 'text', file: { numLines: 3, startLine: 1, totalLines: 9, truncatedByTokenCap: true } }), ctx],
       [post('Read', { file_path: 'src/a.ts' }, { type: 'text', file: { numLines: 9, startLine: 1, totalLines: 9 } }), ctx],
       [{ ...post('Bash', { command: 'false' }, {}), hook_event_name: 'PostToolUseFailure', error: 'Exit code 1\nno' }, ctx],
+      [post('Bash', { command: 'curl -sS https://example.com ; echo' }, { stdout: '', stderr: VIOL }), ctx], // 1.5: blocked
+      [{ ...post('Bash', { command: 'curl -sS https://example.com' }, {}), hook_event_name: 'PostToolUseFailure', error: 'Exit code 56\nx\n\n' + VIOL }, ctx],
       [post('Grep', { pattern: 'x' }, {}), ctx],
       [post('WebSearch', { query: 'q' }, {}), ctx],
       [post('mcp__x', {}, {}), ctx],

@@ -286,6 +286,21 @@ The event log has no `schema_version` and is not yet fully specified here.
 - **`tool_name`** (optional, on a `command_run`): `"PowerShell"` when Claude
   Code's PowerShell tool ran the command (Windows). Absent on a Bash command,
   which is written as before.
+- **`sandbox_blocked`** (optional, on a Claude Code `command_run`, from 1.2.2):
+  `true` when Claude Code's sandbox blocked something while the command ran.
+  Claude Code lists each block in a `<sandbox_violations>` block: in the
+  command's stderr when its exit was masked (`cmd ; echo`, which still reads
+  `failed: false`), and at the end of the failure text when it was not. Such a
+  run is never a pass, whatever it exited: the green law lists it under
+  `sandbox_blocked_commands`, never as a passing or a failed command; the
+  facts line reads "blocked by the sandbox"; strict proof never takes it as proof;
+  and a "tests pass" claim whose every test run was blocked is `unverifiable`
+  (cause hint `sandbox-blocked`). A failed blocked run keeps the block's lines
+  in `stdout_excerpt`, with or without `ORUNMILA_EXACT_CAPTURE`. `orunmila
+  trail --json` carries it on the run's trail entry, and the trail page says
+  "blocked by the sandbox: no pass" there. The intake records the same run as
+  `exit_status: "blocked"` (`spec/mark.schema.json`). Absent on every other
+  event.
 - **`before_unknown`** (optional, on an Antigravity `file_write`): `true` when
   capture could not tell the file's state before the tool ran. Antigravity has
   no pre-tool hook Orunmila may take (its PreToolUse requires a decision), so the

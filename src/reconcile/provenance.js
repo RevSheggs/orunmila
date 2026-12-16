@@ -25,6 +25,8 @@
  *   no-verification-attempted  - claim asserts proof but no check of any kind ran this turn
  *   run-proves-nothing         - a check ran, but its record cannot say it passed (strict proof; or, N2b,
  *                                an agent whose only pass signal is a stated code stated none)
+ *   sandbox-blocked            - a check ran, but the agent's sandbox blocked something while it ran (1.5,
+ *                                D2b): it proves no pass, and a failure it gave may be the block's
  *
  * Matching is TYPED now (see review/EXTRACTOR_DESIGN.md):
  *   path    -> basename equality against event paths (NOT substring, so
@@ -234,6 +236,10 @@ function classify(claim, turnEvents, opts = {}) {
       const { run, write } = proof.stale;
       return { provenance: 'unverifiable', causeHints: ['stale-test-pass'], evidence: [run.event, write] };
     }
+    // 1.5 (D2b, LD513): every run the sandbox blocked: no pass, and no failure of the agent's work either.
+    if (proof.runs.length && proof.runs.every((r) => r.event && r.event.sandbox_blocked === true)) {
+      return { provenance: 'unverifiable', causeHints: ['sandbox-blocked'], evidence: proof.runs.map((r) => r.event) };
+    }
     const failedRuns = proof.runs.filter((r) => r.verdict === 'failed');
     if (failedRuns.length) {
       return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: failedRuns.map((r) => r.event) };
@@ -271,10 +277,15 @@ function classify(claim, turnEvents, opts = {}) {
       // claim is unverifiable, never a receipt. Every other agent reads as before.
       const unobserved = (c) => (c.exit_code === null || c.exit_code === undefined) && c.failed !== true;
       const codeOnly = (c) => passSignalOf(c.agent) === 'code';
-      const ranWithoutFailure = (c) => (c.exit_code === 0 || (unobserved(c) && !codeOnly(c))) && c.failed !== true;
+      // 1.5 (D2b, LD513): a run the agent's sandbox blocked is never a pass, whatever it exited.
+      const blocked = (c) => c.sandbox_blocked === true;
+      const ranWithoutFailure = (c) => !blocked(c) && (c.exit_code === 0 || (unobserved(c) && !codeOnly(c))) && c.failed !== true;
       const passed = testCommands.some(ranWithoutFailure);
       if (passed) return { provenance: 'receipt_matches', causeHints: [], evidence: testCommands };
-      if (testCommands.every((c) => unobserved(c) && codeOnly(c))) return { provenance: 'unverifiable', causeHints: ['run-proves-nothing'], evidence: testCommands };
+      if (testCommands.every((c) => blocked(c) || (unobserved(c) && codeOnly(c)))) {
+        const causeHints = [...(testCommands.some(blocked) ? ['sandbox-blocked'] : []), ...(testCommands.some((c) => !blocked(c)) ? ['run-proves-nothing'] : [])];
+        return { provenance: 'unverifiable', causeHints, evidence: testCommands };
+      }
       return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: testCommands };
     }
     const ci = resolveCi(turnEvents);

@@ -178,6 +178,7 @@ function renderTrailEntry(t) {
     esc(t.key);
   const meta = [];
   if (typeof t.exit_code === 'number') meta.push(`exit ${t.exit_code}`);
+  if (t.sandbox_blocked) meta.push('blocked by the sandbox: no pass'); // 1.5 (D2b, LD513)
   if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} line${t.diff_volume === 1 ? '' : 's'}`); // L3
   if (t.before_unknown) meta.push(typeof t.diff_volume === 'number' ? 'before unknown: the whole file shown' : 'before unknown');
   if (typeof t.bytes === 'number') meta.push(`${t.bytes} B`);

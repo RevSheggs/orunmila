@@ -391,7 +391,7 @@ evidence from the session, not vibes:
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
 | `phantom` | claimed, and no matching tool call anywhere in the turn: nothing in the record shows it | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass | "I fixed it.": it names nothing either witness could have recorded |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs Claude Code's sandbox blocked while they ran | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
@@ -628,7 +628,9 @@ orunmila facts (from the records, not your prose): Test runs this turn: npm test
   the record holds. For Claude Code, Qoder and Factory Droid (whose success hook
   is their pass signal), a run with no exit code that nothing flagged as failed
   is a pass; `piped` marks a line whose status is its last
-  stage's. A heredoc's body (a commit message, a file being written) is input,
+  stage's. A run Claude Code's sandbox blocked something in while it ran reads
+  `blocked by the sandbox`, never `pass` (`fail, exit N, blocked by the
+  sandbox` when it stated a failing code). A heredoc's body (a commit message, a file being written) is input,
   not more command line, so a runner's name in it is not a test run, except
   where a shell or `ssh` is fed the heredoc and runs it.
 - **Files changed** are shown for each witness on its own: the Glove (the
@@ -668,8 +670,12 @@ prose. The format is [`spec/claims-block.md`](../spec/claims-block.md).
 
 **By default**, `no-green-without-command` takes any command in the turn that
 did not fail as the receipt for a green claim, even one that tested nothing
-(`ls`, `npm test || true`). The one exception is an unguarded pipe
-(`npm test | tail`), whose exit status is the last stage's.
+(`ls`, `npm test || true`). It does not take an unguarded pipe
+(`npm test | tail`), whose exit status is the last stage's; a command with no
+exit code from an agent that signals a pass only by a stated code (listed as
+`exit_unknown_commands`); or a command Claude Code's sandbox blocked something
+in while it ran, whatever it exited (listed as `sandbox_blocked_commands`, and
+the finding says the sandbox blocked it).
 
 **With `ORUNMILA_STRICT_PROOF=1`** (off by default, and not yet recommended),
 the gate and the Stain Map take only a test run that proves a pass (in a turn
@@ -678,7 +684,9 @@ state):
 
 - a test-runner step, recognised by name (the list in the facts line above);
 - whose recorded status is a pass (for Claude Code, Qoder and Factory Droid, a
-  run with no exit code that nothing flagged as failed);
+  run with no exit code that nothing flagged as failed), and that no sandbox
+  blocked while it ran (a blocked run proves nothing; a "tests pass" claim whose
+  every test run was blocked is `unverifiable`, cause hint `sandbox-blocked`);
 - with nothing after it on the line that decides the line's status
   (`; echo $?` and `|| true` do; `&&` does not), and no `||` directly before it;
 - not piped, unless `set -o pipefail` is an earlier step on the same line (the
@@ -1240,6 +1248,16 @@ change how you should read a report:
   recorded as a full read** (LD94). `ORUNMILA_EXACT_CAPTURE=1` records the code
   and output Claude Code reports, and how much of the file the read returned.
   It is off by default until it has run on real sessions.
+- **Only Claude Code's sandbox is read** (1.2.2). A command Claude Code's
+  sandbox blocked something in while it ran is never a pass: the event log
+  marks it `sandbox_blocked`, the intake `exit_status: "blocked"`, and the
+  trail page says "blocked by the sandbox: no pass". Another agent's sandbox is
+  not read yet, so its blocked command reads by its exit code, as before.
+  Claude Code's block was read on macOS; on Linux it is not yet checked. A
+  call refused before it ran leaves no outcome: where its turn ended on the
+  refusal (Claude Code's Interrupt hook, reason `permission_denied`), the
+  missing outcome says `denied`; a call a permission rule or another hook
+  refused, in a turn that went on, still says nothing of why.
 - **Subtle semantic claims are not judged.** "Added proper error handling" is
   checked against the evidence, not against the code's meaning; an AI pass for
   that is not part of the free version.

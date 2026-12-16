@@ -131,6 +131,9 @@ const defaultFields = {
   // no tool_response: { code, output }, code null when not stated (NF22).
   // null here means the host's shape is not known, so capture keeps its old rule.
   failureExit: () => null,
+  // 1.5 (D2b, LD513): what the agent's sandbox blocked while a command ran, as its outcome payload names it: one line
+  // each. [] when the host names nothing, or its shape is not known.
+  sandboxViolations: () => [],
   // How much of a file a read returned, from the tool's own result (LD94):
   // { start_line, lines, total_lines } (each null when not given). null when the
   // host's result shape is not known.
@@ -357,6 +360,23 @@ const REGISTRY = {
         const m = /^(?:Error: )?Exit code (\d{1,9})\s*$/.exec(first);
         if (!m) return { code: null, output: p.error };
         return { code: Number(m[1]), output: nl === -1 ? '' : p.error.slice(nl + 1) };
+      },
+      // 1.5 (D2b, LD513): Claude Code ends a sandboxed command's output with a `<sandbox_violations>` block, one line per
+      // thing its sandbox denied ("deny network-outbound example.com:443 (user denied)"): in tool_response.stderr when
+      // the call reports no failure, at the end of `error` when it does (probed on 2.1.341, macOS, 2026-12-16). Never
+      // read from stdout, which is the command's own. A command can write the tag to stderr itself; that only ever makes
+      // a run read blocked, never a pass.
+      sandboxViolations: (p) => {
+        const r = p && p.tool_response && typeof p.tool_response === 'object' ? p.tool_response : {};
+        const out = [];
+        for (const text of [r.stderr, p && p.error]) {
+          if (typeof text !== 'string') continue;
+          const open = text.lastIndexOf('<sandbox_violations>');
+          const close = open === -1 ? -1 : text.indexOf('</sandbox_violations>', open);
+          if (close === -1) continue;
+          for (const line of text.slice(open + '<sandbox_violations>'.length, close).split('\n')) if (line.trim()) out.push(line.trim());
+        }
+        return out;
       },
       // Read's result: { type: 'text', file: { filePath, content, numLines,
       // startLine, totalLines, truncatedByTokenCap? } } in transcripts (1,254

@@ -411,11 +411,12 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
    * C3b: the calls still waiting that `pred` picks stop waiting at `at`; a running command's exit is then lost (as G3).
    * LR2a (LD251): only the calls still waiting are walked (`waitingCalls`), never every call the session made.
    */
-  function endCalls(pred, at) {
+  function endCalls(pred, at, denied = false) {
     for (const id of [...waitingCalls]) {
       const t = inFlight.get(id);
       if (t.start === null || t.end !== null || !pred(t)) continue;
       t.end = at;
+      if (denied) t.denied = true; // 1.5 (D2a, LD513): the turn ended on a refusal, as its own hook payload says
       waitingCalls.delete(id);
       for (const c of unsealed.values()) {
         if (c.key === `command:${id}` && c.exitAt === null) {
@@ -513,7 +514,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     for (const id of startedIn(g)) {
       const t = inFlight.get(id);
       const covered = gaps.some((x) => (x.who === 'both' || x.who === 'glove') && x.from <= t.end && x.to >= t.start);
-      const why = t.done ? (t.interrupted ? 'interrupted' : undefined) : covered ? 'gap' : null;
+      const why = t.done ? (t.interrupted ? 'interrupted' : undefined) : t.denied ? 'denied' : covered ? 'gap' : null;
       if (why !== undefined) out.push(conflictOf(g, 'outcome_missing', g.sources, { ref: id, why }));
     }
     return out;
@@ -1087,7 +1088,13 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       if (c.start !== null && c.end === null) waitingCalls.add(m.cause_hint); // LR2a (LD251)
       else waitingCalls.delete(m.cause_hint);
     }
-    if (m.says === 'ended' && m.target && m.target.kind === 'turn') endCalls((c) => c.turn !== null && c.turn === (m.target.id || m.turn), now);
+    if (m.says === 'ended' && m.target && m.target.kind === 'turn') {
+      // 1.5 (D2a, LD513): Claude Code's Interrupt hook names a refusal (`permission_denied`: a denial ends the turn,
+      // Esc at a permission prompt included); the calls of that turn still waiting were refused, or cut by it.
+      const i = m.detail && m.detail.interrupt;
+      const denied = Boolean(i) && typeof i === 'object' && i.reason === 'permission_denied';
+      endCalls((c) => c.turn !== null && c.turn === (m.target.id || m.turn), now, denied);
+    }
     if (m.says === 'ended' && m.target && m.target.kind === 'session') endCalls(() => true, now);
     if (g.isCommand && m.says === 'started' && g.startAt === null) g.startAt = now;
     if (g.isCommand && (m.says === 'exited' || m.says === 'ended')) g.exitAt = now;

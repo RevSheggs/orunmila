@@ -190,6 +190,9 @@ function translatePayload(payload, ctx = {}) {
     if (code !== null) detail.exit_code = code;
     if (!failed && input.run_in_background) Object.assign(detail, { exit_status: 'unknown', background: true });
     else if (!failed && response.interrupted === true) Object.assign(detail, { exit_status: 'unknown', interrupted: true });
+    // 1.5 (D2b, LD513): the sandbox blocked something while it ran (its own block in the payload): blocked, whatever the
+    // exit said or whether it went on in the background. The code it states stays; the block is in the output already.
+    if (f.sandboxViolations(payload).length) detail.exit_status = 'blocked';
     if (ctx.vcs === true && !failed) {
       // VC1 (LD372; brief v4 line 267, test 60): git, pull-request and CI state from the whole output, as today's capture
       // derives it (core.js), one entry each with today's field names; a failed command asserts nothing.

@@ -87,6 +87,12 @@ function isPiped(command) {
  * passing command with no code, N7; Qoder, N2b; Factory Droid, N4), and unknown for every other.
  */
 function status(e) {
+  // 1.5 (D2b, LD513): a run the agent's sandbox blocked is never a pass. A failing code it states keeps it a failure;
+  // otherwise its status is the block (strict proof reads that as unknown, proof.js).
+  if (e.sandbox_blocked === true) {
+    if (typeof e.exit_code === 'number' && e.exit_code !== 0) return `fail, exit ${e.exit_code}, blocked by the sandbox`;
+    return e.failed === true ? 'fail, blocked by the sandbox' : 'blocked by the sandbox';
+  }
   if (typeof e.exit_code === 'number') return e.exit_code === 0 ? 'pass' : `fail, exit ${e.exit_code}`;
   if (e.failed === true) return 'fail';
   return passSignalOf(e.agent) === 'hook' ? 'pass' : 'status unknown';

@@ -36,7 +36,8 @@
  * snapshot that does not match the header's fingerprint; openSessionLog reopens one that
  * verifies, for an intake that restarted (slice B1c, test 84). ended() says
  * whether the raw log holds the session's end mark (LD55); pin() is the
- * process the session is pinned to, from the record (LD58), or null;
+ * process the session is pinned to, from the record (LD58): the last pinning
+ * mark's, since a resumed session re-pins (D12 a, LD523), or null;
  * header() is the sealed session header. With `guard`, watch(log, file) and
  * wrote(log, text) put another log of the session under the guard (TE1's rest,
  * LD285: the odù and verdict logs, which the live Ọpọ́n writes). `onRecord(record)`, given to either,
@@ -70,7 +71,7 @@ const line = (rec) => canonicalize(rec) + '\n';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** The session's end mark (LD55): ended, about the session itself. */
 const endsSession = (rec) => rec.says === 'ended' && isObject(rec.target) && rec.target.kind === 'session';
-/** The pin a mark records (LD58): an HTTP Glove mark's sender_pid, which intake alone writes; else null. */
+/** The pin a mark records (LD58): an HTTP Glove mark's sender_pid, which intake alone writes; else null. The last one counts (D12 a). */
 const pinOf = (rec) =>
   ['hook', 'agent_claim'].includes(rec.source) && isObject(rec.detail) && rec.detail.channel === 'http' && Number.isInteger(rec.detail.sender_pid) ? rec.detail.sender_pid : null;
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
@@ -171,7 +172,8 @@ function openSessionLog(dir, { envValues = [], envEntries = [], onRecord = null,
   const timedRecs = rawLog.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec); // header and marks: no continuation
   const marks = timedRecs.slice(1);
   const counts = { marks: v.counts.marks, quarantined: v.counts.quarantined };
-  const pinning = marks.find((r) => pinOf(r) !== null);
+  let pin = null; // D12 (a), LD523: the last pinning mark, as a resumed session re-pins
+  for (const r of marks) if (pinOf(r) !== null) pin = pinOf(r);
   return writer(dir, {
     rawFile: rawEnd.file,
     qFile: qEnd.file,
@@ -183,7 +185,7 @@ function openSessionLog(dir, { envValues = [], envEntries = [], onRecord = null,
     counts,
     ended: marks.some(endsSession),
     envEntries,
-    pin: pinning ? pinOf(pinning) : null,
+    pin,
     envValues,
     onRecord,
     guard,
@@ -360,7 +362,7 @@ function writer(dir, { rawFile, qFile, header, last, timed, qLast, counts, ended
     timed = sealed;
     counts.marks++;
     if (endsSession(sealed)) ended = true;
-    if (pin === null) pin = pinOf(sealed);
+    if (pinOf(sealed) !== null) pin = pinOf(sealed); // D12 (a): a re-pin moves it
     if (onRecord) onRecord(sealed); // L1c: the record as written, after the log's own state has moved on
     return reported({ ok: true, seq: sealed.seq }, found);
   }

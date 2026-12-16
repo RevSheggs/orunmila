@@ -46,9 +46,11 @@ function fakeClock() {
 
 /** A sender check that accepts every process (the wiring's real one reads the pid's program, LD58). */
 const ANY = () => true;
+/** D12 (a): a pinned process never known to be gone (the wiring's real one asks the system, server.js pinGone). */
+const STAYS = () => false;
 
-/** An intake whose logs live in a throwaway folder, one per session id. */
-function withIntake(fn) {
+/** An intake whose logs live in a throwaway folder, one per session id; `opts` go to createIntake. */
+function withIntake(fn, opts = {}) {
   return () => {
     const base = tmpDir();
     const dirs = new Map();
@@ -59,7 +61,7 @@ function withIntake(fn) {
     };
     const clock = fakeClock();
     try {
-      fn({ intake: createIntake({ openLog, clock, checkSender: ANY }), clock, dir: (id) => dirs.get(id) });
+      fn({ intake: createIntake({ openLog, clock, checkSender: ANY, pinGone: STAYS, ...opts }), clock, dir: (id) => dirs.get(id) });
     } finally {
       rmrf(base);
     }
@@ -253,7 +255,7 @@ it(
     const before = serveTwo(intake, clock);
     clock.advance(60000);
     const now = clock();
-    const again = createIntake({ checkSender: ANY, openLog: noNewLog, clock });
+    const again = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock });
     const r = again.resume([SID, B].map((id) => ({ id, log: openSessionLog(dir(id)) })));
     assert.deepStrictEqual(r.failed, []);
     assert.deepStrictEqual(r.gaps.map((g) => g.id), [SID, B]);
@@ -281,7 +283,7 @@ it(
   withIntake(({ intake, clock, dir }) => {
     serveTwo(intake, clock);
     clock.advance(5000);
-    const again = createIntake({ checkSender: ANY, openLog: noNewLog, clock });
+    const again = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock });
     again.resume([SID, B].map((id) => ({ id, log: openSessionLog(dir(id)) })));
     const gapSeq = rawLines(dir(SID)).length - 1;
     assert.deepStrictEqual(again.receive(mark('hook_started')), { ok: true, seq: gapSeq + 1 });
@@ -296,9 +298,9 @@ it(
   withIntake(({ intake, clock, dir }) => {
     intake.receive(mark('hook_started'));
     assert.throws(() => intake.resume([{ id: SID, log: openSessionLog(dir(SID)) }]), /first/);
-    const again = createIntake({ checkSender: ANY, openLog: noNewLog, clock });
+    const again = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock });
     assert.throws(() => again.resume([SID, SID].map((id) => ({ id, log: openSessionLog(dir(id)) }))), /twice/);
-    assert.deepStrictEqual(createIntake({ checkSender: ANY, openLog: noNewLog, clock }).resume([]), { gaps: [], failed: [], skipped: [] });
+    assert.deepStrictEqual(createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock }).resume([]), { gaps: [], failed: [], skipped: [] });
     assert.strictEqual(rawLines(dir(SID)).filter((x) => x.says === 'gap').length, 0);
   }),
 );
@@ -308,7 +310,7 @@ it(
   withIntake(({ intake, clock, dir }) => {
     const before = serveTwo(intake, clock);
     const rebooted = () => ({ mono: '5000', wall: '2026-11-16T13:00:00.000Z' });
-    const r = createIntake({ checkSender: ANY, openLog: noNewLog, clock: rebooted }).resume([SID, B].map((id) => ({ id, log: openSessionLog(dir(id)) })));
+    const r = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock: rebooted }).resume([SID, B].map((id) => ({ id, log: openSessionLog(dir(id)) })));
     assert.strictEqual(r.gaps.length, 2);
     for (const id of [SID, B]) {
       const g = rawLines(dir(id)).filter((x) => x.says === 'gap')[0];
@@ -324,7 +326,7 @@ it(
     serveTwo(intake, clock);
     clock.advance(1000);
     const refusing = { last: () => ({ seq: 3, mono_ns: '1', observed_at: '2026-11-16T12:00:00.000Z' }), ended: () => false, pin: () => null, append: () => ({ ok: false, reasons: ['disk full'] }) };
-    const r = createIntake({ checkSender: ANY, openLog: noNewLog, clock }).resume([
+    const r = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock }).resume([
       { id: SID, log: openSessionLog(dir(SID)) },
       { id: B, log: refusing },
     ]);
@@ -359,7 +361,7 @@ it(
     serveTwo(intake, clock);
     intake.receive(ended(B));
     clock.advance(30000);
-    const again = createIntake({ checkSender: ANY, openLog: noNewLog, clock });
+    const again = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock });
     const r = again.resume([SID, B].map((id) => ({ id, log: openSessionLog(dir(id)) })));
     assert.deepStrictEqual(r.gaps.map((g) => g.id), [SID]);
     assert.deepStrictEqual(r.skipped, [{ id: B, reason: 'the session ended' }]);
@@ -412,7 +414,7 @@ it(
     const at = clock();
     intake.stop('a stop signal');
     clock.advance(60000);
-    createIntake({ checkSender: ANY, openLog: noNewLog, clock }).resume([SID, B].map((id) => ({ id, log: openSessionLog(dir(id)) })));
+    createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock }).resume([SID, B].map((id) => ({ id, log: openSessionLog(dir(id)) })));
     for (const id of [SID, B]) {
       const g = rawLines(dir(id)).filter((x) => x.says === 'gap')[0];
       assert.deepStrictEqual(g.detail.since, { mono_ns: at.mono, observed_at: at.wall }, id);
@@ -422,7 +424,7 @@ it(
 
 it('LD56: a closing note a log refuses is reported with its reason, never dropped silently', () => {
   const refusing = { append: () => ({ ok: false, reasons: ['disk full'] }), last: () => null, ended: () => false };
-  const intake = createIntake({ checkSender: ANY, openLog: () => refusing, clock: fakeClock() });
+  const intake = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: () => refusing, clock: fakeClock() });
   intake.receive(mark('hook_started'));
   assert.deepStrictEqual(intake.stop('a stop signal'), { notes: [], failed: [{ id: SID, reason: 'disk full' }] });
 });
@@ -446,7 +448,7 @@ it(
   withIntake(({ intake, clock, dir }) => {
     intake.receive(mark('hook_started'), HTTP(100));
     clock.advance(5000);
-    const again = createIntake({ checkSender: ANY, openLog: noNewLog, clock });
+    const again = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock });
     again.resume([{ id: SID, log: openSessionLog(dir(SID)) }]);
     const r = again.receive(mark('hook_started'), HTTP(200));
     assert.strictEqual(r.ok, false);
@@ -467,7 +469,7 @@ it(
         return pid === 100;
       };
       const openLog = (id) => createSessionLog(path.join(base, id), { ...strip(HEADERS.good.header), session_id: id });
-      const intake = createIntake({ openLog, clock: fakeClock(), checkSender });
+      const intake = createIntake({ openLog, clock: fakeClock(), checkSender, pinGone: STAYS });
       const r = intake.receive(mark('hook_started'), HTTP(666));
       assert.strictEqual(r.ok, false);
       assert.ok(/program/.test(r.reason), r.reason);
@@ -477,7 +479,7 @@ it(
       assert.deepStrictEqual(rows.map((x) => x.says), ['tampered', 'started', 'tampered']);
       assert.deepStrictEqual([rows[0].detail.what, rows[0].detail.sender_pid, 'pinned_pid' in rows[0].detail], ['foreign_sender', 666, false]);
       assert.deepStrictEqual(rows[2].detail.pinned_pid, 100);
-      assert.deepStrictEqual(seen, [[666, SID], [100, SID]], 'checked only at first contact');
+      assert.deepStrictEqual(seen, [[666, SID], [100, SID], [666, SID]], 'checked at first contact, and (D12 a) for another sender on a pinned session, before its pin is looked at');
       assert.strictEqual(verifySessionLog(path.join(base, SID)).ok, true);
     } finally {
       rmrf(base);
@@ -488,6 +490,220 @@ it(
 it('LD58: an intake built without a sender check throws, so the wiring cannot forget it', () => {
   assert.throws(() => createIntake({ openLog: noNewLog, clock: fakeClock() }), /checkSender/);
 });
+
+// --- D12 (a), LD523: a resumed session re-pins when its pinned process is gone -------------
+
+/** pinGone for these tests: the pids named are gone; every other one is still running. */
+const goneOf = (...pids) => (pid) => pids.includes(pid);
+
+it(
+  'D12 A1: a session pinned to a process that is gone re-pins to a new sender running the agent, with both pids on the mark; nothing is tampered',
+  withIntake(
+    ({ intake, dir }) => {
+      assert.strictEqual(intake.receive(mark('hook_started'), HTTP(100)).ok, true);
+      const r = intake.receive({ ...mark('hook_started'), cause_hint: 'toolu_resumed' }, HTTP(200));
+      assert.strictEqual(r.ok, true, JSON.stringify(r));
+      const rows = rawLines(dir(SID)).slice(1);
+      assert.deepStrictEqual(rows.map((x) => x.says), ['started', 'started']);
+      assert.deepStrictEqual([rows[1].cause_hint, rows[1].detail.sender_pid, rows[1].detail.pinned_pid, rows[1].detail.channel], ['toolu_resumed', 200, 100, 'http']);
+      assert.strictEqual(verifySessionLog(dir(SID)).ok, true);
+    },
+    { pinGone: goneOf(100) },
+  ),
+);
+
+it(
+  'D12 A2, A3: the pinned process still running, or a new sender the check refuses: foreign_sender with both pids, as before',
+  () => {
+    withIntake(
+      ({ intake, dir }) => {
+        intake.receive(mark('hook_started'), HTTP(100));
+        assert.strictEqual(intake.receive(mark('hook_started'), HTTP(200)).ok, false, 'A2: the pin is alive');
+        const t = rawLines(dir(SID)).filter((x) => x.says === 'tampered');
+        assert.deepStrictEqual(t.map((x) => [x.detail.what, x.detail.sender_pid, x.detail.pinned_pid]), [['foreign_sender', 200, 100]]);
+      },
+      { pinGone: STAYS },
+    )();
+    withIntake(
+      ({ intake, dir }) => {
+        intake.receive(mark('hook_started'), HTTP(100));
+        assert.strictEqual(intake.receive(mark('hook_started'), HTTP(200)).ok, false, 'A3: 200 is not the agent');
+        const t = rawLines(dir(SID)).filter((x) => x.says === 'tampered');
+        assert.deepStrictEqual(t.map((x) => [x.detail.what, x.detail.sender_pid, x.detail.pinned_pid]), [['foreign_sender', 200, 100]]);
+      },
+      { pinGone: goneOf(100), checkSender: (pid) => pid === 100 },
+    )();
+  },
+);
+
+it(
+  'D12 A4: a restarted intake takes the last pin in the record, not the first: the re-pinned sender is accepted, the first one is foreign',
+  withIntake(
+    ({ intake, clock, dir }) => {
+      intake.receive(mark('hook_started'), HTTP(100));
+      intake.receive(mark('hook_started'), HTTP(200));
+      assert.strictEqual(openSessionLog(dir(SID)).pin(), 200);
+      clock.advance(5000);
+      const again = createIntake({ checkSender: ANY, pinGone: STAYS, openLog: noNewLog, clock });
+      again.resume([{ id: SID, log: openSessionLog(dir(SID)) }]);
+      assert.strictEqual(again.receive(mark('hook_started'), HTTP(200)).ok, true);
+      assert.strictEqual(again.receive(mark('hook_started'), HTTP(100)).ok, false);
+      const t = rawLines(dir(SID)).filter((x) => x.says === 'tampered');
+      assert.deepStrictEqual(t.map((x) => [x.detail.sender_pid, x.detail.pinned_pid]), [[100, 200]]);
+    },
+    { pinGone: goneOf(100) },
+  ),
+);
+
+it(
+  'D12 A5: sender_pid, pinned_pid and sender_lookup a source wrote itself are removed from a Glove mark, on either channel, and move no pin',
+  withIntake(({ intake, dir }) => {
+    const forged = (m) => ({ ...m, detail: { ...m.detail, sender_pid: 999, pinned_pid: 998, sender_lookup: 'timed_out' } });
+    intake.receive(mark('hook_started'), HTTP(100));
+    intake.receive(forged(mark('hook_started')), { channel: 'command' });
+    intake.receive(forged(mark('hook_started')), HTTP(100));
+    const rows = rawLines(dir(SID)).slice(1);
+    assert.deepStrictEqual(rows.slice(1).map((x) => [x.detail.sender_pid, x.detail.pinned_pid, x.detail.sender_lookup]), [[undefined, undefined, undefined], [undefined, undefined, undefined]]);
+    assert.strictEqual(openSessionLog(dir(SID)).pin(), 100);
+  }),
+);
+
+it(
+  'D12 A6: after the re-pin, the first process posting again is foreign_sender, the new pin named',
+  withIntake(
+    ({ intake, dir }) => {
+      intake.receive(mark('hook_started'), HTTP(100));
+      intake.receive(mark('hook_started'), HTTP(200));
+      assert.strictEqual(intake.receive(mark('hook_started'), HTTP(100)).ok, false);
+      const t = rawLines(dir(SID)).filter((x) => x.says === 'tampered');
+      assert.deepStrictEqual(t.map((x) => [x.detail.what, x.detail.sender_pid, x.detail.pinned_pid]), [['foreign_sender', 100, 200]]);
+    },
+    // 100 is gone when 200 arrives; 200 is running when 100 posts again
+    { pinGone: goneOf(100) },
+  ),
+);
+
+it(
+  'D12 A8: a SessionStart on the command channel saying it resumes moves no pin; only the HTTP sender the rule admits does',
+  withIntake(
+    ({ intake, dir }) => {
+      intake.receive(mark('hook_started'), HTTP(100));
+      const start = { ...mark('hook_started'), detail: { ...mark('hook_started').detail, source: 'resume' } };
+      assert.strictEqual(intake.receive(start, { channel: 'command', pid: 200 }).ok, true);
+      assert.strictEqual(openSessionLog(dir(SID)).pin(), 100);
+      assert.strictEqual(intake.receive(mark('hook_started'), HTTP(300)).ok, false, 'the pin is alive: 300 is foreign');
+    },
+    { pinGone: STAYS },
+  ),
+);
+
+it('D12 (a): an intake built without pinGone throws, so the wiring cannot forget it', () => {
+  assert.throws(() => createIntake({ openLog: noNewLog, clock: fakeClock(), checkSender: ANY }), /pinGone/);
+});
+
+// --- D12 (c), LD523: an end on the command channel while the pinned process runs is held -------------
+
+it(
+  'D12 C8: a command-channel end while the pinned process runs is written but held: the session ticks on; endNow applies it, and then it ticks no more',
+  withIntake(
+    ({ intake, clock, dir }) => {
+      intake.receive(mark('hook_started'), HTTP(100));
+      const r = intake.receive(ended(SID), { channel: 'command' });
+      assert.deepStrictEqual([r.ok, r.endHeld], [true, true]);
+      clock.advance(600);
+      assert.strictEqual(intake.poll(), 1, 'held: still ticked');
+      assert.strictEqual(intake.pinOf(SID), 100);
+      assert.strictEqual(intake.endNow(SID), true);
+      assert.strictEqual(intake.endNow(SID), false, 'once');
+      clock.advance(600);
+      assert.strictEqual(intake.poll(), 0, 'ended now');
+      assert.deepStrictEqual(rawLines(dir(SID)).slice(1).map((x) => [x.says, x.detail.channel]), [['started', 'http'], ['ended', 'command'], ['tick', undefined]]);
+    },
+    { pinGone: STAYS },
+  ),
+);
+
+it(
+  'D12 C8: an end is not held when the pinned process is gone, when it came over HTTP, or when the session has no pin; a prompt of its own drops a held end',
+  () => {
+    withIntake(
+      ({ intake, clock }) => {
+        intake.receive(mark('hook_started'), HTTP(100));
+        assert.strictEqual(intake.receive(ended(SID), { channel: 'command' }).endHeld, undefined, 'the pinned process is gone');
+        clock.advance(600);
+        assert.strictEqual(intake.poll(), 0);
+      },
+      { pinGone: goneOf(100) },
+    )();
+    withIntake(({ intake, clock }) => {
+      intake.receive(mark('hook_started'), HTTP(100));
+      assert.strictEqual(intake.receive(ended(SID), HTTP(100)).endHeld, undefined, 'over HTTP, from the pinned process');
+      clock.advance(600);
+      assert.strictEqual(intake.poll(), 0);
+    })();
+    withIntake(({ intake, clock }) => {
+      intake.receive(mark('hook_started'), { channel: 'command' });
+      assert.strictEqual(intake.receive(ended(SID), { channel: 'command' }).endHeld, undefined, 'no pin: as before');
+      clock.advance(600);
+      assert.strictEqual(intake.poll(), 0);
+    })();
+    withIntake(({ intake, clock }) => {
+      intake.receive(mark('hook_started'), HTTP(100));
+      intake.receive(ended(SID), { channel: 'command' });
+      intake.receive(mark('hook_prompted'), HTTP(100));
+      assert.strictEqual(intake.endNow(SID), false, 'the held end was dropped by its own prompt');
+      clock.advance(600);
+      assert.strictEqual(intake.poll(), 1);
+    })();
+  },
+);
+
+// --- D12 (b), LD523: a sender the intake could not name is unverified, never foreign -------------
+
+const UNNAMED = (lookup) => ({ channel: 'http', pid: null, lookup });
+
+it(
+  'D12 B1, B2: on a pinned session, a payload whose lookup timed out, failed, found no tool or no row is the session\'s own mark, labelled with why, with no sender_pid; nothing is tampered',
+  withIntake(({ intake, dir }) => {
+    intake.receive(mark('hook_started'), HTTP(100));
+    for (const why of ['timed_out', 'failed', 'no_tool', 'no_row']) {
+      const r = intake.receive({ ...mark('hook_started'), cause_hint: `toolu_${why}` }, UNNAMED(why));
+      assert.strictEqual(r.ok, true, `${why}: ${JSON.stringify(r)}`);
+    }
+    const rows = rawLines(dir(SID)).slice(2);
+    assert.deepStrictEqual(rows.map((x) => [x.says, x.cause_hint, x.detail.sender_lookup, x.detail.channel, 'sender_pid' in x.detail]), [
+      ['started', 'toolu_timed_out', 'timed_out', 'http', false],
+      ['started', 'toolu_failed', 'failed', 'http', false],
+      ['started', 'toolu_no_tool', 'no_tool', 'http', false],
+      ['started', 'toolu_no_row', 'no_row', 'http', false],
+    ]);
+    assert.strictEqual(openSessionLog(dir(SID)).pin(), 100, 'the pin is unchanged');
+    assert.strictEqual(verifySessionLog(dir(SID)).ok, true);
+  }),
+);
+
+it(
+  'D12 B2: on a pinned session, a sender the lookup saw come from elsewhere (not_loopback), or one with no reason given, is still foreign_sender',
+  withIntake(({ intake, dir }) => {
+    intake.receive(mark('hook_started'), HTTP(100));
+    assert.strictEqual(intake.receive(mark('hook_started'), UNNAMED('not_loopback')).ok, false);
+    assert.strictEqual(intake.receive(mark('hook_started'), { channel: 'http', pid: null }).ok, false);
+    const t = rawLines(dir(SID)).filter((x) => x.says === 'tampered');
+    assert.deepStrictEqual(t.map((x) => [x.detail.what, x.detail.sender_lookup, x.detail.pinned_pid]), [['foreign_sender', 'not_loopback', 100], ['foreign_sender', undefined, 100]]);
+  }),
+);
+
+it(
+  'D12 B3: on an unpinned session, an unnamed sender\'s mark carries why and pins nothing; the next named sender pins',
+  withIntake(({ intake, dir }) => {
+    assert.strictEqual(intake.receive(mark('hook_started'), UNNAMED('timed_out')).ok, true);
+    assert.strictEqual(openSessionLog(dir(SID)).pin(), null);
+    assert.strictEqual(intake.receive(mark('hook_started'), HTTP(100)).ok, true);
+    assert.strictEqual(intake.receive(mark('hook_started'), HTTP(200)).ok, false, 'pinned to 100 now, and 100 is running');
+    const rows = rawLines(dir(SID)).slice(1);
+    assert.deepStrictEqual(rows.map((x) => [x.says, x.detail.sender_lookup, x.detail.sender_pid]), [['started', 'timed_out', undefined], ['started', undefined, 100], ['tampered', undefined, 200]]);
+  }),
+);
 
 it(
   'LD124: files kept with a mark reach the log with it: the slot names the kept file, and the log verifies',
@@ -526,7 +742,7 @@ function owedIntake(fn, opts = {}) {
   return () => {
     const base = tmpDir();
     const clock = fakeClock();
-    const intake = createIntake({ openLog: (id) => createSessionLog(path.join(base, id), { ...strip(HEADERS.good.header), session_id: id }), clock, checkSender: ANY, ...opts });
+    const intake = createIntake({ openLog: (id) => createSessionLog(path.join(base, id), { ...strip(HEADERS.good.header), session_id: id }), clock, checkSender: ANY, pinGone: STAYS, ...opts });
     try {
       fn({ intake, clock, dir: path.join(base, SID) });
     } finally {

@@ -358,4 +358,19 @@ it("WB7: orunmila status says what Orunmila's home takes on disk, part by part, 
   }
 });
 
+it('D12 (LD523): on Linux, where the intake has run, orunmila status says nothing starts it again by itself and names orunmila intake keep; on macOS and Windows, and where no intake has run, it says nothing of it', () => {
+  const home = tmpDir();
+  try {
+    const say = (platform) => run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home, ORUNMILA_AGENT_PLATFORM: platform } }).stdout;
+    const LINE = 'Intake keeper: none on Linux. After a stop by a signal, or a crash, the intake stays down until it is started again; orunmila intake keep runs it, and starts it again after either.';
+    assert.ok(!say('linux').includes('Intake keeper'), 'no intake has run here: nothing said');
+    fs.mkdirSync(path.join(home, 'intake'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'intake', 'held.json'), '[]\n');
+    assert.ok(say('linux').split('\n').includes(LINE), say('linux'));
+    for (const p of ['darwin', 'win32']) assert.ok(!say(p).includes('Intake keeper'), p);
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll('retention');

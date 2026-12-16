@@ -453,6 +453,11 @@ function verifySession(dir) {
       tampers.push(`the intake was stopped by ${d.signal}, which no one asked for (${where('raw log', part, line)})`); // TE2 (LD283)
       continue;
     }
+    if (d && d.what === 'intake_stop' && (d.refused === 'no_token' || d.refused === 'bad_token')) {
+      // D12 (c), LD523: a stop asked without this run's stop token was refused, and the intake ran on: the record goes on.
+      tampers.push(`a stop of the intake asked over its socket without its stop token was refused while this session was held (${where('raw log', part, line)})`);
+      continue;
+    }
     if (d && d.what === 'intake_stop' && d.asked === 'socket') {
       // SEC1 (LD415): the record ends where the witness was stopped over its socket; who asked is not known to it.
       tampers.push(`the intake was stopped over its socket while this session was held (${where('raw log', part, line)})`);

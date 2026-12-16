@@ -360,6 +360,19 @@ it("CF5 (LD385): the report says how many of the transcript's tool calls have a 
   assert.ok(renderText(one({ transcript: 'too_large', calls: 0, unmarked: [] })).includes("Completeness: the agent's transcript is over 128 MiB, so the record was not checked against it."));
 });
 
+it('D12 B6 (LD523): the report counts the rows from a sender the intake could not name, by why, as unverified, never as another process; with none, no line', () => {
+  const ex = (ms, call, why) => ({ ...M.exited(ms, call, 'npm test', 'pass'), detail: { tool: 'Bash', exit_status: 'pass', output_excerpt: '', channel: 'http', ...(why ? { sender_lookup: why } : {}) } });
+  const rep = buildReport({ header: { session_id: 's1', agent: { name: 'claude-code' } }, marks: [ex(10, 'b1', 'timed_out'), ex(20, 'b2', 'timed_out'), ex(30, 'b3', 'no_row'), ex(40, 'b4', null), { ...ex(50, 'b5', 'bogus') }], odus: [], verdicts: [] });
+  assert.deepStrictEqual(rep.unverified, { rows: 3, by: { timed_out: 2, no_row: 1 } });
+  const text = renderText(rep);
+  assert.ok(text.includes("3 rows came from a sender the intake could not name (1 where its lookup named no open connection from it; 2 where its lookup did not answer in time): written as this session's own and counted as unverified, since the record cannot show which process sent them."), text);
+  assert.ok(!text.includes('another process'), text);
+  assert.deepStrictEqual([rep.verdict, rep.findings.length], ['unproven', 0], 'a count, never a verdict');
+  assert.ok(JSON.parse(renderJson(rep)).unverified.rows === 3);
+  const none = renderText(buildReport({ header: { session_id: 's2', agent: { name: 'claude-code' } }, marks: [ex(10, 'b1', null)], odus: [], verdicts: [] }));
+  assert.ok(!none.includes('could not name'), none);
+});
+
 it('GS (the 1.2.0 grid sweep, G5 and G8): the report names an agent experimental only as `orunmila agents` does, in its words; a report judged now gives no reason it cannot know and names no verdict log', () => {
   const { supportOf } = require('../src/capture/support');
   const of = (name, judgedNow = false) => buildReport({ header: { session_id: 's1', agent: { name } }, marks: [], odus: [], verdicts: [], judgedNow });

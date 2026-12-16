@@ -30,7 +30,11 @@ orunmila is designed to minimise its own attack surface:
   `127.0.0.1` only (port 47390, or `ORUNMILA_INTAKE_PORT`), for Claude Code's
   own hooks on the same machine; it contacts nothing. A program running as your
   own account can rewrite that address file, as elsewhere it can replace the
-  socket file.
+  socket file. A stop asked over the socket must carry the stop token the intake
+  writes at each start to `~/.orunmila/intake/stop.token` (readable by you alone);
+  one without it is refused and named in each open session's record. That
+  program can read the token too: it makes a stop deliberate, not impossible, and
+  a signal (`kill`) needs no token, so it is named as a stop no one asked for.
 - **One network call, for Orunmila's own updates** — `orunmila update` asks the
   npm registry (`ORUNMILA_REGISTRY`, else the registry `orunmila install
   --registry URL` named, else npm's own registry setting, else

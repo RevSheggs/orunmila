@@ -108,6 +108,11 @@ function ruleWords(v, o, bySeq) {
     }
     case 'R26': {
       const stop = (o.mark_seqs || []).map((n) => bySeq.get(n)).find((m) => m && m.says === 'tampered') || mark;
+      // D12 (c), LD523: a stop asked without this run's stop token was refused: the intake ran on, and the record with it.
+      if (stop.detail && (stop.detail.refused === 'no_token' || stop.detail.refused === 'bad_token')) {
+        const more = typeof stop.detail.reason === 'string' && stop.detail.reason ? ` (${stop.detail.reason})` : '';
+        return `A stop of Orunmila's intake was asked over its socket ${stop.detail.refused === 'no_token' ? 'without a stop token' : "with a token that is not this run's"}, and refused: the intake kept running, and this session's record goes on${more}. \`orunmila intake stop\` sends the token; anything else running as you, the agent included, can send a stop without it, and Orunmila does not know who did`;
+      }
       // SEC1 (LD415): a stop asked over the intake's socket: the line `orunmila intake stop` sends, which anything else
       // running as the user can send too; the record says the stop, never who asked.
       if (stop.detail && stop.detail.asked === 'socket') {
@@ -403,6 +408,14 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     if (pk && typeof pk === 'object' && !Array.isArray(pk)) commands.packages.push({ turn: m.turn, text: m.target && m.target.text, ref: m.cause_hint, ...pk });
   }
   commands.hosts = [...hosts].sort();
+  // D12 (b), LD523: rows from a sender the intake could not name, written as the session's own: counted, by why, as
+  // unverified. No verdict rule reads them in 1.2.1.
+  const unverified = { rows: 0, by: {} };
+  for (const m of marks) {
+    if (!['hook', 'agent_claim'].includes(m.source) || !m.detail || !Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, m.detail.sender_lookup)) continue;
+    unverified.rows++;
+    unverified.by[m.detail.sender_lookup] = (unverified.by[m.detail.sender_lookup] || 0) + 1;
+  }
   return {
     session_id: header ? header.session_id : null,
     verdict,
@@ -417,6 +430,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     hidden: session ? session.counts.hidden : 0,
     counts: session ? session.counts : null,
     quarantined,
+    unverified,
     overlapped,
     not_done,
     // GS (1.2.0): experimental as `orunmila agents` says it (src/capture/support.js), so Cursor's session is not called so.
@@ -522,6 +536,11 @@ function lines(rep) {
   else if (cp) {
     const n = cp.unmarked.length + (cp.cut || 0);
     out.push(`Completeness: the agent's transcript shows ${cp.calls} tool calls since the session started; ${n} ${n === 1 ? 'has' : 'have'} no mark in this record: ${cp.unmarked.map((c) => `${c.tool || 'a tool'} (${c.id})`).join(', ')}${cp.cut ? `, and ${cp.cut} more` : ''}.`);
+  }
+  const uv = rep.unverified;
+  if (uv && uv.rows) {
+    const each = Object.keys(uv.by).sort().map((k) => `${uv.by[k]} where ${LOOKUP_WORDS[k]}`);
+    out.push(`${plural(uv.rows, 'row', 'rows')} came from a sender the intake could not name (${each.join('; ')}): written as this session's own and counted as unverified, since the record cannot show which process sent ${uv.rows === 1 ? 'it' : 'them'}.`); // D12 (b)
   }
   if (rep.quarantined) out.push(`${plural(rep.quarantined, 'badly formatted mark was', 'badly formatted marks were')} kept in the quarantine log, nothing dropped.`);
   if (rep.overlapped.length) out.push(`Sessions overlapped with this one in the same folder: ${rep.overlapped.join(', ')}.`);

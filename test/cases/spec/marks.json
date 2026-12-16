@@ -1172,6 +1172,103 @@
       "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
     },
+    "process_tampered_intake_stop_refused": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 12,
+      "source": "process",
+      "agent": null,
+      "turn": null,
+      "sub_agent": null,
+      "observed_at": "2026-12-16T09:00:01.000Z",
+      "mono_ns": "6300000000",
+      "target": {
+        "kind": "process",
+        "name": "intake"
+      },
+      "says": "tampered",
+      "detail": {
+        "what": "intake_stop",
+        "asked": "socket",
+        "refused": "no_token",
+        "reason": "3 more stop requests without the token were refused since the last such mark"
+      },
+      "cause_hint": null,
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "process_tampered_intake_stop_sigbreak": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 13,
+      "source": "process",
+      "agent": null,
+      "turn": null,
+      "sub_agent": null,
+      "observed_at": "2026-12-16T09:00:02.000Z",
+      "mono_ns": "6400000000",
+      "target": {
+        "kind": "process",
+        "name": "intake"
+      },
+      "says": "tampered",
+      "detail": {
+        "what": "intake_stop",
+        "signal": "SIGBREAK"
+      },
+      "cause_hint": null,
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "hook_started_repinned": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 14,
+      "source": "hook",
+      "agent": "claude-code",
+      "turn": "t4",
+      "sub_agent": null,
+      "observed_at": "2026-12-16T09:00:03.000Z",
+      "mono_ns": "6500000000",
+      "target": {
+        "kind": "command",
+        "text": "npm test"
+      },
+      "says": "started",
+      "detail": {
+        "tool": "Bash",
+        "channel": "http",
+        "sender_pid": 4200,
+        "pinned_pid": 4100
+      },
+      "cause_hint": "toolu_03",
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "hook_started_unverified": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 15,
+      "source": "hook",
+      "agent": "claude-code",
+      "turn": "t4",
+      "sub_agent": null,
+      "observed_at": "2026-12-16T09:00:04.000Z",
+      "mono_ns": "6600000000",
+      "target": {
+        "kind": "command",
+        "text": "npm test"
+      },
+      "says": "started",
+      "detail": {
+        "tool": "Bash",
+        "channel": "http",
+        "sender_lookup": "no_row"
+      },
+      "cause_hint": "toolu_04",
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
     "hook_exited_background": {
       "schema_version": 1,
       "session_id": "ses_test_0001",
@@ -4007,6 +4104,10 @@
     {"name": "who sent a prompt, named on a mark that is not a prompt (S5c)", "from": "claim_from_transcript", "set": {"/detail/prompt_source": "user"}, "unset": [], "error": {"path": "/says", "keyword": "const"}},
     {"name": "a sender lookup reason the intake does not write (FV1)", "from": "process_tampered_unnamed", "set": {"/detail/sender_lookup": "slow"}, "unset": [], "error": {"path": "/detail/sender_lookup", "keyword": "enum"}},
     {"name": "/target/as_written of the wrong type (CASE16)", "from": "hook_created_file_folded", "set": {"/target/as_written": null}, "unset": [], "error": {"path": "/target/as_written", "keyword": "type"}},
-    {"name": "/target/as_written empty (CASE16)", "from": "hook_created_file_folded", "set": {"/target/as_written": ""}, "unset": [], "error": {"path": "/target/as_written", "keyword": "minLength"}}
+    {"name": "/target/as_written empty (CASE16)", "from": "hook_created_file_folded", "set": {"/target/as_written": ""}, "unset": [], "error": {"path": "/target/as_written", "keyword": "minLength"}},
+    {"name": "a refused stop for a reason the intake does not write (D12 c, LD523)", "from": "process_tampered_intake_stop_refused", "set": {"/detail/refused": "wrong_user"}, "unset": [], "error": {"path": "/detail/refused", "keyword": "enum"}},
+    {"name": "an intake stop by a signal Windows sends that Orunmila does not catch (D12, LD523)", "from": "process_tampered_intake_stop_sigbreak", "set": {"/detail/signal": "SIGQUIT"}, "unset": [], "error": {"path": "/detail/signal", "keyword": "enum"}},
+    {"name": "a re-pin naming the old pin as text (D12 a, LD523)", "from": "hook_started_repinned", "set": {"/detail/pinned_pid": "4100"}, "unset": [], "error": {"path": "/detail/pinned_pid", "keyword": "type"}},
+    {"name": "an unverified Glove mark with a lookup reason the intake does not write (D12 b, LD523)", "from": "hook_started_unverified", "set": {"/detail/sender_lookup": "slow"}, "unset": [], "error": {"path": "/detail/sender_lookup", "keyword": "enum"}}
   ]
 }

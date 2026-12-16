@@ -13,7 +13,7 @@
  */
 
 const { spawn } = require('child_process');
-const { assert, fs, path, ROOT, tmpDir, rmrf, run, sleep, it, runAll } = require('./helpers');
+const { assert, fs, path, ROOT, tmpDir, rmrf, run, sleep, it, runAll, askIntake } = require('./helpers');
 const { intakePaths, statusOf } = require('../src/opon/intake/server');
 const { vbsFor, createStartup, STARTUP_NAME } = require('../src/opon/intake/startup-win');
 const { installRuntime } = require('../src/runtime/install');
@@ -103,6 +103,40 @@ it('W2b: intake keep starts the intake again after a stop no one asked for, and 
     const r = run('bin/orunmila.js', { args: ['intake', 'stop'], env: { ORUNMILA_HOME: home } });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     assert.strictEqual(await exited, 0, 'a stop asked for ends the keeper: ' + out);
+  } catch (e) {
+    keeper.kill('SIGKILL');
+    const st = await statusOf(at.sock, 300);
+    if (st) process.kill(st.pid, 'SIGKILL');
+    throw e;
+  } finally {
+    rmrf(base);
+  }
+});
+
+it("D12 C9 (LD523): a stop over the socket without this run's token leaves the kept intake running, the same process, and the keeper starts nothing; `orunmila intake stop`, which sends the token, ends both", async () => {
+  const base = tmpDir();
+  const home = path.join(base, 'h');
+  const env = { ...process.env, ORUNMILA_HOME: home, ORUNMILA_INTAKE_PORT: '0', ORUNMILA_UPDATES: '' };
+  const keeper = spawn(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'intake', 'keep'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  keeper.stdout.on('data', (d) => (out += d));
+  keeper.stderr.on('data', (d) => (out += d));
+  let ended = false;
+  const exited = new Promise((resolve) => keeper.on('exit', (code) => resolve(code)));
+  exited.then(() => (ended = true));
+  const at = intakePaths(home);
+  try {
+    assert.ok(await until(async () => (await statusOf(at.sock, 300)) !== null), 'the kept intake answers: ' + out);
+    const first = (await statusOf(at.sock, 1000)).pid;
+    assert.deepStrictEqual(await askIntake(at.sock, { op: 'stop' }), { ok: false, refused: 'no_token' });
+    await sleep(1500);
+    const st = await statusOf(at.sock, 1000);
+    assert.ok(st && st.pid === first, `the same intake runs on: ${JSON.stringify(st)}`);
+    assert.strictEqual(ended, false, 'the keeper runs on: ' + out);
+    assert.ok(!out.includes('starting it again'), out);
+    const r = run('bin/orunmila.js', { args: ['intake', 'stop'], env: { ORUNMILA_HOME: home } });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.strictEqual(await exited, 0, 'a stop with the token ends the keeper: ' + out);
   } catch (e) {
     keeper.kill('SIGKILL');
     const st = await statusOf(at.sock, 300);

@@ -315,7 +315,9 @@ function createRouter(o) {
   const states = new Map(); // session id -> { log, root, ci, n, open, pre, last, limit }
   // SG2c (LD470): the tick a session was owed comes before a mark that ends a hole longer than its lag grace (the stall rule's
   // own threshold, settle/engine.js), so replay sees the stall whichever record the intake handles first after it.
-  const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, tickMs: o.tickMs, resumes: Boolean(o.judge), owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }); // LD286
+  // D12 (a), LD523: `pinGone`, whether a session's pinned process is gone (server.js pinGone; `orunmila intake run` gives it).
+  // Without it no pinned process is ever taken as gone, so no session re-pins: as before 1.2.1.
+  const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, pinGone: o.pinGone || (() => false), tickMs: o.tickMs, resumes: Boolean(o.judge), owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }); // LD286
   // The Ọpọ́n live (slice L1c, LD200), with the live path's flag only: one engine per session it starts.
   // BB6 (plan section 5): with `judge` too (the judge on: orunmila install --with-judge, or ORUNMILA_JUDGE_LIVE=1; off by default), the closeout writes the verdict log.
   // AT1b (LD330): with `peerBusy` (on unless ORUNMILA_PEER_BUSY=0, PB1), each session's log notes when a peer sharing its folder works.
@@ -1006,17 +1008,45 @@ function createRouter(o) {
     }
     if (abs && kind === 'write' && ev === 'PostToolUse') followWrite(id, s, abs); // W2: follow the agent
     if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') s.open = false; // S5a: each ends its turn
-    if (ev === 'SessionEnd') {
-      rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
-      s.ended = true;
+    // D12 (c), LD523: an end the engine held (on the command channel while the pinned process runs) ends nothing yet.
+    // A prompt of its own drops the held end in the engine, so its endNow then ends nothing (endHeldNow clears this flag).
+    if (ev === 'SessionEnd' && results.some((r) => r && r.endHeld)) s.endHeld = true;
+    else if (ev === 'SessionEnd') endSession(id, s);
+    // D12 (c): a pinned process that posts for another session has left this one's (after /clear or /resume): a held end
+    // of a session pinned to it takes effect now.
+    if (from.channel === 'http' && Number.isInteger(from.pid)) {
+      for (const [other, t] of states) if (other !== id && t.endHeld && engine.pinOf(other) === from.pid) endHeldNow(other, t);
     }
-    if (ev === 'SessionEnd' && s.lv && s.closeoutAt === null) s.closeoutAt = BigInt(clock().mono) + s.graceNs; // K5: a lag grace after the end
     writeHeld();
     return { ok: t.rejects.length === 0 && results.every((r) => r.ok), results };
   }
 
+  /** The session's end (LD55, W1, K5): its watch rows end, it is not ticked, and its closeout comes after a lag grace. */
+  function endSession(id, s) {
+    rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
+    s.ended = true;
+    if (s.lv && s.closeoutAt === null) s.closeoutAt = BigInt(clock().mono) + s.graceNs; // K5: a lag grace after the end
+  }
+  /** D12 (c), LD523: a held end takes effect. */
+  function endHeldNow(id, s) {
+    s.endHeld = false;
+    if (engine.endNow(id)) endSession(id, s);
+  }
+  const pinGone = o.pinGone || (() => false);
+  const endCheckNs = 1000n * NS_PER_MS; // a held end's pinned process is looked at once a second
+
   function poll() {
     if (o.guard) for (const s of states.values()) s.log.guard(); // TE1: a change to a log is found by the next heartbeat at the latest
+    {
+      // D12 (c): a held end takes effect once the session's pinned process is gone.
+      const at = BigInt(clock().mono);
+      for (const [id, s] of states) {
+        if (!s.endHeld || (s.endCheckAt !== undefined && at - s.endCheckAt < endCheckNs)) continue;
+        s.endCheckAt = at;
+        const pin = engine.pinOf(id);
+        if (pin === null || pinGone(pin)) endHeldNow(id, s);
+      }
+    }
     const ticks = engine.poll();
     const now = BigInt(clock().mono);
     for (const [id, s] of states) if (!s.sweeping) rowsBeat(id, s, now); // W1: each watch's heartbeat (SN2: never inside a sweep's marks)
@@ -1102,6 +1132,40 @@ function createRouter(o) {
   }
 
   /**
+   * D12 (c), LD523: a stop asked over the socket without this run's token (`which`: no_token or bad_token) was refused,
+   * and the intake runs on. A tampered mark (what: intake_stop, asked: socket, refused: which) in each held session not
+   * ended, at most one per session per refuseMs (60 s unless given): the refusals in between are counted in the next
+   * one's reason. One error-log line on the same terms, so a flood of refused lines costs a row a minute, not a row each.
+   */
+  const refuseNs = BigInt(o.refuseMs === undefined ? 60000 : o.refuseMs) * NS_PER_MS;
+  const refusals = new Map(); // session id, or '' for the error log -> { at: mono of the last row, more: refusals since }
+  const due = (key, now) => {
+    const r = refusals.get(key);
+    if (r && now - r.at < refuseNs) {
+      r.more++;
+      return null;
+    }
+    refusals.set(key, { at: now, more: 0 });
+    return r ? r.more : 0;
+  };
+  function refusedStop(which) {
+    const now = clock();
+    const mono = BigInt(now.mono);
+    const more = due('', mono);
+    if (more !== null) error(`a stop of the intake was asked over its socket without ${which === 'no_token' ? 'a stop token' : 'this run\'s stop token'}, and refused: the intake runs on${more ? ` (${more} more refused since the last such line)` : ''}`, null);
+    const out = [];
+    for (const id of engine.held()) {
+      const s = states.get(id);
+      if (s && s.ended) continue;
+      const m = due(id, mono);
+      if (m === null) continue;
+      const detail = { what: 'intake_stop', asked: 'socket', refused: which, ...(m ? { reason: `${m} more stop requests without the token were refused since the last such mark` } : {}) };
+      out.push(engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'intake' }, says: 'tampered', detail, cause_hint: null }, {}));
+    }
+    return out;
+  }
+
+  /**
    * A gap in every held session, naming what was lost (a squat on the HTTP port, LD139). NL1: with `only`, in that one
    * held session alone (the spool's notes of its own payloads), and naming no other session.
    */
@@ -1119,7 +1183,7 @@ function createRouter(o) {
   // R3c-1: the Sentinel's health of one watched folder (sentinel.js health), so a caller can wait on its state.
   const watchHealth = (root) => (sentinels ? sentinels.health(root) : { watchers: 0, pending: 0, dropping: false, raw: 0 });
 
-  return { payload, poll, resume, stop, error, gap, held: engine.held, watching, watchHealth };
+  return { payload, poll, resume, stop, error, gap, refusedStop, held: engine.held, watching, watchHealth };
 }
 
 module.exports = { createRouter, RELEASE_MS, gitChanged, tooBroad };

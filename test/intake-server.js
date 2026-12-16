@@ -497,7 +497,7 @@ it(
 );
 
 it(
-  'H1: for a pinned session, an HTTP payload whose sender cannot be named (the lookup failed) is tampered, never the session\'s mark',
+  'H1: for a pinned session, an HTTP payload whose sender cannot be named, by a lookup that gives no reason (a caller\'s peerPid alone), is tampered, never the session\'s mark; one with a reason is unverified, its own (D12 B1, B2)',
   withHome(async ({ home, project, serve }) => {
     const peer = require('../src/opon/intake/peer');
     const lookups = { peerPid: peer.peerPid, holderPid: peer.holderPid };
@@ -571,6 +571,22 @@ it('H1: the agent-program check accepts a process whose program is named claude 
   }
 });
 
+it('D12 (a), LD523: pinGone: a pid that is not running is gone, and so is one running another program; a running program named claude is not', async () => {
+  const { pinGone } = require('../src/opon/intake/server');
+  assert.strictEqual(pinGone(999999999), true, 'not running');
+  assert.strictEqual(pinGone(process.pid), true, 'running, but node, not the agent: its number taken by another program');
+  assert.deepStrictEqual([pinGone(7, { running: () => true, isAgent: () => true }), pinGone(7, { running: () => false, isAgent: () => true }), pinGone(7, { running: () => true, isAgent: () => false })], [false, true, true]);
+  const base = tmpDir();
+  const k = require('child_process').spawn(agentProgram(base), ['-e', 'setTimeout(()=>{},3000)']);
+  try {
+    await sleep(300);
+    assert.strictEqual(pinGone(k.pid), false, 'the agent, still running');
+  } finally {
+    k.kill();
+    rmrf(base);
+  }
+});
+
 it(
   'H2 CLI: intake run listens on ORUNMILA_INTAKE_PORT with the real agent check: a program named claude pins the session, status names the port',
   withHome(async ({ home, project, p }) => {
@@ -607,6 +623,49 @@ it(
       assert.strictEqual(stopped.status, 0, stopped.stdout + stopped.stderr);
     }
     void p;
+  }),
+);
+
+it(
+  'D12 A1 CLI (LD523): intake run re-pins a resumed session: once the first program named claude has exited, a second one posting for the session is its own sender, both pids on the mark, nothing tampered',
+  withHome(async ({ home, project }) => {
+    const free = await new Promise((res) => {
+      const t = net.createServer();
+      t.listen(0, '127.0.0.1', () => {
+        const port = t.address().port;
+        t.close(() => res(port));
+      });
+    });
+    const env = { ORUNMILA_HOME: home, ORUNMILA_INTAKE_PORT: String(free) };
+    const started = run('bin/orunmila.js', { args: ['intake', 'start'], env });
+    assert.strictEqual(started.status, 0, started.stdout + started.stderr);
+    const base = tmpDir();
+    try {
+      const link = agentProgram(base);
+      const { spawn } = require('child_process');
+      const postAs = (text) => {
+        const body = JSON.stringify(cc(project).prompt(text));
+        const code = `const h=require('http');const d=process.argv[1];const r=h.request({host:'127.0.0.1',port:${free},path:'/hook',method:'POST',headers:{'content-length':Buffer.byteLength(d)}},(s)=>{s.resume();s.on('end',()=>process.stdout.write(String(process.pid)))});r.end(d);`;
+        return new Promise((resolve) => {
+          const c = spawn(link, ['-e', code, body], { stdio: ['ignore', 'pipe', 'ignore'] });
+          let out = '';
+          c.stdout.on('data', (d) => (out += d));
+          c.on('exit', () => resolve(Number(out))); // the sender has exited: its pid is gone
+        });
+      };
+      const first = await postAs('before the resume');
+      assert.ok(await until(() => raw(home, 'ses_s1').some((m) => m.says === 'prompted'), 5000));
+      const second = await postAs('after the resume');
+      assert.ok(await until(() => raw(home, 'ses_s1').filter((m) => m.says === 'prompted').length === 2 || raw(home, 'ses_s1').some((m) => m.says === 'tampered'), 5000));
+      const rows = raw(home, 'ses_s1');
+      assert.deepStrictEqual(rows.filter((m) => m.says === 'tampered').map((m) => m.detail.what), [], 'no foreign sender');
+      const prompts = rows.filter((m) => m.says === 'prompted').map((m) => [m.detail.sender_pid, m.detail.pinned_pid]);
+      assert.deepStrictEqual(prompts, [[first, undefined], [second, first]], JSON.stringify(prompts));
+    } finally {
+      rmrf(base);
+      const stopped = run('bin/orunmila.js', { args: ['intake', 'stop'], env });
+      assert.strictEqual(stopped.status, 0, stopped.stdout + stopped.stderr);
+    }
   }),
 );
 
@@ -651,7 +710,7 @@ it('FV1: the sender lookup says why it named no pid (not loopback, no lookup too
 });
 
 it(
-  'FV1: for a pinned session, a payload whose sender the lookup could not name is tampered with why (sender_lookup), no pid, and the engine\'s reason says it could not name it',
+  'D12 B1, B2 over HTTP (LD523; FV1 before): for a pinned session, a payload whose sender the lookup could not name is the session\'s own mark, labelled with why (sender_lookup), no pid; one with no reason the intake knows is tampered, as before',
   withHome(async ({ home, project, serve }) => {
     const peer = require('../src/opon/intake/peer');
     const lookups = { peerLookup: peer.peerLookup, peerPid: peer.peerPid, holderPid: peer.holderPid };
@@ -659,19 +718,32 @@ it(
     await post(r.http.port, cc(project).prompt('pinned'));
     lookups.peerLookup = async () => ({ pid: null, why: 'timed_out' });
     await post(r.http.port, cc(project).prompt('unnamed'));
-    assert.ok(await until(() => raw(home, 'ses_s1').some((m) => m.says === 'tampered')));
-    const t = raw(home, 'ses_s1').find((m) => m.says === 'tampered');
-    assert.deepStrictEqual([t.detail.what, 'sender_pid' in t.detail, t.detail.pinned_pid, t.detail.sender_lookup], ['foreign_sender', false, process.pid, 'timed_out']);
+    assert.ok(await until(() => raw(home, 'ses_s1').some((m) => m.says === 'prompted' && m.detail.prompt === 'unnamed')));
+    const u = raw(home, 'ses_s1').find((m) => m.says === 'prompted' && m.detail.prompt === 'unnamed');
+    assert.deepStrictEqual([u.detail.channel, 'sender_pid' in u.detail, u.detail.sender_lookup], ['http', false, 'timed_out']);
+    assert.ok(!raw(home, 'ses_s1').some((m) => m.says === 'tampered'), 'nothing tampered');
     const { createIntake } = require('../src/opon/intake/engine');
     const written = [];
-    const intake = createIntake({ openLog: () => ({ append: (m) => (written.push(m), { ok: true, seq: written.length }) }), clock, checkSender: () => true });
+    const intake = createIntake({ openLog: () => ({ append: (m) => (written.push(m), { ok: true, seq: written.length }) }), clock, checkSender: () => true, pinGone: () => false });
     intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: 100 });
     const got = intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: null, lookup: 'no_row' });
-    assert.strictEqual(got.reason, "a payload for session s came from a process the intake could not name (its lookup named no open connection from it; the session is pinned to pid 100): recorded as tampered, not as the session's mark");
-    assert.strictEqual(written[1].detail.sender_lookup, 'no_row');
+    assert.deepStrictEqual([got.ok, written[1].says, written[1].detail.sender_lookup], [true, 'prompted', 'no_row']);
     const bare = intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: null, lookup: 'made up' });
     assert.strictEqual(bare.reason, "a payload for session s came from a process the intake could not name (the session is pinned to pid 100): recorded as tampered, not as the session's mark");
-    assert.ok(!('sender_lookup' in written[2].detail), 'a reason the intake does not know is not written');
+    assert.ok(written[2].says === 'tampered' && !('sender_lookup' in written[2].detail), 'a reason the intake does not know is not written');
+  }),
+);
+
+it(
+  'D12 B7 (LD523): a request whose lookup is slow starts one lookup, not two: no second lookup is made for it',
+  withHome(async ({ home, project, serve }) => {
+    const peer = require('../src/opon/intake/peer');
+    let calls = 0;
+    const lookups = { peerLookup: () => (calls++, new Promise((res) => setTimeout(() => res({ pid: null, why: 'timed_out' }), 400))), peerPid: peer.peerPid, holderPid: peer.holderPid };
+    const r = await serve({ httpPort: 0, routerOpts: mine, lookups }).start();
+    assert.strictEqual((await post(r.http.port, cc(project).prompt('slow'))).status, 200);
+    assert.ok(await until(() => raw(home, 'ses_s1').some((m) => m.says === 'prompted')));
+    assert.strictEqual(calls, 1);
   }),
 );
 
@@ -706,7 +778,8 @@ it(
     assert.strictEqual(new Set(ports).size, 1, 'one connection: ' + JSON.stringify(ports));
     assert.strictEqual(ports.length, 2, 'looked up again after the failed lookup, then kept once it named the process');
     const said = raw(home, 'ses_s1').filter((m) => m.says === 'prompted' || m.says === 'tampered').map((m) => (m.says === 'tampered' ? 'tampered' : m.detail.prompt));
-    assert.deepStrictEqual(said, ['pinned', 'tampered', 'two', 'three']);
+    assert.deepStrictEqual(said, ['pinned', 'one', 'two', 'three'], 'D12 (b): the unnamed one is the session\'s own, labelled');
+    assert.strictEqual(raw(home, 'ses_s1').find((m) => m.says === 'prompted' && m.detail.prompt === 'one').detail.sender_lookup, 'timed_out');
   }),
 );
 

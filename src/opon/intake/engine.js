@@ -9,7 +9,7 @@
  * log per session (src/opon/ledger/session-log.js), sends it marks that an
  * adapter has already translated, and calls poll() on a timer.
  *
- *   createIntake({ openLog, clock, checkSender, tickMs = 500, resumes = false, owedMs = null })
+ *   createIntake({ openLog, clock, checkSender, pinGone, tickMs = 500, resumes = false, owedMs = null })
  *     resumes             LD286: a Glove prompt after the session's end resumes it (LD249): it ticks again
  *     owedMs              SG2c (LD470): a mark for a session that went more than owedMs with nothing
  *                         written, while it was ticked (not ended), gets the tick it was owed first,
@@ -19,6 +19,9 @@
  *                         end the hole. Off (null) unless given; the router gives the lag grace
  *     checkSender(pid, mark)  required: whether a session's first HTTP sender
  *                         runs the agent's own program (LD58; the wiring reads it)
+ *     pinGone(pid)        required (D12 a, LD523): whether the process a session is
+ *                         pinned to is gone, by the intake's own look (server.js
+ *                         pinGone: not running, or running another program)
  *     openLog(sessionId)  the session's log ({ append }), opened on its first mark
  *     clock()             { mono: '<decimal ns>', wall: '<ISO time>' }, the intake's
  *                         own time of arrival
@@ -35,10 +38,17 @@
  *                         that process (NF49); a later one from another pid is
  *                         written as a `tampered` mark (what: foreign_sender, both
  *                         pids, the payload as text) and never as the session's
- *                         own mark (decision I-2, test 82); a sender the lookup
- *                         could not name (no pid) is tampered too, with
- *                         detail.sender_lookup when the caller gives `lookup`, the
- *                         lookup's reason (FV1; peer.js LOOKUP_WORDS). The pinning mark
+ *                         own mark (decision I-2, test 82), unless the session
+ *                         resumed (D12 a, LD523): the pinned process is gone and
+ *                         the new sender runs the agent's program, so the session
+ *                         re-pins to it and that mark carries both pids
+ *                         (sender_pid the new, pinned_pid the old). A sender the lookup
+ *                         could not name (no pid) is unverified, never foreign (D12 b):
+ *                         its mark is the session's own, with detail.sender_lookup, the
+ *                         lookup's reason (FV1; peer.js LOOKUP_WORDS), and it pins
+ *                         nothing; on a pinned session, one the lookup saw come from
+ *                         elsewhere (not_loopback), or with no reason given, is
+ *                         tampered as before. The pinning mark
  *                         carries detail.sender_pid, which only intake writes,
  *                         so a restart re-pins from the record; a first sender
  *                         checkSender refuses pins nothing and is tampered
@@ -67,6 +77,14 @@
  *                         its log again through openLog. Returns the log's
  *                         answer, or { ok: false, reason } when it is not held
  *   intake.held()         the ids of the sessions held, sorted
+ *   intake.endNow(id)     D12 (c): a held end takes effect (below); true when one was held
+ *   intake.pinOf(id)      the pid a held session is pinned to, or null
+ *
+ * D12 (c), LD523: an end mark on the command channel while the session's pinned
+ * process is still running (pinGone false) is written, labelled, but held: the
+ * answer carries endHeld, the session is not ended and ticks on. The router
+ * applies it once that process is gone or posts for another session (endNow);
+ * the session's own prompt drops it.
  *
  * Silence is measured on the intake's clock from the last mark written to the
  * session (a tick included), not from a source's own mono_ns. The caller's mark
@@ -77,11 +95,13 @@ const TICK_MS = 500;
 const NS_PER_MS = 1000000n;
 const GLOVE_SOURCES = ['hook', 'agent_claim']; // the Glove's marks: the agent's own hooks and its claim
 const CHANNELS = ['http', 'command']; // detail.channel (decision I-3)
+const INTAKE_ONLY = ['sender_pid', 'pinned_pid', 'sender_lookup']; // detail fields only intake writes on a Glove mark
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const { LOOKUP_WORDS } = require('./peer');
 
-function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes = false, owedMs = null }) {
+function createIntake({ openLog, clock, checkSender, pinGone, tickMs = TICK_MS, resumes = false, owedMs = null }) {
   if (typeof checkSender !== 'function') throw new Error("createIntake needs checkSender(pid, mark): whether a session's first HTTP sender runs the agent's own program (LD58)");
+  if (typeof pinGone !== 'function') throw new Error('createIntake needs pinGone(pid): whether the process a session is pinned to is gone, so a resumed session can re-pin (D12 a, LD523)');
   const sessions = new Map(); // session id -> { log, last: bigint mono of the last mark written }
   const quiet = BigInt(tickMs) * NS_PER_MS;
   const owed = Number.isInteger(owedMs) && owedMs > 0 ? BigInt(owedMs) * NS_PER_MS : null; // SG2c
@@ -148,6 +168,8 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
     const glove = GLOVE_SOURCES.includes(m.source);
     const pid = Number.isInteger(from.pid) ? from.pid : null;
     let pins = false;
+    let was = null; // D12 (a): the pin a re-pin replaces
+    let unnamed = null; // D12 (b): why an HTTP sender has no pid, when the lookup said
     if (glove && from.channel === 'http' && pid !== null) {
       // Pinned at first contact (NF49): only HTTP payloads carry a sender the agent cannot choose,
       // and only a sender running the agent's own program may pin (LD58).
@@ -155,24 +177,46 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
         if (!checkSender(pid, m)) return foreign(s, id, m, pid, now);
         s.pin = pid;
         pins = true;
-      } else if (s.pin !== pid) return foreign(s, id, m, pid, now);
-    } else if (glove && from.channel === 'http' && pid === null && s.pin !== null) {
-      // An HTTP sender that could not be named is not the pinned process as far as the record can show (LD139).
-      return foreign(s, id, m, null, now, from.lookup);
+      } else if (s.pin !== pid) {
+        // D12 (a), LD523: a resumed session. Both facts are the intake's own: the new sender runs the agent's program, and
+        // the pinned process is gone. Otherwise, as before, another process. Never the SessionStart's word (command channel).
+        if (!(checkSender(pid, m) && pinGone(s.pin))) return foreign(s, id, m, pid, now);
+        was = s.pin;
+        s.pin = pid;
+        pins = true;
+      }
+    } else if (glove && from.channel === 'http' && pid === null) {
+      // D12 (b), LD523: a sender the lookup could not name is unverified, never foreign: its mark is the session's own,
+      // labelled with why (sender_lookup), and it never pins. A slow lookup is a missing fact, not one about the sender.
+      // Still foreign on a pinned session: one seen not to come from 127.0.0.1, and one whose lookup gave no reason at all
+      // (a caller's lookups with peerPid alone; the intake's own always gives one), as before (LD139).
+      unnamed = Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, from.lookup) ? from.lookup : null;
+      if (s.pin !== null && (unnamed === null || unnamed === 'not_loopback')) return foreign(s, id, m, null, now, from.lookup);
     }
-    if (glove && isObject(m.detail) && 'sender_pid' in m.detail) {
-      // Only intake writes sender_pid on a Glove mark (LD58).
+    if (glove && isObject(m.detail) && INTAKE_ONLY.some((k) => k in m.detail)) {
+      // Only intake writes these on a Glove mark (LD58; D12 a and b, LD523).
       m.detail = { ...m.detail };
-      delete m.detail.sender_pid;
+      for (const k of INTAKE_ONLY) delete m.detail[k];
     }
     if (glove && CHANNELS.includes(from.channel) && isObject(m.detail)) m.detail = { ...m.detail, channel: from.channel };
-    if (pins && isObject(m.detail)) m.detail = { ...m.detail, sender_pid: pid }; // the pin, kept in the record (LD58)
+    if (unnamed !== null && isObject(m.detail)) m.detail = { ...m.detail, sender_lookup: unnamed }; // D12 (b): unverified, and why
+    if (pins && isObject(m.detail)) m.detail = { ...m.detail, sender_pid: pid, ...(was !== null ? { pinned_pid: was } : {}) }; // the pin, kept in the record (LD58); a re-pin names the old one (D12 a)
     if (m.mono_ns === undefined) {
       m.mono_ns = now.mono;
       if (isObject(m.detail)) m.detail = { ...m.detail, stamped_by: 'intake' };
     }
     const r = write(s, m, now, files);
-    if (r.ok && m.says === 'ended' && isObject(m.target) && m.target.kind === 'session') s.ended = true;
+    if (r.ok && m.says === 'ended' && isObject(m.target) && m.target.kind === 'session') {
+      // D12 (c), LD523: an end on the command channel, which anything running as the user can send, while the session's
+      // pinned process still runs, is written but held: the session ticks on until endNow (the router's, once that
+      // process is gone or posts for another session, as after /clear) or a prompt of its own drops the held end.
+      if (from.channel === 'command' && s.pin !== null && !pinGone(s.pin)) {
+        s.endHeld = true;
+        return { ...r, endHeld: true };
+      }
+      s.ended = true;
+    }
+    if (r.ok && glove && m.says === 'prompted') s.endHeld = false; // D12 (c): its own prompt: the session goes on
     // LD286, with `resumes` (the judge's flag): a new prompt from the Glove after the session's end resumes it (LD249), so
     // it ticks again and gets its release note, like any held session.
     if (r.ok && resumes && s.ended && glove && m.says === 'prompted') s.ended = false;
@@ -207,6 +251,16 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
   }
 
   const held = () => [...sessions.keys()].sort();
+
+  /** D12 (c): a held end takes effect (its pinned process is gone, or posts for another session). True when one was held. */
+  function endNow(id) {
+    const s = sessions.get(id);
+    if (!s || !s.endHeld) return false;
+    s.endHeld = false;
+    s.ended = true;
+    return true;
+  }
+  const pinOf = (id) => (sessions.has(id) ? sessions.get(id).pin : null);
 
   /** A heartbeat tick for session `id` at `now` (line 360). */
   const tickAt = (id, now) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'tick', detail: {}, cause_hint: null });
@@ -294,7 +348,7 @@ function createIntake({ openLog, clock, checkSender, tickMs = TICK_MS, resumes =
     return out;
   }
 
-  return { receive, poll, resume, stop, release, held };
+  return { receive, poll, resume, stop, release, held, endNow, pinOf };
 }
 
 module.exports = { createIntake, TICK_MS };

@@ -10,7 +10,9 @@ change in what one means is named in this file first, in its release's upgrading
 ## [Unreleased]
 
 A patch release: the intake's Sentinel has a watch budget, and never takes on a folder too broad to watch; a hook
-payload that never reaches the intake is named, never lost in silence.
+payload that never reaches the intake is named, never lost in silence. A resumed session is recorded as its own again;
+a sender the intake cannot name is unverified, no longer a forgery; and a line any process can send no longer stops
+the intake or ends a session on its own.
 
 ### Upgrading from 1.2.0
 
@@ -35,6 +37,42 @@ payload that never reaches the intake is named, never lost in silence.
 - **`orunmila status` says what Orunmila's home takes on disk** (WB7), part by part (session logs, the log guard's
   copies, per-turn reports, the event log), and warns past `ORUNMILA_DISK_WARN_GB` (10 unless set). It removes nothing,
   and the warning never changes its exit code.
+- **A stop of the intake needs this run's stop token** (D12). Each start of the intake writes a new token to
+  `~/.orunmila/intake/stop.token` (readable by you alone) and removes it at its stop; `orunmila intake stop` sends it.
+  - A stop without it, or with another, is refused, and the intake runs on.
+  - Each held session's record says a stop was asked and refused: at most once a minute, with a count of the refusals
+    between. It reads as Look at this (R26).
+  - Anything running as you can read the file, the agent included. The token makes a stop deliberate, not impossible.
+- **`orunmila intake stop` reads the intake's answer, and sends a signal only with `--force`** (D12). A refusal, or no
+  answer within 2 s, ends with exit 1 and nothing more sent. Before, it sent SIGTERM itself when the intake did not
+  stop in time. `--force` sends SIGTERM, which the record names as a stop no one asked for through this command.
+- **A resumed session is recorded as its own again** (D12). A resumed session (`claude --resume`) posts from a new
+  process, and Orunmila pins a session to the process that first posted for it. Before, every one of its payloads was
+  recorded as tampered (R17, a Violation). Now, when the pinned process is gone (not running, or running another
+  program), the first sender running the agent's own program takes the pin. The mark names both processes. While the
+  first process still runs, another sender is tampered, as before.
+- **A payload whose sender the intake could not name is the session's own, marked unverified** (D12), with why: the
+  lookup timed out, failed, found no lookup tool or found no open connection. Before, on a pinned session, it was
+  recorded as tampered (R17, a Violation), so a slow lookup read as a forgery. The report counts these rows by why. One
+  seen to come from outside 127.0.0.1 is still tampered.
+- **A session's end sent by the command hook while its agent process runs is held** (D12). The end is written, and the
+  session is still recorded until that process is gone, or posts for another session (after `/clear` or `/resume`).
+  The session's own next prompt drops it. Before, any process running as you could end a session's record with one line.
+  A held end does not outlast a restart of the intake: the next start reads the session as ended.
+- **The hook tells you when the intake is not recording a session** (D12). At a session's start with no intake running,
+  or one that does not take the start, the hook gives Claude Code one line for you (its `systemMessage`) saying so,
+  and how to start or check it. Other events print nothing, as before.
+- **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop;
+  and on Glove marks `sender_lookup` (an unverified sender) and, on a re-pin, `pinned_pid` beside `sender_pid`. A
+  record from 1.2.0 reads as before.
+
+**What to do**
+
+1. Upgrade the global `orunmila` and restart the intake (`orunmila intake stop`, then `orunmila intake start`). A 1.2.0
+   `orunmila intake stop` sends no token: a 1.2.1 intake refuses its stop, and it then sends SIGTERM, which the record
+   names as a stop no one asked for (on macOS the launch agent then starts the intake again).
+2. A script that stopped the intake with its own line on the socket must send the token in `~/.orunmila/intake/stop.token`
+   (`{"op":"stop","token":"..."}`), or call `orunmila intake stop`.
 
 ### Fixed
 
@@ -54,6 +92,9 @@ payload that never reaches the intake is named, never lost in silence.
   a day. `orunmila status` counts the notes waiting. At most 1,000 are kept; past that, one marker says more were lost.
 - **The standalone watcher (`orunmila watch`, `watch-fs`) records a change made just before it stops** (NL1). Its stop
   dropped a change still in its 150 ms wait; now it records it, and a stop by a signal waits 300 ms first.
+- **On Windows, a stop of the intake by Ctrl+Break is in the record** (D12). The intake handles SIGBREAK there, and its
+  mark named a signal the record format did not allow, so the mark went to the session's quarantine log instead. The
+  format now takes `SIGBREAK`. (Checked against the 1.2.0 format on macOS; not run on Windows.)
 - **Replay reads the Sentinel as down where its watch rows say the watch held nothing** (`watchers: 0`, as the schema
   defines it). Before, an agent's edit there read as one the Sentinel saw nothing of, with an
   `unconfirmed_by_filesystem` conflict.

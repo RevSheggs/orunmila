@@ -886,9 +886,19 @@ folder and why, and its watch row says the watch held nothing. A folder inside
 one of these (a project under your home folder) is watched as before.
 `orunmila intake run` says the budget in force at its start.
 `orunmila intake stop` asks the intake to stop over its own
-socket; a stop signal that comes without that ask (`kill`, a logout or shutdown)
-is recorded in every open session as one no one asked for, and the intake exits
-so its launch agent starts it again. A stop no handler can see (`kill -9`, or
+socket, with the stop token the intake writes at each start to
+`~/.orunmila/intake/stop.token` (yours alone; removed at its stop). A stop asked
+without the token, or with another, is refused: the intake runs on, and every
+open session's record says a stop was asked and refused (at most once a minute,
+with a count of the refusals between). Anything running as you can read the
+token, the agent included: it makes a stop deliberate, not impossible. The
+command exits 1 when the intake refuses or does not answer within 2 s, and sends
+nothing more; `--force` then sends SIGTERM. A stop signal that comes without
+that ask (`kill`, `--force`, a logout or shutdown) is recorded in every open
+session as one no one asked for, and the intake exits 1, so whatever keeps it
+running starts it again: the launch agent on macOS (`orunmila intake agent
+install`), the Startup-folder script on Windows. On Linux nothing does: run
+`orunmila intake keep` to keep it running (`orunmila status` says so). A stop no handler can see (`kill -9`, or
 Task Manager and `taskkill /F` on Windows, where every kill is one) is named at
 the intake's next start, in the gap it writes: a kill, a crash with its error,
 or a reboot while it ran. On Windows the intake listens on a named pipe with a
@@ -902,7 +912,26 @@ session, or in its error log after a day, and `orunmila status` counts the
 notes waiting; at most 1,000 are kept, and past that one marker says more were
 lost. The hooks Claude Code sends over HTTP (prompts, tool calls, turn ends)
 leave no note: a payload sent while no intake runs is covered by the gap the
-intake writes at its next start, as before. `orunmila status` names any hook whose
+intake writes at its next start, as before. At a session's start with no intake
+running, or one that does not take the start, the hook gives Claude Code one
+line for you (its `systemMessage`) saying the session is not being recorded,
+and how to start or check the intake.
+
+Each session is pinned to the process that first sends its hooks over HTTP,
+running Claude Code's own program; a payload from another process is recorded
+as tampered (R17, a Violation), never as the session's. A resumed session
+(`claude --resume`) posts from a new process: once the pinned process is gone
+(not running, or running another program), the first sender running Claude
+Code's program takes the pin, and the mark names both. A payload whose sender
+the intake could not name (the lookup timed out, failed, or found no lookup
+tool or no connection) is the session's own, marked unverified with why; the
+report counts those rows. One seen to come from outside 127.0.0.1 is tampered.
+A session's end sent by the command hook while its pinned process still runs
+is written but held: the session is recorded until that process is gone or
+posts for another session (as after `/clear` or `/resume`), and its own next
+prompt drops the end. Anything running as you can send that line. A held end
+does not outlast a restart of the intake, which reads the session as ended.
+`orunmila status` names any hook whose
 script is missing (a package cache that was cleared) and exits 1. `orunmila
 judge` will not re-judge a session the intake still holds (it is free 30 minutes
 after its last payload). `orunmila report --verdicts --html` replaces `orunmila

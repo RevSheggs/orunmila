@@ -270,6 +270,27 @@ it(
 );
 
 it(
+  'D12 B5 (LD523): a Write whose PreToolUse came from a sender the intake could not name is the session\'s own, labelled; its PostToolUse keeps the before-state, after-state and diff; nothing is tampered',
+  withRouter(({ router, project, dir }) => {
+    const p = cc(project);
+    const file = path.join(project, 'src', 'u.js');
+    fs.writeFileSync(file, 'a\n');
+    assert.strictEqual(router.payload(p.prompt('edit it'), { channel: 'http', pid: 100 }).ok, true);
+    assert.strictEqual(router.payload(p.pre('Edit', { file_path: file }, 'w1'), { channel: 'http', pid: null, lookup: 'timed_out' }).ok, true);
+    fs.writeFileSync(file, 'b\n');
+    assert.strictEqual(router.payload(p.post('Edit', { file_path: file }, {}, 'w1'), { channel: 'http', pid: 100 }).ok, true);
+    const ms = marks(dir('ses_r1'));
+    assert.deepStrictEqual(ms.filter((m) => m.says === 'tampered'), []);
+    const started = ms.find((m) => m.says === 'started' && m.cause_hint === 'w1');
+    assert.deepStrictEqual([started.detail.sender_lookup, 'sender_pid' in started.detail], ['timed_out', false]);
+    const modified = ms.find((m) => m.says === 'modified');
+    assert.ok(modified.detail.fingerprint_before && modified.detail.fingerprint && modified.detail.fingerprint_before !== modified.detail.fingerprint, JSON.stringify(modified.detail));
+    assert.deepStrictEqual([modified.detail.lines_added, modified.detail.lines_removed, /^sha256:/.test(modified.detail.diff_ref)], [1, 1, true]);
+    assert.strictEqual(verifySessionLog(dir('ses_r1')).ok, true);
+  }),
+);
+
+it(
   'test 55: a read carries the size and fingerprint of the whole file at hook time, and the extent its result states',
   withRouter(({ router, project, dir }) => {
     const file = path.join(project, 'src', 'r.js');
@@ -496,6 +517,115 @@ it(
     fs.writeFileSync(path.join(home, 'laws.json'), '{"laws":[]}\n');
     assert.strictEqual(packs(make({ lawsLock: true }), 'ses_on3').user, 'sha256:' + require('crypto').createHash('sha256').update('{"laws":[]}\n').digest('hex'));
     for (const sid of ['ses_off', 'ses_on', 'ses_on2', 'ses_on3']) assert.strictEqual(verifySessionLog(dir(sid)).ok, true, sid);
+  }),
+);
+
+// D12 (c), LD523, C8 at the router: a SessionEnd from the command sender while the session's pinned process runs is
+// written, but ends nothing yet: after /clear or /resume the same agent process goes on, and anything running as the
+// user can send that line. It takes effect when the pin is gone, or when the pinned process posts for another session;
+// the session's own next prompt drops it. An ended session is seen here by its ticks stopping.
+const ticksIn = (dir) => marks(dir).filter((m) => m.says === 'tick').length;
+const sessionEnds = (dir) => marks(dir).filter((m) => m.says === 'ended' && m.target.kind === 'session').length;
+const C8 = { tickMs: 1000, releaseMs: 3600000 };
+
+it(
+  'D12 C8 at the router (LD523): a SessionEnd from the command sender while the pinned process runs is written but held, so the session is still ticked; the pin is looked at once a second, and at the first look that finds it gone the session ends, and is ticked no more',
+  withRouter(({ make, project, clock, dir }) => {
+    const gone = new Set();
+    const looks = [];
+    const router = make({ ...C8, pinGone: (pid) => (looks.push(pid), gone.has(pid)) });
+    const p = cc(project);
+    assert.strictEqual(router.payload(p.prompt('go'), { channel: 'http', pid: 100 }).ok, true);
+    assert.strictEqual(router.payload(p.end(), { channel: 'command' }).ok, true);
+    assert.strictEqual(sessionEnds(dir('ses_r1')), 1, 'the end is in the record');
+    const before = looks.length;
+    clock.advance(1000);
+    router.poll();
+    assert.strictEqual(ticksIn(dir('ses_r1')), 1, 'held: still ticked while pid 100 runs');
+    clock.advance(100);
+    router.poll();
+    assert.strictEqual(looks.length, before + 1, 'one look in the second, however often the intake polls');
+    gone.add(100);
+    clock.advance(900);
+    router.poll();
+    assert.strictEqual(looks.length, before + 2, 'the next look, a second after the last');
+    clock.advance(5000);
+    router.poll();
+    assert.strictEqual(ticksIn(dir('ses_r1')), 1, 'ended at the look that found the pin gone: no tick after it');
+    assert.strictEqual(looks.length, before + 2, 'an end that took effect is looked at no more');
+    assert.strictEqual(verifySessionLog(dir('ses_r1')).ok, true);
+  }),
+);
+
+it(
+  'D12 C8 at the router (LD523): a held end takes effect when its pinned process posts for another session (after /clear or /resume), and the other session is pinned to it',
+  withRouter(({ make, project, clock, dir }) => {
+    const router = make({ ...C8, pinGone: () => false });
+    const a = cc(project, 'ses_a');
+    const b = cc(project, 'ses_b');
+    router.payload(a.prompt('go'), { channel: 'http', pid: 100 });
+    router.payload(a.end(), { channel: 'command' });
+    clock.advance(1000);
+    router.poll();
+    assert.strictEqual(ticksIn(dir('ses_a')), 1, 'held: a is still ticked while pid 100 runs');
+    assert.strictEqual(router.payload(b.prompt('next'), { channel: 'http', pid: 100 }).ok, true);
+    clock.advance(1000);
+    router.poll();
+    assert.deepStrictEqual([ticksIn(dir('ses_a')), ticksIn(dir('ses_b'))], [1, 1], 'a ended when pid 100 posted for b, so no tick after; b is ticked');
+    assert.strictEqual(router.payload(b.pre('Bash', { command: 'x' }, 'c1'), { channel: 'http', pid: 200 }).ok, false, 'b is pinned to pid 100');
+    for (const id of ['ses_a', 'ses_b']) assert.strictEqual(verifySessionLog(dir(id)).ok, true, id);
+  }),
+);
+
+it(
+  "D12 C8 at the router (LD523): a held end is dropped by the session's own next prompt, so the session goes on even after its pinned process is gone, and is never ended by it",
+  withRouter(({ make, project, clock, dir }) => {
+    const gone = new Set();
+    const router = make({ ...C8, pinGone: (pid) => gone.has(pid) });
+    const p = cc(project);
+    router.payload(p.prompt('go'), { channel: 'http', pid: 100 });
+    router.payload(p.end(), { channel: 'command' });
+    assert.strictEqual(router.payload(p.prompt('still here'), { channel: 'http', pid: 100 }).ok, true);
+    gone.add(100);
+    clock.advance(1000);
+    router.poll();
+    clock.advance(1000);
+    router.poll();
+    assert.strictEqual(ticksIn(dir('ses_r1')), 2, 'not ended: ticked on');
+    assert.strictEqual(verifySessionLog(dir('ses_r1')).ok, true);
+  }),
+);
+
+it(
+  'D12 C5 at the router (LD523): a flood of refused stops writes one tampered mark in each held session not ended and one error-log line in the minute; the first after the minute counts the refusals between',
+  withRouter(({ make, project, clock, dir, home }) => {
+    const { compile, closed } = require('../src/verify/schema');
+    const markSchema = compile(closed(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'spec', 'mark.schema.json'), 'utf8'))));
+    const router = make({ tickMs: 3600000, releaseMs: 7200000 });
+    for (const id of ['ses_a', 'ses_b', 'ses_e']) router.payload(cc(project, id).prompt('go'), { channel: 'command' });
+    router.payload(cc(project, 'ses_e').end(), { channel: 'command' }); // no pin: it ends at once
+    const refusedIn = (id) => marks(dir(id)).filter((m) => m.says === 'tampered');
+    const errs = () => lines(path.join(home, 'intake', 'errors.jsonl'));
+    for (let i = 0; i < 1000; i++) router.refusedStop('no_token');
+    for (const id of ['ses_a', 'ses_b']) {
+      const ms = refusedIn(id);
+      assert.deepStrictEqual(ms.map((m) => [m.source, m.target, m.detail]), [['process', { kind: 'process', name: 'intake' }, { what: 'intake_stop', asked: 'socket', refused: 'no_token' }]], id);
+      assert.deepStrictEqual(markSchema(ms[0]), [], `${id}: a valid mark naming only fields the spec declares`);
+    }
+    assert.deepStrictEqual(refusedIn('ses_e'), [], 'an ended session gets none');
+    assert.deepStrictEqual(errs().map((e) => e.reason), ['a stop of the intake was asked over its socket without a stop token, and refused: the intake runs on']);
+    clock.advance(59999);
+    router.refusedStop('bad_token');
+    assert.deepStrictEqual([refusedIn('ses_a').length, errs().length], [1, 1], 'still inside the minute: counted, not written');
+    clock.advance(1);
+    router.refusedStop('bad_token');
+    for (const id of ['ses_a', 'ses_b']) {
+      const m = refusedIn(id)[1];
+      assert.deepStrictEqual(m.detail, { what: 'intake_stop', asked: 'socket', refused: 'bad_token', reason: '1000 more stop requests without the token were refused since the last such mark' }, id);
+      assert.deepStrictEqual(markSchema(m), [], id);
+    }
+    assert.strictEqual(errs()[1].reason, "a stop of the intake was asked over its socket without this run's stop token, and refused: the intake runs on (1000 more refused since the last such line)");
+    for (const id of ['ses_a', 'ses_b', 'ses_e']) assert.strictEqual(verifySessionLog(dir(id)).ok, true, id);
   }),
 );
 

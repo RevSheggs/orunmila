@@ -14,7 +14,10 @@
  * (test 85): with no intake, nothing is sent and the session has no record, as
  * the docs say; a listener that never takes the line is cut at DEADLINE_MS. It
  * prints nothing, because Claude Code adds some hooks' stdout to the agent's
- * context. A payload that is not JSON is sent as a string, and the intake
+ * context, with one exception (D12 c, LD523): a SessionStart it could not hand
+ * over prints one JSON line whose systemMessage, which Claude Code shows to the
+ * user, says the recorder is not taking this session and how to start it. A
+ * payload that is not JSON is sent as a string, and the intake
  * records it in its error log (LD132).
  *
  * NL1 (step 1.2 of the 2026-12-16 plan, no silent loss: while the intake was
@@ -79,6 +82,27 @@ function spool(home, payload, why, bytes) {
   }
 }
 
+/**
+ * D12 (c), LD523: the user is told, at the session's start, that the recorder is not taking it. Claude Code shows a
+ * hook's systemMessage to the user; plain stdout from a SessionStart hook would go into the agent's context instead.
+ */
+const WHY_WORDS = {
+  deadline: `it did not take it within ${DEADLINE_MS / 1000} second`,
+  closed: 'it closed the connection before taking it',
+};
+function downNotice(why) {
+  const said = Object.prototype.hasOwnProperty.call(WHY_WORDS, why) ? WHY_WORDS[why] : String(why).replace(/^error /, 'an error: ');
+  const words =
+    why === 'no_intake'
+      ? "Orunmila's recorder (the intake) is not running, so this session is not being recorded. Start it with: orunmila intake start"
+      : `Orunmila's recorder (the intake) did not take this session's start (${said}), so the session may not be recorded. Check it with: orunmila intake status`;
+  try {
+    fs.writeSync(1, JSON.stringify({ systemMessage: words }) + '\n');
+  } catch {
+    /* no stdout to write to: nothing more to do */
+  }
+}
+
 function main() {
   const home = process.env.ORUNMILA_HOME || path.join(os.homedir(), '.orunmila');
   let payload = null;
@@ -89,7 +113,10 @@ function main() {
   const done = () => {
     if (ended) return;
     ended = true;
-    if (!handed) spool(home, payload, why, bytes);
+    if (!handed) {
+      spool(home, payload, why, bytes);
+      if (payload !== null && typeof payload === 'object' && payload.hook_event_name === 'SessionStart') downNotice(why);
+    }
     process.exit(0);
   };
   setTimeout(done, DEADLINE_MS).unref();

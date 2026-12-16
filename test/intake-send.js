@@ -175,6 +175,49 @@ it(
   }),
 );
 
+// D12 (c), LD523, C7: the user learns at the session's start that the recorder is not taking it. Claude Code shows a
+// hook's systemMessage to the user; any other stdout of a SessionStart hook would go into the agent's context.
+const SESSION_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'SessionEnd'];
+it(
+  'D12 C7 (LD523): with no intake, a SessionStart prints one line, a systemMessage for the user that the recorder is not running and how to start it, exit 0 within 1 s; every other event prints nothing',
+  withHome(async ({ home, project }) => {
+    const r = await send(home, payload(project, { hook_event_name: 'SessionStart', source: 'startup' }));
+    assert.deepStrictEqual([r.code, r.stderr], [0, '']);
+    assert.ok(r.ms < 1000, `returned in ${r.ms} ms`);
+    const out = r.stdout.split('\n');
+    assert.deepStrictEqual(out.slice(1), [''], `one line: ${JSON.stringify(r.stdout)}`);
+    assert.deepStrictEqual(JSON.parse(out[0]), { systemMessage: "Orunmila's recorder (the intake) is not running, so this session is not being recorded. Start it with: orunmila intake start" });
+    for (const ev of SESSION_EVENTS) {
+      const o = await send(home, payload(project, { hook_event_name: ev }));
+      assert.deepStrictEqual([o.code, o.stdout, o.stderr], [0, '', ''], ev);
+    }
+  }),
+);
+
+it(
+  'D12 C7 (LD523): a SessionStart a listener never takes prints the same kind of line, naming the cause in words (not a code) and how to check the intake',
+  withHome(async ({ home, project, p }) => {
+    fs.mkdirSync(p.dir, { recursive: true, mode: 0o700 });
+    const held = [];
+    const stuck = net.createServer((c) => {
+      held.push(c);
+      c.pause(); // never reads
+    });
+    await new Promise((res) => stuck.listen(p.sock, res));
+    try {
+      const r = await send(home, payload(project, { hook_event_name: 'SessionStart', source: 'startup', pad: 'y'.repeat(8 * 1024 * 1024) }));
+      assert.deepStrictEqual([r.code, r.stderr], [0, '']);
+      assert.ok(r.ms < 2500, `returned in ${r.ms} ms`);
+      const out = r.stdout.split('\n');
+      assert.deepStrictEqual(out.slice(1), [''], `one line: ${JSON.stringify(r.stdout.slice(0, 400))}`);
+      assert.deepStrictEqual(JSON.parse(out[0]), { systemMessage: "Orunmila's recorder (the intake) did not take this session's start (it did not take it within 1 second), so the session may not be recorded. Check it with: orunmila intake status" });
+    } finally {
+      for (const c of held) c.destroy();
+      stuck.close();
+    }
+  }),
+);
+
 it(
   "NL1: a lost payload's note becomes a gap in its session's log once the intake holds that session, naming no other, and the note goes",
   withHome(async ({ home, project, serve, p }) => {

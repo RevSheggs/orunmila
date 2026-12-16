@@ -1537,6 +1537,11 @@ function cmdStatus() {
       console.log('  \x1b[31mA held session\'s log was removed while the intake held it: its record is gone, and nothing can verify it.\x1b[0m');
       process.exitCode = 1;
     }
+    // D12 (c), LD523: a stop by a signal needs no token, and on Linux nothing starts the intake again by itself (the launch
+    // agent is macOS's, the Startup script Windows's). ORUNMILA_AGENT_PLATFORM is for tests, as for `intake agent`.
+    if ((process.env.ORUNMILA_AGENT_PLATFORM || process.platform) === 'linux') {
+      console.log('Intake keeper: none on Linux. After a stop by a signal, or a crash, the intake stays down until it is started again; orunmila intake keep runs it, and starts it again after either.');
+    }
   }
   // NL1 (step 1.2 of the 2026-12-16 plan): hook payloads the sender could not hand over wait in the spool as notes until
   // an intake names them (src/opon/intake/spool.js), so a stopped or stalled intake's losses show here, not only later.
@@ -2818,6 +2823,7 @@ async function cmdIntake() {
       home,
       clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }),
       checkSender: require('../src/opon/intake/peer').isAgentProgram, // the pid runs claude (LD139)
+      pinGone: (pid) => require('../src/opon/intake/server').pinGone(pid), // D12 (a), LD523: a resumed session re-pins once its process is gone
       codeRoot: path.join(__dirname, '..', 'src'),
       orunmilaVersion: require('../package.json').version,
       installKey: readInstallKey(home),
@@ -3026,33 +3032,73 @@ async function cmdIntake() {
     return;
   }
   if (sub === 'stop') {
+    const force = args.includes('--force');
     const st = await statusOf(p.sock);
     if (!st) {
       console.log(`orunmila intake: not running (nothing answers on ${p.sock})`);
       process.exitCode = 1;
       return;
     }
-    // TE2 (LD283): ask over the socket, so the intake knows the stop was asked for. An intake from before TE2 does not
-    // know the op; for it, after 2 s, the old way: SIGTERM.
-    await new Promise((resolve) => {
-      const c = require('net').createConnection(p.sock);
-      c.on('error', resolve);
-      c.on('close', resolve);
-      // SEC1 (LD415): the intake's answer is read and dropped. Unread, the socket never reaches its end, `close` never
-      // comes, and with no handle left this process ended here, silent, exit 0, before the intake had stopped (found on
-      // 2026-12-01: `intake stop` printed nothing since TE2, and a stop that failed could not exit 1).
-      c.resume();
-      c.on('connect', () => c.end(JSON.stringify({ op: 'stop', reason: 'orunmila intake stop' }) + '\n'));
-    });
-    let gone = await waitFor(async () => !fs.existsSync(p.lock) && (await statusOf(p.sock, 300)) === null, 2000);
-    if (!gone) {
-      process.kill(st.pid, 'SIGTERM');
-      gone = await waitFor(async () => !fs.existsSync(p.lock) && (await statusOf(p.sock, 300)) === null);
+    // D12 (c), LD523: the stop carries this run's token, read from <home>/intake/stop.token; an intake refuses a stop
+    // without it, and runs on. The answer is read: a refusal, or no answer, ends here; only --force sends SIGTERM, which
+    // the intake's record names as a stop no one asked for through this command (TE2). An intake from before 1.2.1 takes
+    // the stop without a token, as before.
+    let token = null;
+    try {
+      token = fs.readFileSync(p.stopToken, 'utf8').trim() || null;
+    } catch {
+      token = null; // none to read: the stop goes without it, and an intake from 1.2.1 on refuses it
     }
-    console.log(gone ? `orunmila intake: stopped (pid ${st.pid})` : `orunmila intake: pid ${st.pid} did not stop within 7 s`);
+    const answer = await new Promise((resolve) => {
+      let got = '';
+      let done = false;
+      const c = require('net').createConnection(p.sock);
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        c.destroy();
+        resolve(v);
+      };
+      const timer = setTimeout(() => finish(null), 2000);
+      c.setEncoding('utf8');
+      c.on('data', (d) => {
+        got += d;
+        const i = got.indexOf('\n');
+        if (i === -1) return;
+        let a;
+        try {
+          a = JSON.parse(got.slice(0, i));
+        } catch {
+          a = null; // not an answer line: read as no answer
+        }
+        finish(a);
+      });
+      c.on('error', () => finish(null));
+      c.on('close', () => finish(null));
+      c.on('connect', () => c.end(JSON.stringify({ op: 'stop', reason: 'orunmila intake stop', ...(token ? { token } : {}) }) + '\n'));
+    });
+    const stopped = async (ms) => waitFor(async () => !fs.existsSync(p.lock) && (await statusOf(p.sock, 300)) === null, ms);
+    let gone = answer && answer.ok === true ? await stopped(7000) : false;
+    if (!gone && answer && answer.ok === false) {
+      const why = answer.refused === 'no_token' ? `no stop token: ${p.stopToken} could not be read` : `the token in ${p.stopToken} is not this run's`;
+      console.log(`orunmila intake: the intake (pid ${st.pid}) refused the stop (${why}), and is still running; its record names the refusal`);
+    } else if (!gone) console.log(`orunmila intake: pid ${st.pid} did not ${answer ? 'stop within 7 s' : 'answer the stop within 2 s'}`);
+    if (!gone && force) {
+      // D12 (c): only when asked; the intake's record names this as a stop by SIGTERM no one asked for through its socket.
+      console.log(`orunmila intake: --force: sending SIGTERM to pid ${st.pid}`);
+      try {
+        process.kill(st.pid, 'SIGTERM');
+      } catch (e) {
+        console.log(`orunmila intake: SIGTERM could not be sent (${e.code || e.message})`);
+      }
+      gone = await stopped(5000);
+    } else if (!gone) console.log('orunmila intake: nothing more was sent. orunmila intake stop --force sends it SIGTERM, which its record names as a stop no one asked for through this command');
+    if (gone) console.log(`orunmila intake: stopped (pid ${st.pid})`);
+    else if (force) console.log(`orunmila intake: pid ${st.pid} did not stop`);
     // SEC1 (LD415): a stop over the socket is in the record of every session held at the stop, and the next start names it.
     const held = Array.isArray(st.held) ? st.held.length : 0;
-    if (gone && held) console.log(`orunmila intake: ${held} ${held === 1 ? 'session was' : 'sessions were'} held: ${held === 1 ? 'its record now says' : 'each record now says'} the intake was stopped over its socket (what this command sends, and what any other process running as you can send), and the next start names it`);
+    if (gone && held) console.log(`orunmila intake: ${held} ${held === 1 ? 'session was' : 'sessions were'} held: ${held === 1 ? 'its record now says' : 'each record now says'} the intake was stopped${force && !(answer && answer.ok) ? ' by SIGTERM' : ' over its socket (what this command sends, with the stop token, and what any other process running as you that reads the token can send)'}, and the next start names it`);
     if (!gone) process.exitCode = 1;
     return;
   }
@@ -3471,7 +3517,8 @@ Both lenses
   orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each
                                                   variable the hooks' starter did not use from a project's .claude settings;
                                                   what Orunmila's home takes on disk, part by part, with a warning past
-                                                  ORUNMILA_DISK_WARN_GB (10 unless set): it removes nothing
+                                                  ORUNMILA_DISK_WARN_GB (10 unless set): it removes nothing; on Linux,
+                                                  that nothing starts the intake again by itself
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
   orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole (the log guard's copy
@@ -3495,8 +3542,12 @@ Both lenses
                                                   names a GitHub Actions run of RevSheggs/orunmila) is refused undownloaded
   orunmila intake run|start|status|stop|keep      the intake server, one per machine (install --intake sends to it);
                                                   keep runs it and starts it again after a crash
+  orunmila intake stop [--force]                  stop it, sending the stop token it wrote at its start (in its folder,
+                                                  ~/.orunmila/intake); refused or unanswered: exit 1 and nothing more
+                                                  sent, unless --force: then SIGTERM, which the record names as a stop
+                                                  no one asked for
   orunmila intake agent install|uninstall|status  keep the intake running at login: a launch agent on macOS, a script
-                                                  in the Startup folder on Windows (it runs orunmila intake keep)
+                                                  in the Startup folder on Windows (it runs orunmila intake keep); none on Linux
   orunmila replay <session-folder> [--expect file] [--out file]
                                                   the Opon's settled groups for a session log, replayed
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay

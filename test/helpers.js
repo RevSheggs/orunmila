@@ -212,6 +212,35 @@ async function intakeAnswers(home, deadlineMs = 8000) {
 }
 
 /**
+ * D12 (c): send one request line to the intake at `sock` and read its answer line, parsed; null when the connection
+ * closes with no whole answer line, or none comes within `ms`.
+ */
+function askIntake(sock, request, ms = 3000) {
+  return new Promise((resolve) => {
+    let got = '';
+    let done = false;
+    const c = require('net').createConnection(sock);
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      c.destroy();
+      resolve(v);
+    };
+    const timer = setTimeout(() => finish(null), ms);
+    c.setEncoding('utf8');
+    c.on('data', (d) => {
+      got += d;
+      const i = got.indexOf('\n');
+      if (i !== -1) finish(JSON.parse(got.slice(0, i)));
+    });
+    c.on('error', () => finish(null));
+    c.on('close', () => finish(null));
+    c.on('connect', () => c.end(JSON.stringify(request) + '\n'));
+  });
+}
+
+/**
  * R3e-2 (CI on macOS, node 18 and 20, run 47121080354): run a script with stdout a pipe that takes nothing at once. A
  * preload (`node -r`) holds each write 50 ms before the real stdout gets it, and stdout's writableLength counts what it
  * holds. On macOS a pipe takes stdout asynchronously (the help, 8.5 KB, was cut on GitHub's runners), and process.exit
@@ -243,4 +272,4 @@ function slowPipe(script, args = [], opts = {}) {
   return spawnSync(process.execPath, ['-r', slowPipeFile, script, ...args], { encoding: 'utf8', ...opts });
 }
 
-module.exports = { assert, fs, os, path, ROOT, tmpHome, tmpDir, rmrf, run, runUntil, sleep, awaitWatching, it, runAll, slash, WINDOWS, notOnWindows, intakeAnswers, buildMachineOnly, slowPipe };
+module.exports = { assert, fs, os, path, ROOT, tmpHome, tmpDir, rmrf, run, runUntil, sleep, awaitWatching, it, runAll, slash, WINDOWS, notOnWindows, intakeAnswers, askIntake, buildMachineOnly, slowPipe };

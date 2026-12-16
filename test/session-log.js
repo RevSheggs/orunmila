@@ -265,7 +265,7 @@ it(
 );
 
 it(
-  'LD58: pin() is the sender_pid of the first HTTP Glove mark that carries one, null before; a command-channel mark\'s is no pin; the same after a reopen',
+  'LD58, D12 A4 (LD523): pin() is the sender_pid of the last HTTP Glove mark that carries one (a re-pin), null before; a command-channel mark\'s is no pin; the same after a reopen',
   withLog((log, dir) => {
     const withPid = (channel, pid) => ({ ...mark('hook_started'), detail: { tool: 'Bash', channel, sender_pid: pid } });
     assert.strictEqual(log.pin(), null);
@@ -273,9 +273,11 @@ it(
     assert.strictEqual(log.pin(), null);
     assert.strictEqual(openSessionLog(dir).pin(), null);
     log.append(withPid('http', 100));
-    log.append(withPid('http', 200));
     assert.strictEqual(log.pin(), 100);
-    assert.strictEqual(openSessionLog(dir).pin(), 100);
+    log.append(withPid('http', 200));
+    log.append(withPid('command', 9));
+    assert.strictEqual(log.pin(), 200);
+    assert.strictEqual(openSessionLog(dir).pin(), 200);
   }),
 );
 

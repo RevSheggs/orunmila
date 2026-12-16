@@ -52,13 +52,20 @@
  *
  *   onStop(reason)  TE2 (LD283): called for {"op":"stop"}, a stop asked for through `orunmila intake stop`;
  *                   without it the op is refused like any unknown one
+ *   D12 (c), LD523: the stop token. At each start the intake makes 32 random bytes, keeps them in memory and places
+ *                   them, as hex, in <home>/intake/stop.token (0600), removed at its stop. A stop line must carry it
+ *                   ({"op":"stop","token":"<hex>"}, compared in constant time). Without it, or with another, the stop
+ *                   is refused ({"ok":false,"refused":"no_token"|"bad_token"}), the intake keeps running, and the
+ *                   router writes the refusal in each held session (router.refusedStop, at most one mark a minute).
+ *                   Anything running as the user can read the file: the token makes a stop deliberate, not impossible.
  *   resumeAlso      text added to the restart gap's lost text (TE2: a stop no one asked for, kept from the last run)
  *   .stop(reason, { signal }?)  with `signal`, the router's stop no one asked for (TE2)
  *
  * The protocol: newline-delimited JSON, one request per line.
  *   {"op":"payload","payload":{...}}  to the router on channel `command`; no reply
  *   {"op":"status"}                   one line back, then the connection closes
- *   {"op":"stop","reason":"..."}      {"ok":true,"pid":N} back, then onStop(reason) (TE2)
+ *   {"op":"stop","reason":"...","token":"<hex>"}  {"ok":true,"pid":N} back, then onStop(reason) (TE2); without
+ *                                     the token, {"ok":false,"refused":...} and no stop (D12 c)
  * A line that is not JSON, names no known op, or passes maxLine bytes with no
  * end goes to the error log, redacted (LD124); the connection carries on, except
  * after an over-long line, which closes it.
@@ -115,6 +122,7 @@ function intakePaths(home, platform = process.platform) {
     key: path.join(dir, 'install.key'),
     errors: path.join(dir, 'errors.jsonl'),
     spool: path.join(dir, 'spool'), // NL1: the sender's notes of payloads it could not hand over
+    stopToken: path.join(dir, 'stop.token'), // D12 (c): this run's stop token
     held: path.join(dir, 'held.json'),
     out: path.join(dir, 'intake.out'),
   };
@@ -271,6 +279,16 @@ function alive(pid) {
     return e.code === 'EPERM';
   }
   return !zombie(pid);
+}
+
+/**
+ * D12 (a), LD523: whether the process a session is pinned to is gone, by the intake's own look: not running (a zombie
+ * counts as gone, as for the lock), or running a program other than the agent's (its number taken by another). The
+ * parent chain is never read: in the attribution sprint it read every session alike, a person's too, and the agent's own
+ * commands sit on it. `running` and `isAgent` are for tests.
+ */
+function pinGone(pid, { running = alive, isAgent = peer.isAgentProgram } = {}) {
+  return !running(pid) || !isAgent(pid);
 }
 
 function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxLine = MAX_LINE, httpPort = null, httpRetryMs = 1000, lookups = peer, onStop = null, resumeAlso = null, version = null, stopSettleMs = require('./sentinel').DEBOUNCE_MS, spoolMs = 2000 }) {
@@ -471,6 +489,33 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
     if (lockPid(p.lock) === process.pid) fs.rmSync(p.lock, { force: true });
   }
 
+  // D12 (c), LD523: this run's stop token, made at start.
+  let stopToken = null;
+  function placeToken() {
+    stopToken = crypto.randomBytes(32).toString('hex');
+    const tmp = `${p.stopToken}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    fs.writeFileSync(tmp, stopToken + '\n', { flag: 'wx', mode: 0o600 });
+    try {
+      fs.renameSync(tmp, p.stopToken);
+    } catch {
+      fs.rmSync(tmp, { force: true }); // Windows: a reader holds the last one; written in place
+      fs.writeFileSync(p.stopToken, stopToken + '\n', { mode: 0o600 });
+    }
+  }
+  function removeToken() {
+    try {
+      if (fs.readFileSync(p.stopToken, 'utf8').trim() === stopToken) fs.rmSync(p.stopToken, { force: true });
+    } catch {
+      /* gone already, or another run's */
+    }
+  }
+  const tokenOk = (t) => {
+    if (typeof t !== 'string' || stopToken === null) return false;
+    const a = Buffer.from(t, 'utf8');
+    const b = Buffer.from(stopToken, 'utf8');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+
   /** NL1: the sender's notes, read and named (spool.js); a failure here is written down, never a stop of the intake. */
   let spoolAt = 0;
   function readNotes() {
@@ -507,6 +552,17 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       return;
     }
     if (r && r.op === 'stop' && typeof onStop === 'function') {
+      // D12 (c), LD523: refused without this run's token; the refusal is in the record, and the intake keeps running.
+      const refused = typeof r.token !== 'string' || !r.token ? 'no_token' : tokenOk(r.token) ? null : 'bad_token';
+      if (refused) {
+        c.end(JSON.stringify({ ok: false, refused }) + '\n');
+        try {
+          if (typeof router.refusedStop === 'function') router.refusedStop(refused);
+        } catch (e) {
+          router.error(`a refused stop could not be recorded: ${e.message}`, null);
+        }
+        return;
+      }
       // TE2 (LD283): a stop asked for through `orunmila intake stop`; the answer goes back before the stop begins.
       c.end(JSON.stringify({ ok: true, pid: process.pid }) + '\n');
       onStop(typeof r.reason === 'string' && r.reason ? r.reason : 'orunmila intake stop');
@@ -584,6 +640,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
         }
       }
       const also = [squat ? "another process was listening on the intake's socket when it started (its pid is not known), so marks sent before then may have gone to it" : null, resumeAlso].filter(Boolean);
+      placeToken(); // D12 (c): before anything can ask for a stop
       const resumed = router.resume(also.length ? { also: also.join('; ') } : {});
       readNotes(); // NL1: payloads lost while no intake ran, named in the sessions just resumed
       const s = net.createServer(onConnection);
@@ -612,6 +669,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       }
       return { ok: true, squat, resumed, sock: p.sock, http: httpState && { ...httpState } };
     } catch (e) {
+      removeToken(); // D12 (c): a start that failed leaves no token behind
       releaseLock();
       return { ok: false, code: 'error', reason: e.message };
     }
@@ -659,6 +717,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       await new Promise((resolve) => h.close(resolve));
     }
     if (!p.pipe) fs.rmSync(p.sock, { force: true });
+    removeToken(); // D12 (c)
     releaseLock();
     return out;
   }
@@ -679,4 +738,4 @@ function intakePort(env = process.env) {
 
 // The Ọpọ́n's live path (LD166, LD170) is read by src/opon/intake/switches.js livePathOn alone: ORUNMILA_OPON_LIVE=1 or 0
 // where set, else the judge's switch (F38, LD382). `orunmila intake run` passes it to the router as `baseline`.
-module.exports = { createServer, intakePaths, readInstallKey, statusOf, intakePort, DEFAULT_HTTP_PORT, MAX_LINE };
+module.exports = { createServer, intakePaths, readInstallKey, statusOf, intakePort, pinGone, DEFAULT_HTTP_PORT, MAX_LINE };

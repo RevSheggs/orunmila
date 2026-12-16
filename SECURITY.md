@@ -32,7 +32,11 @@ orunmila is designed to minimise its own attack surface:
   the process that first sends its hooks over HTTP, and a payload from another
   is recorded as tampered, unless the pinned process is gone and the new sender
   runs the agent's own program: then that sender takes the pin (a resumed
-  session), and the mark names both processes. A payload whose sender the intake could not name (the
+  session), and the mark names both processes. Under Claude Code's sandbox, or
+  an `allowedHttpHookUrls` list the intake's URL does not match,
+  `orunmila install --intake` sends every event by the command sender, and no
+  session is pinned: a payload another program sends for a session is not told
+  apart. A payload whose sender the intake could not name (the
   lookup timed out or failed, or found no lookup tool or no open connection) is
   recorded as the session's own, marked unverified: such a row is no proof the
   agent sent it, since a program that closes its connection before the lookup is

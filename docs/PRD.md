@@ -18,7 +18,9 @@
 > "actual" one: today both are witnesses, the Glove (the hooks) and the Sentinel, and what either records, Orunmila
 > has recorded. Its own header lines "Status: draft, ready to build from" and "License target: MIT, fully free, no
 > paid tier" are from its writing too: it is design history, the licence is Apache 2.0 (above), and paid products sit
-> beside the free tool. Where it calls a record "ground truth", read it as one witness's record.
+> beside the free tool. Where it calls a record "ground truth", read it as one witness's record. §6.4's line that the
+> Sentinel makes "catches ALL writes" true is from its writing too: the Sentinel records the changes it sees, and a gap
+> names what it lost (a folder too broad to watch or past its budget, a flood, a folder its watch missed).
 
 # PRD: Orunmila — Claim-vs-Reality Verification for AI Coding Agents
 

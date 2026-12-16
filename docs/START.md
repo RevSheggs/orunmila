@@ -117,7 +117,7 @@ How to read it:
 |---|---|---|
 | Orunmila | The witness | The whole tool: it records, it never judges by itself |
 | Glove | The agent-side witness | What the agent's own hooks report: prompts, reads, writes, commands, tool calls, its closing claim; on Claude Code, its other hook events too (recorded, not judged) |
-| Sentinel | The disk watcher | Every change in the watched folder, whoever made it |
+| Sentinel | The disk watcher | Each change in the watched folder, whoever made it, except where a gap in the record says it lost some |
 | Mark (àmì) | A raw observation | One report from one witness about one thing at one moment |
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |
 | Odù | A reconciled event | One record per real event, naming both witnesses |
@@ -135,8 +135,9 @@ misled (a prompt hidden in a file it read), and to run as you, with a shell.
 changes inside the project the agent never mentions; a claim of passing tests
 with no passing run; a change to Orunmila's own records, made visible by the
 hash chain and `orunmila verify`; a change to its logs during a session, which
-it records and puts back; an overloaded watcher, which leaves a gap the
-closeout's rescan fills; and two agents in one folder, reported as "can't tell
+it records and puts back; an overloaded watcher, which leaves a gap in the
+record (with the judge or `ORUNMILA_OPON_LIVE=1` on, the closeout's rescan then
+reads the folder again); and two agents in one folder, reported as "can't tell
 who", never guessed.
 
 **It does not see:**

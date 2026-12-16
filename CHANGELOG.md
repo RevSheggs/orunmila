@@ -31,7 +31,8 @@ that names a system says what was run there.
   one of these, such as a project under your home folder or a run under the temporary folder, is watched as before.
 - **The intake's Sentinel has a watch budget** (WB2, WB3). For one folder: 25,000 folders, 250,000 files and 512 MiB
   of text kept for diffs; for every folder together, twice that.
-  - Past the folders or files figure, that folder is not watched, and a gap says why.
+  - Past the folders or files figure, that folder is not watched, and a gap says why. Its watch rows say the watch holds
+    nothing from then, so the report reads the Sentinel as down from then (S1).
   - Past the text figure, a change is still recorded, without its diff, and a gap names the diff lost.
   - `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` and `ORUNMILA_SENTINEL_MAX_TEXT_MB` raise it.
   - A project of 100,000 files (the start-thread test's, F16) is well inside it.
@@ -134,9 +135,10 @@ that names a system says what was run there.
   `orunmila status` names HTTP hooks the list drops, and exits 1. How a pattern matches was checked on eleven real
   sessions (Claude Code 2.1.341, macOS; not run on Linux or Windows): `*` is any run of characters, the whole URL
   must match, the scheme and host compare without case and the path with case, and an empty list lets none through.
-- **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop;
-  and on Glove marks `sender_lookup` (an unverified sender) and, on a re-pin, `pinned_pid` beside `sender_pid`. A
-  record from 1.2.0 reads as before.
+- **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop,
+  and `SIGBREAK` among a stop's signals. A record from 1.2.0 reads as before. The Glove marks' `sender_lookup` and
+  `pinned_pid` were in 1.2.0's formats already; 1.2.1 also sets `sender_lookup` on a sender it keeps as unverified and,
+  on a re-pin, `pinned_pid` beside `sender_pid`.
 
 **What to do**
 
@@ -155,15 +157,24 @@ that names a system says what was run there.
 
 - **Both Sentinels watch a folder made before its parent's new watch was live** (BW1). On 16 December a `git worktree
   add` inside a watched folder ran faster than the new watches went live (on macOS a change made at once is lost, not
-  late). The Sentinel walked the new folder once, part way through, and the 25 folders git made after that walk were
-  never watched. Edits there had no Sentinel row for hours, while the watch rows said the watch held, so the proof read
-  that time as watched. Now a folder that appears is walked again a second later, and again while each walk finds
-  more. Every 60 s a sweep watches any folder under the root the watch does not hold, records its files as they are,
-  and names it with the window in which a change there was not seen live; it checks 500 folders at a time, so a hook
-  is still answered meanwhile. The intake's Sentinel names it in a gap in
-  the session's log; the standalone Sentinel (`watch-fs`) in its own log only, since the event log has no row for it
-  yet. A folder a rescan finds (where the system names no file) is now walked too. (Run on macOS; the test makes the
-  loss on every OS; not run on Linux or Windows.)
+  late). The Sentinel walked the new folder once, part way through, and the 25 or so folders git made after that walk
+  were never watched. Edits there had no Sentinel row for hours, while the watch rows said the watch held, so the proof
+  read that time as watched. Now a folder that appears is walked again a second later, and again while each walk finds
+  more, up to five times. Every 60 s a sweep watches any folder under the root the watch does not hold, records each
+  file there that differs from what it held, as the sweep found it, and names the folder with the window in which a
+  change there was not seen live. It checks 500 folders at a time, so a hook is still answered meanwhile, and walks a
+  folder it finds in one go. A folder a rescan finds (where the system names no file) is now walked too. (Run on macOS;
+  the tests make the loss by hand on every OS, but have not run on Linux or Windows.)
+  - The intake's Sentinel names the folder in a gap in the session's log (with the judge on, a gap makes the record
+    Incomplete). The gap gives the window in words only: an edit made in it is not yet read as one the Sentinel was
+    down for, so the Watcher line can still read the session as watched (not fixed in 1.2.1).
+  - The standalone Sentinel (`watch-fs`, the hooks' route) names the folder in its own output only, since the event
+    log has no row for it yet; its watch rows still read that window as watched.
+  - A folder the watch cannot take (no permission; on Linux, no inotify watch left) is named once, not again at every
+    sweep. A watch that fails while live is dropped, so it is not counted as held, and the next sweep watches the folder
+    again and names it. The sweep knows a folder it holds by device and inode, never its birth time (on Linux without
+    statx that reads as the folder's last change). The first sweep's window opens when the watch starts, before its
+    first walk.
 - **A file over the diff size limit is read in chunks and never held whole** (WB4), by the intake's Sentinel and by
   the intake when it takes a hook's mark. Its fingerprint is the same as before, and its mark still says `too_large`.
   The Stain Map's own hooks still read a file whole to diff it, as before. The standalone Sentinel (`orunmila watch`,
@@ -188,8 +199,9 @@ that names a system says what was run there.
   cases. Where the session's watch rows say the watch held no folder, or a gap with a start and an end covers the write,
   the Sentinel reads `down`; in a folder skipped by design (unless a row shows it followed then), `out_of_scope`.
   Before, both read `saw_nothing`, as if the Sentinel had watched there and seen nothing. Two cases still differ (not
-  fixed): a gap at one instant (a flood or text-budget gap) between a call's start and its write, and watch rows that
-  name the project folder in another case on a file system that ignores case. There `trail --json --marks` reads
+  fixed): a gap at one instant (a flood, text-budget or missed-folder gap) between a call's start and its write, and
+  watch rows that name the project folder in another case on a file system that ignores case. There
+  `trail --json --marks` reads
   `saw_nothing` where the odù reads `down`.
 - **Replay reads the Sentinel as down where its watch rows say the watch held nothing** (`watchers: 0`, as the schema
   defines it). Before, an agent's edit there read as one the Sentinel saw nothing of, with an

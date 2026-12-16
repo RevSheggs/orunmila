@@ -25,7 +25,8 @@
  *     settleMs, sweepMs  BW1 (the blind Sentinel of 2026-12-16; test/watch-blind.js): the walker walks a folder that
  *                 appeared again settleMs later (its own 1000 ms unless given), and sweeps every sweepMs (SWEEP_MS,
  *                 60,000 ms, unless given; 0 turns it off) for folders under a root its watch does not hold; each sweep
- *                 that finds one watches it, records its files as they are, and writes one gap naming the folders and
+ *                 that finds one watches it, records each file that differs from what it held, as the sweep found it,
+ *                 and writes one gap naming the folders and
  *                 the window (from the sweep before) in which a change there was not seen live
  *     emit(root, mark, keep)   a translated mark (no session_id yet) for every
  *                              held session of `root`, with the files to keep
@@ -52,7 +53,7 @@
  *                           recorded is named in a gap (SG1b); the watches stay open
  *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
- * Each content change becomes one `sentinel` mark (created, modified or
+ * Each content change it sees becomes one `sentinel` mark (created, modified or
  * deleted; a touch that changes no byte is no mark), stamped at the last raw
  * event of its burst, after a 150 ms debounce per path, as today's Sentinel
  * does. Its detail names the root it watches (NF11, `root`), the size and
@@ -206,14 +207,15 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   /**
    * BW1: a sweep found folders under root the watch did not hold (a new watch not yet live when they were made, the 16
    * Dec blind Sentinel): one gap names them and the window, from the sweep before to this one. The walker watches them
-   * now, and their files went to onPath, so each is recorded as it is.
+   * now, and their files went to onPath, so each that differs from what the store held is recorded, as the sweep found it
+   * (after its debounce; one past maxPending is dropped, and that gap says so).
    */
   function unheld(root, w, rels, { since, at }) {
     if (w.blind) return;
     const n = rels.length;
     const list = n > 10 ? `${rels.slice(0, 10).join(', ')} and ${n - 10} more` : rels.join(', ');
     const them = n === 1 ? 'it' : 'them';
-    gap(root, `changes under ${root} in ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold (${list}): a sweep found ${them} at ${new Date(at).toISOString()}, so a change there after ${new Date(since).toISOString()} was not seen live; the Sentinel watches ${them} now and has recorded ${n === 1 ? 'its' : 'their'} files as they are`);
+    gap(root, `changes under ${root} in ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold (${list}): a sweep found ${them} at ${new Date(at).toISOString()}, so a change there after ${new Date(since).toISOString()} was not seen live; the Sentinel watches ${them} now and records each file that differs, as this sweep found it`);
   }
 
   /** F5 (Fable's 1.2.1 check): the words of the gap a stopped watch of `root` wrote, or null: a session that joins it later is told the same. */

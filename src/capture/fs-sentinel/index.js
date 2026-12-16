@@ -8,8 +8,9 @@
  *
  * The Filesystem Sentinel entry point — PRD 6.4, "the most important addition."
  * This is the independent observer: it watches the project tree itself and logs
- * a file_write event for every real content change, whether or not any agent
- * hook announced it. The hooks record what the agent's tools did; this stream
+ * a file_write event for each real content change it sees, whether or not any
+ * agent hook announced it (a folder its watch missed is named in its own output,
+ * BW1). The hooks record what the agent's tools did; this stream
  * records what changed on disk. A change only this stream has is the untracked_write
  * the reconciler later surfaces at the top of the report.
  *
@@ -21,7 +22,7 @@
  * turn_id (it's a separate process). So sentinel events are stamped
  * turn_id:null / session_id:null and the reconciler buckets them into a turn by
  * TIMESTAMP WINDOW (see matcher untracked_write). That heuristic is documented,
- * not hidden — its one failure mode (a write near a turn boundary landing in the
+ * not hidden — its failure mode (a write near a turn boundary landing in the
  * adjacent turn) is visible, never silent.
  *
  * Pipeline per raw fs event:
@@ -124,8 +125,8 @@ function startSentinel(opts = {}) {
 
   // BW1 (the blind Sentinel of 2026-12-16; test/watch-blind.js): a folder that appeared is walked again once its watch
   // has had time to go live (opts.settleMs, the walker's 1000 ms unless given), and every opts.sweepMs (SWEEP_MS, 60 s,
-  // unless given; 0 turns it off) a sweep watches any folder under root the watch does not hold, records its files as
-  // they are, and says so here. The event log has no row for that window yet (a format change: O's word).
+  // unless given; 0 turns it off) a sweep watches any folder under root the watch does not hold, records each file that
+  // differs from what it held, as the sweep found it, and says so here. The event log has no row for that window yet (a format change: O's word).
   const sweepMs = Number.isInteger(opts.sweepMs) && opts.sweepMs >= 0 ? opts.sweepMs : SWEEP_MS;
   const walker = createWalker({
     root,
@@ -138,7 +139,7 @@ function startSentinel(opts = {}) {
     onUnwatched: (rels, { since, at }) => {
       const n = rels.length;
       const list = n > 10 ? `${rels.slice(0, 10).join(', ')} and ${n - 10} more` : rels.join(', ');
-      log(`[fs-sentinel] ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold, found by a sweep at ${new Date(at).toISOString()}: ${list}; a change there after ${new Date(since).toISOString()} was not seen live; watching ${n === 1 ? 'it' : 'them'} now, ${n === 1 ? 'its' : 'their'} files recorded as they are`);
+      log(`[fs-sentinel] ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold, found by a sweep at ${new Date(at).toISOString()}: ${list}; a change there after ${new Date(since).toISOString()} was not seen live; watching ${n === 1 ? 'it' : 'them'} now, each file that differs recorded as this sweep found it`);
     },
   });
 

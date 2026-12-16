@@ -747,7 +747,7 @@
           "const": "intake"
         },
         "what": {
-          "description": "On a tampered mark, what was tampered with: `hook_settings`, `frozen_config`, `log_location`, `orunmila_code`, `foreign_sender`, or `intake_stop` (a stop of the intake while it held this session: by a signal, not by a stop with the run's stop token (`orunmila intake stop --force` sends SIGTERM), with `signal`; asked over its socket, with `asked`; or asked over its socket without the stop token and refused, with `asked` and `refused`, after which the intake ran on; target the process `intake`).",
+          "description": "On a tampered mark, what was tampered with: `hook_settings`, `frozen_config`, `log_location`, `orunmila_code`, `foreign_sender`, or `intake_stop` (a stop of the intake while it held this session: by a signal, not by a stop with the run's stop token (`orunmila intake stop --force` sends SIGTERM), with `signal`; asked over its socket, with `asked`; or asked over its socket without this run's stop token and refused, with `asked` and `refused`, after which the intake ran on; target the process `intake`).",
           "$comment": "brief v4 line 245; intake_stop is TE2's kind (LD283, Phase 5 plan section 4), approved by O as part of Q41 (2026-11-24); the socket stop is SEC1 (LD415)",
           "enum": ["hook_settings", "frozen_config", "log_location", "orunmila_code", "foreign_sender", "intake_stop"]
         },
@@ -894,13 +894,13 @@
           "type": "boolean"
         },
         "watchers": {
-          "description": "On a watch row of the Sentinel (target `{ \"kind\": \"process\", \"name\": \"sentinel\" }`): how many folders its watch of `root` held open when the row was written. 0 means the watch held nothing, so nothing there was being seen.",
-          "$comment": "agent's choice (W1, fix round 3, 2026-12-02): the Sentinel proves it was on",
+          "description": "On a watch row of the Sentinel (target `{ \"kind\": \"process\", \"name\": \"sentinel\" }`): how many folders its watch of `root` held open when the row was written. 0 means the watch held nothing, so nothing there was being seen. A count above 0 shows the watch held some folders, not that it held every folder under `root`: a folder it missed is named in a gap when a sweep finds it (BW1).",
+          "$comment": "agent's choice (W1, fix round 3, 2026-12-02): the rows show the Sentinel on (1.2.1: not that it held every folder under root)",
           "type": "integer",
           "minimum": 0
         },
         "beat_ms": {
-          "description": "On a watch row that starts a watch: how often, in milliseconds, the Sentinel writes a heartbeat row for it while it lasts. A reader takes a watch as lapsed when no row came for twice this long.",
+          "description": "On a watch row that starts a watch: how often, in milliseconds, the Sentinel writes a heartbeat row for it while it lasts. A reader takes a watch as lapsed when no row came for twice this long plus 5 s.",
           "$comment": "agent's choice (W1, fix round 3, 2026-12-02)",
           "type": "integer",
           "minimum": 1

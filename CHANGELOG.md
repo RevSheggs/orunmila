@@ -69,6 +69,14 @@ the intake or ends a session on its own.
   hooks' payloads. `status`, `intake start` and `intake status` now say so in red, naming both homes. `status` exits 1,
   as it does for a hook that records nothing; `intake start` and `intake status` still do what was asked, with their
   exit codes as before.
+- **`orunmila status` names a folder whose Claude Code sessions stopped reaching Orunmila** (item 6). Before, a project
+  with Orunmila's hooks went about 10 days unrecorded and nothing said so: its sessions started in the parent folder,
+  so the project's settings never loaded. Now, in a folder whose Claude Code settings hold Orunmila's hooks, `status`
+  names the last session it recorded there and when, or says it recorded none. It then counts Claude Code's own
+  sessions for this folder that Orunmila has no record of, since its first record there (else since the hooks'
+  settings file was written). If any, it names the latest in yellow and exits 1. It reads Claude Code's session files
+  by name and time only, never what is in them. Not seen: a session started in a parent folder or a subfolder. Checked
+  against how Claude Code 2.1.341 names its folders, on macOS; not run on Linux or Windows.
 - **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop;
   and on Glove marks `sender_lookup` (an unverified sender) and, on a re-pin, `pinned_pid` beside `sender_pid`. A
   record from 1.2.0 reads as before.

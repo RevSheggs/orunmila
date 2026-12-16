@@ -191,4 +191,95 @@ it("#13: status, intake start and intake status name a shell home that is not th
   }
 });
 
+/** A session log as the intake leaves it: a header naming its root and start, then one mark; the file's time set. */
+function sessionLog(home, id, root, when, more = {}) {
+  const dir = path.join(home, 'sessions', id);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'raw.jsonl');
+  fs.writeFileSync(file, JSON.stringify({ record: 'header', session_id: id, project_root: root, observed_at: when.toISOString(), ...more }) + '\n{"seq":1}\n');
+  fs.utimesSync(file, when, when);
+}
+/** A Claude Code session file as Claude Code 2.1.341 names it: <config>/projects/<the folder's real path, each character but a letter or digit as ->/<id>.jsonl. */
+function transcript(config, folder, id, when) {
+  const dir = path.join(config, 'projects', fs.realpathSync.native(folder).replace(/[^A-Za-z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${id}.jsonl`);
+  fs.writeFileSync(file, '{"not":"read"}\n');
+  fs.utimesSync(file, when, when);
+}
+/** A folder whose .claude/settings.json holds one of Orunmila's hooks (a script that is there), its time set. */
+function hooked(project, when) {
+  const here = path.join(project, 'kept', 'src', 'capture', 'claude-code');
+  fs.mkdirSync(here, { recursive: true });
+  fs.writeFileSync(path.join(here, 'stop.js'), '// there\n');
+  fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+  const file = path.join(project, '.claude', 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ hooks: { Stop: [{ matcher: '*', hooks: [{ type: 'command', command: `node "${path.join(here, 'stop.js')}"` }] }] } }));
+  if (when) fs.utimesSync(file, when, when);
+}
+
+// Item 6 of the 4 Dec issue list (step 1.7 of the 2026-12-16 plan): a project with Orunmila's hooks whose sessions
+// stopped being recorded (there, for 10 days: the session started in the parent folder) said nothing. Status now says
+// when this folder was last recorded, and which of Claude Code's own sessions here Orunmila has no record of.
+it("item 6: in a folder with Orunmila's hooks, status names the last session recorded here and each Claude Code session here since Orunmila's first record that has none, and exits 1; one retention removed or the event log holds is recorded", () => {
+  const project = fs.realpathSync(tmpDir());
+  const home = tmpDir();
+  const config = tmpDir();
+  const fresh = fs.realpathSync(tmpDir());
+  const plain = fs.realpathSync(tmpDir());
+  try {
+    hooked(project);
+    const day = 24 * 60 * 60 * 1000;
+    const now = Math.floor(Date.now() / 1000) * 1000; // whole seconds: a file time set from a Date's milliseconds can read back one less
+    const at = (days) => new Date(now - days * day);
+    sessionLog(home, 'ses_old_here', project, at(12));
+    sessionLog(home, 'ses_last_here', path.join(project, 'sub'), at(10), { pad: 'x'.repeat(70 * 1024) }); // a header past one 64 KiB read
+    sessionLog(home, 'ses_elsewhere', path.join(home, 'other'), at(1));
+    transcript(config, project, 'ses_last_here', at(10)); // recorded
+    transcript(config, project, 'ses_before', at(30)); // before Orunmila's first record here: not counted
+    transcript(config, project, 'ses_missed_1', at(11)); // after the first record here, before the last
+    transcript(config, project, 'ses_missed_2', at(2));
+    const env = { ORUNMILA_HOME: home, CLAUDE_CONFIG_DIR: config };
+    const st = run('bin/orunmila.js', { args: ['status'], env, cwd: project });
+    assert.strictEqual(st.status, 1, st.stdout + st.stderr);
+    assert.ok(st.stdout.includes(`Last session recorded in this folder: ses_last_here, last written ${at(10).toISOString()} (10 days ago)`), st.stdout);
+    assert.ok(st.stdout.includes('2 Claude Code sessions in this folder since Orunmila first recorded here have no record in Orunmila') && st.stdout.includes(`(the latest ses_missed_2, last written ${at(2).toISOString()})`), st.stdout);
+    // A session retention removed is recorded: its removal is in the retention log.
+    const { seal } = require('../src/verify/chain');
+    const { canonicalize } = require('../src/verify/canonical');
+    const head = seal({ schema_version: 1, record: 'retention_header', seq: 0, created_at: new Date(now).toISOString() }, null);
+    const gone = seal({ schema_version: 1, record: 'removed', seq: 1, session_id: 'ses_missed_1', removed_at: new Date(now).toISOString(), reason: 'test', header: null, raw: { seq: 1, hash: null }, quarantine: { seq: 0, hash: null }, counts: {} }, head.hash);
+    fs.writeFileSync(path.join(home, 'retention.jsonl'), canonicalize(head) + '\n' + canonicalize(gone) + '\n');
+    const one = run('bin/orunmila.js', { args: ['status'], env, cwd: project });
+    assert.strictEqual(one.status, 1, one.stdout + one.stderr);
+    assert.ok(one.stdout.includes('1 Claude Code session in this folder since Orunmila first recorded here has no record in Orunmila'), one.stdout);
+    // One the event log holds is recorded too.
+    fs.writeFileSync(path.join(home, 'events.jsonl'), JSON.stringify({ ts: new Date().toISOString(), session_id: 'ses_missed_2', turn_id: 't1', type: 'user_prompt', text: 'go' }) + '\n');
+    fs.writeFileSync(path.join(home, 'log-state.json'), JSON.stringify({ schema: 2 }));
+    const ok = run('bin/orunmila.js', { args: ['status'], env, cwd: project });
+    assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+    assert.ok(!ok.stdout.includes('no record in Orunmila') && ok.stdout.includes('Last session recorded in this folder: ses_last_here'), ok.stdout);
+    // A folder Orunmila never recorded: counted from when its hooks file was written.
+    hooked(fresh, at(5));
+    transcript(config, fresh, 'ses_fresh_before', at(8));
+    transcript(config, fresh, 'ses_fresh_missed', at(3));
+    const fr = run('bin/orunmila.js', { args: ['status'], env, cwd: fresh });
+    assert.strictEqual(fr.status, 1, fr.stdout + fr.stderr);
+    assert.ok(fr.stdout.includes(`No session recorded in this folder (${path.join(home, 'sessions')} holds 3)`), fr.stdout);
+    assert.ok(fr.stdout.includes(`1 Claude Code session in this folder since its hooks were written has no record in Orunmila\x1b[0m (ses_fresh_missed, last written ${at(3).toISOString()})`), fr.stdout);
+    // No session files of Claude Code's for a folder: said, and nothing counted.
+    const none = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home, CLAUDE_CONFIG_DIR: path.join(config, 'nothing') }, cwd: fresh });
+    assert.strictEqual(none.status, 0, none.stdout + none.stderr);
+    assert.ok(none.stdout.includes(`Claude Code's sessions for this folder: none found in ${path.join(config, 'nothing', 'projects')}`), none.stdout);
+    // A folder whose settings hold another tool's hook and none of Orunmila's: nothing said.
+    fs.mkdirSync(path.join(plain, '.claude'));
+    fs.writeFileSync(path.join(plain, '.claude', 'settings.json'), JSON.stringify({ hooks: { Stop: [{ matcher: '*', hooks: [{ type: 'command', command: 'echo done' }] }] } }));
+    transcript(config, plain, 'ses_plain', at(1));
+    const bare = run('bin/orunmila.js', { args: ['status'], env, cwd: plain });
+    assert.ok(!bare.stdout.includes('recorded in this folder') && !bare.stdout.includes("Claude Code's sessions"), bare.stdout);
+  } finally {
+    for (const d of [project, home, config, fresh, plain]) rmrf(d);
+  }
+});
+
 runAll('status-hooks');

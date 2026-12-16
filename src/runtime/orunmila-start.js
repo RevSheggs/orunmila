@@ -150,8 +150,10 @@ function verifyRuntime(home, env = process.env) {
  * that names the starter's own home changes nothing, so it is never named, whoever set it (R3e-3).
  * Stated limits: a value the user's own shell set is lost when a settings file sets the same variable; a settings file
  * on neither folder's way up (Claude Code started in one folder, the hook run in another, CLAUDE_PROJECT_DIR set to a
- * third) is not read; whether a settings env block can itself set CLAUDE_PROJECT_DIR for the hooks is not checked; an
- * ORUNMILA_HOME naming another folder is replaced whoever set it, with its mark.
+ * third) is not read; an ORUNMILA_HOME naming another folder is replaced whoever set it, with its mark. A settings env
+ * block cannot set CLAUDE_PROJECT_DIR for the hooks: Claude Code's own value wins (checked with Claude Code 2.1.341 on
+ * macOS, a control variable in the same block arriving, LD527). `orunmila status` names a folder whose Claude Code
+ * sessions stopped reaching Orunmila (item 6), which is how a settings file the session never loaded shows.
  */
 const STARTER_ENV = ['ORUNMILA_HOME', 'ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME'];
 // The switches a settings file may not set under the lock (R3-9; R3c-3 adds the daily update check's).

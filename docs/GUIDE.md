@@ -1049,6 +1049,20 @@ every route leaves behind"). The hooks work only where that home exists, so run
 `orunmila install` again on each machine (or cloud environment) the project's
 sessions run on.
 
+A project's hooks reach Orunmila only from sessions that load them: one
+project's sessions went unrecorded for about 10 days, with nothing said, when
+they were started in the folder above it. Run in a folder whose Claude Code
+settings hold Orunmila's hooks, `orunmila status` names the last session
+Orunmila recorded there and when, or says it recorded none. It then counts
+Claude Code's own sessions for that folder (the files Claude Code keeps under
+`~/.claude/projects/`, or `CLAUDE_CONFIG_DIR`, read by name and time only) that
+Orunmila has no record of, since its first record there, else since the hooks'
+settings file was written. If any, it names the latest in yellow and exits 1:
+their hooks never reached the intake, and Orunmila cannot tell why. A session
+started in a parent folder or a subfolder is kept under another folder's name,
+and is not counted there; the date of the last record is what shows it.
+Checked against how Claude Code 2.1.341 names those folders, on macOS.
+
 Every project on one machine shares that home, so they all run the one copy
 `~/.orunmila/runtime/current` names, and an install in any project moves them
 all. An install by an older Orunmila than the one that wrote a project's hooks

@@ -145,6 +145,116 @@ function sayHomeMismatch(ls) {
   return others.length > 0;
 }
 
+/** Item 6: the first line of a file, read in 64 KiB pieces up to 4 MiB (a session log's header holds fingerprints). */
+function firstLine(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const parts = [];
+    const buf = Buffer.alloc(64 * 1024);
+    for (let at = 0; at < 4 * 1024 * 1024; ) {
+      const n = fs.readSync(fd, buf, 0, buf.length, at);
+      if (n === 0) break;
+      const i = buf.subarray(0, n).indexOf(10);
+      parts.push(Buffer.from(buf.subarray(0, i === -1 ? n : i)));
+      if (i !== -1) break;
+      at += n;
+    }
+    return Buffer.concat(parts).toString('utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+/** Item 6: whether a Claude Code settings object holds one of Orunmila's hooks (ourHook: its starter, a capture script, the intake's HTTP hook). */
+function holdsOurHook(settings) {
+  return Object.values((settings && settings.hooks) || {}).some((entries) => (Array.isArray(entries) ? entries : []).some((e) => (e && Array.isArray(e.hooks) ? e.hooks : []).some((h) => ourHook(h))));
+}
+/**
+ * Item 6 of the 4 Dec issue list (step 1.7 of the 2026-12-16 plan, "never silently absent"): a folder whose Claude Code
+ * settings hold Orunmila's hooks, and whose sessions stopped being recorded (there, for about 10 days: the session
+ * started in the parent folder, so the project's settings never loaded), said nothing. Two lines now:
+ *   - the newest session the intake recorded with this folder, or one under it, as its root (each session log's header,
+ *     `project_root`; the raw log's last write), or that none is;
+ *   - Claude Code's own sessions in this folder whose id Orunmila has no record of (no session log, not in the event log,
+ *     not removed by retention), written since Orunmila's first record here, else since the hooks' settings file was
+ *     last written. Claude Code keeps one `<session id>.jsonl` per session in `<CLAUDE_CONFIG_DIR, else ~/.claude>/
+ *     projects/<this folder's real path, each character but a letter or digit written ->` (as Claude Code 2.1.341 names
+ *     it; read on macOS for `/`, `.`, `_` and `-`). Read by name and time: no session file is opened. Named in yellow,
+ *     and true (status exits 1).
+ * Not seen: a session started in a parent or a subfolder (another name in Claude Code's folder, as item 6's own session
+ * was). A Claude Code that names its folders otherwise reads as "none found", never as "all recorded".
+ */
+function sayFolderRecord(ls, eventIds) {
+  const home = orunmilaHome();
+  const real = (p) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const here = real(process.cwd());
+  const under = (root) => fold(real(root)) === fold(here) || fold(real(root)).startsWith(fold(here) + path.sep);
+  const sessionsDir = path.join(home, 'sessions');
+  const recorded = new Set(eventIds);
+  const mine = [];
+  let count = 0;
+  for (const name of fs.existsSync(sessionsDir) ? fs.readdirSync(sessionsDir) : []) {
+    const raw = path.join(sessionsDir, name, 'raw.jsonl');
+    let h;
+    let m;
+    try {
+      m = fs.statSync(raw).mtimeMs;
+      h = JSON.parse(firstLine(raw));
+    } catch {
+      continue; // not a session folder, or a header that is not JSON (orunmila verify names it)
+    }
+    count++;
+    if (typeof h.session_id === 'string') recorded.add(h.session_id);
+    if (typeof h.project_root === 'string' && under(h.project_root)) mine.push({ id: h.session_id, m, started: Date.parse(h.observed_at) });
+  }
+  try {
+    for (const r of require('../src/opon/ledger/retention').readRetentionLog(path.join(home, 'retention.jsonl')).removed) recorded.add(r.session_id);
+  } catch {
+    /* a retention log that cannot be read: no removal is known, so a removed session may be named as unrecorded */
+  }
+  const ago = (ms) => {
+    const n = Math.floor((Date.now() - ms) / (24 * 60 * 60 * 1000));
+    return `${n} day${n === 1 ? '' : 's'} ago`;
+  };
+  const last = mine.sort((a, b) => b.m - a.m)[0];
+  console.log(last ? `  Last session recorded in this folder: ${last.id}, last written ${new Date(last.m).toISOString()} (${ago(last.m)})` : `  No session recorded in this folder (${sessionsDir} holds ${count})`);
+  const starts = mine.map((s) => s.started).filter(Number.isFinite);
+  let since = starts.length ? Math.min(...starts) : null;
+  const from = since !== null ? 'Orunmila first recorded here' : 'its hooks were written';
+  if (since === null) since = fs.statSync(ls.configPath).mtimeMs;
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', here.replace(/[^A-Za-z0-9]/g, '-'));
+  let names;
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl'));
+  } catch {
+    console.log(`  Claude Code's sessions for this folder: none found in ${dir}`);
+    return false;
+  }
+  const missed = [];
+  for (const n of names) {
+    const id = n.slice(0, -'.jsonl'.length);
+    if (recorded.has(id)) continue;
+    let m;
+    try {
+      m = fs.statSync(path.join(dir, n)).mtimeMs;
+    } catch {
+      continue; // gone since the folder was listed (Claude Code's own clean-up)
+    }
+    if (m > since) missed.push({ id, m });
+  }
+  if (!missed.length) return false;
+  const newest = missed.sort((a, b) => b.m - a.m)[0];
+  const k = missed.length;
+  console.log(`  \x1b[33m${k} Claude Code session${k === 1 ? '' : 's'} in this folder since ${from} ${k === 1 ? 'has' : 'have'} no record in Orunmila\x1b[0m (${k === 1 ? '' : 'the latest '}${newest.id}, last written ${new Date(newest.m).toISOString()}): ${k === 1 ? 'its' : 'their'} hooks never reached this home's intake. Orunmila cannot tell why: the intake was not running, a sandbox or proxy kept the HTTP hooks from it, a setting switched hooks off, or another home's intake took them.`);
+  return true;
+}
+
 // The purpose-named Claude-Code capture scripts (E3a, 1.2.0: the recorder too). We detect an existing
 // install by SCRIPT BASENAME (not full command string) so that a second install
 // pointing at a DIFFERENT copy of orunmila (e.g. ~/.claude/orunmila/... vs
@@ -1546,6 +1656,8 @@ function cmdStatus() {
     // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file. S5b: for the intake's hooks
     // too, so a file with the intake alone is read.
     if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(readJson(ls.configPath, {}));
+    // Item 6 (step 1.7): when this folder was last recorded, and Claude Code's sessions here that Orunmila has no record of.
+    if (ls.adapter.id === 'claude-code' && ls.exists && holdsOurHook(readJson(ls.configPath, {})) && sayFolderRecord(ls, sessions)) process.exitCode = 1;
     if (ls === shown[shown.length - 1]) console.log('  detail: orunmila lenses\n');
   }
 

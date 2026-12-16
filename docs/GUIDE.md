@@ -1079,6 +1079,21 @@ prompt recorded, while Claude Code's transcript shows the agent replying,
 gets a gap at its end. Not read: macOS's managed preferences, Windows'
 registry policy, and `--settings`. Native Windows has no Bash sandbox.
 
+Claude Code's `allowedHttpHookUrls` works the same way: where a list is set
+in any settings file and none of its patterns matches the intake's URL,
+Claude Code drops the HTTP hooks with nothing said. `orunmila install
+--intake` then sends every event by the command sender; to keep HTTP, add
+`"http://127.0.0.1:47390/hook"` to the list. A pattern's `*` is any run of
+characters, and the whole URL must match (checked with Claude Code 2.1.341).
+
+Some settings switch Orunmila's hooks off altogether: Claude Code's
+`disableAllHooks`, its `allowManagedHooksOnly` in your organisation's managed
+settings, and Codex's `allow_managed_hooks_only = true` in its requirements
+file (`/etc/codex/requirements.toml` on macOS and Linux,
+`%ProgramData%\OpenAI\Codex\requirements.toml` on Windows). `orunmila status`
+names each, and exits 1; install says it too. A managed setting is your
+organisation's: only an administrator can change it.
+
 Every project on one machine shares that home, so they all run the one copy
 `~/.orunmila/runtime/current` names, and an install in any project moves them
 all. An install by an older Orunmila than the one that wrote a project's hooks

@@ -21,7 +21,9 @@
  *     on native Windows ("Bash sandboxing runs on macOS, Linux, and WSL2", the sandboxing page). allowsIntake: an
  *     entry of `sandbox.network.allowedDomains`, in any file (the lists merge), that is `127.0.0.1` or
  *     `127.0.0.1:<port>`. Under the sandbox, Claude Code drops an HTTP hook to a host not on that list, with nothing
- *     said (three real sessions, Claude Code 2.1.341, macOS, 2026-12-16; LD528); command hooks run outside it.
+ *     said (five real sessions, Claude Code 2.1.341, macOS, 2026-12-16; LD528); command hooks run outside it.
+ *   hooksOffOf(read) -> { disabledBy, managedOnlyBy }; httpHookUrlsOf(read) -> null | { patterns, files };
+ *   urlAllowed(url, patterns): the settings that switch Orunmila's hooks off, or drop its HTTP hooks (slice d, LD529).
  */
 
 const fs = require('fs');
@@ -101,4 +103,44 @@ function sandboxOf(read, { platform = process.platform, port } = {}) {
   return { on, file, allowsIntake: allowFile !== null, allowFile, why: null };
 }
 
-module.exports = { scopesFor, readScopes, sandboxOf, managedFiles, MANAGED };
+/**
+ * Slice d (LD529): the settings that switch Orunmila's hooks off (it writes them to a folder's or the user's file, never
+ * a managed one). disabledBy: the file that makes `disableAllHooks` true, as the first file by precedence that sets it to
+ * true or false says (a real session ran no hook with true in the project's file, and ran both with false in the local
+ * one). managedOnlyBy: the managed file that makes `allowManagedHooksOnly` true ("Managed" scope; "Everything else is
+ * blocked: user, project, and local hooks", the settings reference); set elsewhere, it does nothing.
+ */
+function hooksOffOf(read) {
+  const first = (key, scopes) => read.find((r) => scopes(r.scope) && r.settings && typeof r.settings[key] === 'boolean');
+  const d = first('disableAllHooks', () => true);
+  const m = first('allowManagedHooksOnly', (s) => s === 'managed');
+  return { disabledBy: d && d.settings.disableAllHooks ? d.file : null, managedOnlyBy: m && m.settings.allowManagedHooksOnly ? m.file : null };
+}
+
+/**
+ * Slice d: `allowedHttpHookUrls` ("Any file. Arrays merge across settings files."; default "unset, so any URL is
+ * allowed"): null where no file sets a list, else every string pattern and the files that set one.
+ */
+function httpHookUrlsOf(read) {
+  const set = read.filter((r) => r.settings && Array.isArray(r.settings.allowedHttpHookUrls));
+  if (!set.length) return null;
+  return { patterns: set.flatMap((r) => r.settings.allowedHttpHookUrls.filter((p) => typeof p === 'string')), files: set.map((r) => r.file) };
+}
+
+/**
+ * Slice d: whether a hook's URL matches a pattern, as eleven real sessions showed it (Claude Code 2.1.341, macOS): `*`
+ * is any run of characters, none too, across `:` and `/`; the whole URL must match (`.../hook` let no `.../hook/x`
+ * through); the scheme and host compare without case (`HTTP://` matched; the docs: "Hostname matching is
+ * case-insensitive"), the path with case (`/HOOK/` dropped `/hook/`). An empty list lets none through.
+ */
+function urlAllowed(url, patterns) {
+  const fold = (s) => {
+    const i = s.indexOf('://');
+    const end = i === -1 ? -1 : s.indexOf('/', i + 3);
+    return end === -1 ? s.toLowerCase() : s.slice(0, end).toLowerCase() + s.slice(end);
+  };
+  const u = fold(url);
+  return patterns.some((p) => new RegExp(`^${fold(p).split('*').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(u));
+}
+
+module.exports = { scopesFor, readScopes, sandboxOf, managedFiles, MANAGED, hooksOffOf, httpHookUrlsOf, urlAllowed };

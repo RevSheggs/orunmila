@@ -93,8 +93,23 @@ the intake or ends a session on its own.
 - **A session that ends with no prompt recorded, while the agent replied, gets a gap** (item 2). At the session's end,
   and only then, the intake reads Claude Code's transcript, with the closeout count's rule and cap. If it shows the
   agent's replies since the record began, its prompts never reached the intake, and a gap in its record says so (with
-  the judge on, a gap makes the record Incomplete). A transcript too large to read gets a gap saying it was not counted. No transcript, or no
-  reply in it, is a session closed with no prompt, and nothing is written.
+  the judge on, a gap makes the record Incomplete). A transcript too large to read gets a gap saying it was not
+  counted. No transcript, or no reply in it, is a session closed with no prompt, and nothing is written.
+- **Settings that switch Orunmila's hooks off are named** (step 1.7). Before, Claude Code or Codex ran none of them, and
+  nothing said so. `orunmila status` names each in red and exits 1; install says it too, after writing the hooks.
+  - Claude Code's `disableAllHooks`, as the first settings file in Claude Code's order to set it says. Checked on real
+    sessions (Claude Code 2.1.341, macOS): true in the project's file ran no hook, and false in `settings.local.json`
+    ran them again.
+  - Claude Code's `allowManagedHooksOnly`, in your organisation's managed settings (it does nothing elsewhere).
+  - Codex's `allow_managed_hooks_only = true` in its requirements file (`/etc/codex/requirements.toml` on macOS and
+    Linux, `%ProgramData%\OpenAI\Codex\requirements.toml` on Windows): Codex then ignores user, project and session
+    hooks. Not read: the Windows registry value that can name another file, and macOS's managed preferences.
+- **Claude Code's `allowedHttpHookUrls` is read** (step 1.7). Where it is set and no pattern matches the intake's URL,
+  Claude Code drops the HTTP hooks with nothing said. So `orunmila install --intake` sends every event by the command
+  sender there, as under the sandbox, and says how to keep HTTP: add `"http://127.0.0.1:47390/hook"` to the list.
+  `orunmila status` names HTTP hooks the list drops, and exits 1. How a pattern matches was checked on eleven real
+  sessions (Claude Code 2.1.341, macOS): `*` is any run of characters, the whole URL must match, the scheme and host
+  compare without case and the path with case, and an empty list lets none through.
 - **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop;
   and on Glove marks `sender_lookup` (an unverified sender) and, on a re-pin, `pinned_pid` beside `sender_pid`. A
   record from 1.2.0 reads as before.

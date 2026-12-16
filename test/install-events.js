@@ -471,4 +471,128 @@ it("item 2 (status): the intake's HTTP hooks where Claude Code's sandbox drops t
   }
 });
 
+// Step 1.7, slice d (LD529): Claude Code settings that switch Orunmila's hooks off, with nothing said. Shown on real
+// sessions (Claude Code 2.1.341, macOS): disableAllHooks true ran no hook; an allowedHttpHookUrls list no pattern of
+// which matches a hook's whole URL dropped that HTTP hook, command hooks running. allowManagedHooksOnly is the docs'.
+const OFF_BY = (file, by) => `  \x1b[31mClaude Code runs none of Orunmila's hooks in ${file} here\x1b[0m: ${by}, so no session here is recorded or checked.`;
+const DISABLED = (file, by) => `${OFF_BY(file, `disableAllHooks is true in ${by}, the first settings file in Claude Code's order to set it`)} Take it out of that file, or set it to false in one Claude Code reads before it.\n`;
+
+it("1.7d (status): disableAllHooks, or allowManagedHooksOnly in a managed file, where the file holds Orunmila's hooks, is named in red and exits 1; a false read first, or a file of the user's own hooks: nothing", () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336' }).status, 0);
+    assert.strictEqual(status(m, '2.1.336').status, 0, 'installed: exit 0');
+    const s = read(m);
+    s.disableAllHooks = true;
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    const r = status(m, '2.1.336');
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes(DISABLED(m.settings, m.settings)), r.stdout);
+    const local = path.join(m.proj, '.claude', 'settings.local.json');
+    put(local, { disableAllHooks: false });
+    const back = status(m, '2.1.336');
+    assert.strictEqual(back.status, 0, back.stdout + back.stderr);
+    assert.ok(!back.stdout.includes('runs none'), back.stdout);
+    // Managed: true there outranks the folder's false, and only an administrator can change it.
+    const managed = path.join(m.base, 'managed', 'managed-settings.json');
+    put(managed, { disableAllHooks: true, allowManagedHooksOnly: true });
+    const both = status(m, '2.1.336');
+    assert.strictEqual(both.status, 1, both.stdout + both.stderr);
+    assert.ok(both.stdout.includes(`${OFF_BY(m.settings, `disableAllHooks is true in ${managed}, your organisation's managed settings`)} Only an administrator can change it.\n`), both.stdout);
+    assert.ok(both.stdout.includes(`${OFF_BY(m.settings, `allowManagedHooksOnly is true in ${managed}, your organisation's managed settings: only managed hooks run`)} Only an administrator can change it.\n`), both.stdout);
+    put(managed, { allowManagedHooksOnly: true });
+    put(local, { disableAllHooks: false, allowManagedHooksOnly: false });
+    const only = status(m, '2.1.336');
+    assert.strictEqual(only.status, 1, only.stdout + only.stderr);
+    assert.ok(!only.stdout.includes('disableAllHooks') && only.stdout.includes('allowManagedHooksOnly is true in'), only.stdout);
+    put(managed, { allowManagedHooksOnly: false });
+    put(local, { disableAllHooks: false, allowManagedHooksOnly: true });
+    assert.strictEqual(status(m, '2.1.336').status, 0, 'outside a managed file it does nothing');
+    // A file with only the user's own hooks: not Orunmila's to name.
+    fs.writeFileSync(m.settings, JSON.stringify({ disableAllHooks: true, hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } }));
+    fs.rmSync(managed);
+    fs.rmSync(local); // nothing read before the project's true
+    const mine = status(m, '2.1.336');
+    assert.ok(!mine.stdout.includes('runs none'), mine.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('1.7d: install (plain, run again, and --intake) says when Claude Code will run none of the hooks it wrote', () => {
+  const m = machine();
+  try {
+    put(path.join(m.proj, '.claude', 'settings.local.json'), { disableAllHooks: true });
+    const local = path.join(m.proj, '.claude', 'settings.local.json');
+    for (const args of [[], [], ['--intake']]) {
+      const r = install(m, { version: '2.1.336', args, env: PORT });
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      assert.ok(r.stdout.includes(DISABLED(m.settings, local)), `${args.join(' ')}: ${r.stdout}`);
+    }
+    fs.rmSync(local);
+    const clean = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
+    assert.ok(!clean.stdout.includes('runs none'), clean.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+const URL_DROP = (files) => `  No HTTP hook: allowedHttpHookUrls (in ${files}) has no pattern that matches http://127.0.0.1:47390/hook, and Claude Code drops an HTTP hook whose whole URL matches none, with nothing said (checked with Claude Code 2.1.341). So every event goes by the command sender. It records the same, but no session is pinned to the claude process, so a payload another program sends for a session is not told apart.\n  To keep the HTTP hooks: add "http://127.0.0.1:47390/hook" to allowedHttpHookUrls, then run orunmila install --intake again. Orunmila never changes your settings.\n`;
+
+it("1.7d: install --intake where allowedHttpHookUrls lets no HTTP hook to the intake through sends every event by the command sender and says why; a list that lets it through keeps HTTP; with the sandbox too, both reasons and both ways back", () => {
+  const m = machine();
+  try {
+    const local = path.join(m.proj, '.claude', 'settings.local.json');
+    const user = path.join(m.home, '.claude', 'settings.json');
+    put(local, { allowedHttpHookUrls: ['https://hooks.example.com/*', 'http://127.0.0.1:47390/hook/*'] });
+    const r = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    for (const ev of Object.keys(read(m).hooks)) assert.deepStrictEqual(read(m).hooks[ev], [{ matcher: '*', hooks: [{ type: 'command', command: m.senderCmd }] }], ev);
+    assert.ok(r.stdout.includes(URL_DROP(local)), r.stdout);
+    assert.ok(!r.stdout.includes('HTTP hooks to'), r.stdout);
+    // The lists merge: the user's pattern lets it through.
+    put(user, { allowedHttpHookUrls: ['http://127.0.0.1:*'] });
+    const ok = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
+    for (const ev of INTAKE_HTTP) assert.strictEqual(read(m).hooks[ev][0].hooks[0].type, 'http', ev);
+    assert.ok(ok.stdout.includes(`  allowedHttpHookUrls (in ${local}, ${user}) lets http://127.0.0.1:47390/hook through, so the HTTP hooks reach it.\n`), ok.stdout);
+    // An empty list lets none through.
+    put(user, { allowedHttpHookUrls: [] });
+    put(local, { sandbox: { enabled: true } });
+    const both = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
+    assert.strictEqual(read(m).hooks.Stop[0].hooks[0].command, m.senderCmd);
+    assert.ok(
+      both.stdout.includes(`  No HTTP hook: Claude Code's sandbox is on here (sandbox.enabled in ${local}), and it drops an HTTP hook to a host its sandbox.network.allowedDomains does not list, with nothing said (checked with Claude Code 2.1.341); and allowedHttpHookUrls (in ${user}) has no pattern that matches http://127.0.0.1:47390/hook, and Claude Code drops an HTTP hook whose whole URL matches none, with nothing said (checked with Claude Code 2.1.341). So every event goes by the command sender, which runs outside the sandbox. It records the same, but no session is pinned to the claude process, so a payload another program sends for a session is not told apart.\n  To keep the HTTP hooks: add "127.0.0.1:47390" to sandbox.network.allowedDomains (the agent's sandboxed commands can then reach the intake's port too), and "http://127.0.0.1:47390/hook" to allowedHttpHookUrls, then run orunmila install --intake again. Orunmila never changes your settings.\n`),
+      both.stdout,
+    );
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it("1.7d (status): the intake's HTTP hooks whose URL no allowedHttpHookUrls pattern matches are named in red with both ways out, exit 1; a matching pattern, or the command sender: nothing named", () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'], env: PORT }).status, 0);
+    const user = path.join(m.home, '.claude', 'settings.json');
+    put(user, { allowedHttpHookUrls: ['http://127.0.0.1:47390/HOOK'] });
+    const r = status(m, '2.1.336');
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(
+      r.stdout.includes(`  \x1b[31mallowedHttpHookUrls (in ${user}) has no pattern that matches http://127.0.0.1:47390/hook, so Claude Code drops the intake's HTTP hooks in ${m.settings}\x1b[0m, with nothing said: no prompt, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "http://127.0.0.1:47390/hook" to allowedHttpHookUrls.\n`),
+      r.stdout,
+    );
+    put(user, { allowedHttpHookUrls: ['HTTP://127.0.0.1:47390/hook'] });
+    const ok = status(m, '2.1.336');
+    assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+    assert.ok(!ok.stdout.includes('allowedHttpHookUrls'), ok.stdout);
+    put(user, { allowedHttpHookUrls: [] });
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'], env: PORT }).status, 0);
+    const sent = status(m, '2.1.336');
+    assert.strictEqual(sent.status, 0, sent.stdout + sent.stderr);
+    assert.ok(!sent.stdout.includes('allowedHttpHookUrls'), sent.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
 runAll('install-events');

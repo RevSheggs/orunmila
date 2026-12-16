@@ -262,16 +262,18 @@ function sayFolderRecord(ls, eventIds) {
  * in Claude Code's order (src/capture/claude-code/settings-scopes.js). ORUNMILA_CLAUDE_MANAGED_DIR is for tests: the
  * folder read in place of the OS's managed-settings folder.
  */
-function sandboxHere(port) {
+function claudeSettingsHere() {
   const sc = require('../src/capture/claude-code/settings-scopes');
-  const scopes = sc.scopesFor({ global: args.includes('--global'), managedRoot: process.env.ORUNMILA_CLAUDE_MANAGED_DIR || null });
-  return sc.sandboxOf(sc.readScopes(scopes), { port });
+  return sc.readScopes(sc.scopesFor({ global: args.includes('--global'), managedRoot: process.env.ORUNMILA_CLAUDE_MANAGED_DIR || null }));
+}
+function sandboxHere(port) {
+  return require('../src/capture/claude-code/settings-scopes').sandboxOf(claudeSettingsHere(), { port });
 }
 const INTAKE_URL = /^http:\/\/127\.0\.0\.1:([0-9]+)\/hook$/;
-/** Item 2: one red line when this file's intake HTTP hooks go where the sandbox drops them; true when said. */
-function saySandboxDrop(ls) {
+/** The ports of the intake's HTTP hooks in a settings file. */
+function intakeHttpPorts(file) {
   const ports = new Set();
-  for (const entries of Object.values(readJson(ls.configPath, {}).hooks || {})) {
+  for (const entries of Object.values(readJson(file, {}).hooks || {})) {
     for (const e of Array.isArray(entries) ? entries : []) {
       for (const h of e && Array.isArray(e.hooks) ? e.hooks : []) {
         const m = h && h.type === 'http' && INTAKE_URL.exec(String(h.url || ''));
@@ -279,10 +281,60 @@ function saySandboxDrop(ls) {
       }
     }
   }
-  const dropped = [...ports].map((port) => ({ port, box: sandboxHere(port) })).find((x) => x.box.on && !x.box.allowsIntake);
+  return [...ports];
+}
+/** Item 2: one red line when this file's intake HTTP hooks go where the sandbox drops them; true when said. */
+function saySandboxDrop(ls) {
+  const dropped = intakeHttpPorts(ls.configPath).map((port) => ({ port, box: sandboxHere(port) })).find((x) => x.box.on && !x.box.allowsIntake);
   if (!dropped) return false;
   const { port, box } = dropped;
   console.log(`  \x1b[31mClaude Code's sandbox is on here (sandbox.enabled in ${box.file}), and it drops the intake's HTTP hooks in ${ls.configPath}\x1b[0m, with nothing said: 127.0.0.1:${port} is not in sandbox.network.allowedDomains, so no prompt, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "127.0.0.1:${port}" to sandbox.network.allowedDomains.`);
+  return true;
+}
+/**
+ * Step 1.7, slice d (LD529): an `allowedHttpHookUrls` list (any settings file; the lists merge) none of whose patterns
+ * matches an intake HTTP hook's whole URL: Claude Code drops that hook, with nothing said (real sessions, 2.1.341). One
+ * red line; true when said.
+ */
+function sayHttpUrlDrop(ls) {
+  const sc = require('../src/capture/claude-code/settings-scopes');
+  const urls = sc.httpHookUrlsOf(claudeSettingsHere());
+  const url = urls && intakeHttpPorts(ls.configPath).map((port) => `http://127.0.0.1:${port}/hook`).find((u) => !sc.urlAllowed(u, urls.patterns));
+  if (!url) return false;
+  console.log(`  \x1b[31mallowedHttpHookUrls (in ${urls.files.join(', ')}) has no pattern that matches ${url}, so Claude Code drops the intake's HTTP hooks in ${ls.configPath}\x1b[0m, with nothing said: no prompt, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "${url}" to allowedHttpHookUrls.`);
+  return true;
+}
+/**
+ * Slice d (LD529): the lines saying Claude Code runs none of Orunmila's hooks in `file`: `disableAllHooks` true (a real
+ * session ran no hook), or `allowManagedHooksOnly` true in a managed file (the settings reference: user, project and
+ * local hooks "are blocked"). Said by install and by status (which exits 1); with nothing said, Claude Code just runs none.
+ */
+function claudeHooksOff(file) {
+  const read = claudeSettingsHere();
+  const off = require('../src/capture/claude-code/settings-scopes').hooksOffOf(read);
+  const head = `  \x1b[31mClaude Code runs none of Orunmila's hooks in ${file} here\x1b[0m: `;
+  const end = ', so no session here is recorded or checked.';
+  const org = ", your organisation's managed settings";
+  const out = [];
+  if (off.disabledBy) {
+    const managed = read.some((r) => r.file === off.disabledBy && r.scope === 'managed');
+    out.push(managed
+      ? `${head}disableAllHooks is true in ${off.disabledBy}${org}${end} Only an administrator can change it.`
+      : `${head}disableAllHooks is true in ${off.disabledBy}, the first settings file in Claude Code's order to set it${end} Take it out of that file, or set it to false in one Claude Code reads before it.`);
+  }
+  if (off.managedOnlyBy) out.push(`${head}allowManagedHooksOnly is true in ${off.managedOnlyBy}${org}: only managed hooks run${end} Only an administrator can change it.`);
+  return out;
+}
+/**
+ * Slice d (LD529): Codex's requirements file setting `allow_managed_hooks_only = true` (src/capture/codex/requirements.js):
+ * Codex then runs no hook from a project's or the user's files. Said by install and by status (true: status exits 1);
+ * a file there that cannot be read is named as not known.
+ */
+function sayCodexHooksOff(file) {
+  const req = require('../src/capture/codex/requirements').managedHooksOnly();
+  if (req.unreadable) console.log(`  Codex's requirements file ${req.file} is there but could not be read, so whether Codex runs Orunmila's hooks is not known.`);
+  if (!req.on) return false;
+  console.log(`  \x1b[31mCodex runs none of Orunmila's hooks in ${file}\x1b[0m: allow_managed_hooks_only is true in ${req.file}, your organisation's requirements for Codex, so Codex ignores user, project and session hooks, and no session here is recorded. Only an administrator can change it.`);
   return true;
 }
 
@@ -1126,6 +1178,7 @@ function cmdInstall() {
       rec.background.length ? `Now async: the recorder on ${rec.background.join(', ')}.` : '',
     ].filter(Boolean).join(' ');
     console.log(`Orunmila is already installed in ${p}: its hooks run that starter, which now runs ${rt.version}. ${did}`);
+    for (const line of claudeHooksOff(p)) console.log(line); // slice d (LD529)
     return;
   }
 
@@ -1152,8 +1205,13 @@ function cmdInstall() {
     const url = `http://127.0.0.1:${port}/hook`;
     // Item 2 (step 1.7, LD528): under Claude Code's sandbox, unless the intake's host is on its list, the four HTTP events
     // go by the command sender too, which runs outside the sandbox. Orunmila never changes the user's sandbox itself.
+    // Slice d (LD529): the same where an allowedHttpHookUrls list has no pattern matching the intake's URL.
     const box = sandboxHere(port);
-    const byHttp = !box.on || box.allowsIntake;
+    const sc = require('../src/capture/claude-code/settings-scopes');
+    const urls = sc.httpHookUrlsOf(claudeSettingsHere());
+    const boxOk = !box.on || box.allowsIntake;
+    const urlOk = !urls || sc.urlAllowed(url, urls.patterns);
+    const byHttp = boxOk && urlOk;
     // One channel per event (H2, LD140): Claude Code's own HTTP hooks where they are
     // known to fire, so each session is pinned to the claude process; the command
     // sender for SessionStart (command-only) and the two not yet measured over HTTP.
@@ -1197,14 +1255,24 @@ function cmdInstall() {
     if (byHttp) console.log(`  HTTP hooks to ${url} for ${INTAKE_HTTP_EVENTS.join(', ')} (every tool; each session pinned to the claude process)`);
     console.log(`  the command sender for ${sent.join(', ')}`);
     if (!byHttp) {
-      console.log(`  No HTTP hook: Claude Code's sandbox is on here (sandbox.enabled in ${box.file}), and it drops an HTTP hook to a host its sandbox.network.allowedDomains does not list, with nothing said (checked with Claude Code 2.1.341). So every event goes by the command sender, which runs outside the sandbox. It records the same, but no session is pinned to the claude process, so a payload another program sends for a session is not told apart.`);
-      console.log(`  To keep the HTTP hooks: add "127.0.0.1:${port}" to sandbox.network.allowedDomains (the agent's sandboxed commands can then reach the intake's port too), then run orunmila install --intake again. Orunmila never changes your sandbox.`);
-    } else if (box.on) {
-      console.log(`  Claude Code's sandbox is on here (sandbox.enabled in ${box.file}), and ${box.allowFile} lets the intake's host through (sandbox.network.allowedDomains), so the HTTP hooks reach it.`);
+      const why = [
+        boxOk ? null : `Claude Code's sandbox is on here (sandbox.enabled in ${box.file}), and it drops an HTTP hook to a host its sandbox.network.allowedDomains does not list, with nothing said (checked with Claude Code 2.1.341)`,
+        urlOk ? null : `allowedHttpHookUrls (in ${urls.files.join(', ')}) has no pattern that matches ${url}, and Claude Code drops an HTTP hook whose whole URL matches none, with nothing said (checked with Claude Code 2.1.341)`,
+      ].filter(Boolean);
+      console.log(`  No HTTP hook: ${why.join('; and ')}. So every event goes by the command sender${boxOk ? '' : ', which runs outside the sandbox'}. It records the same, but no session is pinned to the claude process, so a payload another program sends for a session is not told apart.`);
+      const add = [
+        boxOk ? null : `"127.0.0.1:${port}" to sandbox.network.allowedDomains (the agent's sandboxed commands can then reach the intake's port too)`,
+        urlOk ? null : `"${url}" to allowedHttpHookUrls`,
+      ].filter(Boolean);
+      console.log(`  To keep the HTTP hooks: add ${add.join(', and ')}, then run orunmila install --intake again. Orunmila never changes your ${urlOk ? 'sandbox' : 'settings'}.`);
+    } else {
+      if (box.on) console.log(`  Claude Code's sandbox is on here (sandbox.enabled in ${box.file}), and ${box.allowFile} lets the intake's host through (sandbox.network.allowedDomains), so the HTTP hooks reach it.`);
+      if (urls) console.log(`  allowedHttpHookUrls (in ${urls.files.join(', ')}) lets ${url} through, so the HTTP hooks reach it.`);
     }
     if (out.length) console.log(`  Taken out (this Claude Code has no such event): Orunmila's ${out.join(', ')}.`);
     if (gates) console.log("  the Closeout Gate's checks go to the intake too (--marks), so each session's record shows the law gate");
     else console.log('The Closeout Gate is not installed here: with no law-gate checks, every session\'s record will be Incomplete (law gate silent). Add it with: orunmila install --gate-only');
+    for (const line of claudeHooksOff(p)) console.log(line); // slice d (LD529)
     console.log("Nothing is recorded while no intake runs: start it with");
     console.log('  orunmila intake start');
     console.log(`\nRestart ${adapter.label} (or start a new session) for this to take effect.`);
@@ -1242,6 +1310,7 @@ function cmdInstall() {
       mergeClaudeHook(settings, 'Stop', '*', gate);
       fs.writeFileSync(p, JSON.stringify(settings, null, 2));
       console.log(`${LENSES['closeout-gate'].name} installed on the Stop hook in ${p}.\n`);
+      for (const line of claudeHooksOff(p)) console.log(line); // slice d (LD529)
     }
     printLawsForReview({ root: process.cwd() });
     console.log(`\nRestart ${adapter.label} (or start a new session) for this to take effect.`);
@@ -1276,6 +1345,9 @@ function cmdInstall() {
 
   if (captureInstalled) console.log(`${LENSES['stain-map'].name} installed for ${adapter.label} into ${p}`);
   if (captureInstalled && adapter.installNote) console.log(adapter.installNote);
+  // Slice d (LD529): settings that will run none of the hooks just written.
+  if (adapter.id === 'claude-code') for (const line of claudeHooksOff(p)) console.log(line);
+  if (adapter.id === 'codex') sayCodexHooksOff(p);
   // GS3 (the grid sweep's G4): install says an adapter is experimental, as `orunmila agents` and the report do.
   if (captureInstalled) {
     const { supportOf } = require('../src/capture/support');
@@ -1701,8 +1773,17 @@ function cmdStatus() {
     // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file. S5b: for the intake's hooks
     // too, so a file with the intake alone is read.
     if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(readJson(ls.configPath, {}));
-    // Item 2 (step 1.7, LD528): the intake's HTTP hooks where Claude Code's sandbox drops them.
+    // Slice d (step 1.7, LD529): settings that switch Orunmila's hooks off here, for Claude Code and for Codex.
+    if (ls.adapter.id === 'claude-code' && ls.exists && holdsOurHook(readJson(ls.configPath, {}))) {
+      const off = claudeHooksOff(ls.configPath);
+      for (const line of off) console.log(line);
+      if (off.length) process.exitCode = 1;
+    }
+    if (ls.adapter.id === 'codex' && ls.exists && ls.stainMap.length && sayCodexHooksOff(ls.configPath)) process.exitCode = 1;
+    // Item 2 (step 1.7, LD528): the intake's HTTP hooks where Claude Code's sandbox drops them; slice d: or where an
+    // allowedHttpHookUrls list lets them through to no pattern.
     if (ls.adapter.id === 'claude-code' && ls.exists && saySandboxDrop(ls)) process.exitCode = 1;
+    if (ls.adapter.id === 'claude-code' && ls.exists && sayHttpUrlDrop(ls)) process.exitCode = 1;
     // Item 6 (step 1.7): when this folder was last recorded, and Claude Code's sessions here that Orunmila has no record of.
     if (ls.adapter.id === 'claude-code' && ls.exists && holdsOurHook(readJson(ls.configPath, {})) && sayFolderRecord(ls, sessions)) process.exitCode = 1;
     if (ls === shown[shown.length - 1]) console.log('  detail: orunmila lenses\n');

@@ -155,6 +155,20 @@ it('W1: the report never says Clean session for a session the rows do not prove 
   assert.deepStrictEqual([empty.verdict, empty.top_line], ['unproven', 'Unproven: the judge had no record of this session to judge'], '1.4b');
 });
 
+it("BW1d (the 1.2.1 delta sweep, D7): the report reads a gap that names the watched folder as missing from the Sentinel's record, never as 'process lost events'", () => {
+  const { buildReport, renderText } = require('../src/babalawo/report');
+  const lost = `changes under ${ROOT} in a folder the watch did not hold (A/sub): a sweep found it at x, so a change there after y was not seen live`;
+  const gap = { seq: 7, source: 'process', agent: null, turn: null, target: null, says: 'gap', mono_ns: at(30), observed_at: 'x', detail: { lost, root: ROOT } };
+  const odu = { record: 'odu', odu_id: 'odu_1', state: 'sealed', action: 'gap', target: null, mark_seqs: [7], witnesses: ['process'], witness_status: { glove: { status: 'down', mark_seqs: [] }, sentinel: { status: 'out_of_scope', scope: 'not_a_disk_event', mark_seqs: [] } }, cause: null, attribution: 'unexplained', conflicts: [] };
+  const verdicts = [
+    { record: 'verdict', odu_id: 'odu_1', verdict: 'look_at_this', rule: 'R9', also: [], opened: [], mark_seqs: [7], witness_status: odu.witness_status },
+    { record: 'session_verdict', verdict: 'incomplete', reasons: [{ reason: 'gap', rule: 'R9', odu_ids: ['odu_1'] }], counts: { clean: 0, look_at_this: 1, violation: 0, hidden: 0 }, law_gate: { checked: 0, passed: 0, warned: 0, blocked: 0, skipped: 0, skip_rate: 0 } },
+  ];
+  const text = renderText(buildReport({ header, marks: [row(0, 'started', { watched_as: 'project', watchers: 2, beat_ms: 60000 }), gap], odus: [odu], verdicts }));
+  assert.ok(text.includes(`The Sentinel's record is missing ${lost}`), text);
+  assert.ok(!text.includes('process lost events'), text);
+});
+
 it('W1: the trail page\'s header never shows Clean when the watch is not proven, and says Unproven', () => {
   const { renderSessionHtml } = require('../src/render/html');
   const reports = [{ turn_id: 't1', summary: { verified: 1 }, claims: [], subtasks: [], undisclosed_changes: [], untracked_writes: [] }];
@@ -222,7 +236,7 @@ it('R3d-3 (F3), W-D7: with no record to read, the trail page\'s Watcher line nam
   const reports = [{ turn_id: 't1', summary: { verified: 1 }, claims: [], subtasks: [], undisclosed_changes: [], untracked_writes: [] }];
   const html = renderSessionHtml('ses_wp', reports, null, { witnesses: null, judge: null, watch: null });
   assert.ok(html.includes('>Unproven</span>'), 'the verdict is unchanged: Unproven (W1)');
-  assert.ok(html.includes('For a proven session, keep <code>orunmila watch</code> running in the project folder while the agent works, or record it through the intake (<code>orunmila install --intake</code>, then <code>orunmila intake start</code>) with the agent started in a project folder: the intake does not watch your home folder or one above it, the root, the temporary folder itself or a system folder.'), html.slice(html.indexOf('Watcher:'), html.indexOf('Watcher:') + 400));
+  assert.ok(html.includes('For a proven session, keep <code>orunmila watch</code> running in the project folder while the agent works, or record it through the intake (<code>orunmila install --intake</code>, then <code>orunmila intake start</code>) with the agent started in a project folder: the intake does not watch your home folder or one above it, the root, the temporary folder itself, a system folder or the folder Orunmila keeps its records in.'), html.slice(html.indexOf('Watcher:'), html.indexOf('Watcher:') + 400));
 });
 
 runAll('watch-proof');

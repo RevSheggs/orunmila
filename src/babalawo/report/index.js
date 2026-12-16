@@ -136,6 +136,10 @@ function ruleWords(v, o, bySeq) {
     case 'R9':
       if (d.since && d.until)
         return `The intake was down from ${d.since.observed_at} to ${d.until.observed_at} (${span(d.since.mono_ns, d.until.mono_ns)}): every mark sent meanwhile is lost; the sessions active at its last record: ${[...(d.sessions || [])].sort().join(', ')}`;
+      // BW1d (the 1.2.1 delta sweep, D7): a gap that names the watched folder (the Sentinel's: a folder its watch missed,
+      // its budget, its watch failing, a folder too broad to watch, the baseline snapshot) is missing from the Sentinel's
+      // record; it was read as "process lost events".
+      if (d.root && d.lost) return `The Sentinel's record is missing ${d.lost}`;
       return `${mark.source || 'A source'} lost events${d.lost ? `: ${d.lost}` : ''}`;
     case 'R10':
       return `${t} changed while sessions overlapped (${(conflict('concurrent_sessions').sessions || []).join(', ')}); it cannot be pinned to one of them`;

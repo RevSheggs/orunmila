@@ -7,8 +7,9 @@
  *
  * Portable recursive watching WITHOUT fs.watch(recursive:true). Node's recursive
  * mode is only reliable on macOS/Windows; on Linux it's experimental and has
- * historically dropped events. A trust tool can't ship a watcher that silently
- * misses writes, so we do it the explicit way (PRD 6.4, design SENTINEL §1):
+ * historically dropped events. A trust tool must not ship a watcher that silently
+ * misses writes, so we do it the explicit way (PRD 6.4, design SENTINEL §1), and
+ * (BW1, below) sweep for a folder the watch missed, and name it:
  *
  *   1. Walk the tree once, attaching a NON-recursive fs.watch per directory.
  *   2. When any watched dir reports a change, if a brand-new subdirectory
@@ -35,7 +36,7 @@
  * not live at once (NF65: on macOS a change made at once is lost, never late),
  * so the walk of a folder that has just appeared misses what is made after it
  * and before its watches go live, and a folder made then is never watched: a
- * `git worktree add` left 25 folders unwatched for hours while the rows said
+ * `git worktree add` left about 25 folders unwatched for hours while the rows said
  * the watch held. Two answers:
  *   settleMs  (1000 unless given; 0 turns it off) a folder that appeared is
  *             walked again settleMs later, and again (2x, 3x... up to
@@ -53,6 +54,11 @@
  *             so a large tree never holds the process for long (the intake must
  *             answer a hook within 1 s); sweepSoon() starts one so, and resolves
  *             with the folders it found.
+ * BW1d (the 1.2.1 delta sweep): a folder the walker cannot watch is named once,
+ * not at every sweep; the sweep knows a held folder by device and inode, never
+ * its birth time; a watch that fails while live is dropped, so the next sweep
+ * watches the folder again and names it; the first window opens before the
+ * first walk.
  */
 
 const fs = require('fs');
@@ -73,6 +79,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   let lastSweep = null; // BW1: when the sweep before (or the start) ran, ms
   let attached = 0; // BW1: watches begun, so a settle walk knows it found a folder
   let sweeping = null; // BW1c: a timed sweep under way: { stack, found, at, done: [resolve...] }
+  const failed = new Map(); // BW1d (C1): absDir -> the attach error named for it, so the sweep's retries name it once
   const limitOf = (x) => (typeof x === 'function' ? x() : x);
   function over(kind, limit) {
     if (exceeded) return;
@@ -116,7 +123,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       identity = fs.statSync(absDir);
     } catch (err) {
       markMissing(absDir);
-      reportAttachError(absDir, err);
+      failOnce(absDir, err);
       return false;
     }
     const prior = watchers.get(absDir);
@@ -142,11 +149,23 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
         handle(abs);
       });
     } catch (err) {
-      reportAttachError(absDir, err);
+      failOnce(absDir, err);
       return false;
     }
-    watcher.on('error', (err) => reportAttachError(absDir, err));
     const entry = { watcher, dev: identity.dev, ino: identity.ino, birthtimeMs: identity.birthtimeMs, missing: false };
+    // BW1d (C3): a watch that fails while live is closed by Node with no 'close' event: drop it, so it is not counted as
+    // held, and the next sweep watches the folder again and names it.
+    watcher.on('error', (err) => {
+      reportAttachError(absDir, err);
+      if (watchers.get(absDir) !== entry) return;
+      watchers.delete(absDir);
+      try {
+        watcher.close();
+      } catch {
+        /* already closed */
+      }
+      if (onWatcherCount) onWatcherCount(watchers.size);
+    });
     watchers.set(absDir, entry);
     attached++;
     watcher.on('close', () => {
@@ -177,6 +196,21 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   }
 
   /**
+   * BW1d (C2): the walker holds absDir now: a watch on the same folder, known by device and inode, never by birth time
+   * (on Linux without statx that reads as the folder's last change, so every changed folder would read as replaced).
+   */
+  function heldNow(absDir) {
+    const e = watchers.get(absDir);
+    if (!e || e.missing) return false;
+    try {
+      const s = fs.statSync(absDir);
+      return s.dev === e.dev && s.ino === e.ino;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * BW1: every folder under root that the walker does not hold (or holds on a folder no longer there) is watched and
    * walked, its files go to onPath, and onUnwatched names them with the window they were not held in. Returns them.
    */
@@ -187,7 +221,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       n++;
       const dir = s.stack.pop();
       if (ignored(dir)) continue;
-      if (attach(dir)) {
+      if (!heldNow(dir) && attach(dir)) {
         s.found.push(dir);
         for (const f of walk(dir)) onPath(f); // the walk watches the folders under it
         continue;
@@ -225,8 +259,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
         if (!s) return;
         sweepSome(s, sweepSlice);
         if (s.stack.length && !closed && !exceeded) {
-          const im = setImmediate(step);
-          if (im.unref) im.unref();
+          setImmediate(step); // BW1d (Fable's cold check): never unref'd, which would wait for another wake of the loop
           return;
         }
         sweeping = null;
@@ -235,6 +268,14 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       };
       step();
     });
+  }
+
+  /** BW1d (C1): name a folder's attach error once: the sweep tries each folder it does not hold every minute. */
+  function failOnce(absDir, err) {
+    const code = (err && (err.code || err.message)) || 'error';
+    if (failed.get(absDir) === code) return;
+    failed.set(absDir, code);
+    reportAttachError(absDir, err);
   }
 
   function reportAttachError(absDir, err) {
@@ -352,8 +393,8 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   }
 
   function start() {
+    lastSweep = Date.now(); // BW1: the first sweep's window opens at the start, before the first walk (BW1d, C4)
     const files = walk(root);
-    lastSweep = Date.now(); // BW1: the first sweep's window opens at the start
     if (sweepMs > 0 && !sweepTimer) {
       sweepTimer = setInterval(sweepSoon, sweepMs);
       if (sweepTimer.unref) sweepTimer.unref();

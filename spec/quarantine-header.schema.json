@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:orunmila:spec:v1:quarantine-header",
   "title": "Orunmila quarantine log header, schema version 1",
-  "description": "The first line of a session's quarantine log (`quarantine.jsonl`), where its hash chain starts. The quarantine log keeps every input that reached intake for this session and was not a valid mark, with its reasons, so nothing sent is ever dropped. Every session folder has one, even when nothing was quarantined. Quarantined records follow (quarantine.schema.json).",
+  "description": "The first line of a session's quarantine log (`quarantine.jsonl`), where its hash chain starts. The quarantine log keeps every input that reached intake for this session and was not a valid mark, with its reasons, so nothing the intake reads is ever dropped. Every session folder has one, even when nothing was quarantined. Quarantined records follow (quarantine.schema.json).",
   "$comment": "brief v4 lines 340-341 (a malformed mark lands in the quarantine log, nothing dropped; test 28) name no fields: every field name here is the agent's choice. Written by src/opon/ledger/session-log.js when the session log is made. Unknown fields are allowed, as in the other v1 formats (LD17).",
   "type": "object",
   "required": ["schema_version", "record", "session_id", "seq", "prev_hash", "hash"],

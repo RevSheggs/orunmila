@@ -2323,7 +2323,7 @@ function watchRowsChoice() {
   const beatMs = Number.isInteger(given) && given > 0 ? given : 60000;
   const every = beatMs % 60000 === 0 ? (beatMs === 60000 ? 'each minute' : `every ${beatMs / 60000} minutes`) : `every ${beatMs} ms`;
   return sw.on
-    ? { rows: { beatMs }, line: `The Sentinel writes its watch rows to the event log: one when it starts, a heartbeat ${every}, one when it stops, so a session it watched can read Clean (${sw.from === 'environment' ? 'ORUNMILA_WATCH_ROWS=1' : 'on by default; ORUNMILA_WATCH_ROWS=0 turns them off'}).` }
+    ? { rows: { beatMs }, line: `The Sentinel writes its watch rows to the event log: one when it starts, a heartbeat ${every}, one when it stops, so a session it watched can read Clean (${sw.from === 'environment' ? 'ORUNMILA_WATCH_ROWS=1' : 'on by default; ORUNMILA_WATCH_ROWS=0 turns them off'}). A folder its watch missed is named in this output, not in the session's record.` }
     : { rows: null, line: 'The Sentinel writes no watch rows (ORUNMILA_WATCH_ROWS=0): every session reads as unproven, never clean.' };
 }
 
@@ -3811,7 +3811,8 @@ The Stain Map — read what the record shows
   orunmila demo [--out path]                      sample report from a scripted session — no setup, for a first look
   orunmila watch [--root dir]                     live-tail new turn reports + run the filesystem sentinel; keep it running
                                                   in the project folder: its watch rows are what let a session read Clean
-                                                  (ORUNMILA_WATCH_ROWS=0 writes none)
+                                                  (ORUNMILA_WATCH_ROWS=0 writes none); a folder its watch missed is named
+                                                  in its own output, not in the session's record
   orunmila watch-fs [--root dir]                  run ONLY the filesystem sentinel (independent disk observer), with its rows
 
 The Closeout Gate — read and tune what it enforces

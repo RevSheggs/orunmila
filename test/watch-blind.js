@@ -10,7 +10,7 @@
  * made a 493-file tree inside a watched folder. The walker saw the new folder, attached a watch to it and each folder
  * under it, and walked it once, part way through the checkout (200 files). A new watch is not live at once (NF65: on
  * macOS a write made at once is lost, never late), so nothing written after that walk was seen, and the 25 folders made
- * after it never got a watch: 28 agent edits there over four hours had no Sentinel row, and the watch rows said the
+ * after it (about 25) never got a watch: 28 agent edits there over four hours had no Sentinel row, and the watch rows said the
  * watch held 331 folders, so the proof read the time as watched.
  *
  * The loss is made here on every OS by a watch that drops what it reports in its first `DEAD_MS` (as a new macOS watch
@@ -27,6 +27,11 @@
  *   BW1-5  a watch that names no file rescans its folder: a folder new there is walked, so those under it are watched
  *   BW1-6  a timed sweep checks sweepSlice folders per turn of the event loop: other work runs between its slices
  *   BW2-1..3  both Sentinels sweep (by default every 60 s); the intake names a folder found in a gap, watch-fs in its log
+ *   BW1-7  a folder that cannot be watched is named once, not at every sweep (the 1.2.1 delta sweep, BW1d)
+ *   BW1-8  the sweep knows a held folder by device and inode, never its birth time
+ *   BW1-9  a watch that fails while live is dropped: the next sweep watches its folder again and names it
+ *   BW1-10 the first sweep's window opens at the start, before the first walk
+ *   BW1-11 a timed sweep runs to its end on a quiet process (Fable's cold check of 86b6926)
  */
 
 const assert = require('assert');
@@ -368,6 +373,163 @@ async function main() {
       assert.strictEqual(SWEEP_MS, 60000);
       assert.strictEqual(s.sweepMs, SWEEP_MS, 'the intake\'s Sentinel');
       assert.strictEqual(sen.sweepMs, SWEEP_MS, 'watch-fs');
+    });
+  }
+
+  // BW1-7 (the delta sweep, D2 and D6): a folder that cannot be watched is named once, not at every sweep.
+  {
+    const errs = [];
+    const lockedWatch = fs.watch;
+    fs.watch = function watch(p, opts, cb) {
+      if (path.basename(String(p)) === 'locked') throw Object.assign(new Error(`EACCES: permission denied, watch '${p}'`), { code: 'EACCES' });
+      return lockedWatch.call(fs, p, opts, cb);
+    };
+    let t;
+    try {
+      const pre = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-')));
+      fs.mkdirSync(path.join(pre, 'locked'));
+      const ignore = effectiveIgnore(pre);
+      const found = [];
+      const walker = createWalker({ root: pre, isIgnored: (rel) => isIgnored(rel, ignore), onPath: () => {}, onError: (e) => errs.push(e.message), onUnwatched: (rels) => found.push(rels), settleMs: 0, sweepMs: 0 });
+      walker.start();
+      t = { walker, found };
+      for (let i = 0; i < 3; i++) walker.sweep();
+    } finally {
+      fs.watch = lockedWatch;
+    }
+    t.walker.close();
+    const aboutLocked = errs.filter((m) => m.includes(`${path.sep}locked`));
+    ok('BW1-7 a folder that cannot be watched is named once, not again at every sweep', () => {
+      assert.strictEqual(aboutLocked.length, 1, `named ${aboutLocked.length} times over the start and three sweeps: ${aboutLocked.join(' | ')}`);
+      assert.deepStrictEqual(t.found, [], 'a folder the walker could not watch is not one it found and now watches');
+    });
+  }
+
+  // BW1-8 (D6): the sweep knows a held folder by its device and inode, never its birth time (on Linux it can read as the
+  // folder's last change, where statx is missing): a held folder is never named as one the watch did not hold.
+  {
+    liveStart();
+    const t = await setUp({ settleMs: 0, sweepMs: 0 });
+    const b = path.join(t.root, 'B');
+    fs.mkdirSync(b);
+    const held = await waitFor(() => t.walker.watcherCount() === 2);
+    const realStat = fs.statSync;
+    fs.statSync = function statSync(p, ...rest) {
+      const s = realStat.call(fs, p, ...rest);
+      if (String(p) !== b) return s;
+      return Object.assign(Object.create(Object.getPrototypeOf(s)), s, { birthtimeMs: s.birthtimeMs + 5000 });
+    };
+    let named;
+    try {
+      named = t.walker.sweep();
+    } finally {
+      fs.statSync = realStat;
+    }
+    t.walker.close();
+    ok('BW1-8 a held folder whose birth time reads differently is not named by the sweep (device and inode decide)', () => {
+      assert.ok(t.ready && held, 'the walker did not hold B');
+      assert.deepStrictEqual(named, [], `the sweep named a held folder: ${named.join(', ')}`);
+    });
+  }
+
+  // BW1-9 (D6): a watch that fails while live (Node closes it without a 'close' event) is no longer counted as held:
+  // the next sweep watches the folder again and names it.
+  {
+    liveStart();
+    const made = new Map();
+    fs.watch = function watch(p, opts, cb) {
+      const w = realWatch.call(fs, p, opts, cb);
+      made.set(String(p), w);
+      return w;
+    };
+    let t;
+    let c;
+    let held;
+    try {
+      t = await setUp({ settleMs: 0, sweepMs: 0 });
+      c = path.join(t.root, 'C');
+      fs.mkdirSync(c);
+      held = await waitFor(() => t.walker.watcherCount() === 2);
+    } finally {
+      liveStart();
+    }
+    const before = t.walker.watcherCount();
+    const w = made.get(c);
+    if (w) w.emit('error', Object.assign(new Error('watch failed'), { code: 'EPERM' }));
+    const after = t.walker.watcherCount();
+    const named = t.walker.sweep();
+    const again = t.walker.watcherCount();
+    t.walker.close();
+    ok('BW1-9 a watch that fails while live is no longer counted as held, and the next sweep watches and names its folder', () => {
+      assert.ok(t.ready && held && w, 'the walker did not hold C');
+      assert.strictEqual(after, before - 1, `still counted after its watch failed (${before} then ${after})`);
+      assert.deepStrictEqual(named.map((d) => path.basename(d)), ['C'], `the sweep named ${named.join(', ') || 'nothing'}`);
+      assert.strictEqual(again, before, 'watched again');
+    });
+  }
+
+  // BW1-10 (D6): the first sweep's window opens when the walker starts, before its first walk, so a folder missed during
+  // a long first walk is never given a window that starts too late.
+  {
+    liveStart();
+    const pre = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-')));
+    fs.writeFileSync(path.join(pre, 'first.txt'), 'first\n');
+    fs.mkdirSync(path.join(pre, 'late'));
+    const ignore = effectiveIgnore(pre);
+    let slow = true;
+    const found = [];
+    const walker = createWalker({
+      root: pre,
+      isIgnored: (rel) => {
+        if (slow) {
+          slow = false;
+          const end = Date.now() + 80;
+          while (Date.now() < end) {
+            /* a first walk that takes 80 ms */
+          }
+        }
+        return isIgnored(rel, ignore);
+      },
+      onPath: () => {},
+      onError: () => {},
+      onUnwatched: (rels, info) => found.push({ rels, info }),
+      settleMs: 0,
+      sweepMs: 0,
+    });
+    // `late` cannot be watched during the first walk, so the first sweep finds it.
+    fs.watch = function watch(p, opts, cb) {
+      if (path.basename(String(p)) === 'late') throw Object.assign(new Error('EMFILE: too many open files, watch'), { code: 'EMFILE' });
+      return realWatch.call(fs, p, opts, cb);
+    };
+    const t0 = Date.now();
+    try {
+      walker.start();
+    } finally {
+      liveStart();
+    }
+    walker.sweep();
+    walker.close();
+    ok('BW1-10 the first sweep\'s window opens when the walker starts, before its first walk', () => {
+      assert.strictEqual(found.length, 1, `the sweep named ${found.length} sets`);
+      assert.deepStrictEqual(found[0].rels, ['late'], `named ${JSON.stringify(found[0].rels)}`);
+      assert.ok(found[0].info.since <= t0 + 20, `the window opened ${found[0].info.since - t0} ms after the start, after the first walk`);
+    });
+  }
+
+  // BW1-11 (Fable's cold check of 86b6926): a timed sweep runs to its end on a quiet process: a slice does not wait for
+  // something else to wake the event loop (an unref'd setImmediate runs only after another wake).
+  {
+    liveStart();
+    const t = await setUp({ settleMs: 0, sweepMs: 0, sweepSlice: 3 });
+    for (let i = 0; i < 20; i++) fs.mkdirSync(path.join(t.root, `q${i}`));
+    const heldAll = await waitFor(() => t.walker.watcherCount() === 21);
+    await sleep(200); // the folders' own events are over
+    const t0 = Date.now();
+    const took = await Promise.race([t.walker.sweepSoon().then(() => Date.now() - t0), sleep(2000).then(() => null)]);
+    t.walker.close();
+    ok('BW1-11 a timed sweep runs to its end on a quiet process: its slices do not wait for another wake', () => {
+      assert.ok(t.ready && heldAll, 'the walker was not live, or did not hold the 20 folders');
+      assert.ok(took !== null && took < 1000, `a sweep of 21 folders in slices of 3 took ${took === null ? 'over 2 s' : `${took} ms`}`);
     });
   }
 

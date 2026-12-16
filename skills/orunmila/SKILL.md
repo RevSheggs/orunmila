@@ -116,4 +116,9 @@ nothing touched in their real log.
   touch list as "what changed on this machine while I worked", never as
   authorship. The intake's record (`orunmila install --intake`) names the
   sessions that overlapped and credits a change only to the one that made it.
+- The intake's Sentinel does not watch a folder too broad to watch (your home
+  folder or one above it, the file system's root, the temporary folder itself, a
+  system folder, or Orunmila's records folder), nor one past its watch budget
+  (25,000 folders or 250,000 files unless raised): a gap in the record says so,
+  and an edit there reads the Sentinel as down.
 - Known issues, open and closed, with status: [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) in the repo (as of 2026-10-28), and `CHANGELOG.md` for findings since.

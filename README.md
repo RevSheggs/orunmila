@@ -229,7 +229,7 @@ sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accur
 
 ## What's new
 
-- **1.2.1 (2026-12-16):** the intake's Sentinel keeps to a watch budget and never takes on a folder too broad to watch, a hook payload that never reached the intake is named, a resumed session is recorded as its own again, and a stop needs the intake's own token. [Upgrading from 1.2.0](CHANGELOG.md#upgrading-from-120).
+- **1.2.1 (2026-12-16):** the intake's Sentinel keeps to a watch budget and never takes on a folder too broad to watch, both Sentinels find a folder their watch missed and name it, a hook payload that never reached the intake is named, a resumed session is recorded as its own again, and a stop needs the intake's own token. [Upgrading from 1.2.0](CHANGELOG.md#upgrading-from-120).
 - **1.2.0 (2026-12-10):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged), and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
 - **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.
 - **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).

@@ -89,8 +89,8 @@ on Linux and Windows, tested in CI only.
 npm install -g orunmila && orunmila install --with-gate
 ```
 
-**Upgrading?** Run `orunmila install` again in each project: what changes [from 1.1.x](CHANGELOG.md#upgrading-from-11x),
-[from 1.0.x](CHANGELOG.md#upgrading-from-10x).
+**Upgrading?** Run `orunmila install` again in each project: what changes [from 1.2.0](CHANGELOG.md#upgrading-from-120),
+[from 1.1.x](CHANGELOG.md#upgrading-from-11x), [from 1.0.x](CHANGELOG.md#upgrading-from-10x).
 
 Then **start a new session** of your agent in that folder (hooks are read when a session starts). After its first turn:
 
@@ -101,7 +101,7 @@ orunmila report
 Then:
 - `orunmila watch` runs the Sentinel while you work. Keep it running in the project folder: its watch rows (one at the
   start, a heartbeat each minute, one at the stop) are what let a session read **Clean**. A session whose record does
-  not show the Sentinel watching every agent edit reads **Unproven**, never Clean.
+  not show the Sentinel watching every agent edit reads **Unproven**, never Clean. It has no watch budget yet.
 - `orunmila trail` makes one offline page for the whole session.
 - For a chained record anyone can verify: `orunmila install --intake`, then `orunmila intake start`.
 
@@ -227,14 +227,12 @@ sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accur
 
 ## What's new
 
-- **1.2.0 (2026-12-10):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged),
-  and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
+- **1.2.1 (2026-12-16):** the intake's Sentinel keeps to a watch budget and never takes on a folder too broad to watch, a hook payload that never reached the intake is named, a resumed session is recorded as its own again, and a stop needs the intake's own token. [Upgrading from 1.2.0](CHANGELOG.md#upgrading-from-120).
+- **1.2.0 (2026-12-10):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged), and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
 - **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.
-- **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock
-  is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
+- **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
 - **1.0.1 (2026-11-30):** Orunmila's home moved to github.com/RevSheggs/orunmila, and a Windows intake start was fixed.
-- **1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification
-  ([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
+- **1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification ([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
 
 What is coming in the next release: the [changelog's Unreleased section](CHANGELOG.md#unreleased).
 

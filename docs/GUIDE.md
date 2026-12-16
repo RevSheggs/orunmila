@@ -934,7 +934,9 @@ as tampered (R17, a Violation), never as the session's. A resumed session
 Code's program takes the pin, and the mark names both. A payload whose sender
 the intake could not name (the lookup timed out, failed, or found no lookup
 tool or no connection) is the session's own, marked unverified with why; the
-report counts those rows. One seen to come from outside 127.0.0.1 is tampered.
+report counts those rows. Such a row is no proof the agent sent it: a program
+that closes its connection before the lookup is not named either, and no rule of
+the judge weighs these rows. One seen to come from outside 127.0.0.1 is tampered.
 A session's end sent by the command hook while its pinned process still runs
 is written but held: the session is recorded until that process is gone or
 posts for another session (as after `/clear` or `/resume`), and its own next
@@ -972,7 +974,10 @@ setting them.
 
 Every hook gets the home its starter sits in, whatever `ORUNMILA_HOME` says, so
 a shell that sets another home reads another record, and an intake started from
-it never gets the hooks' payloads. Run in a folder with Orunmila's hooks,
+it never gets what the hooks send by command (a session's start and end, a
+failed tool call). It may take what Claude Code's HTTP hooks send (prompts, tool
+calls, turn ends): they go to the intake's one port, whatever the home, so a
+session's record would be split between two homes. Run in a folder with Orunmila's hooks,
 `orunmila status`, `orunmila intake start` and `orunmila intake status` name a
 home those hooks record to that is not the shell's, in red (`status` exits 1).
 When no intake runs for the hooks' home, the line the hook gives you at a
@@ -1082,9 +1087,11 @@ To keep the HTTP hooks, add `"127.0.0.1:47390"` (the intake's port, or your
 `ORUNMILA_INTAKE_PORT`) to `sandbox.network.allowedDomains`, then install
 again. Orunmila never changes the sandbox itself: that entry also lets the
 agent's sandboxed commands reach the intake's port. `orunmila status` names
-HTTP hooks the sandbox drops, and exits 1. And a session that ends with no
-prompt recorded, while Claude Code's transcript shows the agent replying,
-gets a gap at its end. Not read: macOS's managed preferences, Windows'
+HTTP hooks the sandbox drops, and exits 1; where the list holds an entry
+Orunmila does not read (`localhost`, or one with `*`), it says the sandbox may
+drop them. And a session that ends with no prompt recorded, while Claude Code's
+transcript shows the agent replying, gets a gap at its end; one whose end never
+reaches the intake gets none. Not read: macOS's managed preferences, Windows'
 registry policy, and `--settings`. Native Windows has no Bash sandbox.
 
 Claude Code's `allowedHttpHookUrls` works the same way: where a list is set
@@ -1100,7 +1107,9 @@ settings, and Codex's `allow_managed_hooks_only = true` in its requirements
 file (`/etc/codex/requirements.toml` on macOS and Linux,
 `%ProgramData%\OpenAI\Codex\requirements.toml` on Windows). `orunmila status`
 names each, and exits 1; install says it too. A managed setting is your
-organisation's: only an administrator can change it.
+organisation's: only an administrator can change it. For Claude Code, macOS's
+managed preferences, Windows' registry policy and `--settings` are not read, so
+a switch set there is not named.
 
 Every project on one machine shares that home, so they all run the one copy
 `~/.orunmila/runtime/current` names, and an install in any project moves them
@@ -1186,7 +1195,11 @@ folder), nor a folder past its watch budget ([Switches for the
 intake](#switches-for-the-intake)); each time, a gap says so, and an agent's
 edit there reads the Sentinel as down. The standalone Sentinel (`orunmila
 watch`, `watch-fs`) has neither limit yet: it watches the folder it is started
-in, whatever its size.
+in, whatever its size, and says so at its start. On Linux each folder watched
+takes one of the system's inotify watches (`fs.inotify.max_user_watches`): where
+that limit is below the budget, a gap names the moment the Sentinel could watch
+no more, but a later agent edit in a folder left unwatched reads as one it saw
+nothing of, not as down (found in 1.2.1, not fixed; not run on Linux).
 
 The standalone Sentinel's watch rows (`orunmila watch`, `watch-fs`) prove less
 than the intake's. They sit in the event log, which keeps no chain, so anything

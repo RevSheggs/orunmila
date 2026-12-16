@@ -462,6 +462,73 @@ it("WB6: a folder past the files budget gets no baseline snapshot (whole or none
   }
 });
 
+it("F4 (Fable's 1.2.1 check): a session held across a restart, whose folder the new run refuses, is not rescanned at its closeout, as its gap says, though its baseline is from before; on and off the intake's thread", async () => {
+  for (const asyncStart of [false, true]) {
+    const home = fs.realpathSync(tmpDir());
+    const folder = fs.realpathSync(tmpDir()); // not the user's home in the first run; the user's home in the second
+    const other = fs.realpathSync(tmpDir());
+    fs.writeFileSync(path.join(folder, 'notes.txt'), 'made up\n');
+    const id = asyncStart ? 'f4async' : 'f4';
+    const dir = path.join(home, 'sessions', id);
+    const raw = () => checkLog(dir, 'raw').records.map((r) => r.rec);
+    const walked = [];
+    let router = routerFor(home, other);
+    const send = (p) => router.payload({ session_id: id, cwd: folder, transcript_path: path.join(home, 't.jsonl'), ...p }, { channel: 'command' });
+    try {
+      send({ hook_event_name: 'SessionStart', source: 'startup' });
+      send({ hook_event_name: 'UserPromptSubmit', prompt: 'x' });
+      assert.ok(raw()[0].baseline, 'the premise: a baseline taken before the restart (as 1.2.0 took one of any folder)');
+      router.stop('restart');
+      fs.writeFileSync(path.join(folder, 'new-after-start.txt'), 'made up 2\n');
+      router = routerFor(home, folder, asyncStart ? { asyncStart: true, prepare: (job) => (walked.push(job.root), Promise.reject(new Error('walked'))) } : {});
+      router.resume({});
+      assert.deepStrictEqual(router.watching(), [], 'refused after the restart');
+      send({ hook_event_name: 'UserPromptSubmit', prompt: 'y' });
+      send({ hook_event_name: 'Stop' });
+      send({ hook_event_name: 'SessionEnd', reason: 'exit' });
+      const closed = () => raw().some((m) => m.says === 'exited' && m.target && m.target.name === 'closeout');
+      for (const end = Date.now() + 8000; Date.now() < end && !closed(); await sleep(200)) router.poll();
+      const recs = raw();
+      assert.ok(recs.some((m) => m.says === 'gap' && m.detail && m.detail.root === folder && /home folder/.test(m.detail.lost)), 'the refusal is named');
+      assert.ok(closed(), 'the closeout ran');
+      assert.deepStrictEqual(recs.filter((m) => m.says === 'fingerprinted' && m.detail && m.detail.rescan === true).map((m) => m.target.path), [], 'and rescanned nothing');
+      assert.deepStrictEqual(walked, [], 'nor walked the folder off the thread');
+    } finally {
+      router.stop('test over');
+      rmrf(home);
+      rmrf(folder);
+      rmrf(other);
+    }
+  }
+});
+
+it("F5 (Fable's 1.2.1 check): a second session in a folder whose watch already stopped at its budget gets the gap too, once, and the first gets no second one", () => {
+  const home = fs.realpathSync(tmpDir());
+  const userHome = fs.realpathSync(tmpDir());
+  const root = fs.realpathSync(tmpDir());
+  for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(root, `f${i}.txt`), 'made up\n');
+  const router = routerFor(home, userHome, { sentinelBudget: { files: 3 }, baseline: false });
+  const gaps = (id) => checkLog(path.join(home, 'sessions', id), 'raw').records.map((r) => r.rec).filter((m) => m.says === 'gap').map((m) => [m.detail.root, m.detail.lost]);
+  try {
+    for (const id of ['f5a', 'f5b']) {
+      router.payload({ session_id: id, cwd: root, hook_event_name: 'SessionStart', source: 'startup' }, { channel: 'command' });
+      router.payload({ session_id: id, cwd: root, hook_event_name: 'UserPromptSubmit', prompt: 'x' }, { channel: 'command' });
+    }
+    const [a, b] = [gaps('f5a'), gaps('f5b')];
+    assert.strictEqual(a.length, 1, JSON.stringify(a));
+    assert.ok(a[0][0] === root && /more than 3 files the Sentinel could take on/.test(a[0][1]), a[0][1]);
+    assert.deepStrictEqual(b, a, 'the second session is told the same');
+    router.payload({ session_id: 'f5b', cwd: root, hook_event_name: 'Stop' }, { channel: 'command' });
+    assert.deepStrictEqual([gaps('f5a').length, gaps('f5b').length], [1, 1], 'once each, not at every payload');
+    assert.strictEqual(verifySession(path.join(home, 'sessions', 'f5b')).ok, true, verifySession(path.join(home, 'sessions', 'f5b')).words);
+  } finally {
+    router.stop('test over');
+    rmrf(home);
+    rmrf(userHome);
+    rmrf(root);
+  }
+});
+
 it("WB6: the start worker, past the budget, hands over no baseline and no store, and says which limit it met", () => {
   const { prepare } = require('../src/opon/intake/start-worker');
   const root = fs.realpathSync(tmpDir());

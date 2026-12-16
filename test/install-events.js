@@ -460,6 +460,16 @@ it("item 2 (status): the intake's HTTP hooks where Claude Code's sandbox drops t
     const ok = status(m, '2.1.336');
     assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
     assert.ok(!ok.stdout.includes("Claude Code's sandbox"), ok.stdout);
+    // F6 (Fable's 1.2.1 check): an entry Orunmila does not read (localhost, a wildcard) may let the hooks through: a drop
+    // it has not checked is said as one that may happen, never as a fact. Still exit 1, the safe side.
+    s.sandbox.network = { allowedDomains: ['github.com', 'localhost:47390', '*.internal'] };
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    const may = status(m, '2.1.336');
+    assert.strictEqual(may.status, 1, may.stdout + may.stderr);
+    assert.ok(
+      may.stdout.includes(`  \x1b[31mClaude Code's sandbox is on here (sandbox.enabled in ${m.settings}), and it may drop the intake's HTTP hooks in ${m.settings}\x1b[0m, with nothing said: 127.0.0.1:47390 is not in sandbox.network.allowedDomains, and Orunmila does not read its entries "localhost:47390", "*.internal" (it reads only 127.0.0.1 ones), so whether they let the hooks through was not checked; if not, no prompt, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "127.0.0.1:47390" to sandbox.network.allowedDomains.\n`) && !may.stdout.includes('and it drops'),
+      may.stdout,
+    );
     delete s.sandbox.network;
     fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
     assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'], env: PORT }).status, 0);

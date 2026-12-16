@@ -15,8 +15,8 @@
  *   drainSpool({ dir, held, gapIn, error, now, holdMs }) -> { named, logged, left }
  *       the intake's reading, at its start and every few seconds (server.js): the notes of a session it holds become
  *       one gap in that session's log (gapIn(id, words)); the notes of a session it does not hold wait, in case that
- *       session starts (the sender keeps notes while no intake runs), and after holdMs (24 h) go to the error log, as
- *       notes naming no session do at once; each note named is removed. A full spool is named once, then its marker goes.
+ *       session starts (the sender keeps notes while no intake runs), and after holdMs (24 h), or at once when the latest
+ *       note's time cannot be read, go to the error log, as notes naming no session do at once; each note named is removed. A full spool is named once, then its marker goes.
  * A note cannot say what the payload held; the gap says which events are missing, so the record reads as incomplete.
  */
 
@@ -89,7 +89,8 @@ function drainSpool({ dir, held, gapIn, error, now = Date.now(), holdMs = HOLD_M
     if (id && holding.has(id)) {
       gapIn(id, wordsFor(notes, { full, id }));
       out.named += notes.length;
-    } else if (!id || now - Date.parse(notes[notes.length - 1].at) > holdMs) {
+    } else if (!id || !(now - Date.parse(notes[notes.length - 1].at) <= holdMs)) {
+      // F7 (Fable's 1.2.1 check): a time that cannot be read is past the hold, or its notes would wait for ever
       error(wordsFor(notes, { full }));
       out.logged += notes.length;
     } else {

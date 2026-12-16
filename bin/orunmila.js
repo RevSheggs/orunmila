@@ -138,9 +138,17 @@ function sayHomeMismatch(ls) {
   if (!ls || !ls.exists) return false;
   const { same } = require('../src/runtime/orunmila-start');
   const mine = orunmilaHome();
-  const others = hookHomes(readJson(ls.configPath, {})).filter((h) => !same(h, mine));
+  const settings = readJson(ls.configPath, {});
+  const others = hookHomes(settings).filter((h) => !same(h, mine));
+  // F1 (Fable's 1.2.1 check): command hooks reach their own home's socket alone, but Claude Code's HTTP hooks post to the
+  // intake's one port whatever the home (server.js intakePort): where this file holds them, an intake started here may
+  // take those, and a session's record is split between two homes.
+  const http = Object.values((settings && settings.hooks) || {}).some((entries) => (Array.isArray(entries) ? entries : []).some((e) => e && Array.isArray(e.hooks) && e.hooks.some((h) => h && h.type === 'http' && /^http:\/\/127\.0\.0\.1:[0-9]+\/hook$/.test(String(h.url || '')))));
+  const gets = http
+    ? "an intake started from this shell gets none of what they send by command (a session's start and end, a failed tool call), but may take what Claude Code's HTTP hooks here send (prompts, tool calls, turn ends: they go to one port, whatever the home), so a session's record would be split between two homes"
+    : 'an intake started from this shell never gets their payloads';
   for (const theirs of others) {
-    console.log(`  \x1b[31mThis shell's Orunmila home is ${mine}, but the hooks in ${ls.configPath} record to ${theirs}\x1b[0m: an intake started from this shell never gets their payloads, and the commands run here read another record. Set ORUNMILA_HOME to ${theirs} in this shell.`);
+    console.log(`  \x1b[31mThis shell's Orunmila home is ${mine}, but the hooks in ${ls.configPath} record to ${theirs}\x1b[0m: ${gets}, and the commands run here read another record. Set ORUNMILA_HOME to ${theirs} in this shell.`);
   }
   return others.length > 0;
 }
@@ -288,7 +296,13 @@ function saySandboxDrop(ls) {
   const dropped = intakeHttpPorts(ls.configPath).map((port) => ({ port, box: sandboxHere(port) })).find((x) => x.box.on && !x.box.allowsIntake);
   if (!dropped) return false;
   const { port, box } = dropped;
-  console.log(`  \x1b[31mClaude Code's sandbox is on here (sandbox.enabled in ${box.file}), and it drops the intake's HTTP hooks in ${ls.configPath}\x1b[0m, with nothing said: 127.0.0.1:${port} is not in sandbox.network.allowedDomains, so no prompt, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "127.0.0.1:${port}" to sandbox.network.allowedDomains.`);
+  // F6 (Fable's 1.2.1 check): an entry Orunmila does not read (localhost, a wildcard) may let the hooks through, so with
+  // one the drop is said as one that may happen, never as a fact; the exit stays 1, the safe side.
+  const unread = box.unread || [];
+  const why = unread.length
+    ? `, and Orunmila does not read its entries ${unread.map((d) => JSON.stringify(d)).join(', ')} (it reads only 127.0.0.1 ones), so whether they let the hooks through was not checked; if not, no prompt`
+    : ', so no prompt';
+  console.log(`  \x1b[31mClaude Code's sandbox is on here (sandbox.enabled in ${box.file}), and it ${unread.length ? 'may drop' : 'drops'} the intake's HTTP hooks in ${ls.configPath}\x1b[0m, with nothing said: 127.0.0.1:${port} is not in sandbox.network.allowedDomains${why}, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "127.0.0.1:${port}" to sandbox.network.allowedDomains.`);
   return true;
 }
 /**
@@ -2335,10 +2349,14 @@ function stopOnSignals(stop, say, settleMs = require('../src/capture/fs-sentinel
   }
 }
 
+/** F3 (Fable's 1.2.1 check): said at the start of watch and watch-fs; WB1-WB3 are the intake's Sentinel's alone. */
+const STANDALONE_LIMIT = "This standalone Sentinel has no watch budget and refuses no folder: it watches the folder it is started in, however large, and reads every file there it does not skip by design (the intake's Sentinel has a budget, and does not watch your home folder, the file system's root and the like). Start it in a project folder.";
+
 function cmdWatchFs() {
   const root = path.resolve(flag('root', process.cwd()));
   const choice = watchRowsChoice();
   console.log(`Starting Filesystem Sentinel on ${root} - leave running, Ctrl-C to stop.`);
+  console.log(STANDALONE_LIMIT);
   console.log(choice.line + '\n');
   const sentinel = startSentinel({ root, verbose: true, rows: choice.rows });
   stopOnSignals((reason) => sentinel.stop(reason), '\nFilesystem Sentinel stopped.');
@@ -2359,6 +2377,7 @@ function cmdWatch() {
   // F41: the agent named is the one whose hooks this folder holds (F24's reading), never Claude Code by default.
   const agents = lensStatesShown().filter((s) => s.exists && (s.stainMap.length || s.gate.length)).map((s) => s.adapter.label);
   console.log(`Watching for new turn reports + filesystem - leave this running, work normally in ${agents.length ? agents.join(' or ') : 'your coding agent'}...`);
+  console.log(STANDALONE_LIMIT); // F3
   console.log(choice.line + '\n');
   const seen = new Set();
   const told = new Set(); // reports already named as unreadable, so each is named once

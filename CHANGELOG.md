@@ -9,6 +9,8 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-12-16
+
 A patch release: the intake's Sentinel has a watch budget, and never takes on a folder too broad to watch; a hook
 payload that never reaches the intake is named, never lost in silence. A resumed session is recorded as its own again;
 a sender the intake cannot name is unverified, no longer a forgery; and a line any process can send no longer stops
@@ -30,6 +32,9 @@ the intake or ends a session on its own.
   - Past the text figure, a change is still recorded, without its diff, and a gap names the diff lost.
   - `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` and `ORUNMILA_SENTINEL_MAX_TEXT_MB` raise it.
   - A project of 100,000 files (the start-thread test's, F16) is well inside it.
+  - On Linux each folder watched takes one of the system's inotify watches (`fs.inotify.max_user_watches`). Where that
+    limit is below the budget, a gap names the moment the Sentinel could watch no more, but a later edit in a folder
+    left unwatched reads as one it saw nothing of, not as down (not fixed; not run on Linux).
 - **A session's baseline snapshot takes at most the files figure** (WB6). Past it, none is taken (a part would make
   the closeout read every file left out as new), a gap says so, and the closeout does not rescan that folder.
 - **`ORUNMILA_SENTINEL_MAX_PENDING` now defaults to 20,000** (WB5). Before, it had no limit. A flood of more changes
@@ -54,7 +59,8 @@ the intake or ends a session on its own.
 - **A payload whose sender the intake could not name is the session's own, marked unverified** (D12), with why: the
   lookup timed out, failed, found no lookup tool or found no open connection. Before, on a pinned session, it was
   recorded as tampered (R17, a Violation), so a slow lookup read as a forgery. The report counts these rows by why. One
-  seen to come from outside 127.0.0.1 is still tampered.
+  seen to come from outside 127.0.0.1 is still tampered. Such a row is no proof the agent sent it: a program that
+  closes its connection before the lookup is not named either (`no_row`), and no rule of the judge weighs these rows.
 - **A session's end sent by the command hook while its agent process runs is held** (D12). The end is written, and the
   session is still recorded until that process is gone, or posts for another session (after `/clear` or `/resume`).
   The session's own next prompt drops it. Before, any process running as you could end a session's record with one line.
@@ -65,8 +71,10 @@ the intake or ends a session on its own.
   2.1.341). Other events print nothing, as before.
 - **`orunmila status` exits 1 when this folder's hooks record to another Orunmila home than this shell's** (#13).
   Every hook runs Orunmila's starter, which gives it the home the starter sits in, whatever `ORUNMILA_HOME` says. So a
-  shell whose `ORUNMILA_HOME` names another home reads another record, and an intake started from it never gets the
-  hooks' payloads. `status`, `intake start` and `intake status` now say so in red, naming both homes. `status` exits 1,
+  shell whose `ORUNMILA_HOME` names another home reads another record, and an intake started from it never gets what
+  the hooks send by command (a session's start and end, a failed tool call). It may take what Claude Code's HTTP hooks
+  send (prompts, tool calls, turn ends): they go to the intake's one port, whatever the home, so a session's record
+  would be split between two homes. `status`, `intake start` and `intake status` now say so in red, naming both homes. `status` exits 1,
   as it does for a hook that records nothing; `intake start` and `intake status` still do what was asked, with their
   exit codes as before.
 - **`orunmila status` names a folder whose Claude Code sessions stopped reaching Orunmila** (item 6). Before, a project
@@ -89,12 +97,15 @@ the intake or ends a session on its own.
     `sandbox.network.allowedDomains`, then install again.
   - Native Windows has no Bash sandbox, so the HTTP hooks stay there.
 - **`orunmila status` exits 1 when the intake's HTTP hooks here are where the sandbox drops them** (item 2). It names
-  the file that turns the sandbox on, and both ways out.
+  the file that turns the sandbox on, and both ways out. Where the list holds an entry Orunmila does not read
+  (`localhost`, or one with `*`), it says the sandbox may drop them.
 - **A session that ends with no prompt recorded, while the agent replied, gets a gap** (item 2). At the session's end,
   and only then, the intake reads Claude Code's transcript, with the closeout count's rule and cap. If it shows the
   agent's replies since the record began, its prompts never reached the intake, and a gap in its record says so (with
   the judge on, a gap makes the record Incomplete). A transcript too large to read gets a gap saying it was not
-  counted. No transcript, or no reply in it, is a session closed with no prompt, and nothing is written.
+  counted. No transcript, or no reply in it, is a session closed with no prompt, and nothing is written. A session
+  whose end never reaches the intake (its agent killed, or the hook stopped first, as `claude -p` can) gets no such
+  gap.
 - **Settings that switch Orunmila's hooks off are named** (step 1.7). Before, Claude Code or Codex ran none of them, and
   nothing said so. `orunmila status` names each in red and exits 1; install says it too, after writing the hooks.
   - Claude Code's `disableAllHooks`, as the first settings file in Claude Code's order to set it says. Checked on real
@@ -104,6 +115,8 @@ the intake or ends a session on its own.
   - Codex's `allow_managed_hooks_only = true` in its requirements file (`/etc/codex/requirements.toml` on macOS and
     Linux, `%ProgramData%\OpenAI\Codex\requirements.toml` on Windows): Codex then ignores user, project and session
     hooks. Not read: the Windows registry value that can name another file, and macOS's managed preferences.
+  - For Claude Code, macOS's managed preferences, Windows' registry policy and `--settings` are not read, so a switch
+    set there is not named.
 - **Claude Code's `allowedHttpHookUrls` is read** (step 1.7). Where it is set and no pattern matches the intake's URL,
   Claude Code drops the HTTP hooks with nothing said. So `orunmila install --intake` sends every event by the command
   sender there, as under the sandbox, and says how to keep HTTP: add `"http://127.0.0.1:47390/hook"` to the list.
@@ -118,7 +131,8 @@ the intake or ends a session on its own.
 
 1. Upgrade the global `orunmila` and restart the intake (`orunmila intake stop`, then `orunmila intake start`). A 1.2.0
    `orunmila intake stop` sends no token: a 1.2.1 intake refuses its stop, and it then sends SIGTERM, which the record
-   names as a stop no one asked for (on macOS the launch agent then starts the intake again).
+   names as a stop no one asked for (on macOS the launch agent then starts the intake again; on Linux nothing does,
+   so start it, and `orunmila intake keep` keeps it running).
 2. A script that stopped the intake with its own line on the socket must send the token in `~/.orunmila/intake/stop.token`
    (`{"op":"stop","token":"..."}`), or call `orunmila intake stop`.
 
@@ -126,7 +140,7 @@ the intake or ends a session on its own.
 
 - **A file over the diff size limit is read in chunks and never held whole** (WB4), by the intake's Sentinel and at
   hook time. Its fingerprint is the same as before, and its mark still says `too_large`. The standalone Sentinel
-  (`orunmila watch`) has none of WB1 to WB4 yet.
+  (`orunmila watch`, `watch-fs`) has none of WB1 to WB4 yet, and says so at its start.
 - **`orunmila retention` removes the log guard's copy of each session it removes** (WB7). Before, a full copy of the
   session's logs stayed in `~/.orunmila/intake/keep/`. A copy an earlier retention left behind is named, and removed
   with `--yes`; one whose session the running intake still holds is kept, since it may be all that is left of it.
@@ -2096,7 +2110,8 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/RevSheggs/orunmila/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/RevSheggs/orunmila/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...v1.1.0

@@ -201,6 +201,14 @@ it("#13: status, intake start and intake status name a shell home that is not th
     const same = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: theirs }, cwd: project });
     assert.strictEqual(same.status, 0, same.stdout + same.stderr);
     assert.ok(!same.stdout.includes("This shell's Orunmila home"), same.stdout);
+    // F1 (Fable's 1.2.1 check): command hooks reach their own home's socket alone; Claude Code's HTTP hooks post to one
+    // port whatever the home, so where the file holds them the line names the split, never "never gets".
+    assert.ok(st.stdout.includes('an intake started from this shell never gets their payloads'), st.stdout);
+    const withHttp = JSON.parse(fs.readFileSync(file, 'utf8'));
+    withHttp.hooks.UserPromptSubmit = [{ matcher: '*', hooks: [{ type: 'http', url: 'http://127.0.0.1:47390/hook', timeout: 2 }] }];
+    fs.writeFileSync(file, JSON.stringify(withHttp));
+    const split = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: mine }, cwd: project });
+    assert.ok(split.stdout.includes("an intake started from this shell gets none of what they send by command (a session's start and end, a failed tool call), but may take what Claude Code's HTTP hooks here send (prompts, tool calls, turn ends: they go to one port, whatever the home), so a session's record would be split between two homes, and the commands run here read another record") && !split.stdout.includes('never gets their payloads'), split.stdout);
     // Cursor lists each hook's command on its own entry; its hooks are read the same way.
     const cursor = path.join(project, 'cursor');
     fs.mkdirSync(path.join(cursor, '.cursor'), { recursive: true });

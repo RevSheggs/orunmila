@@ -22,6 +22,8 @@
  *     entry of `sandbox.network.allowedDomains`, in any file (the lists merge), that is `127.0.0.1` or
  *     `127.0.0.1:<port>`. Under the sandbox, Claude Code drops an HTTP hook to a host not on that list, with nothing
  *     said (five real sessions, Claude Code 2.1.341, macOS, 2026-12-16; LD528); command hooks run outside it.
+ *     unread (F6, Fable's 1.2.1 check): the entries Orunmila does not read that may let the intake through, `localhost`
+ *     (with or without a port) and any with a `*`, so a drop is never said as a fact where one of them may allow it.
  *   hooksOffOf(read) -> { disabledBy, managedOnlyBy }; httpHookUrlsOf(read) -> null | { patterns, files };
  *   urlAllowed(url, patterns): the settings that switch Orunmila's hooks off, or drop its HTTP hooks (slice d, LD529).
  */
@@ -91,16 +93,15 @@ function sandboxOf(read, { platform = process.platform, port } = {}) {
   }
   const hosts = new Set(['127.0.0.1', ...(port === undefined ? [] : [`127.0.0.1:${port}`])]);
   let allowFile = null;
+  const unread = [];
   for (const r of read) {
     const sb = r.settings && isObject(r.settings.sandbox) ? r.settings.sandbox : null;
     const list = sb && isObject(sb.network) && Array.isArray(sb.network.allowedDomains) ? sb.network.allowedDomains : [];
-    if (list.some((d) => typeof d === 'string' && hosts.has(d.trim()))) {
-      allowFile = r.file;
-      break;
-    }
+    for (const d of list) if (typeof d === 'string' && (d.includes('*') || d.trim().toLowerCase().split(':')[0] === 'localhost') && !unread.includes(d)) unread.push(d);
+    if (allowFile === null && list.some((d) => typeof d === 'string' && hosts.has(d.trim()))) allowFile = r.file;
   }
-  if (on && platform === 'win32') return { on: false, file, allowsIntake: allowFile !== null, allowFile, why: 'native Windows has no Bash sandbox' };
-  return { on, file, allowsIntake: allowFile !== null, allowFile, why: null };
+  if (on && platform === 'win32') return { on: false, file, allowsIntake: allowFile !== null, allowFile, unread, why: 'native Windows has no Bash sandbox' };
+  return { on, file, allowsIntake: allowFile !== null, allowFile, unread, why: null };
 }
 
 /**

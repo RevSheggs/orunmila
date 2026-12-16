@@ -19,8 +19,8 @@
   "report-dir": "coverage",
   "temp-dir": "coverage/tmp",
   "check-coverage": true,
-  "lines": 96,
-  "statements": 96,
-  "functions": 97,
-  "branches": 87
+  "lines": 97,
+  "statements": 97,
+  "functions": 98,
+  "branches": 89
 }

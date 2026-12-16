@@ -514,7 +514,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     for (const id of startedIn(g)) {
       const t = inFlight.get(id);
       const covered = gaps.some((x) => (x.who === 'both' || x.who === 'glove') && x.from <= t.end && x.to >= t.start);
-      const why = t.done ? (t.interrupted ? 'interrupted' : undefined) : t.denied ? 'denied' : covered ? 'gap' : null;
+      // 1.5 (D2a): a gap first: where one covers the call, the record cannot tell a refusal from an outcome the gap lost.
+      const why = t.done ? (t.interrupted ? 'interrupted' : undefined) : covered ? 'gap' : t.denied ? 'denied' : null;
       if (why !== undefined) out.push(conflictOf(g, 'outcome_missing', g.sources, { ref: id, why }));
     }
     return out;

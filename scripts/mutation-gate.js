@@ -1846,8 +1846,8 @@ const MUTANTS = [
     from: 'endCalls((t) => t.start <= from, from);', to: 'void 0;',
     fails: ['C3b: "gap" only'] },
   { id: 'C3b-5 a covering gap never named', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: "covered ? 'gap' : null", to: 'null',
-    fails: ['C3b: "gap" only'] },
+    from: " : covered ? 'gap' : t.denied", to: ' : t.denied',
+    fails: ['C3b: "gap" only', '1.5 (D2a): a call of a refused turn'] },
   { id: "C3b-6 the payload's interrupted not read", file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
     from: 'if (m.detail && m.detail.interrupted === true) c.interrupted = true;', to: 'void 0;',
     fails: ['C3b test 71'] },
@@ -10125,8 +10125,9 @@ MUTANTS.push(
   {"id":"SB-18 the trail entry forgets the block","file":"src/trail/lineage.js","test":"test/sandbox-blocked.js","from":"    if (e.sandbox_blocked === true) trailEntry.sandbox_blocked = true;","to":"","fails":["1.5 the trail"]},
   {"id":"SB-19 the page shows a blocked run as plain","file":"src/render/html.js","test":"test/sandbox-blocked.js","from":"  if (t.sandbox_blocked) meta.push('blocked by the sandbox: no pass'); // 1.5 (D2b, LD513)","to":"","fails":["1.5 the trail"]},
   {"id":"SB-20 the intake reads a blocked run as its outcome","file":"src/opon/intake/adapters/claude-code.js","test":"test/adapter-claude-code.js","from":"    if (f.sandboxViolations(payload).length) detail.exit_status = 'blocked';","to":"","fails":["1.5 (D2b"]},
-  {"id":"SB-21 a refused call is not named denied","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":" : t.denied ? 'denied' : covered ? 'gap' : null;","to":" : covered ? 'gap' : null;","fails":["1.5 (D2a"]},
+  {"id":"SB-21 a refused call is not named denied","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":" : covered ? 'gap' : t.denied ? 'denied' : null;","to":" : covered ? 'gap' : null;","fails":["1.5 (D2a, LD513)"]},
   {"id":"SB-22 every interrupt reads as a refusal","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":"i.reason === 'permission_denied';","to":"Boolean(i.reason);","fails":["1.5 (D2a"]},
+  {"id":"SB-23 a refusal wins over a gap that covers the call","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":" : covered ? 'gap' : t.denied ? 'denied' : null;","to":" : t.denied ? 'denied' : covered ? 'gap' : null;","fails":["1.5 (D2a): a call of a refused turn"]},
 );
 
 // Fable's check of 1.2.1 (2026-12-16): F1 and F3 to F7, the corrections to steps 1.1 to 1.3 and 1.7 (F2 is words only).

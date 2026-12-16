@@ -146,6 +146,18 @@ it('1.5 (D2a, LD513): a call still waiting when its turn ends on Claude Code\'s 
   assert.deepStrictEqual(why(run((ms) => M.turnEnded(ms)), 'rm -rf build'), [null], 'a plain end: no reason guessed');
 });
 
+it('1.5 (D2a): a call of a refused turn that a Glove gap covers reads gap, never denied: the record cannot tell a refusal from an outcome lost in the gap', () => {
+  const odus = replay((append) => {
+    append(M.prompted(0));
+    append(M.started(200, 'c1', { kind: 'command', text: 'rm -rf build' }, 'Bash'));
+    append(M.gap(5000, 'a hook payload that never reached the intake'));
+    append({ ...M.turnEnded(20000), detail: { ended_by: 'interrupt', interrupt: { source: 'user', reason: 'permission_denied', via: 'terminal' } } });
+    append(M.tick(40000));
+  });
+  const o = of(odus, (x) => x.target && x.target.kind === 'command' && x.target.text === 'rm -rf build');
+  assert.deepStrictEqual(o.conflicts.map((c) => c.why), ['gap'], 'its outcome may be what the gap lost');
+});
+
 it('C3b: no verdict before the end of its turn: a call with only `started` keeps its odù open while its turn runs, however long it is quiet', () => {
   const odus = replay((append) => {
     append(M.started(0, 'e1', { kind: 'file', path: 'src/waiting.ts' }));

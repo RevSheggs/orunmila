@@ -1143,6 +1143,31 @@ it('agents: antigravity field accessors fall back to flat fields when toolCall i
   assert.strictEqual(a.fields.transcriptPath({}), null);
 });
 
+it('1.9 (#38, from Christian Lamas\'s report): an Antigravity command\'s call id, code and output are read from its PostToolUse as documented (toolCall.id, result); a result with no code line states none', () => {
+  const home = tmpHome();
+  const env = { ORUNMILA_HOME: home };
+  const C = (phase, payload) => run(CONNECTOR, { args: ['antigravity', phase], input: JSON.stringify(payload), env });
+  const post = (id, CommandLine, result) => C('postTool', { conversationId: 'AG9', hookEventName: 'PostToolUse', toolCall: { id, name: 'run_command', args: { CommandLine, WaitMsBeforeAsync: 0 } }, stepIdx: 3, result });
+  try {
+    C('prompt', { conversationId: 'AG9', lastUserInput: 'run pytest' });
+    post('toolu_01', 'pytest', 'Command exited with code 0.\n\nCommand output:\n1 passed in 0.04s\n'); // the docs' example's shape
+    post('toolu_02', 'pytest -x', 'Command exited with code 1.\n\nCommand output:\n1 failed in 0.05s\n');
+    post('toolu_03', 'pytest -q', '1 passed\nCommand exited with code 0.\n'); // the code line not first: no code
+    const runs = readEvents(home).filter((e) => e.type === 'command_run');
+    assert.deepStrictEqual(runs.map((r) => [r.call_id, r.command, r.exit_code, r.failed, r.stdout_excerpt]), [
+      ['toolu_01', 'pytest', 0, false, '1 passed in 0.04s\n'],
+      ['toolu_02', 'pytest -x', 1, true, '1 failed in 0.05s\n'],
+      ['toolu_03', 'pytest -q', null, false, '1 passed\nCommand exited with code 0.\n'],
+    ]);
+    const { reconcileTurn } = require('../src/reconcile/matcher');
+    const outcome = (e) => reconcileTurn({ promptText: '', claimText: 'All tests pass.', turnEvents: [e], sessionTargets: [], strictProof: false }).claims.map((c) => c.outcome);
+    assert.deepStrictEqual(outcome(runs[0]), ['verified'], 'a stated 0 backs the claim; in 1.2.0 the run had no code and proved nothing');
+    assert.deepStrictEqual(outcome(runs[2]), ['unverifiable'], 'a test run whose code line is not first states no code: proves nothing, as before');
+  } finally {
+    rmrf(home);
+  }
+});
+
 it('agents: antigravity configPath uses globalConfig for --global', () => {
   const a = agents.getAdapter('antigravity');
   assert.strictEqual(

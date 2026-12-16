@@ -70,6 +70,30 @@ function looksLikeIntent(text) {
   return extractTargets(text).length > 0;
 }
 
+/**
+ * 1.9 (#38, from Christian Lamas's report): the connectors split the ask only outside brackets, so "add(a, b)" and
+ * "[x, y]" stay whole ("Create math_ops.py with an add(a, b) function" was cut at its comma). A bracket left open
+ * keeps the rest of the ask from splitting; a stray closing one is ignored.
+ */
+function splitOutsideBrackets(text) {
+  const depth = [];
+  let d = 0;
+  for (let i = 0; i < text.length; i++) {
+    if ('([{'.includes(text[i])) d++;
+    depth[i] = d;
+    if (')]}'.includes(text[i]) && d > 0) d--;
+  }
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(SPLIT_CONNECTORS)) {
+    if (depth[m.index] > 0) continue;
+    parts.push(text.slice(last, m.index));
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return parts;
+}
+
 function extractSubtasks(promptText) {
   if (!promptText || !promptText.trim()) return [];
 
@@ -83,8 +107,7 @@ function extractSubtasks(promptText) {
   if (bulletItems.length >= 2) {
     raw = bulletItems;
   } else {
-    raw = cleaned
-      .split(SPLIT_CONNECTORS)
+    raw = splitOutsideBrackets(cleaned)
       .map((s) => s.trim())
       .filter((s) => s.length > 3);
   }

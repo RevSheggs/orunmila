@@ -281,6 +281,19 @@ function editBefore(input, after) {
   return after.slice(0, at) + target + after.slice(at + repl.length);
 }
 
+/**
+ * 1.9 (#38): an Antigravity run_command `result`, as its docs' example has it: "Command exited with code N." on the
+ * first line, then "Command output:" and the output. The code only from that first line; the output is the text after
+ * the label, or the whole result when it has no such opening (any other tool's text).
+ */
+function antigravityResult(text) {
+  const t = String(text);
+  const m = /^Command exited with code (\d+)\.?\r?\n/.exec(t + '\n');
+  if (!m) return { code: null, output: t };
+  const rest = t.slice(m[0].length).replace(/^\r?\n/, '');
+  return { code: Number(m[1]), output: rest.replace(/^Command output:\r?\n/, '') };
+}
+
 /** AS2b: the first http(s) URL in a text, or null. */
 function firstUrl(text) {
   if (typeof text !== 'string') return null;
@@ -530,8 +543,12 @@ const REGISTRY = {
   //   - PreToolUse requires a decision, which an observer must not give, so there is no pre-tool hook: an edit_file's
   //     before-state is its after-state with Replacement put back to Target (beforeFromInput), never for a failed call;
   //     any other's (write_file, a deletion, a failed edit) is unknown, and the event says so (`before_unknown`, AS3b).
-  //   - PostToolUse carries no result, only `error` when the tool failed: no output and no exit code, only "failed"
-  //     (the code stays null, AS3b, even where `error` reads "exit status 1": its wording is not documented).
+  //   - PostToolUse carries `result`, the tool's text output (App 2.38.0, CLI 1.5.22 and later), and `toolCall.id`, which
+  //     PreToolUse sends for the same call (docs read again 2026-12-16, step 1.9, #38: neither was read, so every
+  //     call's id, output and code were null). The docs' run_command example opens its result "Command exited with code
+  //     0.", then "Command output:" and the output: that first line alone gives the code, so a command's own output
+  //     cannot state one; a result without it states none (null, as before). `error` when the tool failed: "failed",
+  //     its code null (AS3b) even where `error` reads "exit status 1": that wording is not documented.
   //   - No payload carries the final message, so the claim is the transcript's and marked unconfirmed.
   // Answers are JSON (AD4 as Antigravity's docs ask): {} where nothing is decided, and on Stop, where a decision is
   // required, {"decision":"allow"}: only "continue" keeps the agent running.
@@ -559,6 +576,9 @@ const REGISTRY = {
       toolName: (p) => (p.toolCall && p.toolCall.name) || p.tool_name || p.toolName || p.tool || '',
       toolInput: (p) => (p.toolCall && p.toolCall.args) || p.tool_input || p.toolInput || p.input || p.arguments || {},
       toolResponse: (p) => (p.toolCall && p.toolCall.result) || p.tool_response || p.tool_result || p.toolResponse || p.result || {},
+      callId: (p) => (p.toolCall && typeof p.toolCall.id === 'string' && p.toolCall.id) || defaultFields.callId(p),
+      exitCode: (r) => (typeof r === 'string' ? antigravityResult(r).code : defaultFields.exitCode(r)),
+      stdout: (r) => (typeof r === 'string' ? antigravityResult(r).output : defaultFields.stdout(r)),
       transcriptPath: (p) => p.transcriptPath || p.transcript_path || p.transcript || null,
       filePath: (input) => input.Path || defaultFields.filePath(input),
       command: (input) => input.CommandLine || defaultFields.command(input),

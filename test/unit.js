@@ -1056,6 +1056,14 @@ it('task-extractor: empty prompt => [], bullets win over comma-splitting', () =>
   assert.ok(commas.length >= 3, 'comma + and splitting yields all parts');
 });
 
+it('1.9 (#38, from Christian Lamas\'s report): the ask is split only outside brackets, so add(a, b) stays whole; the parts outside split as before', () => {
+  const ask = 'Create math_ops.py with an add(a, b) function and test_math_ops.py with a pytest check, then run pytest.';
+  assert.deepStrictEqual(extractSubtasks(ask).map((t) => t.text), ['Create math_ops.py with an add(a, b) function', 'test_math_ops.py with a pytest check', 'run pytest.']);
+  assert.deepStrictEqual(extractSubtasks('update cfg[a, b], then fix f(x, y) and add g(z)').map((t) => t.text), ['update cfg[a, b]', 'fix f(x, y)', 'add g(z)']);
+  assert.deepStrictEqual(extractSubtasks('add the parser, write the tests, and update the docs').map((t) => t.text), ['add the parser', 'write the tests', 'update the docs'], 'no bracket: as before');
+  assert.deepStrictEqual(extractSubtasks('fix f(x, and then add y').map((t) => t.text), ['fix f(x, and then add y'], 'a bracket left open keeps the rest whole');
+});
+
 it('task-extractor: extractTargets pulls paths, symbols, literals, well-known files and phrases', () => {
   const t = extractTargets('implement user authentication in `src/auth.js` and the README with getUserToken and rate_limit and "exact str"');
   const kinds = new Set(t.map((x) => x.kind));

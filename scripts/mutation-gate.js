@@ -10168,6 +10168,15 @@ MUTANTS.push(
   {"id":"GW-7 1.2.1's upgrade steps skip install again","file":"CHANGELOG.md","test":"test/grid-sweep-121.js","from":"run `orunmila install` again in each project","to":"restart the intake in each project","fails":["GS121-6"]},
 );
 
+// 1.2.2 step 1.9 (#38, from Christian Lamas's report of a real Antigravity session on Windows 11): the bracket-aware
+// ask splitter, and the Antigravity PostToolUse `result` and `toolCall.id` read as its docs give them.
+MUTANTS.push(
+  {"id":"C38-1 the ask splits inside brackets again","file":"src/reconcile/task-extractor.js","test":"test/unit.js","from":"    if (depth[m.index] > 0) continue;\n","to":"","fails":["1.9 (#38, from Christian Lamas's report): the ask is split only outside brackets"]},
+  {"id":"C38-2 an Antigravity result's code is read from any line","file":"src/capture/agents.js","test":"test/agents.js","from":"/^Command exited with code (","to":"/Command exited with code (","fails":["1.9 (#38, from Christian Lamas's report): an Antigravity command"]},
+  {"id":"C38-3 an Antigravity call's id is not read","file":"src/capture/agents.js","test":"test/agents.js","from":"callId: (p) => (p.toolCall && typeof p.toolCall.id === 'string' && p.toolCall.id) || defaultFields.callId(p),","to":"callId: (p) => defaultFields.callId(p),","fails":["1.9 (#38, from Christian Lamas's report): an Antigravity command"]},
+  {"id":"C38-4 an Antigravity result's text is not read as a command's output","file":"src/capture/agents.js","test":"test/agents.js","from":"stdout: (r) => (typeof r === 'string' ? antigravityResult(r).output : defaultFields.stdout(r)),","to":"stdout: (r) => defaultFields.stdout(r),","fails":["1.9 (#38, from Christian Lamas's report): an Antigravity command"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

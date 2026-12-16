@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Olusegun Oluwatosin Ayoade
+'use strict';
+
+/**
+ * test/watch-blind.js: BW1, a folder made while its parent's new watch is not yet live is still watched (the blind
+ * Sentinel of 2026-12-16; research/protocol-plan-2026-12-16).
+ *
+ * What happened (one user's machine, macOS, read from the dev Sentinel's log and the event log): a `git worktree add`
+ * made a 493-file tree inside a watched folder. The walker saw the new folder, attached a watch to it and each folder
+ * under it, and walked it once, part way through the checkout (200 files). A new watch is not live at once (NF65: on
+ * macOS a write made at once is lost, never late), so nothing written after that walk was seen, and the 25 folders made
+ * after it never got a watch: 28 agent edits there over four hours had no Sentinel row, and the watch rows said the
+ * watch held 331 folders, so the proof read the time as watched.
+ *
+ * The loss is made here on every OS by a watch that drops what it reports in its first `DEAD_MS` (as a new macOS watch
+ * did); BW1-0 shows the loss is real with the fix off, so the other tests' passes are the fix's.
+ *
+ *   BW1-0  control: with no settle walk and no sweep, a folder made in the dead time is never watched
+ *   BW1-1  the settle walk: the new folder is walked again once its watch has had time; the folder made in the dead
+ *          time is watched, its early file is reported, and a later edit there is seen
+ *   BW1-2  the sweep: with no settle walk, a sweep finds the folder the watch does not hold, names it (onUnwatched,
+ *          with the time of the sweep before), watches it and reports its files
+ *   BW1-2b with sweepMs the sweeps run on their own, and the folder is held within a few
+ *   BW1-3  a sweep over a tree the watch holds whole names nothing, and never a folder skipped by design
+ *   BW1-4  close() ends the settle walks and the sweeps: nothing is reported after it
+ *   BW1-5  a watch that names no file rescans its folder: a folder new there is walked, so those under it are watched
+ *   BW1-6  a timed sweep checks sweepSlice folders per turn of the event loop: other work runs between its slices
+ *   BW2-1..3  both Sentinels sweep (by default every 60 s); the intake names a folder found in a gap, watch-fs in its log
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { setImmediate } = require('timers');
+const { createWalker } = require('../src/capture/fs-sentinel/walker');
+const { effectiveIgnore, isIgnored } = require('../src/capture/fs-sentinel/ignore');
+const { awaitWatching } = require('./helpers');
+
+let pass = 0;
+let fail = 0;
+function ok(name, fn) {
+  try {
+    fn();
+    console.log(`\x1b[32mPASS\x1b[0m  ${name}`);
+    pass++;
+  } catch (err) {
+    console.log(`\x1b[31mFAIL\x1b[0m  ${name}`);
+    console.log(`      ${err.message}`);
+    fail++;
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(cond, ms = 4000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await sleep(20);
+  return cond();
+}
+
+const DEAD_MS = 600;
+const realWatch = fs.watch;
+/** Every watch begun from now drops what it reports in its first DEAD_MS, as a new macOS watch did (NF65). */
+function deadStart() {
+  fs.watch = function watch(p, opts, cb) {
+    const born = Date.now();
+    return realWatch.call(fs, p, opts, (ev, f) => {
+      if (Date.now() - born < DEAD_MS) return;
+      cb(ev, f);
+    });
+  };
+}
+const liveStart = () => {
+  fs.watch = realWatch;
+};
+
+/** A walker on a new root, live (a probe seen), with what it reports gathered. */
+async function setUp(opts) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-')));
+  const ignore = effectiveIgnore(root);
+  const seen = new Set();
+  const found = [];
+  const walker = createWalker({ root, isIgnored: (rel) => isIgnored(rel, ignore), onPath: (abs) => seen.add(abs), onError: () => {}, onUnwatched: (rels, info) => found.push({ rels, info }), ...opts });
+  walker.start();
+  const ready = await awaitWatching(root, (p) => seen.has(p));
+  return { root, seen, found, walker, ready };
+}
+
+/** The loss of 16 Dec: folder A appears and is walked; then A/sub and A/sub/early.txt are made in A's dead time. */
+async function blindFolder({ root, walker }) {
+  const before = walker.watcherCount();
+  deadStart();
+  const a = path.join(root, 'A');
+  fs.mkdirSync(a);
+  const attached = await waitFor(() => walker.watcherCount() > before);
+  const sub = path.join(a, 'sub');
+  fs.mkdirSync(sub);
+  fs.writeFileSync(path.join(sub, 'early.txt'), 'early\n');
+  return { a, sub, attached, before };
+}
+
+async function main() {
+  // BW1-0: the control. With the settle walk and the sweep off, the loss is real.
+  {
+    const t = await setUp({ settleMs: 0, sweepMs: 0 });
+    const { sub, attached } = await blindFolder(t);
+    await sleep(DEAD_MS + 600);
+    liveStart();
+    fs.writeFileSync(path.join(sub, 'later.txt'), 'later\n');
+    await sleep(1200);
+    const held = t.walker.watcherCount();
+    t.walker.close();
+    ok('BW1-0 control: with no settle walk and no sweep, a folder made in a new watch\'s dead time is never watched', () => {
+      assert.ok(t.ready, 'the walker never reported a readiness probe');
+      assert.ok(attached, 'the walker never attached a watch to the new folder A');
+      assert.ok(!t.seen.has(path.join(sub, 'later.txt')), 'the later edit was seen: the dead time did not make the loss, so the tests below prove nothing');
+      assert.strictEqual(held, 2, `expected the root and A held, not A/sub (held ${held})`);
+    });
+  }
+
+  // BW1-1: the settle walk (on by default) finds the folder made in the dead time.
+  {
+    const t = await setUp({ settleMs: 300, sweepMs: 0 });
+    const { sub, attached } = await blindFolder(t);
+    await sleep(DEAD_MS + 900);
+    liveStart();
+    fs.writeFileSync(path.join(sub, 'later.txt'), 'later\n');
+    const later = await waitFor(() => t.seen.has(path.join(sub, 'later.txt')));
+    const held = t.walker.watcherCount();
+    t.walker.close();
+    ok('BW1-1 the settle walk: a folder made in the new watch\'s dead time is watched, its early file reported, a later edit seen', () => {
+      assert.ok(t.ready && attached, 'the walker was not live, or never attached A');
+      assert.ok(t.seen.has(path.join(sub, 'early.txt')), 'the file made in the dead time was never reported');
+      assert.ok(later, 'the later edit in the folder made in the dead time was not seen');
+      assert.strictEqual(held, 3, `expected the root, A and A/sub held (held ${held})`);
+      assert.strictEqual(t.found.length, 0, 'the settle walk is not a sweep: it names nothing');
+    });
+  }
+
+  // BW1-2: a sweep (run here by hand, so nothing else can attach the folder first), with no settle walk, finds the
+  // folder, names it with its window, and watches it.
+  {
+    const startedAt = Date.now();
+    const t = await setUp({ settleMs: 0, sweepMs: 0 });
+    const { sub, attached } = await blindFolder(t);
+    await sleep(DEAD_MS + 200);
+    const sweep = () => (typeof t.walker.sweep === 'function' ? t.walker.sweep() : null); // null: a walker with no sweep
+    const first = sweep();
+    const second = sweep();
+    liveStart();
+    await sleep(DEAD_MS + 200);
+    fs.writeFileSync(path.join(sub, 'later.txt'), 'later\n');
+    const later = await waitFor(() => t.seen.has(path.join(sub, 'later.txt')));
+    t.walker.close();
+    ok('BW1-2 the sweep: a folder the watch does not hold is named, with the window it was not held in, then watched', () => {
+      assert.ok(t.ready && attached, 'the walker was not live, or never attached A');
+      assert.deepStrictEqual(first, [sub], `the sweep returned ${JSON.stringify(first)}`);
+      assert.deepStrictEqual(second, [], 'a second sweep found the folder again: the first did not watch it');
+      assert.strictEqual(t.found.length, 1, `onUnwatched was called ${t.found.length} times`);
+      assert.deepStrictEqual(t.found[0].rels, ['A/sub'], `named ${JSON.stringify(t.found[0].rels)}`);
+      const { since, at } = t.found[0].info;
+      assert.ok(Number.isFinite(since) && since >= startedAt && since < at && at <= Date.now(), `since ${since}, at ${at}: the window opens at the start`);
+      assert.ok(t.seen.has(path.join(sub, 'early.txt')), 'the file made while the folder was not held was never reported');
+      assert.ok(later, 'the later edit in the found folder was not seen');
+    });
+  }
+
+  // BW1-2b: with sweepMs, the sweeps run on their own: the folder is held within a few, and a later edit is seen.
+  {
+    const t = await setUp({ settleMs: 0, sweepMs: 250 });
+    const { sub, attached } = await blindFolder(t);
+    const held = await waitFor(() => t.walker.watcherCount() === 3, DEAD_MS + 3000);
+    liveStart();
+    await sleep(DEAD_MS + 200);
+    fs.writeFileSync(path.join(sub, 'later.txt'), 'later\n');
+    const later = await waitFor(() => t.seen.has(path.join(sub, 'later.txt')));
+    t.walker.close();
+    ok('BW1-2b the sweeps run on their own every sweepMs: the folder is held and a later edit there seen', () => {
+      assert.ok(t.ready && attached, 'the walker was not live, or never attached A');
+      assert.ok(held, 'no sweep watched the folder the watch did not hold');
+      assert.ok(t.found.some((f) => f.rels.includes('A/sub')) || t.found.some((f) => f.rels.includes('A')), `the sweeps named ${JSON.stringify(t.found)}`);
+      assert.ok(later, 'the later edit in the found folder was not seen');
+    });
+  }
+
+  // BW1-3: a sweep over a tree held whole names nothing, and never a folder skipped by design.
+  {
+    liveStart();
+    const t = await setUp({ settleMs: 0, sweepMs: 200 });
+    fs.mkdirSync(path.join(t.root, 'node_modules', 'pkg'), { recursive: true });
+    fs.mkdirSync(path.join(t.root, 'kept'));
+    await waitFor(() => t.walker.watcherCount() === 2);
+    await sleep(900);
+    t.walker.close();
+    ok('BW1-3 a sweep over a tree held whole names nothing, and never a folder skipped by design', () => {
+      assert.ok(t.ready, 'the walker never reported a readiness probe');
+      assert.strictEqual(t.walker.watcherCount(), 0, 'close() holds nothing');
+      assert.deepStrictEqual(t.found, [], `named ${JSON.stringify(t.found)}`);
+    });
+  }
+
+  // BW1-4: close() ends the settle walks and the sweeps.
+  {
+    const t = await setUp({ settleMs: 300, sweepMs: 200 });
+    const { a } = await blindFolder(t);
+    t.walker.close();
+    liveStart();
+    const seenAt = t.seen.size;
+    await sleep(DEAD_MS + 900);
+    fs.mkdirSync(path.join(a, 'after-close'));
+    await sleep(500);
+    ok('BW1-4 close() ends the settle walks and the sweeps: nothing is reported after it', () => {
+      assert.strictEqual(t.seen.size, seenAt, 'a path was reported after close()');
+      assert.deepStrictEqual(t.found, [], 'a sweep named a folder after close()');
+      assert.strictEqual(t.walker.watcherCount(), 0, 'close() holds nothing');
+    });
+  }
+
+  // BW1-5: a watch that names no file (some systems give none) rescans its folder; a folder new there is walked, so
+  // the folders already under it are watched too.
+  {
+    // Every watch, the root's too, names no file, so the root's own rescan is what finds B.
+    fs.watch = function watch(p, opts, cb) {
+      return realWatch.call(fs, p, opts, (ev) => cb(ev, null));
+    };
+    const t = await setUp({ settleMs: 0, sweepMs: 0 });
+    const deep = path.join(t.root, 'B', 'sub', 'deep');
+    fs.mkdirSync(deep, { recursive: true });
+    const held = await waitFor(() => t.walker.watcherCount() === 4);
+    liveStart();
+    await sleep(DEAD_MS);
+    fs.writeFileSync(path.join(deep, 'later.txt'), 'later\n');
+    const later = await waitFor(() => t.seen.has(path.join(deep, 'later.txt')));
+    t.walker.close();
+    ok('BW1-5 a watch that names no file rescans: a folder new there is walked, and the folders under it watched', () => {
+      assert.ok(t.ready, 'the walker never reported a readiness probe');
+      assert.ok(held, 'the folders under the new folder were not watched (root, B, B/sub, B/sub/deep)');
+      assert.ok(later, 'a later edit two folders under the new folder was not seen');
+    });
+  }
+
+  // BW1-6: a timed sweep checks sweepSlice folders per turn of the event loop, so other work (a hook's line to the
+  // intake, which must be answered within 1 s) runs between its slices, however large the tree.
+  {
+    liveStart();
+    const t = await setUp({ settleMs: 0, sweepMs: 0, sweepSlice: 3 });
+    for (let i = 0; i < 20; i++) fs.mkdirSync(path.join(t.root, `f${i}`));
+    const heldAll = await waitFor(() => t.walker.watcherCount() === 21);
+    let turns = 0;
+    let done = false;
+    const tick = () => {
+      turns++;
+      if (!done) setImmediate(tick);
+    };
+    setImmediate(tick);
+    const found = typeof t.walker.sweepSoon === 'function' ? await t.walker.sweepSoon() : null;
+    done = true;
+    t.walker.close();
+    ok('BW1-6 a timed sweep checks sweepSlice folders per turn of the event loop: other work runs between its slices', () => {
+      assert.ok(t.ready && heldAll, 'the walker was not live, or did not hold the 20 folders');
+      assert.deepStrictEqual(found, [], 'a tree held whole: the sweep finds nothing');
+      assert.ok(turns >= 5, `a sweep of 21 folders in slices of 3 let other work run ${turns} times (at least 5 expected)`);
+    });
+  }
+
+  // BW2-1: the intake's Sentinel sweeps (sweepMs), and a folder it finds unheld is named in a gap mark, with its window;
+  // its file made then is recorded, and a later edit there is a mark.
+  {
+    liveStart();
+    const crypto = require('crypto');
+    const { createSentinels } = require('../src/opon/intake/sentinel');
+    const { nowMono } = require('../src/opon/intake/mono');
+    const { unifiedDiff } = require('../src/reconcile/difftool');
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-intake-')));
+    const marks = [];
+    const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: crypto.randomBytes(32), diffOf: unifiedDiff, emit: (r, m) => marks.push(m), settleMs: 0, sweepMs: 250 });
+    s.watch(root, 65536);
+    const saw = (rel) => marks.some((m) => m.source === 'sentinel' && m.target && m.target.path === rel);
+    const ready = await awaitWatching(root, (p) => saw(path.basename(p)));
+    const before = s.health(root).watchers;
+    deadStart();
+    fs.mkdirSync(path.join(root, 'A'));
+    const attached = await waitFor(() => s.health(root).watchers > before);
+    fs.mkdirSync(path.join(root, 'A', 'sub'));
+    fs.writeFileSync(path.join(root, 'A', 'sub', 'early.txt'), 'early\n');
+    const named = await waitFor(() => marks.some((m) => m.says === 'gap' && /A\/sub/.test(m.detail.lost)), DEAD_MS + 3000);
+    liveStart();
+    await sleep(DEAD_MS + 200);
+    fs.writeFileSync(path.join(root, 'A', 'sub', 'later.txt'), 'later\n');
+    const later = await waitFor(() => saw('A/sub/later.txt'));
+    s.stop();
+    const gap = marks.find((m) => m.says === 'gap' && /A\/sub/.test(m.detail.lost));
+    ok('BW2-1 the intake\'s Sentinel sweeps: a folder it did not hold is named in a gap with its window, its early file recorded, a later edit seen', () => {
+      assert.ok(ready && attached, 'the Sentinel was not live, or never attached A');
+      assert.ok(named, `no gap named the folder the watch did not hold (gaps: ${JSON.stringify(marks.filter((m) => m.says === 'gap').map((m) => m.detail.lost))})`);
+      assert.strictEqual(gap.detail.root, root, 'the gap names the folder watched');
+      assert.ok(/did not hold/.test(gap.detail.lost) && /not seen live/.test(gap.detail.lost), `the gap says what was lost: ${gap.detail.lost}`);
+      assert.ok(saw('A/sub/early.txt'), 'the file made while the folder was not held was not recorded');
+      assert.ok(later, 'a later edit in the folder found was not a mark');
+    });
+  }
+
+  // BW2-2: watch-fs (the hooks' route) sweeps too: a folder it finds unheld is said in its log, its early file and a
+  // later edit there are file_write rows.
+  {
+    liveStart();
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-home-'));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-fs-')));
+    const prevHome = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = home;
+    delete require.cache[require.resolve('../src/store/eventlog')];
+    delete require.cache[require.resolve('../src/capture/fs-sentinel')];
+    const eventlog = require('../src/store/eventlog');
+    const { startSentinel } = require('../src/capture/fs-sentinel');
+    const lines = [];
+    const sen = startSentinel({ root, log: (m) => lines.push(m), settleMs: 0, sweepMs: 250 });
+    const rows = () => eventlog.readAll().filter((e) => e.source === 'fs-sentinel' && e.type === 'file_write');
+    const saw = (abs) => rows().some((e) => e.path === abs);
+    try {
+      const ready = await awaitWatching(root, saw);
+      const before = sen.walker.watcherCount();
+      deadStart();
+      fs.mkdirSync(path.join(root, 'A'));
+      const attached = await waitFor(() => sen.walker.watcherCount() > before);
+      fs.mkdirSync(path.join(root, 'A', 'sub'));
+      fs.writeFileSync(path.join(root, 'A', 'sub', 'early.txt'), 'early\n');
+      const named = await waitFor(() => lines.some((l) => /A\/sub/.test(l) && /did not hold/.test(l)), DEAD_MS + 3000);
+      liveStart();
+      await sleep(DEAD_MS + 200);
+      fs.writeFileSync(path.join(root, 'A', 'sub', 'later.txt'), 'later\n');
+      const later = await waitFor(() => saw(path.join(root, 'A', 'sub', 'later.txt')));
+      ok('BW2-2 watch-fs sweeps: a folder it did not hold is said in its log, its early file and a later edit there are rows', () => {
+        assert.ok(ready && attached, 'the Sentinel was not live, or never attached A');
+        assert.ok(named, `the log never named the folder the watch did not hold: ${JSON.stringify(lines.slice(-5))}`);
+        assert.ok(saw(path.join(root, 'A', 'sub', 'early.txt')), 'the file made while the folder was not held has no row');
+        assert.ok(later, 'a later edit in the folder found has no row');
+      });
+    } finally {
+      liveStart();
+      sen.stop();
+      if (prevHome === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = prevHome;
+    }
+  }
+
+  // BW2-3: the sweep is on by default in both Sentinels (SWEEP_MS), so the backstop runs where it matters.
+  {
+    liveStart();
+    const { SWEEP_MS } = require('../src/capture/fs-sentinel/walker');
+    const crypto = require('crypto');
+    const { createSentinels } = require('../src/opon/intake/sentinel');
+    const { nowMono } = require('../src/opon/intake/mono');
+    const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: crypto.randomBytes(32), diffOf: () => '', emit: () => {} });
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-home-'));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-def-')));
+    const prevHome = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = home;
+    delete require.cache[require.resolve('../src/store/eventlog')];
+    delete require.cache[require.resolve('../src/capture/fs-sentinel')];
+    const { startSentinel } = require('../src/capture/fs-sentinel');
+    const sen = startSentinel({ root, log: () => {} });
+    sen.stop();
+    s.stop();
+    if (prevHome === undefined) delete process.env.ORUNMILA_HOME;
+    else process.env.ORUNMILA_HOME = prevHome;
+    ok('BW2-3 both Sentinels sweep by default, every SWEEP_MS (60 s)', () => {
+      assert.strictEqual(SWEEP_MS, 60000);
+      assert.strictEqual(s.sweepMs, SWEEP_MS, 'the intake\'s Sentinel');
+      assert.strictEqual(sen.sweepMs, SWEEP_MS, 'watch-fs');
+    });
+  }
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

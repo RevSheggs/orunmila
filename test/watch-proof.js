@@ -88,6 +88,31 @@ it('S1 (1.2.1 final review): a watch that stops holding its folder part way (its
   assert.ok(blindWatch.sentence.startsWith('Watcher: down: every watch row for the project folder says the watch held no folder'), blindWatch.sentence);
 });
 
+it('S1b (after the 1.2.1 final review): on the watch route a row that held nothing from another time does not mark a session down; one in its time does', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { watchFromEvents } = require('../src/opon/watch/from-events');
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-s1b-')));
+  const r = (ts, says, watchers) => ({ type: 'sentinel_watch', source: 'fs-sentinel', ts, says, root, watchers, beat_ms: 60000, watched_as: 'project', pid: 1 });
+  const prompt = { session_id: 'S', type: 'user_prompt', ts: '2026-12-16T09:01:10.000Z', cwd: root };
+  const work = [
+    { session_id: 'S', type: 'file_write', source: 'hook', ts: '2026-12-16T09:01:20.000Z', path: path.join(root, 'a.txt'), cwd: root },
+    { session_id: 'S', type: 'command_run', source: 'hook', ts: '2026-12-16T09:01:30.000Z', command: 'ls', cwd: root },
+  ];
+  const old = [r('2026-12-10T10:00:00.000Z', 'started', 40), r('2026-12-10T10:01:00.000Z', 'tick', 0), r('2026-12-10T10:02:00.000Z', 'tick', 40), r('2026-12-10T10:03:00.000Z', 'exited', 40)];
+  try {
+    const p = watchFromEvents([...old, r('2026-12-16T09:00:00.000Z', 'started', 40), r('2026-12-16T09:01:00.000Z', 'tick', 40), prompt, ...work, r('2026-12-16T09:02:00.000Z', 'tick', 40)], 'S');
+    assert.strictEqual(p.proven, true, 'a row that held nothing six days before is not this session\'s: ' + p.sentence);
+    const inside = watchFromEvents([r('2026-12-16T09:00:00.000Z', 'started', 40), r('2026-12-16T09:01:00.000Z', 'tick', 40), prompt, r('2026-12-16T09:01:15.000Z', 'tick', 0), r('2026-12-16T09:01:16.000Z', 'tick', 40), ...work, r('2026-12-16T09:02:00.000Z', 'tick', 40)], 'S');
+    assert.strictEqual(inside.proven, false, 'a row that held nothing in the session\'s time: ' + inside.sentence);
+    assert.strictEqual(inside.why, 'held_nothing');
+    assert.ok(inside.sentence.startsWith('Watcher: down for part of the session'), inside.sentence);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('W1: edits outside the project, or into a folder the Sentinel skips by design, do not decide the proof; a row for another folder proves nothing for the project', () => {
   const marks = [row(0, 'started', { watched_as: 'project', watchers: 3, beat_ms: 60000 }), row(5, 'exited', { exit_status: 'pass', reason: 'x', watchers: 3 }), edit(30, '/elsewhere/n.md', { outside: true }), edit(31, 'dist/x.js'), edit(32, 'node_modules/p/i.js')];
   const p = watchProof({ header, marks });

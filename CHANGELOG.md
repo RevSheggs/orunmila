@@ -14,7 +14,7 @@ change in what one means is named in this file first, in its release's upgrading
 A patch release: the intake's Sentinel has a watch budget, and never takes on a folder too broad to watch; a hook
 payload that never reaches the intake is named, never lost in silence. A resumed session is recorded as its own again;
 a sender the intake cannot name is unverified, no longer a forgery; and a line any process can send no longer stops
-the intake or ends a session on its own.
+the intake or ends a session on its own. Both Sentinels now find a folder their watch missed, watch it and name it.
 
 This release was run on macOS only, apart from its test suite, which CI runs on Linux and Windows too. Each line below
 that names a system says what was run there.
@@ -153,6 +153,17 @@ that names a system says what was run there.
 
 ### Fixed
 
+- **Both Sentinels watch a folder made before its parent's new watch was live** (BW1). On 16 December a `git worktree
+  add` inside a watched folder ran faster than the new watches went live (on macOS a change made at once is lost, not
+  late). The Sentinel walked the new folder once, part way through, and the 25 folders git made after that walk were
+  never watched. Edits there had no Sentinel row for hours, while the watch rows said the watch held, so the proof read
+  that time as watched. Now a folder that appears is walked again a second later, and again while each walk finds
+  more. Every 60 s a sweep watches any folder under the root the watch does not hold, records its files as they are,
+  and names it with the window in which a change there was not seen live; it checks 500 folders at a time, so a hook
+  is still answered meanwhile. The intake's Sentinel names it in a gap in
+  the session's log; the standalone Sentinel (`watch-fs`) in its own log only, since the event log has no row for it
+  yet. A folder a rescan finds (where the system names no file) is now walked too. (Run on macOS; the test makes the
+  loss on every OS; not run on Linux or Windows.)
 - **A file over the diff size limit is read in chunks and never held whole** (WB4), by the intake's Sentinel and by
   the intake when it takes a hook's mark. Its fingerprint is the same as before, and its mark still says `too_large`.
   The Stain Map's own hooks still read a file whole to diff it, as before. The standalone Sentinel (`orunmila watch`,

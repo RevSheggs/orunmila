@@ -32,6 +32,10 @@
  *         outside_sentence  one sentence for them, or null when there is none
  *   }
  *
+ * S1b (found after the 1.2.1 final review): `span` ({ from, to }, ns), the session's first and last event, given on the
+ * watch route, where the rows are the event log's from any time: there a row that held nothing counts toward "down for
+ * part of the session" only when the time it opens meets the session's, never one from days before.
+ *
  * A time is watched when it falls between two rows of one watch no more than twice its heartbeat interval plus 5 s
  * apart, the earlier row saying the watch held at least one folder; or after a watch's last row with no end row yet,
  * within that same allowance. A watch's end row closes it.
@@ -170,7 +174,7 @@ function outsideOf(root, marks, watches) {
  * hooks with the standalone Sentinel (`orunmila watch`; src/opon/watch/from-events.js). The rule is the same; three
  * sentences name that route's own way to a proof: no row, no project folder, and the outside-folder offer (intake only).
  */
-function watchProof({ header, marks }, { route = 'intake' } = {}) {
+function watchProof({ header, marks }, { route = 'intake', span = null } = {}) {
   const root = header && typeof header.project_root === 'string' ? header.project_root : null;
   const exclusions = header && header.config && Array.isArray(header.config.exclusions) ? header.config.exclusions : [];
   const { rows, roots } = spansOf(marks || []);
@@ -200,7 +204,10 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
   const heldAny = Boolean(project) && project.spans.some((s) => s.points.some((pt) => pt.holds));
   // S1 (the 1.2.1 final review): a row that opens watched time and holds nothing (the watch stopped at its budget part
   // way) leaves the watch down from then, edit or none. An ended watch's end row opens no time, so it never counts.
-  const dropped = heldAny && project.spans.some((s) => s.points.slice(0, s.ended ? -1 : undefined).some((pt) => !pt.holds));
+  // S1b: on the watch route (`span` given) only a row whose time meets the session's: one from days before is not this
+  // session's.
+  const meets = (s, i) => !span || (s.points[i].at <= span.to && (i + 1 >= s.points.length || s.points[i + 1].at > span.from));
+  const dropped = heldAny && project.spans.some((s) => s.points.slice(0, s.ended ? -1 : undefined).some((pt, i) => !pt.holds && meets(s, i)));
   const why = !project ? 'no_rows' : !heldAny ? 'held_nothing' : unproven.length || unprovenCommands.length ? 'edits_outside_watch' : dropped ? 'held_nothing' : null;
   const list = (a) => (a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', '));
   const beats = project ? project.beats : 0;

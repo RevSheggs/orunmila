@@ -111,7 +111,7 @@ for (const [name, test, cut, planned] of [
       assert.strictEqual(gaps.length, 1, JSON.stringify(gaps));
       const g = gaps[0];
       // W4a (LD343): the restart says how the intake ended: a handled signal by its name; a kill no handler sees as a kill.
-      assert.ok(g.detail.lost.includes(planned ? 'stopped by SIGTERM, which no one asked for' : 'ended from outside, with no stop asked for and no crash recorded'), g.detail.lost);
+      assert.ok(g.detail.lost.includes(planned ? 'not by a stop with its token' : 'ended from outside, with no stop asked for and no crash recorded'), g.detail.lost); // 1.2.1 sweep words
       // Test 84 (line 851): the gap names the sessions active at the intake's last tick: this one, never one that had ended.
       assert.deepStrictEqual(g.detail.sessions, [sid], JSON.stringify(g.detail));
       assert.deepStrictEqual(downtime(doneRaw), [], 'a session that ended before the cut gets no downtime gap');
@@ -160,7 +160,7 @@ it('W4a (LD343): how the last intake ended, from the notes it left: a handled si
   const { priorEnd } = require('../src/opon/intake/prior-end');
   const run = { pid: 4242, boot: 1_000_000, started_at: '2026-11-26T10:00:00.000Z' };
   const at = '2026-11-26T11:00:00.000Z';
-  assert.ok(priorEnd({ lastStop: { signal: 'SIGBREAK', at }, run, bootNow: run.boot }).startsWith('the intake was stopped by SIGBREAK, which no one asked for'), 'a handled signal wins over the run note');
+  assert.ok(priorEnd({ lastStop: { signal: 'SIGBREAK', at }, run, bootNow: run.boot }).startsWith('the intake was stopped by SIGBREAK at '), 'a handled signal wins over the run note'); // 1.2.1 sweep words
   assert.ok(priorEnd({ lastStop: { crash: 'boom', at }, run, bootNow: run.boot }).startsWith('the intake crashed (boom)'), 'a crash is never read as a kill');
   assert.ok(priorEnd({ run, bootNow: run.boot + 30 * 60 * 1000 }).startsWith('the machine restarted while the intake ran'), 'booted since: a reboot');
   const kill = priorEnd({ run, bootNow: run.boot + 1500 }); // os.uptime() is in seconds: a boot time a second or two off is the same boot

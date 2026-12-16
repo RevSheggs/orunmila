@@ -26,7 +26,10 @@
  *     hook event is not dropped.
  *   - Every row names both witnesses (`witnesses`, line 749; G2b's statuses):
  *     a Glove write and a Sentinel write of the same path in one turn are both
- *     `saw`; a write the other did not see is `saw_nothing` on that side; a
+ *     `saw`; a write the other did not see is `saw_nothing` on that side (a
+ *     Glove write the Sentinel did not record is read as settle's witness() reads
+ *     it, 1.2.1 sweep: out of scope in a folder skipped by design, down while the
+ *     project's rows say the watch held no folder or a gap covers it); a
  *     Glove write outside the project is the Sentinel's `out_of_scope`
  *     (`outside_root`), and a read, command, tool call or network contact is
  *     the Sentinel's `out_of_scope` (`not_a_disk_event`). Never a guess why.
@@ -35,6 +38,8 @@
 const fs = require('fs');
 const path = require('path');
 const { buildTrail } = require('./index');
+const { isIgnored } = require('../capture/fs-sentinel/ignore');
+const { isRow } = require('../opon/watch/proof');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const hex = (fp) => (typeof fp === 'string' && /^sha256:[0-9a-f]{64}$/.test(fp) ? fp.slice(7) : null);
@@ -129,13 +134,57 @@ function toEvent(m, dir) {
   return null;
 }
 
-function witnessesFor(rows) {
+/**
+ * 1.2.1 sweep (G3): the Sentinel's status for a Glove write inside the project that it did not record, read from the
+ * session's own marks as settle's witness() reads them (src/opon/settle/engine.js), so the trail and the odù say one
+ * thing: in a folder the Sentinel skips by design, unless a row shows that folder followed then, out of scope
+ * (`excluded`); while the project's rows say the watch held no folder (WB1), or a gap of the Sentinel's or the intake's
+ * covers the write, `down`; otherwise `saw_nothing`. Paths compare as written (settle folds case where the file system
+ * ignores it).
+ */
+function sentinelReader(header, marks) {
+  const fwd = (p) => String(p).replace(/\\/g, '/').replace(/(.)\/+$/, '$1');
+  const root = header && typeof header.project_root === 'string' && header.project_root ? fwd(header.project_root) : null;
+  const config = header && isObject(header.config) ? header.config : {};
+  const exclusions = Array.isArray(config.exclusions) ? config.exclusions : [];
+  const blind = [];
+  const followed = [];
+  const gaps = [];
+  for (const m of marks) {
+    const d = isObject(m.detail) ? m.detail : {};
+    if (m.source === 'process' && m.says === 'gap' && typeof m.mono_ns === 'string') {
+      if (!d.since && !d.root) continue; // the Glove's own gap: not the Sentinel's
+      const seen = BigInt(m.mono_ns);
+      gaps.push({ from: d.since && d.since.mono_ns ? BigInt(d.since.mono_ns) : seen, to: d.until && d.until.mono_ns ? BigInt(d.until.mono_ns) : seen });
+      continue;
+    }
+    if (!isRow(m) || typeof m.mono_ns !== 'string') continue;
+    const r = fwd(d.root);
+    const at = BigInt(m.mono_ns);
+    if (m.says === 'exited') for (const f of followed) if (f.root === r && f.to === null) f.to = at;
+    if (m.says === 'started' && d.watched_as !== 'project') followed.push({ root: r, folder: d.watched_as === 'followed', from: at, to: null });
+    if (root === null || r !== root || !Number.isInteger(d.watchers)) continue;
+    const open = blind.find((b) => b.to === null);
+    if (d.watchers === 0 && m.says !== 'exited') {
+      if (!open) blind.push({ from: at, to: null });
+    } else if (open) open.to = at;
+  }
+  const inFollowed = (abs, t) => followed.some((f) => f.from <= t && (f.to === null || t <= f.to) && (f.folder ? path.posix.dirname(abs) === f.root : abs === f.root || abs.startsWith(f.root + '/')));
+  return (rel, mono) => {
+    const t = typeof mono === 'string' ? BigInt(mono) : null;
+    if (isIgnored(rel, exclusions) && !(root !== null && t !== null && inFollowed(root + '/' + fwd(rel), t))) return { status: 'out_of_scope', scope: 'excluded' };
+    if (t !== null && (blind.some((b) => b.from <= t && (b.to === null || b.to >= t)) || gaps.some((g) => g.from <= t && g.to >= t))) return { status: 'down' };
+    return { status: 'saw_nothing' };
+  };
+}
+
+function witnessesFor(rows, sentinelAt = () => ({ status: 'saw_nothing' }), monoOf = new Map()) {
   const glovePaths = new Set(rows.filter((r) => r.type === 'file_write' && r.source !== 'fs-sentinel').map((r) => r.path));
   const diskPaths = new Set(rows.filter((r) => r.source === 'fs-sentinel').map((r) => r.path));
   for (const r of rows) {
     if (r.source === 'fs-sentinel') r.witnesses = { glove: { status: glovePaths.has(r.path) ? 'saw' : 'saw_nothing' }, sentinel: { status: 'saw' } };
     else if (r.type === 'file_write') {
-      r.witnesses = { glove: { status: 'saw' }, sentinel: r.outside ? { status: 'out_of_scope', scope: 'outside_root' } : { status: diskPaths.has(r.path) ? 'saw' : 'saw_nothing' } };
+      r.witnesses = { glove: { status: 'saw' }, sentinel: r.outside ? { status: 'out_of_scope', scope: 'outside_root' } : diskPaths.has(r.path) ? { status: 'saw' } : sentinelAt(r.path, monoOf.get(`${r.ts}|${r.path}`)) };
     } else r.witnesses = { glove: { status: 'saw' }, sentinel: { status: 'out_of_scope', scope: 'not_a_disk_event' } };
     delete r.outside;
   }
@@ -147,6 +196,10 @@ function trailFromSessionFolder(dir) {
   const recs = raw.records.filter(({ part, line }) => part === 1 || line !== 1).map(({ rec }) => rec);
   const sessionId = recs[0]?.session_id;
   const events = recs.slice(1).map((m) => toEvent(m, dir)).filter(Boolean);
+  // 1.2.1 sweep (G3): each Glove write's time on the session's own clock, and the Sentinel's state then.
+  const sentinelAt = sentinelReader(recs[0], recs.slice(1));
+  const monoOf = new Map();
+  for (const m of recs.slice(1)) if (m.source === 'hook' && DISK.has(m.says) && isObject(m.target) && m.target.kind === 'file') monoOf.set(`${m.observed_at}|${m.target.path}`, m.mono_ns);
   const sentinel = events.filter((e) => e.source === 'fs-sentinel');
   const hook = events.filter((e) => e.source !== 'fs-sentinel');
   // Each turn's window: its first event to the next turn's first event (NF25).
@@ -166,7 +219,7 @@ function trailFromSessionFolder(dir) {
       if (e && e.outside) r.outside = true;
       if (e && e.diff_missing) r.diff_missing = true;
     }
-    witnessesFor(turn.trail);
+    witnessesFor(turn.trail, sentinelAt, monoOf);
   }
   if (!raw.ok) trail.raw_integrity = rawIntegrity(dir, raw, sessionId);
   return trail;

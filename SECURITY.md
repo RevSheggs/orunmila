@@ -30,7 +30,9 @@ orunmila is designed to minimise its own attack surface:
   `127.0.0.1` only (port 47390, or `ORUNMILA_INTAKE_PORT`), for Claude Code's
   own hooks on the same machine; it contacts nothing. Each session is pinned to
   the process that first sends its hooks over HTTP, and a payload from another
-  is recorded as tampered. A payload whose sender the intake could not name (the
+  is recorded as tampered, unless the pinned process is gone and the new sender
+  runs the agent's own program: then that sender takes the pin (a resumed
+  session), and the mark names both processes. A payload whose sender the intake could not name (the
   lookup timed out or failed, or found no lookup tool or no open connection) is
   recorded as the session's own, marked unverified: such a row is no proof the
   agent sent it, since a program that closes its connection before the lookup is
@@ -40,7 +42,8 @@ orunmila is designed to minimise its own attack surface:
   writes at each start to `~/.orunmila/intake/stop.token` (readable by you alone);
   one without it is refused and named in each open session's record. That
   program can read the token too: it makes a stop deliberate, not impossible, and
-  a signal (`kill`) needs no token, so it is named as a stop no one asked for.
+  a signal (`kill`, or the SIGTERM `orunmila intake stop --force` sends) needs no
+  token, so it is named as a stop by a signal, not one with the token.
 - **One network call, for Orunmila's own updates** — `orunmila update` asks the
   npm registry (`ORUNMILA_REGISTRY`, else the registry `orunmila install
   --registry URL` named, else npm's own registry setting, else

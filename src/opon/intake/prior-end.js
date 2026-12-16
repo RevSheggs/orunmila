@@ -5,17 +5,19 @@
 /**
  * src/opon/intake/prior-end.js — how the last intake ended, told at the next start (slice W4a, LD343; TE2, LD283).
  *
- * A stop no one asked for is recorded by the intake itself when it can handle the signal (TE2: SIGTERM, SIGINT,
+ * A stop by a signal (no stop token: `orunmila intake stop --force` sends SIGTERM, and so can anything else) is
+ * recorded by the intake itself when it can handle the signal (TE2: SIGTERM, SIGINT,
  * SIGHUP, and SIGBREAK on Windows). A kill no handler sees (Windows' TerminateProcess: Task Manager, `taskkill /F`,
  * and what Node's process.kill does there for any signal; SIGKILL elsewhere) leaves nothing, so it used to read as
  * downtime only. Now each run leaves a note while it runs (`run.json`: pid, the machine's boot time, when it
  * started), cleared by every stop the intake makes itself; a crash leaves its own note (`last-stop.json`, as a
  * handled signal does). At the next start:
  *
- *   last-stop.json names a signal   stopped by that signal, which no one asked for (TE2's words, unchanged)
+ *   last-stop.json names a signal   stopped by that signal, not by a stop with the run's token (TE2; 1.2.1 sweep)
  *   last-stop.json names a crash    the intake crashed, with its error
- *   last-stop.json says socket      stopped over its socket (SEC1, LD415): what `orunmila intake stop` sends, and what
- *                                   anything else running as the same user can send; said with the time and how many
+ *   last-stop.json says socket      stopped over its socket (SEC1, LD415): what `orunmila intake stop` sends, with the
+ *                                   run's stop token (D12), which anything else running as the same user can read and
+ *                                   send; said with the time and how many
  *                                   sessions were held, never who asked
  *   run.json left, the machine booted since    the machine restarted while the intake ran (a shutdown or power loss)
  *   run.json left, same boot        ended from outside, no stop asked for and no crash recorded: a kill
@@ -38,11 +40,11 @@ const lastStopFile = (dir) => path.join(dir, 'last-stop.json');
 const bootTime = () => Date.now() - Math.round(os.uptime() * 1000);
 
 function priorEnd({ lastStop = null, run = null, bootNow, toleranceMs = TOLERANCE_MS }) {
-  if (lastStop && typeof lastStop.signal === 'string') return `the intake was stopped by ${lastStop.signal}, which no one asked for through \`orunmila intake stop\` (at ${lastStop.at})`;
+  if (lastStop && typeof lastStop.signal === 'string') return `the intake was stopped by ${lastStop.signal} at ${lastStop.at}, not by a stop with its token: \`orunmila intake stop --force\` sends SIGTERM, and anything else running as you can send a signal`;
   if (lastStop && typeof lastStop.crash === 'string') return `the intake crashed (${lastStop.crash}) at ${lastStop.at}; no stop was asked for`;
   if (lastStop && lastStop.socket === true) {
     const n = Number.isInteger(lastStop.held) ? lastStop.held : null;
-    return `the intake was stopped over its socket at ${lastStop.at}${n === null ? '' : `, while it held ${n} ${n === 1 ? 'session' : 'sessions'}`}: that is what \`orunmila intake stop\` sends, and what anything else running as you can send, the agent included; Orunmila does not know who asked`;
+    return `the intake was stopped over its socket at ${lastStop.at}${n === null ? '' : `, while it held ${n} ${n === 1 ? 'session' : 'sessions'}`}: that is what \`orunmila intake stop\` sends, with this run's stop token, which anything else running as you can read, the agent included; Orunmila does not know who asked`;
   }
   if (!run || !Number.isInteger(run.pid)) return null;
   const was = `it ran as pid ${run.pid} from ${run.started_at}`;

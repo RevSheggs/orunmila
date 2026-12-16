@@ -1166,10 +1166,11 @@ function createRouter(o) {
   }
 
   /**
-   * The intake's stop (LD56). With `signal` (TE2, LD283): a stop no one asked for through `orunmila intake stop`, so a
-   * tampered mark (what: intake_stop, the signal) goes before the closing note in every session not yet ended. With
-   * `socket` (SEC1, LD415): a stop asked over the intake's socket, the line `orunmila intake stop` sends and the line
-   * anything else running as the same user can send; the same mark, with asked: socket in place of the signal, so the
+   * The intake's stop (LD56). With `signal` (TE2, LD283): a stop not asked with this run's token (`orunmila intake stop
+   * --force` sends one since 1.2.1), so a tampered mark (what: intake_stop, the signal) goes before the closing note in
+   * every session not yet ended. With `socket` (SEC1, LD415; D12): a stop asked over the intake's socket with this run's
+   * token, the line `orunmila intake stop` sends and the line anything else running as the same user, which can read the
+   * token, can send; the same mark, with asked: socket in place of the signal, so the
    * record says where the witness stopped and that it was asked, never who asked.
    */
   function stop(reason, { signal, socket } = {}) {
@@ -1212,7 +1213,7 @@ function createRouter(o) {
       if (s && s.ended) continue;
       const m = due(id, mono);
       if (m === null) continue;
-      const detail = { what: 'intake_stop', asked: 'socket', refused: which, ...(m ? { reason: `${m} more stop requests without the token were refused since the last such mark` } : {}) };
+      const detail = { what: 'intake_stop', asked: 'socket', refused: which, ...(m ? { reason: `${m} more stop requests without this run's token were refused since the last such mark` } : {}) };
       out.push(engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'intake' }, says: 'tampered', detail, cause_hint: null }, {}));
     }
     return out;

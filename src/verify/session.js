@@ -450,7 +450,7 @@ function verifySession(dir) {
   for (const { rec, part, line } of marks) {
     const d = rec && rec.says === 'tampered' && rec.detail && typeof rec.detail === 'object' ? rec.detail : null;
     if (d && d.what === 'intake_stop' && typeof d.signal === 'string') {
-      tampers.push(`the intake was stopped by ${d.signal}, which no one asked for (${where('raw log', part, line)})`); // TE2 (LD283)
+      tampers.push(`the intake was stopped by ${d.signal}, not by a stop with its token (${where('raw log', part, line)})`); // TE2 (LD283); 1.2.1 sweep: --force sends one
       continue;
     }
     if (d && d.what === 'intake_stop' && (d.refused === 'no_token' || d.refused === 'bad_token')) {

@@ -24,9 +24,11 @@
  * Orunmila's home and `bin/orunmila.js intake run`, so a restart runs the
  * version an update switched to), at load, and launchd restarts it
  * only after a failed exit (KeepAlive SuccessfulExit false): a crash, an
- * uncaught error, or a signal no one asked for (TE2, LD283: recorded as
- * tampering, exit 1); `orunmila intake stop` asks over the socket and exits 0
- * (LD132), so it stays a stop; a refused start (another intake runs: exit 3) is
+ * uncaught error, or a signal (TE2, LD283: recorded as tampering, exit 1;
+ * `orunmila intake stop --force` sends SIGTERM when a stop over the socket did
+ * not take, so the intake is started again after it); `orunmila intake stop`
+ * asks over the socket with this run's token and exits 0 (LD132; D12), so it
+ * stays a stop; a refused start (another intake runs: exit 3) is
  * retried every ThrottleInterval seconds. Only ORUNMILA_HOME,
  * ORUNMILA_INTAKE_PORT, ORUNMILA_OPON_LIVE (LA2, LD219), ORUNMILA_JUDGE_LIVE,
  * ORUNMILA_LOG_GUARD and ORUNMILA_WATCH_EXTRA (LA3, LD290), ORUNMILA_ASYNC_START

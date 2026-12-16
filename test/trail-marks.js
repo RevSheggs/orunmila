@@ -98,6 +98,48 @@ it("NF25: a Sentinel write after the turn's last hook event stays in that turn; 
   }
 });
 
+it('1.2.1 sweep (G3): a Glove write the Sentinel did not record is down while the rows say its watch held no folder or a gap covers it, out of scope in a folder skipped by design, and saw_nothing only otherwise, as the odù says', () => {
+  const { makeLog, M, ns, wall } = require('./helpers-opon');
+  const base = tmpDir();
+  try {
+    const log = makeLog(base, { exclusions: ['node_modules/'] });
+    log.append(M.prompted(0));
+    log.append(M.watchStarted(10, log.root, 3));
+    log.append(M.started(100, 'e1', { kind: 'file', path: 'src/missed.ts' }));
+    log.append(M.edited(200, 'e1', 'src/missed.ts'));
+    log.append(M.started(300, 'e2', { kind: 'file', path: 'node_modules/p/i.js' }));
+    log.append(M.edited(400, 'e2', 'node_modules/p/i.js'));
+    // A folder skipped by design that the Sentinel follows from here (the agent wrote in it): watched, so not out of scope.
+    const q = M.watchStarted(410, path.join(log.root, 'node_modules', 'q'), 1);
+    log.append({ ...q, detail: { ...q.detail, watched_as: 'followed' } });
+    log.append(M.started(420, 'e5', { kind: 'file', path: 'node_modules/q/j.js' }));
+    log.append(M.edited(430, 'e5', 'node_modules/q/j.js'));
+    log.append(M.started(450, 'e4', { kind: 'file', path: 'src/in-gap.ts' }));
+    log.append(M.edited(500, 'e4', 'src/in-gap.ts'));
+    const lost = 'every mark sent to intake while it was not running';
+    log.append({ ...M.gap(600, lost), detail: { lost, since: { mono_ns: ns(480), observed_at: wall(480) }, until: { mono_ns: ns(590), observed_at: wall(590) }, sessions: ['ses_replay_test'] } });
+    log.append(M.watchStarted(700, log.root, 0)); // from here the watch holds no folder (WB1)
+    log.append(M.started(800, 'e3', { kind: 'file', path: 'src/blind.ts' }));
+    log.append(M.edited(900, 'e3', 'src/blind.ts'));
+    log.append(M.claimed(1000));
+    log.append(M.turnEnded(1000));
+    const rows = trailFromSessionFolder(log.dir).turns.flatMap((x) => x.trail);
+    const sentinel = (p) => {
+      const r = rows.find((x) => x.type === 'file_write' && x.path === p);
+      assert.ok(r, JSON.stringify(rows.map((x) => [x.type, x.path])));
+      return r.witnesses.sentinel;
+    };
+    assert.deepStrictEqual(sentinel('src/missed.ts'), { status: 'saw_nothing' }, 'watched, and no change recorded');
+    assert.deepStrictEqual(sentinel('node_modules/p/i.js'), { status: 'out_of_scope', scope: 'excluded' });
+    assert.deepStrictEqual(sentinel('node_modules/q/j.js'), { status: 'saw_nothing' }, 'a skipped folder followed then');
+    assert.deepStrictEqual(sentinel('src/in-gap.ts'), { status: 'down' }, 'the intake was down then');
+    assert.deepStrictEqual(sentinel('src/blind.ts'), { status: 'down' }, 'the rows say the watch held no folder');
+    fs.rmSync(log.root, { recursive: true, force: true });
+  } finally {
+    rmrf(base);
+  }
+});
+
 it("test 47: the trail from marks has today's shape: every key today's rows, turns, artifacts and totals carry", () => {
   const t = build();
   try {

@@ -127,14 +127,20 @@ words say how to install it by hand with npm.
   as git trailers on a commit message, by the report's rule: a judge's clean
   verdict that the Sentinel's watch rows do not prove reads `unproven (judge:
   clean, …)`. A convenience, not evidence: `orunmila verify` over the session's
-  logs proves the record.
+  logs checks the record.
 - `npx orunmila html` - the older mismatch-only report; `report --verdicts --html`
   replaces it.
 - `npx orunmila json` / `npx orunmila trail --json` - machine-readable, for
   downstream tooling. `--facts-only` drops the inferred lineage layer.
 - `npx orunmila status` - which lenses are live, event counts, log size, the
-  sentinel's ignore list, and each time the hooks' starter did not use a variable
-  a project's `.claude` settings may have set.
+  sentinel's ignore list, each time the hooks' starter did not use a variable a
+  project's `.claude` settings may have set, hook payloads that never reached the
+  intake (noted in the spool), and what Orunmila's home takes on disk. It exits 1
+  when a hook here records nothing (a hook script that is not there, hooks that
+  record to another Orunmila home, a setting that switches hooks off, a sandbox or
+  an `allowedHttpHookUrls` list that drops the intake's HTTP hooks, Claude Code
+  sessions here that stopped reaching Orunmila), and when a held session's log was
+  removed: tell the user what it names; it is a finding, not a failure of the tool.
 - `npx orunmila demo` - renders a sample report from a scripted session. Use this
   to show someone what they'd get before installing anything.
 

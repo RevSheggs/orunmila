@@ -89,7 +89,8 @@ it('TE2 (LD283): a SIGTERM no one asked for is a tampered mark (intake_stop) bef
       assert.ok(await until(async () => (await statusOf(paths.sock, 300)) !== null), 'the intake answers again');
       const gap = lines(raw).find((x) => x.says === 'gap' && x.detail && x.detail.since);
       assert.ok(gap, 'the restart writes a downtime gap');
-      assert.ok(gap.detail.lost.includes('stopped by SIGTERM, which no one asked for through `orunmila intake stop`'), gap.detail.lost);
+      // 1.2.1 sweep (G5-G8): `intake stop --force` sends SIGTERM now, so the words say a stop without the token, not "no one asked".
+      assert.ok(gap.detail.lost.includes('stopped by SIGTERM at ') && gap.detail.lost.includes('not by a stop with its token'), gap.detail.lost);
       assert.ok(!fs.existsSync(path.join(paths.dir, 'last-stop.json')), 'named once, then gone');
     }
 
@@ -118,7 +119,7 @@ it('TE2 (LD283): a SIGTERM no one asked for is a tampered mark (intake_stop) bef
     const v = verifySession(path.join(home, 'sessions', sid));
     assert.ok(v.ok, v.words);
     assert.ok(v.words.includes(`the intake was stopped over its socket while this session was held (line ${ss.seq + 1} of the raw log)`), v.words);
-    if (posix) assert.ok(v.words.includes(`the intake was stopped by SIGTERM, which no one asked for (line ${m.seq + 1} of the raw log)`), v.words);
+    if (posix) assert.ok(v.words.includes(`the intake was stopped by SIGTERM, not by a stop with its token (line ${m.seq + 1} of the raw log)`), v.words); // 1.2.1 sweep
 
     // The next start names the socket stop in every session it resumes, then the note is gone.
     live = runIntake(env);
@@ -164,9 +165,9 @@ it('TE2: the judge reads a stop no one asked for as R26, Look at this, and the r
     const marks = lines(path.join(s.dir, 'raw.jsonl'));
     const rep = buildReport({ header: marks[0], marks: marks.slice(1), odus: odus.slice(1), verdicts });
     const f = rep.findings.find((x) => x.rule === 'R26' && x.odu_id === stopped.odu_id);
-    assert.ok(f && f.sentence.includes('stopped by SIGHUP, which no one asked for through `orunmila intake stop`'), JSON.stringify(rep.findings));
+    assert.ok(f && f.sentence.includes("stopped by SIGHUP, not by a stop with this run's token"), JSON.stringify(rep.findings)); // 1.2.1 sweep
     const g = rep.findings.find((x) => x.rule === 'R26' && x.odu_id === socket.odu_id);
-    assert.ok(g && g.sentence.includes("Orunmila's intake was stopped over its socket while this session was held: that is what `orunmila intake stop` sends, and what anything else running as you can send, the agent included; Orunmila does not know who asked"), JSON.stringify(rep.findings));
+    assert.ok(g && g.sentence.includes("Orunmila's intake was stopped over its socket while this session was held: that is what `orunmila intake stop` sends, with this run's stop token, which anything else running as you can read, the agent included; Orunmila does not know who asked"), JSON.stringify(rep.findings));
   } finally {
     rmrf(base);
   }

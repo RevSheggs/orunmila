@@ -66,7 +66,8 @@ The witness statuses say what each witness recorded, nothing more:
 - `saw_nothing`: it recorded nothing, and no recorded fact gives `out_of_scope` or `down`. This does not say the
   witness was healthy.
 - `out_of_scope`: a recorded fact puts the event outside what it watches (`scope` names the fact).
-- `down`: a gap mark, a heartbeat gap or a health finding covers the window.
+- `down`: a gap mark, a heartbeat gap, a health finding, or a watch row saying the watch held no folder
+  (`watchers: 0`) covers the window.
 
 An outside record's account goes beside these, never into them.
 

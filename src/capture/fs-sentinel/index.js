@@ -27,6 +27,10 @@
  * Pipeline per raw fs event:
  *   walker(onPath) -> debounce(~150ms per path) -> store.diffAndUpdate (hash
  *   compare, drops touch-without-modify) -> append file_write event.
+ *
+ * NL1 (step 1.2 of the 2026-12-16 plan, no silent loss): stop() records each
+ * change still in its debounce before the exited row, where it used to drop
+ * them with their timers; `debounceMs` (DEBOUNCE_MS unless given) is the wait.
  */
 
 const fs = require('fs');
@@ -39,6 +43,9 @@ const { createStore } = require('./hasher');
 const { effectiveIgnore, isIgnored } = require('./ignore');
 
 const DEBOUNCE_MS = 150;
+// NL1: how long a signal's stop waits first, so a raw event the system reports late (FSEvents batches it by tens of ms; a
+// loaded machine takes longer) is pending by the stop, which records it.
+const SETTLE_MS = 2 * DEBOUNCE_MS;
 
 function startSentinel(opts = {}) {
   const root = path.resolve(opts.root || process.cwd());
@@ -46,6 +53,7 @@ function startSentinel(opts = {}) {
   const store = createStore();
 
   const pending = new Map(); // absPath -> timeout handle (debounce)
+  const debounceMs = Number.isInteger(opts.debounceMs) && opts.debounceMs > 0 ? opts.debounceMs : DEBOUNCE_MS;
   const log = opts.log || ((msg) => process.stderr.write(msg + '\n'));
 
   function onError(err) {
@@ -110,7 +118,7 @@ function startSentinel(opts = {}) {
       setTimeout(() => {
         pending.delete(absPath);
         emit(absPath);
-      }, DEBOUNCE_MS)
+      }, debounceMs)
     );
   }
 
@@ -162,8 +170,18 @@ function startSentinel(opts = {}) {
   }
 
   function stop(reason = 'stopped') {
-    for (const t of pending.values()) clearTimeout(t);
+    // NL1: a change still in its debounce is recorded now, not dropped with its timer; one that cannot be is said, and
+    // the others are still recorded.
+    const waiting = [...pending];
     pending.clear();
+    for (const [absPath, t] of waiting) {
+      clearTimeout(t);
+      try {
+        emit(absPath);
+      } catch (err) {
+        log(`[fs-sentinel] a change to ${absPath} could not be recorded at the stop (${err.message})`);
+      }
+    }
     if (beat) {
       clearInterval(beat);
       beat = null;
@@ -180,10 +198,16 @@ function main() {
   const root = process.argv[2] || process.cwd();
   const sentinel = startSentinel({ root, verbose: true });
 
+  let stopping = false;
   const shutdown = () => {
-    sentinel.stop();
-    process.stderr.write('[fs-sentinel] stopped.\n');
-    process.exit(0);
+    if (stopping) return;
+    stopping = true;
+    // NL1: a settle first, so a change the system reports a moment late still reaches the stop (bin/orunmila.js stopOnSignals).
+    setTimeout(() => {
+      sentinel.stop();
+      process.stderr.write('[fs-sentinel] stopped.\n');
+      process.exit(0);
+    }, SETTLE_MS);
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
@@ -191,4 +215,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { startSentinel, DEBOUNCE_MS };
+module.exports = { startSentinel, DEBOUNCE_MS, SETTLE_MS };

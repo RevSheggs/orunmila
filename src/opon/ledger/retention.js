@@ -16,7 +16,7 @@
  *   plan({ sessionsDir, keepDays, now })
  *       the session folders, sorted, whose last timed record (observed_at) is
  *       older than keepDays before `now` (an ISO time; the caller's clock).
- *   retire({ sessionsDir, id, logFile, reason, now, remove })
+ *   retire({ sessionsDir, id, logFile, reason, now, remove, shadowDir })
  *       removes one session: its folder must verify (src/verify/session.js),
  *       or nothing happens, since removing a broken record would hide the
  *       break. The `removed` record (id, the header's hash, each log's last
@@ -26,6 +26,13 @@
  *       folder's header line must hash as the record says, or the folder
  *       must hold no raw log any more. -> { ok: true, seq [, finished] }, or
  *       { ok: false, reason }. Throws on an unsafe id (NF3) or a broken log.
+ *       `shadowDir` (WB7, step 1.1 of the 2026-12-16 plan): the log guard's
+ *       copies (<home>/intake/keep); the session's copy there goes with its
+ *       folder, after it. Before 1.2.1 that copy stayed, whole, on disk.
+ *   leftCopies({ sessionsDir, shadowDir, logFile })
+ *       WB7: the guard's copies of sessions the retention log records as
+ *       removed and no folder holds any more (an earlier version left them).
+ *       A session made again under a removed id has a folder: its copy stays.
  *   readRetentionLog(file)
  *       { ok, exists, records, removed, words }: the chain (spec/hash-chain.md:
  *       a `retention_header` at seq 0, then `removed` records) checked.
@@ -86,7 +93,7 @@ function headerHash(dir) {
   }
 }
 
-function retire({ sessionsDir, id, logFile, reason, now = new Date().toISOString(), remove = removeTree }) {
+function retire({ sessionsDir, id, logFile, reason, now = new Date().toISOString(), remove = removeTree, shadowDir = null }) {
   const dir = path.join(sessionsDir, sessionFolderName(id));
   const log = readRetentionLog(logFile);
   if (!log.ok) throw new Error(`the retention log ${logFile} is broken, so nothing is removed: ${log.words}`);
@@ -104,6 +111,7 @@ function retire({ sessionsDir, id, logFile, reason, now = new Date().toISOString
   const prior = log.removed.find((r) => r.session_id === id && (hh === null || r.header === hh));
   if (prior && (hh === null || !verifySession(dir).ok || headOf(dir, 'raw').hash === prior.raw.hash)) {
     remove(dir);
+    if (shadowDir) remove(path.join(shadowDir, sessionFolderName(id))); // WB7: a cut-short removal's copy too
     return { ok: true, seq: prior.seq, finished: true };
   }
 
@@ -131,7 +139,21 @@ function retire({ sessionsDir, id, logFile, reason, now = new Date().toISOString
   if (created) fs.writeFileSync(logFile, line(head) + line(rec), { flag: 'wx', mode: 0o600 });
   else fs.appendFileSync(logFile, line(rec));
   remove(dir); // only after the record is written
+  if (shadowDir) remove(path.join(shadowDir, sessionFolderName(id))); // WB7: the log guard's copy goes with it
   return { ok: true, seq: rec.seq };
+}
+
+function leftCopies({ sessionsDir, shadowDir, logFile }) {
+  const log = readRetentionLog(logFile);
+  if (!log.ok || !fs.existsSync(shadowDir)) return [];
+  const removed = new Set(log.removed.map((r) => r.session_id));
+  const out = [];
+  for (const ent of fs.readdirSync(shadowDir, { withFileTypes: true })) {
+    if (!ent.isDirectory() || !removed.has(ent.name)) continue;
+    if (fs.existsSync(path.join(sessionsDir, ent.name))) continue; // a session made again under that id: its copy is live
+    out.push(ent.name);
+  }
+  return out.sort();
 }
 
 function plan({ sessionsDir, keepDays, now }) {
@@ -156,4 +178,4 @@ function plan({ sessionsDir, keepDays, now }) {
   return out.sort();
 }
 
-module.exports = { plan, retire, readRetentionLog };
+module.exports = { plan, retire, readRetentionLog, leftCopies };

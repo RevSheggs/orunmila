@@ -83,6 +83,59 @@ it('W-D1/W-D2: startSentinel with rows writes started (the real path, what it ho
   }
 });
 
+it('NL1: a change still in its debounce when the watcher stops is recorded, before the exited row, not dropped with its timer', async () => {
+  const base = tmpDir();
+  const home = path.join(base, 'home');
+  const prev = process.env.ORUNMILA_HOME;
+  process.env.ORUNMILA_HOME = home;
+  delete require.cache[require.resolve('../src/store/eventlog')];
+  delete require.cache[require.resolve('../src/capture/fs-sentinel')];
+  try {
+    const { startSentinel } = require('../src/capture/fs-sentinel');
+    const { target, link } = linkedProject(base);
+    // A minute's debounce: the change is surely still waiting when stop() comes, whenever the system reports it.
+    const s = startSentinel({ root: link, log: () => {}, rows: { beatMs: 60000 }, debounceMs: 60000 });
+    fs.writeFileSync(path.join(target, 'late.txt'), 'written just before the stop\n');
+    await sleep(1000); // the raw event's arrival (FSEvents batches by tens of ms; inotify and Windows report at once)
+    assert.strictEqual(readLog(home).filter((e) => e.type === 'file_write').length, 0, 'not yet recorded: it waits in its debounce');
+    s.stop('the test stopped it');
+    const log = readLog(home);
+    const at = log.findIndex((e) => e.type === 'file_write' && e.rel_path === 'late.txt');
+    assert.ok(at >= 0, JSON.stringify(log.map((e) => e.type + ':' + (e.says || e.rel_path))));
+    assert.ok(log[at].diff.includes('+written just before the stop'), log[at].diff);
+    assert.ok(at < log.findIndex((e) => e.says === 'exited'), 'recorded before the exited row');
+  } finally {
+    if (prev === undefined) delete process.env.ORUNMILA_HOME;
+    else process.env.ORUNMILA_HOME = prev;
+    delete require.cache[require.resolve('../src/store/eventlog')];
+    rmrf(base);
+  }
+});
+
+it('NL1: orunmila watch-fs, stopped by SIGINT just after a write, settles first and records it (not on Windows: no handler gets another process\'s SIGINT)', async () => {
+  if (WINDOWS) return;
+  const base = tmpDir();
+  const home = path.join(base, 'home');
+  const { target, link } = linkedProject(base);
+  const env = { ...process.env, ORUNMILA_HOME: home, ORUNMILA_WATCH_BEAT_MS: '60000' };
+  delete env.ORUNMILA_WATCH_ROWS;
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'watch-fs', '--root', link], { env, cwd: link, stdio: ['ignore', 'pipe', 'pipe'] });
+  const exited = new Promise((r) => child.on('exit', r));
+  try {
+    assert.ok(await until(() => rowsOf(home).some((r) => r.says === 'started')), 'the watcher started');
+    fs.writeFileSync(path.join(target, 'last.txt'), 'the last write\n');
+    child.kill('SIGINT');
+    await exited;
+    const log = readLog(home);
+    const at = log.findIndex((e) => e.type === 'file_write' && e.rel_path === 'last.txt');
+    assert.ok(at >= 0, JSON.stringify(log.map((e) => e.type + ':' + (e.says || e.rel_path))));
+    assert.ok(at < log.findIndex((e) => e.says === 'exited'), 'before the exited row');
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
 // --- the hooks ---------------------------------------------------------------
 
 it("W-D3: the hooks record the payload's working folder as its real path on a prompt and a file write; a payload with none records none", () => {

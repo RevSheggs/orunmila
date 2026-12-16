@@ -868,14 +868,24 @@ Windows, so it survives restarts and logins; the three in SECURITY.md too).
 | `ORUNMILA_RUNNER_CLAIMS` | Reads a claim that quotes its test run's own count as a test claim, for the Closeout Gate and the judge: "`npm test` passed (`1 test passed`)" or "Ran `npm test`: **1 test passed**", where today the quoted count is read as a phrase being discussed and the claim is missed. Only a quoted count of passes with no failure in it, and not one after a word reporting someone else's (says, reports, per, printed). Set it where the agent runs for the gate, and where the intake starts for the judge. |
 | `ORUNMILA_UPDATES` | Checks the npm registry for a newer Orunmila at most once a day, from the intake or, where none runs, from a hook, in the background, and switches to it once it is checked and no session is being recorded (`orunmila update` does the same by hand at any time). **On once `orunmila install` has run:** it sets the same switch in Orunmila's home unless you have set it already; `orunmila install --without-updates` turns it off, `--with-updates` on, and `=0` here wins over both. The request sends only the package's name. The check asks npm's public registry, or the one `orunmila install --registry URL` named, and never one the environment names (`ORUNMILA_REGISTRY`, `npm_config_registry`): those reach every hook from a project's `.claude/settings.json`, and `orunmila update` by hand alone reads them. Its answer, in `~/.orunmila/runtime/last-update`, names the registry it asked. |
 | `ORUNMILA_PEER_BUSY` | **On by default; `=0` turns it off.** Notes in each session's record when another session in the same folder is working: from its prompt to the end of its turn, and for the rest of its session once it leaves work running in the background. A change made while this session's command runs and every other session is idle is then credited to that command (at medium confidence), not left unexplained. While another session is working, only a direct cause credits a change, as always. |
-| `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (no limit unless set). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; the closeout's full rescan reads the folder again and finds what changed. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
+| `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (20,000 unless set; before 1.2.1, no limit). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; the closeout's full rescan reads the folder again and finds what changed. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
+| `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` | Numbers: the Sentinel's watch budget for one folder, 25,000 folders and 250,000 files unless set (every folder watched together may use twice that). A folder past either, at its start or later, is not watched: the Sentinel holds none of its files, one gap in each session's record names the budget, and the watch's own row says at once that it holds nothing, so an agent's edit there reads the Sentinel as down, never as a watcher that saw nothing. The baseline snapshot takes at most the files figure: past it none is taken, a gap says so, and the closeout does not rescan that folder. |
+| `ORUNMILA_SENTINEL_MAX_TEXT_MB` | A number: the most text, in MiB, the Sentinel keeps for one folder's diffs, 512 unless set (twice that for every folder together). Past it a change is still recorded, with its fingerprints, but without its diff, and a gap names each diff lost. A file over the diff size limit is never held: it is read in chunks, by the Sentinel and at hook time, and its mark says `too_large`. |
 | `ORUNMILA_COMMAND_FACTS` | **On by default; `=0` turns it off.** Reads two facts from each command's own text onto its mark: every host the command line names (a URL's host, and a `user@host` given to ssh, scp, sftp, rsync or git), and that a step of it starts with `sudo`, `doas`, `su`, `pkexec`, `runas` or `gsudo`, or runs PowerShell's `Start-Process` with `-Verb RunAs`. It also reads a test runner's own pass, fail and skip counts from a test run's output (node:test, jest, vitest, mocha, pytest, go, cargo), so "all tests pass" beside a skipped test shows. Around an install command (npm, yarn, pnpm or bun installing, adding, updating or removing), the intake reads npm's lock file (`npm-shrinkwrap.json`, else `package-lock.json`) at the project's root before and after it, and names the packages it gained, changed and lost, each with its version and whether it runs an install script; another manager's lock file is named as not read. Where the closeout runs (`ORUNMILA_OPON_LIVE=1`), a tripwire fingerprints the files outside the watched folders that run code as you (shell start-up files, git and ssh config, ssh's `authorized_keys`, `~/.npmrc`, the agents' own user hook settings, and the start-up folders: macOS's LaunchAgents, Linux's systemd user units and autostart, Windows's Startup folder and PowerShell profiles) at session start and again at the closeout, and names each one that changed, by path only. The closeout also checks the record against the agent's own transcript: every tool call it shows since the session started is looked for by its call id, and each with no mark is named. The session report then names the commands that asked for administrator rights, the hosts the commands named, each test run's counts, each install's packages and each outside file that changed, and the calls with no mark, as plain lines, never a verdict. Testimony from the command line: a command can reach a host it never names, and what a `sudo` command did with its rights is outside what Orunmila sees; a count is what the runner printed, not proof of which tests exist; a package list is what the lock file says, not what is under `node_modules/`; the tripwire reads its files twice, so a change put back in between is not seen, and it does not say who made a change; the transcript is the agent's testimony too, so a call it leaves out is not seen. |
 | `ORUNMILA_WATCH_ROWS` | **On by default; `=0` turns it off.** Writes the Sentinel's own rows in each session's log: when it starts watching each folder (`started`, with how it was chosen: the project, an extra folder, a followed one or the agent's memory folder), a heartbeat each minute, and when it stops. A session with no such row, or an agent edit at a time no row shows the project watched, reads **Unproven**, never Clean. `orunmila watch` and `watch-fs` read the same variable for the rows they write to the event log. |
 | `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project (compared without case where the file system ignores case). `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
 | `ORUNMILA_WATCH_MEMORY` | Watches the agent's memory folder (`memory/` beside the session's transcript) for every session. `=1` or `=0` here wins over `orunmila install --with-watch-memory` and `--without-watch-memory`; a plain install offers it first, as recommended. |
 | `ORUNMILA_VCS_MARKS` | **On by default; `=0` turns it off.** Puts the git, pull-request and CI state a `git` or `gh` command's output shows (its branch and commit, each pull request and its state, each set of checks) on that command's mark in the session's record, as the event log has always kept it. It is the agent's command output, read as testimony, not git's own record. |
 
-Always on, no switch: `orunmila intake stop` asks the intake to stop over its own
+Always on, no switch: the Sentinel never watches, snapshots or rescans a session
+whose folder is the file system's root, your home folder or one above it, the
+temporary folder itself, a system folder, or the folder Orunmila keeps its
+records in, because that would read every file under it and hold them in
+memory. Such a session's hooks are still recorded, a gap in its record names the
+folder and why, and its watch row says the watch held nothing. A folder inside
+one of these (a project under your home folder) is watched as before.
+`orunmila intake run` says the budget in force at its start.
+`orunmila intake stop` asks the intake to stop over its own
 socket; a stop signal that comes without that ask (`kill`, a logout or shutdown)
 is recorded in every open session as one no one asked for, and the intake exits
 so its launch agent starts it again. A stop no handler can see (`kill -9`, or
@@ -883,7 +893,16 @@ Task Manager and `taskkill /F` on Windows, where every kill is one) is named at
 the intake's next start, in the gap it writes: a kill, a crash with its error,
 or a reboot while it ran. On Windows the intake listens on a named pipe with a
 fresh name at each start, published in `~/.orunmila/intake/address`, so no other
-program can take the name first. `orunmila status` names any hook whose
+program can take the name first. A hook payload Orunmila's sender cannot hand
+to the intake (none is running, or it does not take the line within the
+sender's 1 s) leaves a note in `~/.orunmila/intake/spool/`: the session, the
+event, the tool and its call, the time, the size and why, never the payload.
+The intake names each note as a gap in that session's record once it holds the
+session, or in its error log after a day, and `orunmila status` counts the
+notes waiting; at most 1,000 are kept, and past that one marker says more were
+lost. The hooks Claude Code sends over HTTP (prompts, tool calls, turn ends)
+leave no note: a payload sent while no intake runs is covered by the gap the
+intake writes at its next start, as before. `orunmila status` names any hook whose
 script is missing (a package cache that was cleared) and exits 1. `orunmila
 judge` will not re-judge a session the intake still holds (it is free 30 minutes
 after its last payload). `orunmila report --verdicts --html` replaces `orunmila
@@ -1067,7 +1086,14 @@ The Filesystem Sentinel has its own edges, and they are in
 inside the ~150ms debounce window can be missed; it sees *that* bytes changed,
 never who or why, so it cannot distinguish the agent from your editor from a
 build watcher; binary files are logged hash-only. Its ignore list is a
-deliberate, visible blind spot — `orunmila status` prints it.
+deliberate, visible blind spot — `orunmila status` prints it. The intake's
+Sentinel does not watch a session started in a folder too broad to hold (your
+home folder, the file system's root, the temporary folder itself, a system
+folder), nor a folder past its watch budget ([Switches for the
+intake](#switches-for-the-intake)); each time, a gap says so, and an agent's
+edit there reads the Sentinel as down. The standalone Sentinel (`orunmila
+watch`, `watch-fs`) has neither limit yet: it watches the folder it is started
+in, whatever its size.
 
 The standalone Sentinel's watch rows (`orunmila watch`, `watch-fs`) prove less
 than the intake's. They sit in the event log, which keeps no chain, so anything

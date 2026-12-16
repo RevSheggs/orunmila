@@ -7,8 +7,11 @@
  * 385, 387, 390, 250; Phase 3 slice N1a, LD169): a fingerprint of every file in
  * the workspace at session start.
  *
- *   snapshot(root, { exclusions, key, envValues?, caseInsensitive?, chunkBytes? })
+ *   snapshot(root, { exclusions, key, envValues?, caseInsensitive?, chunkBytes?, maxEntries? })
  *     -> { entries, text, fingerprint, files, bytes }
+ *     WB6 (step 1.1 of the 2026-12-16 plan, the watch budget): past `maxEntries` entries (no limit unless given) the
+ *     walk stops and throws an error whose `overBudget` is that limit: a snapshot is whole or not taken, never part of
+ *     the tree (a part would make the closeout read every file left out as new).
  *
  * Every entry under `root` is walked, sorted by path, except what the header's
  * exclusions name (src/capture/fs-sentinel/ignore.js isIgnored: the exclusion
@@ -67,7 +70,7 @@ function hashFile(abs, rel, key, buf) {
   return { size, fingerprint: h.prefix + h.hash.digest('hex') };
 }
 
-function snapshot(root, { exclusions = [], key = null, envValues = [], caseInsensitive, chunkBytes = CHUNK } = {}) {
+function snapshot(root, { exclusions = [], key = null, envValues = [], caseInsensitive, chunkBytes = CHUNK, maxEntries = Infinity } = {}) {
   const top = fs.realpathSync(root);
   const ci = caseInsensitive === undefined ? isCaseInsensitive(top) : caseInsensitive;
   const buf = Buffer.allocUnsafe(chunkBytes); // LR2c (LD253): one read buffer for the whole walk, not one per file
@@ -76,6 +79,8 @@ function snapshot(root, { exclusions = [], key = null, envValues = [], caseInsen
     const r = redactText(ci ? rel.toLowerCase() : rel, envValues);
     entries.push({ path: r.text, ...fields, ...(r.kinds.length ? { redactions: r.kinds } : {}) });
   };
+  // WB6: no code on it, so `attempt` below never records it as an unreadable entry: it ends the walk.
+  const over = () => Object.assign(new Error(`the folder holds more than ${maxEntries} entries`), { overBudget: maxEntries });
   // A system error (it has a code) is the entry's fact; anything else (no install key) is the caller's to see.
   const attempt = (rel, fn) => {
     try {
@@ -90,6 +95,7 @@ function snapshot(root, { exclusions = [], key = null, envValues = [], caseInsen
     const rel0 = path.relative(top, dir).split(path.sep).join('/');
     const list = attempt(rel0 || '.', () => fs.readdirSync(dir, { withFileTypes: true }));
     for (const e of list || []) {
+      if (entries.length > maxEntries) throw over(); // WB6: one past the budget, never at it
       const abs = path.join(dir, e.name);
       const rel = path.relative(top, abs).split(path.sep).join('/');
       if (isIgnored(e.isDirectory() ? rel + '/' : rel, exclusions)) continue;
@@ -109,6 +115,7 @@ function snapshot(root, { exclusions = [], key = null, envValues = [], caseInsen
     }
   };
   walk(top);
+  if (entries.length > maxEntries) throw over(); // WB6: the last entry walked
   entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const text = entries.map((e) => canonicalize(e) + '\n').join('');
   const regular = entries.filter((e) => typeof e.size === 'number');

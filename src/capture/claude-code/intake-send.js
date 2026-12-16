@@ -17,6 +17,17 @@
  * context. A payload that is not JSON is sent as a string, and the intake
  * records it in its error log (LD132).
  *
+ * NL1 (step 1.2 of the 2026-12-16 plan, no silent loss: while the intake was
+ * stalled, the cut-off above dropped payloads with no trace): a line it could
+ * not hand over whole (no intake, an error, or the deadline before the line
+ * left this process) leaves a note in <home>/intake/spool: one small file
+ * naming the session, the event, the tool and its call id, the time, the size
+ * and why. Never the payload, which can hold a file's text or a secret. At most
+ * SPOOL_MAX notes; past that, one `full` file says more were lost. Nothing is
+ * made where Orunmila's home does not exist. The intake names each note in a
+ * gap in that session's log (src/opon/intake/spool.js). A line that left this
+ * process is the intake's to read: if it stops first, its next start says so.
+ *
  * Node's own modules only: this file must load no other repo file (LD122), so
  * it stays apart from the hook-loaded set that scripts/hook-reach.js guards.
  */
@@ -28,6 +39,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const DEADLINE_MS = 1000;
+const SPOOL_MAX = 1000; // NL1: keep in step with src/opon/intake/spool.js (this file loads no repo file)
 
 /**
  * W2a (LD298), W4b (LD343): the intake's address, by server.js sockFor's rule (this file loads no other repo file,
@@ -45,27 +57,69 @@ function sockPath(home, platform = process.platform) {
   return base;
 }
 
+/**
+ * NL1: a note of a payload that never reached the intake, in <home>/intake/spool, never the payload itself. Placed with
+ * `wx` under a name no other sender takes (the time, this pid, random bytes), so two hooks never write one file.
+ */
+function spool(home, payload, why, bytes) {
+  try {
+    if (!fs.statSync(home).isDirectory()) return;
+    const dir = path.join(home, 'intake', 'spool');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (fs.readdirSync(dir).length >= SPOOL_MAX) {
+      fs.writeFileSync(path.join(dir, 'full'), '', { flag: 'w', mode: 0o600 });
+      return;
+    }
+    const p = payload !== null && typeof payload === 'object' ? payload : {};
+    const s = (v) => (typeof v === 'string' && v ? v.slice(0, 200) : null);
+    const note = { at: new Date().toISOString(), why, bytes, session_id: s(p.session_id), event: s(p.hook_event_name), tool: s(p.tool_name), call_id: s(p.tool_use_id) };
+    fs.writeFileSync(path.join(dir, `${Date.now()}-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`), JSON.stringify(note) + '\n', { flag: 'wx', mode: 0o600 });
+  } catch {
+    /* no home, or the spool itself could not be written: nothing more can be kept */
+  }
+}
+
 function main() {
-  const done = () => process.exit(0);
+  const home = process.env.ORUNMILA_HOME || path.join(os.homedir(), '.orunmila');
+  let payload = null;
+  let bytes = null;
+  let handed = false; // NL1: the whole line left this process
+  let why = 'deadline';
+  let ended = false;
+  const done = () => {
+    if (ended) return;
+    ended = true;
+    if (!handed) spool(home, payload, why, bytes);
+    process.exit(0);
+  };
   setTimeout(done, DEADLINE_MS).unref();
   const chunks = [];
   process.stdin.on('data', (d) => chunks.push(d));
-  process.stdin.on('error', done);
+  process.stdin.on('error', () => {
+    why = 'stdin';
+    done();
+  });
   process.stdin.on('end', () => {
     const text = Buffer.concat(chunks).toString('utf8');
-    let payload;
     try {
       payload = JSON.parse(text);
     } catch {
       payload = text;
     }
-    const home = process.env.ORUNMILA_HOME || path.join(os.homedir(), '.orunmila');
+    const line = JSON.stringify({ op: 'payload', payload }) + '\n';
+    bytes = Buffer.byteLength(line);
     const c = net.createConnection(sockPath(home));
-    c.on('error', done); // no intake: nothing to send to
-    c.on('close', done);
-    c.on('connect', () => c.end(JSON.stringify({ op: 'payload', payload }) + '\n'));
+    c.on('error', (e) => {
+      why = e && (e.code === 'ENOENT' || e.code === 'ECONNREFUSED') ? 'no_intake' : `error ${(e && e.code) || 'unknown'}`;
+      done(); // no intake: nothing to send to
+    });
+    c.on('close', () => {
+      if (!handed) why = 'closed';
+      done();
+    });
+    c.on('connect', () => c.end(line, () => (handed = true)));
   });
 }
 
 if (require.main === module) main();
-module.exports = { sockPath };
+module.exports = { sockPath, SPOOL_MAX };

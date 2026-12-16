@@ -238,11 +238,12 @@ it('B4 CLI: intake run watches a session\'s root, so a write there reaches its l
 });
 
 // T32 (test 32, LD374): a Sentinel flooded past its limit drops what comes after it, and says so in one gap; the
-// closeout's rescan (K2, test/closeout.js) is what finds a dropped change. The limit is off unless set.
+// closeout's rescan (K2, test/closeout.js) is what finds a dropped change. The limit is 20,000 unless set (WB5; no limit
+// before 1.2.1), so a flood of 20 is within it.
 // R3c-1 (R3-D32): each wait is on a condition the Sentinel reports (health: nothing pending, not dropping), never a fixed
 // sleep, so an operating system that delivers the flood late, under load, does not fail the test; the debounce (2 s) is
 // longer than the gap between two batches of one flood's events, so a flood delivered in parts is still one flood.
-it('test 32: a Sentinel flooded past its limit (ORUNMILA_SENTINEL_MAX_PENDING) drops what comes after it and writes one gap naming the loss, then recovers; with no limit (the default) every change is a mark', async () => {
+it('test 32: a Sentinel flooded past its limit (ORUNMILA_SENTINEL_MAX_PENDING) drops what comes after it and writes one gap naming the loss, then recovers; with the default limit (20,000 since 1.2.1, WB5) a flood within it is a mark for every change', async () => {
   const { createSentinels } = require('../src/opon/intake/sentinel');
   const { unifiedDiff } = require('../src/reconcile/difftool');
   for (const cap of [3, undefined]) {

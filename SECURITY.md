@@ -105,7 +105,13 @@ command-output sidecars (`~/.orunmila/output/`) contain the content of your
 session — file diffs, command output, prompts. Treat that directory as you would
 your shell history. The starter's note of variables it did not use
 (`~/.orunmila/runtime/env-refused.jsonl` and `env-refused.1.jsonl`) holds the
-working folder of each hook and the values a project set. With the intake, each session's header also names the
+working folder of each hook and the values a project set. The log guard keeps
+its own copy of each session's logs in `~/.orunmila/intake/keep/`, and
+`orunmila retention` removes it with its session (before 1.2.1 it was left
+behind; `orunmila retention` now names such a copy, and removes it with
+`--yes`). A hook payload that never reached the intake leaves a note in
+`~/.orunmila/intake/spool/` naming its session, event, tool and call, never its
+content. With the intake, each session's header also names the
 files outside the project that its tripwire checks (shell start-up files, ssh
 and git config, `authorized_keys`, `~/.npmrc`, start-up folders, and the user hook settings of every agent Orunmila
 has hooks for) with a fingerprint keyed by your

@@ -236,6 +236,21 @@ function onRedactionList(relPath) {
   return base === '.env' || base.startsWith('.env.');
 }
 
+/** WB4: the same fingerprint as fingerprint(), fed in chunks: { update(chunk), digest() }. */
+function fingerprintHash(relPath, key) {
+  let h;
+  let prefix;
+  if (onRedactionList(relPath)) {
+    if (!key || !key.length) throw new Error(`a file on the redaction list needs the install key to be fingerprinted: ${relPath}`);
+    h = crypto.createHmac('sha256', key);
+    prefix = 'hmac-sha256:';
+  } else {
+    h = crypto.createHash('sha256');
+    prefix = 'sha256:';
+  }
+  return { update: (b) => h.update(b), digest: () => prefix + h.digest('hex') };
+}
+
 function fingerprint(relPath, buf, key) {
   if (onRedactionList(relPath)) {
     if (!key || !key.length) throw new Error(`a file on the redaction list needs the install key to be fingerprinted: ${relPath}`);
@@ -244,4 +259,4 @@ function fingerprint(relPath, buf, key) {
   return 'sha256:' + crypto.createHash('sha256').update(buf).digest('hex');
 }
 
-module.exports = { redactText, redactMark, envEntriesFrom, envValuesFrom, usedValue, onRedactionList, fingerprint, MIN_ENV_VALUE, MIN_SHORT_SECRET };
+module.exports = { redactText, redactMark, envEntriesFrom, envValuesFrom, usedValue, onRedactionList, fingerprint, fingerprintHash, MIN_ENV_VALUE, MIN_SHORT_SECRET };

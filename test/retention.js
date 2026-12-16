@@ -271,4 +271,91 @@ it('B6w: orunmila prune names retention as what replaces it for the session logs
   }
 });
 
+// WB7 (1.2.1, step 1.1 of the 2026-12-16 plan, the record's growth budget): the log guard keeps a copy of each session's
+// logs in <home>/intake/keep/<id> (router.js guardFor); retention removed the session's folder and left that copy whole.
+const shadowOf = (base, id) => {
+  const d = path.join(base, 'intake', 'keep', id);
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'raw.jsonl'), '{"made":"up"}\n');
+  return d;
+};
+
+it(
+  "WB7: retire removes the log guard's copy of the session with its folder, after it, and a cut-short removal's copy when it finishes",
+  withHome(({ base, sessions, logFile }) => {
+    const shadowDir = path.join(base, 'intake', 'keep');
+    makeSession(sessions, 'ses_a', '2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z');
+    const copyA = shadowOf(base, 'ses_a');
+    const copyB = shadowOf(base, 'ses_b');
+    makeSession(sessions, 'ses_b', '2026-01-01T00:00:00.000Z');
+    assert.deepStrictEqual(retire({ sessionsDir: sessions, id: 'ses_a', logFile, reason: 'r', now: NOW, shadowDir }), { ok: true, seq: 1 });
+    assert.strictEqual(fs.existsSync(copyA), false, "the guard's copy went with the session");
+    assert.strictEqual(fs.existsSync(copyB), true, "another session's copy stays");
+    const dirC = makeSession(sessions, 'ses_c', '2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z');
+    const copyC = shadowOf(base, 'ses_c');
+    const crash = () => {
+      fs.rmSync(path.join(dirC, 'raw.jsonl'));
+      throw new Error('crashed mid-removal');
+    };
+    assert.throws(() => retire({ sessionsDir: sessions, id: 'ses_c', logFile, reason: 'r', now: NOW, remove: crash, shadowDir }), /crashed mid-removal/);
+    assert.strictEqual(fs.existsSync(copyC), true, 'the folder first: its copy is still there when the removal is cut short');
+    assert.deepStrictEqual(retire({ sessionsDir: sessions, id: 'ses_c', logFile, reason: 'r', now: NOW, shadowDir }), { ok: true, seq: 2, finished: true });
+    assert.strictEqual(fs.existsSync(copyC), false, 'and goes when the removal is finished');
+  }),
+);
+
+it(
+  "WB7: orunmila retention removes the guard's copies with their sessions, names then removes a copy an earlier retention left behind, and keeps a copy a held session or a session made again under that id still has",
+  withHome(({ base, sessions, logFile }) => {
+    const cli = (...args) => run('bin/orunmila.js', { args: ['retention', '--keep-days', '30', ...args], env: { ORUNMILA_HOME: base, ORUNMILA_RETENTION_DAYS: '' } });
+    makeSession(sessions, 'ses_old', '2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z');
+    const copyOld = shadowOf(base, 'ses_old');
+    // an earlier retention (before 1.2.1) removed ses_gone and ses_again, and left their copies; ses_again was made again since
+    makeSession(sessions, 'ses_gone', '2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z');
+    makeSession(sessions, 'ses_again', '2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z');
+    makeSession(sessions, 'ses_held', '2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z');
+    for (const id of ['ses_gone', 'ses_again', 'ses_held']) assert.strictEqual(retire({ sessionsDir: sessions, id, logFile, reason: 'r', now: NOW }).ok, true);
+    const copyGone = shadowOf(base, 'ses_gone');
+    const copyAgain = shadowOf(base, 'ses_again');
+    const copyHeld = shadowOf(base, 'ses_held');
+    makeSession(sessions, 'ses_again', new Date().toISOString());
+    fs.writeFileSync(path.join(base, 'intake', 'held.json'), JSON.stringify(['ses_held']));
+    const dry = cli();
+    assert.strictEqual(dry.status, 1, dry.stdout + dry.stderr);
+    assert.match(dry.stdout, /The log guard's copy of ses_gone was left behind by an earlier retention \(its removal is retention record 1\); --yes removes it\./);
+    assert.match(dry.stdout, /Kept the log guard's copy of ses_held: the running intake holds that session/);
+    assert.ok(fs.existsSync(copyGone) && fs.existsSync(copyOld), 'nothing removed without --yes');
+    const done = cli('--yes');
+    assert.strictEqual(done.status, 0, done.stdout + done.stderr);
+    assert.match(done.stdout, /Removed the log guard's copy of ses_gone, which an earlier retention left behind/);
+    assert.deepStrictEqual([copyOld, copyGone, copyAgain, copyHeld].map((d) => fs.existsSync(d)), [false, false, true, true], 'removed: the old session\'s and the left-behind one; kept: the session made again, the held one');
+    assert.ok(!done.stdout.includes('ses_again'), done.stdout);
+  }),
+);
+
+it("WB7: orunmila status says what Orunmila's home takes on disk, part by part, and warns past ORUNMILA_DISK_WARN_GB, removing nothing and leaving its exit code as it was", () => {
+  const home = tmpDir();
+  try {
+    const put = (rel, bytes) => {
+      fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true });
+      fs.writeFileSync(path.join(home, rel), Buffer.alloc(bytes, 'x'));
+    };
+    put('sessions/ses_a/raw.jsonl', 3000);
+    put('intake/keep/ses_a/raw.jsonl', 2000);
+    put('reports/ses_a/t1.json', 5000);
+    fs.writeFileSync(path.join(home, 'events.jsonl'), '{"pad":"' + 'x'.repeat(989) + '"}\n'); // one valid line, 1,000 bytes
+    const plain = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home, ORUNMILA_DISK_WARN_GB: '' } });
+    const line = plain.stdout.split('\n').find((l) => l.startsWith("Orunmila's home on disk: "));
+    assert.ok(line, plain.stdout);
+    assert.ok(line.includes("(session logs 3 KB, the log guard's copies 2 KB, per-turn reports 5 KB, the event log 1 KB, other "), line);
+    assert.ok(!plain.stdout.includes('ORUNMILA_DISK_WARN_GB'), 'under 10 GB: no warning');
+    const over = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home, ORUNMILA_DISK_WARN_GB: '0.000005' } });
+    assert.match(over.stdout, /Over 0\.000005 GB.*\(ORUNMILA_DISK_WARN_GB\): nothing is removed for you\. orunmila retention --keep-days N removes old session logs whole, with the log guard's copies/);
+    assert.strictEqual(over.status, plain.status, 'the warning never changes the exit code');
+    assert.deepStrictEqual(fs.readdirSync(path.join(home, 'reports', 'ses_a')), ['t1.json'], 'nothing removed');
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll('retention');

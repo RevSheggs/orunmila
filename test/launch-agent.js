@@ -109,6 +109,7 @@ it('C4: every ORUNMILA_ variable a real `intake run` reads at its start is one t
 it('C4: the plist carries the switches the guide and SECURITY.md name for the intake, when set', () => {
   const env = {};
   for (const k of ['EDIT_VERBS', 'RUNNER_CLAIMS', 'WATCH_ROWS', 'FOLLOW_OUTSIDE', 'WATCH_MEMORY', 'LAWS_LOCK', 'TRIPWIRE_RUNTIME', 'GUARD_UNRESTORED']) env[`ORUNMILA_${k}`] = k.length % 2 ? '1' : '0';
+  for (const k of ['SENTINEL_MAX_FOLDERS', 'SENTINEL_MAX_FILES', 'SENTINEL_MAX_TEXT_MB']) env[`ORUNMILA_${k}`] = String(k.length * 1000); // WB2, WB3: numbers
   const on = plistFor({ ...BASE, env });
   for (const [k, v] of Object.entries(env)) assert.ok(on.includes(`<key>${k}</key>\n    <string>${v}</string>`), `${k}: ${on}`);
 });

@@ -11,6 +11,10 @@
  *   readRegular(p, maxBytes?) -> the file's bytes (a Buffer), or null when p
  *                     is absent, unreadable, not a regular file, or longer
  *                     than maxBytes (no limit when it is not given)
+ *   streamRegular(p, onChunk, chunkBytes?) -> the file's size, its bytes handed
+ *                     to onChunk(chunk, offset) in order, one chunk at a time
+ *                     (WB4: a file over the diff limit is never held whole), or
+ *                     null as readRegular; a chunk is only valid during its call
  *
  * The file is opened first and judged by fstat on that same descriptor, so a
  * file swapped in after the check is never the one read (NF84). Its length is
@@ -39,4 +43,24 @@ function readRegular(p, maxBytes = Infinity) {
   }
 }
 
-module.exports = { readRegular };
+function streamRegular(p, onChunk, chunkBytes = 1024 * 1024) {
+  let fd;
+  try {
+    fd = fs.openSync(p, FLAGS);
+    if (!fs.fstatSync(fd).isFile()) return null;
+    const buf = Buffer.allocUnsafe(chunkBytes);
+    let size = 0;
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, chunkBytes, null);
+      if (n === 0) return size;
+      onChunk(buf.subarray(0, n), size);
+      size += n;
+    }
+  } catch {
+    return null;
+  } finally {
+    if (typeof fd === 'number') fs.closeSync(fd); // NF83: closed whatever happened
+  }
+}
+
+module.exports = { readRegular, streamRegular };

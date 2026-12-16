@@ -4,9 +4,10 @@
 
 /**
  * test/intake-send.js — the hooks' sender (Phase 1 slice B2, LD133; LD122; test
- * 85; NF17). The sender is run as Claude Code runs a command hook: a child
- * process with the payload on stdin. The intake, when there is one, is a real
- * server on a throwaway home. Nothing here reads recorded data.
+ * 85; NF17; NL1, the spool of lines it could not hand over). The sender is run
+ * as Claude Code runs a command hook: a child process with the payload on stdin.
+ * The intake, when there is one, is a real server on a throwaway home. Nothing
+ * here reads recorded data.
  */
 
 const net = require('net');
@@ -15,6 +16,7 @@ const { assert, fs, path, ROOT, tmpDir, rmrf, run, sleep, it, runAll } = require
 const { createRouter } = require('../src/opon/intake/router');
 const { createServer, intakePaths } = require('../src/opon/intake/server');
 const { nowMono } = require('../src/opon/intake/mono');
+const { SPOOL_MAX } = require('../src/capture/claude-code/intake-send');
 
 const SENDER = path.join(ROOT, 'src', 'capture', 'claude-code', 'intake-send.js');
 const SRC = path.join(ROOT, 'src');
@@ -50,9 +52,9 @@ function withHome(fn) {
     const project = path.join(base, 'p');
     fs.mkdirSync(project, { recursive: true });
     const servers = [];
-    const serve = async () => {
+    const serve = async (more = {}) => {
       const router = createRouter({ home, clock, checkSender: () => false, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: Buffer.alloc(32, 7), hookSettingsFor: () => [] });
-      const s = createServer({ home, router, pollMs: 10 });
+      const s = createServer({ home, router, pollMs: 10, ...more });
       servers.push(s);
       const r = await s.start();
       assert.strictEqual(r.ok, true, JSON.stringify(r));
@@ -77,6 +79,8 @@ async function until(cond, ms = 3000) {
   return cond();
 }
 const payload = (project, more) => JSON.stringify({ session_id: 'ses_b2', transcript_path: '/tmp/t.jsonl', cwd: project, ...more });
+const notes = (p) => (fs.existsSync(p.spool) ? fs.readdirSync(p.spool).sort() : []);
+const noteOf = (p, name) => JSON.parse(fs.readFileSync(path.join(p.spool, name), 'utf8'));
 
 it(
   'test 85: with no intake running the sender returns at once, exit 0, prints nothing, and writes nothing',
@@ -85,6 +89,48 @@ it(
     assert.deepStrictEqual([r.code, r.stdout, r.stderr], [0, '', '']);
     assert.ok(r.ms < 1000, `returned in ${r.ms} ms`);
     assert.ok(!fs.existsSync(path.join(home, 'sessions')), 'no session log without an intake');
+    assert.ok(!fs.existsSync(home), 'NL1: no spool, nor anything else, where Orunmila has no home');
+  }),
+);
+
+it(
+  "NL1: with no intake running, the sender leaves one note in Orunmila's spool: the session, event, tool, call, size and why, never the payload",
+  withHome(async ({ home, project, p }) => {
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+    const text = 'the text of a file, or a secret, ' + 'z'.repeat(64);
+    const input = payload(project, { hook_event_name: 'PostToolUse', tool_name: 'Write', tool_use_id: 'toolu_nl1', tool_input: { file_path: 'a-file.txt', content: text } });
+    const r = await send(home, input);
+    assert.deepStrictEqual([r.code, r.stdout, r.stderr], [0, '', '']);
+    assert.ok(r.ms < 1000, `returned in ${r.ms} ms`);
+    assert.ok(!fs.existsSync(path.join(home, 'sessions')), 'no session log without an intake');
+    const names = notes(p);
+    assert.strictEqual(names.length, 1, names.join());
+    const raw = fs.readFileSync(path.join(p.spool, names[0]), 'utf8');
+    for (const s of [text, 'a-file.txt', project]) assert.ok(!raw.includes(s), `the note holds no part of the payload (${s.slice(0, 20)})`);
+    const n = noteOf(p, names[0]);
+    assert.ok(Number.isFinite(Date.parse(n.at)), n.at);
+    assert.deepStrictEqual({ ...n, at: null }, { at: null, why: 'no_intake', bytes: Buffer.byteLength(JSON.stringify({ op: 'payload', payload: JSON.parse(input) }) + '\n'), session_id: 'ses_b2', event: 'PostToolUse', tool: 'Write', call_id: 'toolu_nl1' });
+    if (process.platform !== 'win32') {
+      assert.strictEqual(fs.statSync(path.join(p.spool, names[0])).mode & 0o777, 0o600, 'the note is the user\'s alone');
+      assert.strictEqual(fs.statSync(p.spool).mode & 0o777, 0o700, 'so is the spool');
+    }
+    const again = await send(home, input);
+    assert.strictEqual(again.code, 0);
+    assert.strictEqual(notes(p).length, 2, 'two senders, two notes: no name is taken twice');
+  }),
+);
+
+it(
+  `NL1: a spool at its limit (${SPOOL_MAX} notes) takes no more; one marker says more were lost`,
+  withHome(async ({ home, project, p }) => {
+    fs.mkdirSync(p.spool, { recursive: true, mode: 0o700 });
+    for (let i = 0; i < SPOOL_MAX; i++) fs.writeFileSync(path.join(p.spool, `${i}.json`), '{}');
+    const r = await send(home, payload(project, { hook_event_name: 'Stop' }));
+    assert.deepStrictEqual([r.code, r.stdout, r.stderr], [0, '', '']);
+    const names = notes(p);
+    assert.strictEqual(names.length, SPOOL_MAX + 1);
+    assert.ok(names.includes('full'), 'the marker');
+    assert.strictEqual(fs.readFileSync(path.join(p.spool, 'full'), 'utf8'), '');
   }),
 );
 
@@ -117,11 +163,60 @@ it(
       const r = await send(home, big);
       assert.strictEqual(r.code, 0);
       assert.ok(r.ms < 2500, `returned in ${r.ms} ms`);
+      // NL1: the line never left the sender whole, so it is noted, as on 10 Dec it was not.
+      const names = notes(p);
+      assert.strictEqual(names.length, 1, names.join());
+      assert.deepStrictEqual([noteOf(p, names[0]).why, noteOf(p, names[0]).event, noteOf(p, names[0]).tool], ['deadline', 'PostToolUse', 'Bash']);
     } finally {
       for (const c of held) c.destroy();
       stuck.close();
     }
     void base;
+  }),
+);
+
+it(
+  "NL1: a lost payload's note becomes a gap in its session's log once the intake holds that session, naming no other, and the note goes",
+  withHome(async ({ home, project, serve, p }) => {
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+    assert.strictEqual((await send(home, payload(project, { hook_event_name: 'UserPromptSubmit', prompt: 'lost' }))).code, 0);
+    assert.strictEqual(notes(p).length, 1);
+    await serve({ spoolMs: 20 });
+    await sleep(150);
+    assert.strictEqual(notes(p).length, 1, 'kept while no intake holds its session');
+    // A session is held from its first mark (a prompt's; a SessionStart writes the log's header alone).
+    const other = path.join(home, 'sessions', 'ses_other', 'raw.jsonl');
+    assert.strictEqual((await send(home, payload(project, { session_id: 'ses_other', hook_event_name: 'UserPromptSubmit', prompt: 'another' }))).code, 0);
+    assert.ok(await until(() => lines(other).some((m) => m.says === 'prompted')), 'another session, held first');
+    await sleep(100);
+    assert.strictEqual(notes(p).length, 1, 'still kept: its own session is not held');
+    assert.strictEqual((await send(home, payload(project, { hook_event_name: 'UserPromptSubmit', prompt: 'found' }))).code, 0);
+    const raw = path.join(home, 'sessions', 'ses_b2', 'raw.jsonl');
+    assert.ok(await until(() => lines(raw).some((m) => m.says === 'gap')), 'a gap in the session log');
+    const g = lines(raw).find((m) => m.says === 'gap');
+    assert.match(g.detail.lost, /^1 hook payload of this session never reached the intake, sent at \S+ \(no intake was running\): UserPromptSubmit\. Their marks are not in this record$/);
+    assert.deepStrictEqual(Object.keys(g.detail).sort(), ['lost', 'stamped_by'], `names no other session: ${JSON.stringify(g.detail)}`);
+    assert.ok(!lines(other).some((m) => m.says === 'gap'), "no gap in the other session's log");
+    assert.deepStrictEqual(notes(p), [], 'named, then removed');
+    assert.deepStrictEqual(lines(p.errors), [], 'nothing for the error log');
+  }),
+);
+
+it(
+  "NL1: the intake reads the spool when it starts, so a payload lost while it was stopped is named in the session it resumes",
+  withHome(async ({ home, project, serve, p }) => {
+    const first = await serve();
+    assert.strictEqual((await send(home, payload(project, { hook_event_name: 'UserPromptSubmit', prompt: 'held' }))).code, 0);
+    const raw = path.join(home, 'sessions', 'ses_b2', 'raw.jsonl');
+    assert.ok(await until(() => lines(raw).some((m) => m.says === 'prompted')), 'held from its first mark');
+    await first.stop('test: stopped');
+    assert.strictEqual((await send(home, payload(project, { hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_use_id: 'toolu_x' }))).code, 0);
+    assert.strictEqual(notes(p).length, 1);
+    await serve({ spoolMs: 1e9 }); // the start's read alone: the poll's would wait a million seconds
+    const said = lines(raw).filter((m) => m.says === 'gap').map((m) => m.detail.lost);
+    assert.strictEqual(said.length, 2, said.join(' | ')); // the restart's own gap, then the spool's
+    assert.match(said[1], /^1 hook payload of this session never reached the intake, sent at \S+ \(no intake was running\): PostToolUse \(Edit toolu_x\)\./);
+    assert.deepStrictEqual(notes(p), []);
   }),
 );
 

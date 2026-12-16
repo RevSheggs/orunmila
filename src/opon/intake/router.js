@@ -19,6 +19,12 @@
  *       interrupted turn's text; the closeout count's cap (128 MiB) unless given
  *       sentinelMaxPending (T32, LD374; test 32): the Sentinel's limit on paths
  *       waiting at once, past which a flood is dropped and named in a gap
+ *       (WB5: 20,000 unless given)
+ *       sentinelBudget (WB2, WB3; step 1.1 of the 2026-12-16 plan): the
+ *       Sentinel's watch budget, { folders, files, textBytes, intakeFolders,
+ *       intakeFiles, intakeTextBytes } (sentinel.js BUDGET where not given);
+ *       a session folder whose watch goes past it gets a watch row with
+ *       `watchers` 0 at once, so replay reads the Sentinel as down there
  *       judge (BB6, with baseline): the rules file's text in each new
  *       session's header, and the verdict log written at its closeout;
  *       true for the default judge, or a judge's name (BB11)
@@ -139,12 +145,12 @@ const { translatePayload } = require('./adapters/claude-code');
 const { translateCheck } = require('./adapters/law-gate');
 const { normalisePath, isCaseInsensitive, sessionFolderName } = require('./paths');
 const { readEnvEntries } = require('./leak-check');
-const { fingerprint, onRedactionList, redactText } = require('./redact');
-const { readRegular } = require('./regular-file');
+const { fingerprint, fingerprintHash, onRedactionList, redactText } = require('./redact');
+const { readRegular, streamRegular } = require('./regular-file');
 const { unifiedDiff } = require('../../reconcile/difftool');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { getAdapter } = require('../../capture/agents');
-const { createSentinels } = require('./sentinel');
+const { createSentinels, BUDGET } = require('./sentinel');
 const { refusedRoot } = require('./root-guard');
 const { createTamperWatch } = require('./tamper');
 const { snapshot, baselineMap } = require('../net/baseline');
@@ -227,17 +233,31 @@ function gitChanged(root, ci = false) {
   return out;
 }
 
-/** A file's state at hook time: exists, and, for a regular file, its bytes, size and fingerprint. */
-function snap(abs, key) {
+/**
+ * A file's state at hook time: exists, and, for a regular file, its size, fingerprint and its bytes. WB4: a file over
+ * `limit` (the session's diff size limit) is hashed in chunks as it is read, never held whole: its `buf` is null, with
+ * `big` and `binary` (from its first chunk) in its place.
+ */
+function snap(abs, key, limit = Infinity) {
   let st;
   try {
     st = fs.statSync(abs);
   } catch {
     return { exists: false };
   }
-  const buf = st.isFile() ? readRegular(abs) : null;
-  if (buf === null) return { exists: true, regular: false };
-  return { exists: true, regular: true, buf, size: buf.length, fingerprint: fingerprint(abs, buf, key) };
+  if (!st.isFile()) return { exists: true, regular: false };
+  if (st.size <= limit) {
+    const buf = readRegular(abs, limit);
+    if (buf !== null) return { exists: true, regular: true, buf, size: buf.length, fingerprint: fingerprint(abs, buf, key) };
+  }
+  const h = fingerprintHash(abs, key);
+  let binary = false;
+  const size = streamRegular(abs, (chunk, at) => {
+    if (at === 0) binary = looksBinary(chunk);
+    h.update(chunk);
+  });
+  if (size === null) return { exists: true, regular: false };
+  return { exists: true, regular: true, buf: null, big: size > limit, binary, size, fingerprint: h.digest() };
 }
 
 function countLines(diff) {
@@ -259,10 +279,19 @@ function writeFacts(pre, post, abs, label, limit, diffOf) {
     f.fingerprint = post.fingerprint;
   } else if (!post.exists) f.fingerprint = null;
   if (pre && pre.regular) f.fingerprintBefore = pre.fingerprint;
-  const before = pre ? (pre.regular ? pre.buf : pre.exists ? null : Buffer.alloc(0)) : null;
-  const after = post.regular ? post.buf : post.exists ? null : Buffer.alloc(0);
-  if (before === null || after === null) return f; // a state not known, or not a regular file: no diff
+  const known = (x) => Boolean(x) && (x.regular || !x.exists); // its bytes, or its absence, are known
+  if (!known(pre) || !known(post)) return f; // a state not known, or not a regular file: no diff
   if (onRedactionList(abs)) return f; // its diff would hold the values (line 249)
+  // WB4: a state read in chunks has no bytes held: binary, or too large, as a whole read would have said.
+  const streamed = (x) => x.regular && x.buf === null;
+  if (streamed(pre) || streamed(post)) {
+    const bin = (x) => (streamed(x) ? x.binary : x.regular && looksBinary(x.buf));
+    if (bin(pre) || bin(post)) return { ...f, noDiff: 'binary' };
+    if (pre.big || post.big) return { ...f, noDiff: 'too_large' };
+    return f; // it shrank while it was read in chunks: no bytes held, so no diff
+  }
+  const before = pre.regular ? pre.buf : Buffer.alloc(0);
+  const after = post.regular ? post.buf : Buffer.alloc(0);
   if (looksBinary(before) || looksBinary(after)) return { ...f, noDiff: 'binary' };
   if (before.length > limit || after.length > limit) return { ...f, noDiff: 'too_large' };
   if (before.equals(after)) return { ...f, linesAdded: 0, linesRemoved: 0 };
@@ -304,8 +333,10 @@ function createRouter(o) {
         clock,
         key: o.installKey,
         diffOf,
-        maxPending: o.sentinelMaxPending, // T32 (LD374): no limit unless set
+        maxPending: o.sentinelMaxPending, // T32 (LD374); WB5: 20,000 unless set
         debounceMs: o.sentinelDebounceMs, // SG1's tests: a change held in its debounce; 150 ms unless set
+        budget: o.sentinelBudget, // WB2, WB3: the watch budget (sentinel.js BUDGET unless set)
+        onBlind: (root) => blinded(root), // WB2: a watch past its budget holds nothing from now: its rows say so at once
         emit: (root, mark, keep) => {
           for (const [id, s] of [...states].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
             if (s.watched && s.root !== root && ((s.extras || []).includes(root) || (s.follows && s.follows.has(root)))) {
@@ -362,6 +393,13 @@ function createRouter(o) {
     if (!s.rows) return;
     s.rows = null;
     for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'exited', { root, exit_status: 'pass', reason, watchers: sentinels.health(root).watchers, ...summaryOf(root) }), {});
+  }
+  /** WB2: a watch that stopped at its budget: each session watching that folder gets a row saying it holds nothing, now. */
+  function blinded(root) {
+    for (const [id, s] of [...states].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+      if (!s.rows || !s.watched) continue;
+      if (watchedRoots(s).some(([r]) => r === root)) engine.receive(rowMark(id, 'tick', { root, watchers: 0, ...summaryOf(root) }), {});
+    }
   }
   function unwatchFor(s) {
     if (!sentinels || !s.watched) return;
@@ -457,6 +495,18 @@ function createRouter(o) {
     return refusedRoot(root, { home: real(o.outsideHome || os.homedir()), tmp: [tmp, real(tmp)], orunmilaHome: real(home), platform: process.platform, env: process.env, caseInsensitive: ci, alsoAs: native !== root ? [native] : [] });
   }
 
+  /** WB6: the most entries a baseline snapshot takes: the Sentinel's files budget for one folder. */
+  const budgetFiles = () => ({ ...BUDGET, ...(o.sentinelBudget || {}) }).files;
+
+  /** WB6: the gap that says a session's folder was past the budget for its baseline snapshot, once. */
+  function nameBaselineOver(id, s) {
+    if (!s.baselineOver || s.baselineOverNamed) return;
+    s.baselineOverNamed = true;
+    const now = clock();
+    const lost = `the baseline snapshot of ${s.root}: it holds more than ${s.baselineOver} files, past the Sentinel's budget (ORUNMILA_SENTINEL_MAX_FILES raises it), so none was taken and the closeout does not rescan it; a change it alone would have found is not seen`;
+    engine.receive(normalise(s, { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root: s.root }, cause_hint: null }), {});
+  }
+
   /** WB1: the gap that names a refused folder, once each time the session's watch begins. */
   function nameRefusal(id, s) {
     if (!s.refused || s.refusalNamed || (!sentinels && !o.baseline)) return;
@@ -508,7 +558,7 @@ function createRouter(o) {
   function sweepOffThread(id, s) {
     const ctx = sweepOpen(id);
     if (!s.baseMap) return sweepClose(id, s, ctx, undefined);
-    const q = { root: s.root, queue: [] };
+    const q = { root: s.root, limit: s.limit, queue: [] };
     s.sweeping = q;
     const job = { root: s.root, exclusions: s.exclusions, key: o.installKey, envValues: readEnvEntries(s.root).entries.map((e) => e.value), sentinel: null };
     const done = (given) => {
@@ -680,11 +730,20 @@ function createRouter(o) {
     if (!prepared && fs.existsSync(path.join(dir, 'raw.jsonl'))) return reopen(id, dir);
     const { root, entries, ci, header, at: now, refused } = prepared || freshHeader(id, p);
     let baseline = null;
-    if (o.baseline && !refused) {
+    let baselineOver = prepared && prepared.baselineOver ? prepared.baselineOver : null; // WB6: the worker found the folder past the budget
+    if (o.baseline && !refused && !baselineOver) {
       // Station 4's baseline, at session start (brief v4 lines 385, 387): the same exclusions the header records.
-      const b = prepared && prepared.baseline ? prepared.baseline : snapshot(root, { exclusions: header.config.exclusions, key: o.installKey, envValues: entries.map((e) => e.value) });
-      header.baseline = { fingerprint: b.fingerprint };
-      baseline = b.text;
+      let b = null;
+      try {
+        b = prepared && prepared.baseline ? prepared.baseline : snapshot(root, { exclusions: header.config.exclusions, key: o.installKey, envValues: entries.map((e) => e.value), maxEntries: budgetFiles() });
+      } catch (e) {
+        if (!e || !e.overBudget) throw e;
+        baselineOver = e.overBudget; // WB6: whole or not taken; a gap says which (apply)
+      }
+      if (b) {
+        header.baseline = { fingerprint: b.fingerprint };
+        baseline = b.text;
+      }
     }
     ensureDir(sessionsDir);
     let lv = null; // the session's live Ọpọ́n (L1c): fed each mark its log writes
@@ -692,7 +751,7 @@ function createRouter(o) {
     const baseMap = baseline === null ? null : baselineMap(baseline);
     if (live) lv = live.open(dir, log.header(), baseMap, log); // TE1's rest (LD285)
     const tamper = createTamperWatch({ header: { ...header, project_root: root }, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), clock });
-    return { log, root, ci, refused, n: 0, open: false, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
+    return { log, root, ci, refused, baselineOver, n: 0, open: false, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
   }
 
   function normalise(s, m) {
@@ -745,7 +804,7 @@ function createRouter(o) {
   }
 
   /** The file a write's or read's payload names, and its state now (a queued payload's facts are its arrival's). */
-  function factsNow(root, p) {
+  function factsNow(root, p, limit) {
     if (p.hook_event_name === 'Interrupt') return turnTextNow(p); // S5a: the transcript as it was when the payload arrived
     const toolName = CC.fields.toolName(p);
     const input = CC.fields.toolInput(p) || {};
@@ -756,11 +815,11 @@ function createRouter(o) {
     if (kind === 'command' && o.commandFacts === true && installManager(CC.fields.command(input))) return { lock: readLock(root) };
     if (!filePath) return null;
     const measured = (kind === 'write' && (ev === 'PreToolUse' || ev === 'PostToolUse')) || (kind === 'read' && ev === 'PostToolUse');
-    return measured ? snap(path.resolve(root, String(filePath)), o.installKey) : null;
+    return measured ? snap(path.resolve(root, String(filePath)), o.installKey, limit) : null;
   }
 
   function enqueue(q, p, from) {
-    q.queue.push({ p, from, at: clock(), snap: factsNow(q.root || q.f.root, p) });
+    q.queue.push({ p, from, at: clock(), snap: factsNow(q.root || q.f.root, p, q.limit !== undefined ? q.limit : q.f.header.config.diff_size_limit_bytes) });
     return { ok: true, queued: true, results: [] };
   }
 
@@ -775,7 +834,8 @@ function createRouter(o) {
     const q = { f, queue: [] };
     starting.set(id, q);
     enqueue(q, p, from);
-    const job = { root: f.root, exclusions: f.header.config.exclusions, key: o.installKey, envValues: f.entries.map((e) => e.value), sentinel: sentinels ? { ignore: sentinels.ignoreFor(f.root), limit: f.header.config.diff_size_limit_bytes } : null };
+    const bud = { ...BUDGET, ...(o.sentinelBudget || {}) }; // WB6: the worker holds no more than the watch would
+    const job = { root: f.root, exclusions: f.header.config.exclusions, key: o.installKey, envValues: f.entries.map((e) => e.value), maxEntries: bud.files, sentinel: sentinels ? { ignore: sentinels.ignoreFor(f.root), limit: f.header.config.diff_size_limit_bytes, files: bud.files, textBytes: bud.textBytes } : null };
     (o.prepare || prepareOffThread)(job).then(
       (r) => finish(id, q, r),
       (e) => {
@@ -827,7 +887,7 @@ function createRouter(o) {
     let s;
     try {
       const base = r ? r.baseline : null;
-      s = start(id, q.queue[0].p, { ...q.f, baseline: (base && earliestWins(base, q.f, q.queue)) || base });
+      s = start(id, q.queue[0].p, { ...q.f, baseline: (base && earliestWins(base, q.f, q.queue)) || base, baselineOver: r ? r.baselineOver || null : null });
     } catch (e) {
       for (const item of q.queue) error(`the session's log could not be opened: ${e.message}`, item.p);
       return;
@@ -857,6 +917,7 @@ function createRouter(o) {
     if (typeof tp === 'string' && tp) s.transcriptPath = tp; // CF5: the transcript the closeout reads
     watchFor(s);
     nameRefusal(id, s); // WB1
+    nameBaselineOver(id, s); // WB6
     if (o.watchMemory === true && sentinels && memoryDir(s) && fs.existsSync(memoryDir(s))) follow(id, s, memoryDir(s), 'memory'); // W2
     // What was frozen at session start, fingerprinted again at every payload (B3, LD147).
     const tampered = s.tamper.check().map((m) => engine.receive(normalise(s, { ...m, session_id: id }), {}));
@@ -891,7 +952,7 @@ function createRouter(o) {
     const filePath = kind === 'write' || kind === 'read' ? CC.fields.filePath(input) : null;
     const abs = filePath ? path.resolve(s.root, String(filePath)) : null;
     let file;
-    const measured = () => (item ? item.snap : snap(abs, o.installKey)); // SN1: a queued payload's file as it was when it arrived
+    const measured = () => (item ? item.snap : snap(abs, o.installKey, s.limit)); // SN1: a queued payload's file as it was when it arrived; WB4: within the session's limit
     if (abs && kind === 'write') {
       if (ev === 'PreToolUse') s.pre.set(callId, measured());
       else if (ev === 'PostToolUse') {
@@ -1040,12 +1101,16 @@ function createRouter(o) {
     return engine.stop(reason, { first });
   }
 
-  /** A gap in every held session, naming what was lost (a squat on the HTTP port, LD139). */
-  function gap(lost) {
+  /**
+   * A gap in every held session, naming what was lost (a squat on the HTTP port, LD139). NL1: with `only`, in that one
+   * held session alone (the spool's notes of its own payloads), and naming no other session.
+   */
+  function gap(lost, only = null) {
     const now = clock();
     const named = engine.held();
-    return named.map((id) =>
-      engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, target: null, observed_at: now.wall, says: 'gap', detail: { lost: String(lost), sessions: named }, cause_hint: null }, {}),
+    const to = only === null ? named : named.filter((id) => id === only);
+    return to.map((id) =>
+      engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, target: null, observed_at: now.wall, says: 'gap', detail: { lost: String(lost), ...(only === null ? { sessions: named } : {}) }, cause_hint: null }, {}),
     );
   }
 

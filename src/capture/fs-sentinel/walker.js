@@ -23,14 +23,28 @@
  *   - per-dir attach errors go to onError with the dir and the errno;
  *   - ENOSPC (Linux inotify watch limit) is surfaced with the actual fix, not
  *     swallowed.
+ *
+ * WB2 (step 1.1 of the 2026-12-16 plan, the watch budget): `maxDirs`, the most
+ * folders it holds a watch on, and `maxFiles`, the most files one walk lists
+ * (each a number, or a function read at use, for a budget shared with other
+ * walkers; no limit unless given). Past either it attaches and walks no more,
+ * and calls onBudget(kind, limit) once ('folders' or 'files'), so its caller
+ * stops the watch and names it; never a silent stop.
  */
 
 const fs = require('fs');
 const path = require('path');
 
-function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkipped }) {
+function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkipped, maxDirs = Infinity, maxFiles = Infinity, onBudget = null }) {
   const watchers = new Map(); // absDir -> FSWatcher
   let closed = false;
+  let exceeded = null; // WB2: 'folders' or 'files' once past the budget
+  const limitOf = (x) => (typeof x === 'function' ? x() : x);
+  function over(kind, limit) {
+    if (exceeded) return;
+    exceeded = kind;
+    if (onBudget) onBudget(kind, limit);
+  }
 
   function rel(absPath) {
     return path.relative(root, absPath);
@@ -61,7 +75,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   }
 
   function attach(absDir) {
-    if (closed || ignored(absDir)) return;
+    if (closed || exceeded || ignored(absDir)) return;
     let identity;
     try {
       identity = fs.statSync(absDir);
@@ -75,6 +89,8 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     if (prior && !prior.missing && prior.dev === identity.dev && prior.ino === identity.ino &&
         prior.birthtimeMs === identity.birthtimeMs) return;
     if (prior) detachTree(absDir);
+    const cap = limitOf(maxDirs); // WB2
+    if (watchers.size >= cap) return over('folders', cap);
     let watcher;
     try {
       watcher = fs.watch(absDir, { persistent: true }, (eventType, filename) => {
@@ -181,7 +197,8 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   function walk(absDir) {
     const files = [];
     const stack = [absDir];
-    while (stack.length) {
+    const cap = limitOf(maxFiles); // WB2
+    while (stack.length && !exceeded && !closed) {
       const dir = stack.pop();
       if (ignored(dir)) continue;
       attach(dir);
@@ -196,10 +213,16 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
         const abs = path.join(dir, ent.name);
         if (ignored(abs)) continue;
         if (ent.isDirectory()) stack.push(abs);
-        else if (ent.isFile()) files.push(abs);
+        else if (ent.isFile()) {
+          if (files.length >= cap) {
+            over('files', cap);
+            break;
+          }
+          files.push(abs);
+        }
       }
     }
-    return files;
+    return exceeded ? [] : files;
   }
 
   function start() {

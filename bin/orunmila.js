@@ -1405,6 +1405,66 @@ function logSizeKB() {
   }
 }
 
+/**
+ * WB7 (step 1.1 of the 2026-12-16 plan, the record's growth budget): what Orunmila's home takes on disk, by part, read
+ * by file size alone (nothing is opened), and a warning past ORUNMILA_DISK_WARN_GB (a number above 0; 10 unless set).
+ * It never removes anything, and never changes the exit code: retention and prune are the user's to run. A home of more
+ * than 500,000 files is counted up to there, and the line says "at least".
+ */
+function homeUse(home, cap = 500000) {
+  const use = { total: 0, sessions: 0, keep: 0, reports: 0, events: 0, other: 0, files: 0, partial: false };
+  const partOf = (rel) => {
+    const top = rel.split(path.sep)[0];
+    if (top === 'sessions') return 'sessions';
+    if (top === 'reports') return 'reports';
+    if (top === 'intake' && rel.split(path.sep)[1] === 'keep') return 'keep';
+    if (/^events(\..+)?\.jsonl$/.test(top)) return 'events';
+    return 'other';
+  };
+  const stack = [home];
+  while (stack.length) {
+    const dir = stack.pop();
+    let list;
+    try {
+      list = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue; // unreadable: counted as nothing
+    }
+    for (const e of list) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) stack.push(p);
+      else if (e.isFile()) {
+        if (use.files >= cap) {
+          use.partial = true;
+          return use;
+        }
+        let size;
+        try {
+          size = fs.lstatSync(p).size;
+        } catch {
+          continue;
+        }
+        use.files++;
+        use.total += size;
+        use[partOf(path.relative(home, p))] += size;
+      }
+    }
+  }
+  return use;
+}
+
+function sayDiskUse(home) {
+  const use = homeUse(home);
+  const v = Number(process.env.ORUNMILA_DISK_WARN_GB);
+  const warnGb = Number.isFinite(v) && v > 0 ? v : 10;
+  const words = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);
+  const parts = [['session logs', use.sessions], ["the log guard's copies", use.keep], ['per-turn reports', use.reports], ['the event log', use.events], ['other', use.other]];
+  console.log(`\nOrunmila's home on disk: ${use.partial ? 'at least ' : ''}${words(use.total)} in ${home} (${parts.map(([k, n]) => `${k} ${words(n)}`).join(', ')})`);
+  if (use.total > warnGb * 1e9) {
+    console.log(`  \x1b[33mOver ${warnGb} GB\x1b[0m (ORUNMILA_DISK_WARN_GB): nothing is removed for you. orunmila retention --keep-days N removes old session logs whole, with the log guard's copies; orunmila prune trims the event log; the per-turn reports in ${path.join(home, 'reports')} can be deleted by hand if you no longer need them.`);
+  }
+}
+
 function cmdStatus() {
   const all = eventlog.readAll();
   // F42: only a real id names a session; the Sentinel's rows name none (as F20 found in watch).
@@ -1478,6 +1538,17 @@ function cmdStatus() {
       process.exitCode = 1;
     }
   }
+  // NL1 (step 1.2 of the 2026-12-16 plan): hook payloads the sender could not hand over wait in the spool as notes until
+  // an intake names them (src/opon/intake/spool.js), so a stopped or stalled intake's losses show here, not only later.
+  // Said, never a change of the exit code: the record names them as gaps once an intake reads them.
+  const spoolDir = path.join(orunmilaHome(), 'intake', 'spool');
+  const spooled = require('../src/opon/intake/spool').readSpool(spoolDir);
+  const noted = spooled.notes.length + spooled.unreadable.length;
+  if (noted || spooled.full) {
+    const latest = spooled.notes.length ? `, the latest sent at ${spooled.notes[spooled.notes.length - 1].at}` : '';
+    const more = spooled.full ? `, and more that left no note (the spool holds ${require('../src/opon/intake/spool').SPOOL_MAX})` : '';
+    console.log(`\x1b[33mHook payloads that never reached the intake: ${noted} noted${latest}${more}\x1b[0m, in ${spoolDir}. An intake names each as a gap in its session's log once it holds that session, or in its error log after a day; the payloads themselves are not kept. Is the intake running? orunmila intake status`);
+  }
   // R3-9 (Q1): each time the starter did not use a variable a project's .claude settings may have set (laws lock on).
   // #12: the starter moves a full file to env-refused.1.jsonl (one older file kept), so both are counted and named.
   const refusedFile = path.join(orunmilaHome(), 'runtime', 'env-refused.jsonl');
@@ -1506,6 +1577,7 @@ function cmdStatus() {
   if (sessions.size > 50) {
     console.log(`\nThe log holds ${sessions.size} sessions. To cap it: orunmila prune [--keep N] (default 20).`);
   }
+  sayDiskUse(orunmilaHome()); // WB7
 
   // The sentinel's one deliberate blind spot, printed so it's never a mystery
   // what the "skin" cannot feel (PRD 6.4: ignore list must be visible).
@@ -1955,16 +2027,20 @@ function watchRowsChoice() {
  * W-D5: stop the Sentinel on every signal a process can handle, so its exited row is written (Windows hands only SIGINT,
  * SIGHUP and SIGBREAK to a handler; a kill no handler sees leaves the watch read as open for twice its heartbeat plus
  * 5 s). R3e-2: no process.exit while stdout may hold the last line: the process ends once nothing holds it, or after 2 s.
+ * NL1 (step 1.2 of the 2026-12-16 plan): the stop waits `settleMs` first, so a change made just before the signal, which
+ * the system reports a moment late, is pending by then, and the Sentinel's stop records it.
  */
-function stopOnSignals(stop, say) {
+function stopOnSignals(stop, say, settleMs = require('../src/capture/fs-sentinel').SETTLE_MS) {
   let stopping = false;
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) {
     process.on(sig, () => {
       if (stopping) return;
       stopping = true;
-      stop(`stopped by ${sig}`);
-      if (say) console.log(say);
-      setTimeout(() => process.exit(0), 2000).unref();
+      setTimeout(() => process.exit(0), settleMs + 2000).unref();
+      setTimeout(() => {
+        stop(`stopped by ${sig}`);
+        if (say) console.log(say);
+      }, settleMs);
     });
   }
 }
@@ -2062,10 +2138,11 @@ function cmdPrune() {
  * nothing due, 1 something due without --yes or a removal refused, 2 no period.
  */
 function cmdRetention() {
-  const { plan, retire, readRetentionLog } = require('../src/opon/ledger/retention');
+  const { plan, retire, readRetentionLog, leftCopies } = require('../src/opon/ledger/retention');
   const home = process.env.ORUNMILA_HOME || path.join(os.homedir(), '.orunmila');
   const sessionsDir = path.join(home, 'sessions');
   const logFile = path.join(home, 'retention.jsonl');
+  const shadowDir = path.join(home, 'intake', 'keep'); // WB7: the log guard's copies, removed with their sessions
   const given = flag('keep-days', process.env.ORUNMILA_RETENTION_DAYS || null);
   if (given === null || !/^[1-9][0-9]*$/.test(String(given))) {
     console.error('Usage: orunmila retention --keep-days N [--yes]   (or ORUNMILA_RETENTION_DAYS=N), N whole days, at least 1.');
@@ -2087,6 +2164,21 @@ function cmdRetention() {
     /* no held list: the intake holds nothing */
   }
   const holding = new Set(Array.isArray(held) ? held : []);
+  // WB7: a copy an earlier version's retention left behind (its session is recorded as removed, and no folder holds it).
+  for (const id of leftCopies({ sessionsDir, shadowDir, logFile })) {
+    const seq = log.removed.find((r) => r.session_id === id).seq;
+    if (holding.has(id)) {
+      console.log(`Kept the log guard's copy of ${id}: the running intake holds that session, and the copy may be all that is left of it (orunmila status).`);
+      continue;
+    }
+    if (!args.includes('--yes')) {
+      console.log(`The log guard's copy of ${id} was left behind by an earlier retention (its removal is retention record ${seq}); --yes removes it.`);
+      process.exitCode = 1;
+      continue;
+    }
+    fs.rmSync(path.join(shadowDir, id), { recursive: true, force: true });
+    console.log(`Removed the log guard's copy of ${id}, which an earlier retention left behind (its removal is retention record ${seq}).`);
+  }
   const old = fs.existsSync(sessionsDir) ? plan({ sessionsDir, keepDays, now: new Date().toISOString() }) : [];
   for (const id of old.filter((x) => holding.has(x))) console.log(`Kept ${id}: the running intake holds it.`);
   const due = old.filter((x) => !holding.has(x));
@@ -2102,7 +2194,7 @@ function cmdRetention() {
   }
   let refused = 0;
   for (const id of due) {
-    const r = retire({ sessionsDir, id, logFile, reason: `older than ${keepDays} day(s)` });
+    const r = retire({ sessionsDir, id, logFile, reason: `older than ${keepDays} day(s)`, shadowDir });
     if (r.ok) console.log(`Removed ${id} (retention record ${r.seq}${r.finished ? ', a removal cut short, finished' : ''}).`);
     else {
       refused++;
@@ -2677,6 +2769,23 @@ function intakeArgv(home, sub = 'run') {
   return fs.existsSync(starter) && starterTarget(starter, 'bin/orunmila.js').ok ? [starter, 'bin/orunmila.js', 'intake', sub] : [__filename, 'intake', sub];
 }
 
+/**
+ * WB2, WB3 (step 1.1 of the 2026-12-16 plan): the watch budget from its switches, each a whole number above 0:
+ * ORUNMILA_SENTINEL_MAX_FOLDERS, ORUNMILA_SENTINEL_MAX_FILES, ORUNMILA_SENTINEL_MAX_TEXT_MB. Every folder watched
+ * together may use twice the one-folder figure. A switch not set, or not such a number, leaves the default.
+ */
+function sentinelBudgetFrom(env) {
+  const n = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  const out = {};
+  const folders = n(env.ORUNMILA_SENTINEL_MAX_FOLDERS);
+  const files = n(env.ORUNMILA_SENTINEL_MAX_FILES);
+  const text = n(env.ORUNMILA_SENTINEL_MAX_TEXT_MB);
+  if (folders !== null) Object.assign(out, { folders, intakeFolders: 2 * folders });
+  if (files !== null) Object.assign(out, { files, intakeFiles: 2 * files });
+  if (text !== null) Object.assign(out, { textBytes: text * 1024 * 1024, intakeTextBytes: 2 * text * 1024 * 1024 });
+  return out;
+}
+
 async function cmdIntake() {
   const { createServer, intakePaths, readInstallKey, statusOf, intakePort } = require('../src/opon/intake/server');
   const home = process.env.ORUNMILA_HOME || path.join(os.homedir(), '.orunmila');
@@ -2727,8 +2836,9 @@ async function cmdIntake() {
       peerBusy: peerBusy.on, // AT1b (LD330): a peer's working time noted in each session's log; on by default since PB1
       vcsMarks: vcsMarks.on, // VC1 (LD372, test 60): git, PR and CI state on a command's mark; on by default since DF1 (LD395)
       commandFacts: commandFacts.on, // CF1-CF5 (LD385): a command's own facts, the tripwire and the transcript check; on by default since DF1 (LD395)
-      // T32 (LD374, test 32): past this many paths waiting at once, the Sentinel drops the flood and writes a gap; no limit unless set
+      // T32 (LD374, test 32): past this many paths waiting at once, the Sentinel drops the flood and writes a gap; WB5: 20,000 unless set
       sentinelMaxPending: Number.isInteger(Number(process.env.ORUNMILA_SENTINEL_MAX_PENDING)) && Number(process.env.ORUNMILA_SENTINEL_MAX_PENDING) > 0 ? Number(process.env.ORUNMILA_SENTINEL_MAX_PENDING) : undefined,
+      sentinelBudget: sentinelBudgetFrom(process.env), // WB2, WB3: the watch budget, raised by its switches
     });
     // TE2 (LD283): a stop asked for comes over the socket (`orunmila intake stop`) and exits 0; a signal with no ask is
     // a tampered mark in every held session, kept in last-stop.json for the next start's gap, and exits 1, so the
@@ -2792,6 +2902,13 @@ async function cmdIntake() {
     if (logGuard.on) console.log(guardUnrestored.on ? `orunmila intake: a log whose copy was changed too is still marked, though not put back (${dflt('ORUNMILA_GUARD_UNRESTORED', guardUnrestored)})` : 'orunmila intake: a log whose copy was changed too is not marked (ORUNMILA_GUARD_UNRESTORED=0)'); // SEC3b (LD415)
     console.log(lawsLock.on ? `orunmila intake: the laws lock is on: a project file cannot switch off or downgrade a law that blocks, nor switch off R1 or R7 in its rules file, and the project's .claude settings cannot switch the gate off (${dflt('ORUNMILA_LAWS_LOCK', lawsLock)})` : 'orunmila intake: the laws lock is off (ORUNMILA_LAWS_LOCK=0)'); // SEC5, SEC5c, Q15
     console.log(tripwireRuntime.on ? `orunmila intake: Orunmila's own runtime copy is on the outside tripwire, named at each closeout if it changed (${dflt('ORUNMILA_TRIPWIRE_RUNTIME', tripwireRuntime)})` : "orunmila intake: Orunmila's own runtime copy is not on the outside tripwire (ORUNMILA_TRIPWIRE_RUNTIME=0)"); // SEC4
+    // WB2, WB3: the watch budget in force, and how to raise it.
+    {
+      const { BUDGET } = require('../src/opon/intake/sentinel');
+      const bud = { ...BUDGET, ...sentinelBudgetFrom(process.env) };
+      const mibOf = (n) => Math.round(n / (1024 * 1024));
+      console.log(`orunmila intake: the Sentinel watches a folder up to ${bud.folders} folders, ${bud.files} files and ${mibOf(bud.textBytes)} MiB of text kept for diffs (every folder together: twice that); past it the folder is not watched and a gap says why (ORUNMILA_SENTINEL_MAX_FOLDERS, ORUNMILA_SENTINEL_MAX_FILES, ORUNMILA_SENTINEL_MAX_TEXT_MB raise it). It never watches the file system's root, your home folder or one above it, the temporary folder itself, a system folder, or the folder Orunmila keeps its records in`);
+    }
     console.log(watchRows.on ? `orunmila intake: each session's log shows the Sentinel watching its folders: a row when a watch starts, a heartbeat each minute, a row when it stops; a session with none reads as unproven, never clean (${dflt('ORUNMILA_WATCH_ROWS', watchRows)})` : "orunmila intake: the Sentinel writes no watch rows (ORUNMILA_WATCH_ROWS=0): every session reads as unproven, never clean"); // W1
     const chosen = (sw, v, k) => (sw.from === 'environment' ? `${v}=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${switchesFile(home)}` : `your choice: orunmila install --with-${k}`);
     console.log(`orunmila intake: folders outside the project the agent writes in are ${followOutside.on ? '' : 'not '}followed (${chosen(followOutside, 'ORUNMILA_FOLLOW_OUTSIDE', 'follow-outside')}); the agent's memory folder is ${watchMemory.on ? '' : 'not '}watched (${chosen(watchMemory, 'ORUNMILA_WATCH_MEMORY', 'watch-memory')})`); // W2
@@ -3352,10 +3469,13 @@ The Closeout Gate — read and tune what it enforces
 
 Both lenses
   orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each
-                                                  variable the hooks' starter did not use from a project's .claude settings
+                                                  variable the hooks' starter did not use from a project's .claude settings;
+                                                  what Orunmila's home takes on disk, part by part, with a warning past
+                                                  ORUNMILA_DISK_WARN_GB (10 unless set): it removes nothing
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
-  orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole and recorded first
+  orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole (the log guard's copy
+                                                  too) and recorded first
   orunmila log redact                             scrub known secret formats from everything already stored
   orunmila log delete [--yes]                     delete stored session data (lists it first; --yes to delete)
   orunmila leak-check [--root dir] [--path p]     search stored data and report files for this project's .env

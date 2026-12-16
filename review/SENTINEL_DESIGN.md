@@ -126,6 +126,9 @@ mystery what the skin can't feel.
 - On `ENOSPC`, print the actual remediation (raise
   `fs.inotify.max_user_watches`) rather than dying quietly.
 - Clean shutdown on SIGINT; flush nothing (log is append-per-event already).
+  *(1.2.1, NL1: the stop now records each change still in its debounce before
+  its last watch row, and a stop by a signal waits 300 ms first, so a change
+  made just before it is not dropped.)*
 
 ## 8. Acceptance tests
 
@@ -157,3 +160,12 @@ T5  a write inside node_modules/ (default-ignored)
   rebuild. The honest framing: it widens coverage, it doesn't assign intent —
   consistent with the tool's "evidence, never verdict on intent" principle.
 - Binary files: diff is meaningless; log hash-only with `binary:true`.
+- *(1.2.1, WB1-WB4.)* The intake's Sentinel does not watch a session folder too
+  broad to hold (the file system's root, the home folder or one above it, the
+  temporary folder itself, a system folder, Orunmila's own records folder), nor
+  a folder past its watch budget (25,000 folders, 250,000 files and 512 MiB of
+  text kept for diffs, unless raised). Each is named in a gap, and replay reads
+  the Sentinel as down there. §4's memory note is answered for the intake's
+  Sentinel by that text budget, and by reading a file over the diff limit in
+  chunks. The standalone Sentinel (`orunmila watch`, `watch-fs`) has none of
+  these limits yet.

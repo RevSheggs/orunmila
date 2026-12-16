@@ -8,10 +8,20 @@
  * folder, run by the intake). The router owns it: a held session's project
  * root is watched from its first session to its last.
  *
- *   createSentinels({ clock, key, diffOf, emit, debounceMs = 150, maxPending = Infinity })
- *     maxPending  T32 (test 32, LD374; ORUNMILA_SENTINEL_MAX_PENDING, no limit by
- *                 default): with more paths than this waiting at once under a
- *                 root, the rest of the flood is dropped and one gap says so
+ *   createSentinels({ clock, key, diffOf, emit, debounceMs = 150, maxPending = 20000, budget?, onBlind? })
+ *     maxPending  T32 (test 32, LD374; ORUNMILA_SENTINEL_MAX_PENDING): with more
+ *                 paths than this waiting at once under a root, the rest of the
+ *                 flood is dropped and one gap says so; WB5: 20,000 by default
+ *                 (no limit before 1.2.1), so a flood never grows the queue without end
+ *     budget      WB2, WB3 (step 1.1 of the 2026-12-16 plan, the watch budget; the 10 Dec memory crash): the most
+ *                 `folders` a root's watch holds, the most `files` it holds, and the most `textBytes` of their text it
+ *                 keeps for diffs; `intakeFolders`, `intakeFiles`, `intakeTextBytes` for every root together (BUDGET
+ *                 below by default; a large user repo measured 282 folders, 2,696 files, 68.4 MiB, and F16's test project 100,000 files). Past the folders or
+ *                 files budget, at the watch's start or later, the root's watch is stopped: it holds no file and no
+ *                 folder, one gap names the budget, and onBlind(root, kind) lets the router write a row saying the watch
+ *                 holds nothing, so replay reads the Sentinel as down there (settle/engine.js, WB1). Past the text
+ *                 budget it keeps no more files' text: a change to such a file is still a mark, with no diff, and a gap
+ *                 names the diff lost (as NF30's); one gap says when the budget fills
  *     emit(root, mark, keep)   a translated mark (no session_id yet) for every
  *                              held session of `root`, with the files to keep
  *     .ignoreFor(root)  what this Sentinel does not watch under root: today's
@@ -48,7 +58,8 @@
  * never diffed (line 249). A folder it cannot watch or read is a `gap` mark
  * (N2, line 347), and so is a diff that came back empty from a changed text
  * file (NF30). Baselines are read once at watch: a big project costs that read
- * (Phase 5's large repos).
+ * (Phase 5's large repos), within the budget. WB4: a file over the diff limit is
+ * fingerprinted in chunks as it is read, never held whole.
  */
 
 const fs = require('fs');
@@ -56,10 +67,13 @@ const path = require('path');
 const { createWalker } = require('../../capture/fs-sentinel/walker');
 const { effectiveIgnore, isIgnored } = require('../../capture/fs-sentinel/ignore');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
-const { fingerprint, onRedactionList } = require('./redact');
-const { readRegular } = require('./regular-file');
+const { fingerprint, fingerprintHash, onRedactionList } = require('./redact');
+const { readRegular, streamRegular } = require('./regular-file');
 
 const DEBOUNCE_MS = 150;
+const MIB = 1024 * 1024;
+const BUDGET = { folders: 25000, files: 250000, textBytes: 512 * MIB, intakeFolders: 50000, intakeFiles: 500000, intakeTextBytes: 1024 * MIB }; // WB2, WB3
+const MAX_PENDING = 20000; // WB5
 const WATCHED_ANYWAY = '.orunmila'; // N3
 const MAX_REFS = 20;
 
@@ -86,7 +100,12 @@ function countLines(diff) {
   return { added, removed };
 }
 
-/** A file's state: { size, fingerprint, buf (text within the limit, else null), binary, big }, or null when it is no regular file. */
+/**
+ * A file's state: { size, fingerprint, buf (text within the limit, else null), binary, big }, or null when it is no
+ * regular file. WB4: a file within the limit is read once, at most `limit` bytes; one over it (or grown past it since its
+ * stat) is read in chunks and hashed as it goes, never held whole. A text file within the limit that could only be read
+ * in chunks (it shrank meanwhile) has no text: a change to it has no diff, and a gap says so (change below).
+ */
 function snapFile(abs, limit, key) {
   let st;
   try {
@@ -95,19 +114,88 @@ function snapFile(abs, limit, key) {
     return null;
   }
   if (!st.isFile()) return null;
-  const buf = readRegular(abs);
-  if (buf === null) return null;
-  const binary = looksBinary(buf);
-  const big = buf.length > limit;
-  return { size: buf.length, fingerprint: fingerprint(abs, buf, key), buf: binary || big ? null : buf, binary, big };
+  if (st.size <= limit) {
+    const buf = readRegular(abs, limit);
+    if (buf !== null) {
+      const binary = looksBinary(buf);
+      return { size: buf.length, fingerprint: fingerprint(abs, buf, key), buf: binary ? null : buf, binary, big: false };
+    }
+  }
+  const h = fingerprintHash(abs, key);
+  let binary = false;
+  const size = streamRegular(abs, (chunk, at) => {
+    if (at === 0) binary = looksBinary(chunk); // looksBinary reads the first 8 KiB, within the first chunk
+    h.update(chunk);
+  });
+  if (size === null) return null;
+  return { size, fingerprint: h.digest(), buf: null, binary, big: size > limit };
 }
+/** WB3, WB4: a text file the Sentinel holds no copy of (its budget was full, or it could only be read in chunks). */
+const textless = (s) => Boolean(s) && !s.binary && !s.big && !s.buf;
 
 const ignoreFor = (root) => effectiveIgnore(root).filter((e) => String(e).replace(/\/+$/, '') !== WATCHED_ANYWAY);
 
-function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, maxPending = Infinity }) {
-  const watched = new Map(); // root -> { users, walker, store, pending, limit, ignore }
+function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, maxPending = MAX_PENDING, budget = {}, onBlind = null }) {
+  const watched = new Map(); // root -> { users, walker, store, pending, limit, ignore, bytes, blind, textFull }
+  const b = { ...BUDGET };
+  for (const k of Object.keys(BUDGET)) if (budget && Number.isFinite(budget[k]) && budget[k] >= 0) b[k] = budget[k];
 
   const snap = (abs, limit) => snapFile(abs, limit, key);
+
+  /** WB2, WB3: what every root's watch holds now, and the budget left to `w` given the others. */
+  function totals() {
+    const t = { folders: 0, files: 0, bytes: 0 };
+    for (const x of watched.values()) {
+      t.folders += x.walker && !x.blind ? x.walker.watcherCount() : 0;
+      t.files += x.store.size;
+      t.bytes += x.bytes;
+    }
+    return t;
+  }
+  const mine = (w) => ({ folders: w.walker && !w.blind ? w.walker.watcherCount() : 0, files: w.store.size, bytes: w.bytes });
+  const capOf = (w, own, all, k) => Math.max(0, Math.min(b[own], b[all] - (totals()[k] - mine(w)[k])));
+  const folderCap = (w) => capOf(w, 'folders', 'intakeFolders', 'folders');
+  const fileCap = (w) => capOf(w, 'files', 'intakeFiles', 'files');
+  const textCap = (w) => capOf(w, 'textBytes', 'intakeTextBytes', 'bytes');
+  const mib = (n) => `${Math.round((n / MIB) * 10) / 10} MiB`;
+
+  /** WB3: a file's state as the store keeps it: its text only while the text budget allows. */
+  function hold(root, w, s) {
+    if (!s || !s.buf) return s;
+    const cap = textCap(w);
+    if (w.bytes + s.buf.length <= cap) {
+      w.bytes += s.buf.length;
+      return s;
+    }
+    if (!w.textFull) {
+      w.textFull = true;
+      gap(root, `the text of more files under ${root}: the Sentinel's text budget (${mib(b.textBytes)} for one folder, ${mib(b.intakeTextBytes)} for every folder watched together) is full, so it keeps no copy of their text; a change to one of them is still recorded, without its diff (ORUNMILA_SENTINEL_MAX_TEXT_MB raises it)`);
+    }
+    return { ...s, buf: null };
+  }
+  /** WB3: a file's held copy leaves the store, and its text the count. */
+  function drop(w, abs) {
+    const old = w.store.get(abs);
+    if (old && old.buf) w.bytes -= old.buf.length;
+    w.store.delete(abs);
+  }
+
+  /** WB2: past its folders or files budget, a root's watch stops: nothing held, one gap, and the router told at once. */
+  function blindRoot(root, w, kind, limit) {
+    if (w.blind) return;
+    w.blind = kind;
+    for (const p of w.pending.values()) clearTimeout(p.timer);
+    w.pending.clear();
+    w.dropping = false;
+    w.walker.close();
+    closeSkips(w);
+    w.store.clear();
+    w.bytes = 0;
+    const own = kind === 'folders' ? b.folders : b.files;
+    const all = kind === 'folders' ? b.intakeFolders : b.intakeFiles;
+    gap(root, `changes under ${root}: it holds more than ${limit} ${kind} the Sentinel could take on (its budget: ${own} ${kind} for one folder, ${all} for every folder watched together), so the Sentinel stopped watching it and holds none of its files; a change there is not seen live, and this session's hooks are still recorded (${kind === 'folders' ? 'ORUNMILA_SENTINEL_MAX_FOLDERS' : 'ORUNMILA_SENTINEL_MAX_FILES'} raises it)`);
+    if (onBlind) onBlind(root, kind);
+  }
 
   function gap(root, lost, at) {
     const now = at || clock();
@@ -115,6 +203,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   }
 
   function change(root, w, abs, at) {
+    if (w.blind) return; // WB2: a stopped watch records nothing
     const prev = w.store.get(abs);
     const next = snap(abs, w.limit);
     if (!prev && !next) {
@@ -127,8 +216,6 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       return; // never known, now gone (or not a file)
     }
     if (prev && next && prev.fingerprint === next.fingerprint) return; // touch without a change
-    if (next) w.store.set(abs, next);
-    else w.store.delete(abs);
     const rel = path.relative(root, abs).split(path.sep).join('/');
     const says = !prev ? 'created' : !next ? 'deleted' : 'modified';
     const detail = { root };
@@ -137,12 +224,16 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     detail.fingerprint = next ? next.fingerprint : null;
     const keep = [];
     let lost = false;
+    let unheld = false; // WB3, WB4: no copy of its text was held, so no diff
     if (onRedactionList(abs)) {
       Object.assign(detail, { lines_added: null, lines_removed: null }); // its diff would hold the values (line 249)
     } else if ((prev && prev.binary) || (next && next.binary)) {
       Object.assign(detail, { lines_added: null, lines_removed: null, no_diff: 'binary' });
     } else if ((prev && prev.big) || (next && next.big)) {
       Object.assign(detail, { lines_added: null, lines_removed: null, no_diff: 'too_large' });
+    } else if (textless(prev) || textless(next)) {
+      Object.assign(detail, { lines_added: null, lines_removed: null });
+      unheld = true;
     } else {
       const diff = diffOf(prev ? prev.buf.toString('utf8') : '', next ? next.buf.toString('utf8') : '', rel);
       if (diff) {
@@ -154,8 +245,15 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
         lost = true;
       }
     }
+    // WB3: kept with its text only while the budget allows (the diff above was made from the text just read); its old
+    // copy leaves the count first, so a file's text is counted once.
+    drop(w, abs);
+    if (next) w.store.set(abs, hold(root, w, next));
     emit(root, { schema_version: 1, source: 'sentinel', agent: null, turn: null, sub_agent: null, observed_at: at.wall, mono_ns: at.mono, target: { kind: 'file', path: rel }, says, detail, cause_hint: null }, keep);
     if (lost) gap(root, `the diff of a change to ${rel}: it came back empty from a changed text file, so no diff program ran (NF30)`, at);
+    if (unheld) gap(root, `the diff of a change to ${rel}: the Sentinel held no copy of its text ${textless(prev) ? 'before the change' : 'after it'}, because its text budget was full or the file changed while it was read; the change itself is recorded, with its fingerprints`, at);
+    // WB2: a file the store cannot take on stops the watch, after this change is recorded.
+    if (!prev && next && w.store.size > fileCap(w)) blindRoot(root, w, 'files', fileCap(w));
   }
 
   /** `initial` (SN1, LD294): abs -> state, read off the intake's thread; a file it does not hold is read here. */
@@ -174,11 +272,14 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       }
     };
     const ignore = folderOnly ? [] : ignoreFor(root);
-    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() }, raw: 0 };
+    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() }, raw: 0, bytes: 0, blind: null, textFull: false };
     watched.set(root, w);
     w.walker = createWalker({
       root,
       isIgnored: folderOnly ? (rel) => rel.includes(path.sep) || isDir(rel) : (rel) => isIgnored(rel, ignore),
+      maxDirs: () => folderCap(w), // WB2
+      maxFiles: () => fileCap(w),
+      onBudget: (kind, cap) => blindRoot(root, w, kind, cap),
       onSkipped: (abs) => skippedChange(root, w, abs), // W3
       onPath: (abs) => {
         w.raw += 1; // R3c-1: every path event the walker hands over, for health()
@@ -201,31 +302,59 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       },
       onError: (err) => gap(root, `the Sentinel's watch of part of ${root}: ${err.message}; changes there are not recorded live`),
     });
-    for (const f of w.walker.start()) {
+    const listed = w.walker.start();
+    for (const f of w.blind ? [] : listed) {
       const s = initial && initial.has(f) ? initial.get(f) : snap(f, limit);
-      if (s) w.store.set(f, s);
+      if (s) w.store.set(f, hold(root, w, s)); // WB3
     }
-    for (const name of w.skipNames) skipWatch(root, w, name); // W3
+    if (!w.blind) for (const name of w.skipNames) skipWatch(root, w, name); // W3
   }
 
   /** W3: a change under a skipped folder at the top of root, from root's own watch: counted, and its shallow watch begun. */
   function skippedChange(root, w, abs) {
+    if (w.blind) return;
     const name = path.relative(root, abs).split(path.sep)[0];
     if (!w.skipNames.includes(name)) return; // a skipped name deeper in the tree: not summarised
     bump(w, name);
-    skipWatch(root, w, name);
+    skipWatch(root, w, name, abs === path.join(root, name)); // #14: the folder itself changed (removed, made, renamed): watched anew
   }
+  /** W3: a skipped folder's watches closed and forgotten. */
+  function closeSkips(w, name = null) {
+    for (const x of w.skipWatchers) {
+      if (name !== null && x.name !== name) continue;
+      try {
+        x.fw.close();
+      } catch {
+        /* already gone */
+      }
+    }
+    w.skipWatchers = name === null ? [] : w.skipWatchers.filter((x) => x.name !== name);
+  }
+  const identity = (st) => `${st.dev}:${st.ino}:${st.birthtimeMs}`;
   const bump = (w, name) => w.skipped.set(name, (w.skipped.get(name) || 0) + 1);
 
-  /** W3: one shallow watch on root/name, a folder skipped by design: each change counted; .git's HEAD and refs read. */
-  function skipWatch(root, w, name) {
-    if (w.skipWatchers.some((x) => x.name === name)) return;
+  /**
+   * W3: one shallow watch on root/name, a folder skipped by design: each change counted; .git's HEAD and refs read.
+   * #14 (TODO.md, read from code: Linux ends a watch when its folder is removed): a folder removed and made again
+   * (`rm -rf node_modules`, then an install) is watched again: when root's own watch reports a change to the folder
+   * itself (`anew`), or its watch ended, or the folder there is no longer the one it watched (an inode can be reused at
+   * once, so `anew` does not rest on it), its watch is closed and begun anew on the folder there now.
+   */
+  function skipWatch(root, w, name, anew = false) {
     const dir = path.join(root, name);
+    let st;
     try {
-      if (!fs.statSync(dir).isDirectory()) return;
+      st = fs.statSync(dir);
     } catch {
-      return; // not there yet: root's own watch sees it appear (skippedChange)
+      st = null;
     }
+    const have = w.skipWatchers.filter((x) => x.name === name);
+    if (have.length) {
+      if (!anew && st && st.isDirectory() && have.every((x) => !x.ended) && have[0].id === identity(st)) return; // the same folder, still watched
+      closeSkips(w, name);
+    }
+    if (!st || !st.isDirectory()) return; // not there yet: root's own watch sees it appear (skippedChange)
+    const id = identity(st);
     const add = (d, on) => {
       try {
         const fw = fs.watch(d, { persistent: true }, (ev, f) => {
@@ -233,14 +362,19 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
           bump(w, name);
           on(f ? String(f) : null);
         });
+        const entry = { name, fw, id, ended: false };
         fw.on('error', () => {
+          entry.ended = true; // #14: the next change seen at the top of root watches it again
           try {
             fw.close(); // a folder removed or not readable: its changes are no longer counted
           } catch {
             /* already closed */
           }
         });
-        w.skipWatchers.push({ name, fw });
+        fw.on('close', () => {
+          entry.ended = true;
+        });
+        w.skipWatchers.push(entry);
       } catch {
         /* not watchable: its changes are not counted */
       }
@@ -290,13 +424,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   function close(root, w) {
     flushRoot(root, w); // SG1: a change from the watch's last moment is recorded, never cleared unread
     w.walker.close();
-    for (const { fw } of w.skipWatchers) {
-      try {
-        fw.close();
-      } catch {
-        /* already gone */
-      }
-    }
+    closeSkips(w);
     watched.delete(root);
   }
 
@@ -329,4 +457,4 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary };
 }
 
-module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS };
+module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

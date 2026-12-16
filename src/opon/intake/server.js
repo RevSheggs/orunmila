@@ -47,6 +47,9 @@
  *               stopSettleMs (one Sentinel debounce, 150 ms), so file events
  *               already queued reach the Sentinel and are recorded
  *
+ *   spoolMs   NL1 (step 1.2 of the 2026-12-16 plan): how often the sender's spool is read (spool.js drainSpool), and
+ *             once at start, after the resume: each note of a held session's payload becomes a gap in its log
+ *
  *   onStop(reason)  TE2 (LD283): called for {"op":"stop"}, a stop asked for through `orunmila intake stop`;
  *                   without it the op is refused like any unknown one
  *   resumeAlso      text added to the restart gap's lost text (TE2: a stop no one asked for, kept from the last run)
@@ -67,6 +70,7 @@ const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const peer = require('./peer');
+const { drainSpool } = require('./spool');
 
 const MAX_LINE = 32 * 1024 * 1024;
 const SOCK_MAX = 103; // sun_path is 104 bytes on macOS, 108 on Linux, with its NUL
@@ -110,6 +114,7 @@ function intakePaths(home, platform = process.platform) {
     takeover: path.join(dir, 'intake.lock.takeover'),
     key: path.join(dir, 'install.key'),
     errors: path.join(dir, 'errors.jsonl'),
+    spool: path.join(dir, 'spool'), // NL1: the sender's notes of payloads it could not hand over
     held: path.join(dir, 'held.json'),
     out: path.join(dir, 'intake.out'),
   };
@@ -268,7 +273,7 @@ function alive(pid) {
   return !zombie(pid);
 }
 
-function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxLine = MAX_LINE, httpPort = null, httpRetryMs = 1000, lookups = peer, onStop = null, resumeAlso = null, version = null, stopSettleMs = require('./sentinel').DEBOUNCE_MS }) {
+function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxLine = MAX_LINE, httpPort = null, httpRetryMs = 1000, lookups = peer, onStop = null, resumeAlso = null, version = null, stopSettleMs = require('./sentinel').DEBOUNCE_MS, spoolMs = 2000 }) {
   const p = intakePaths(home);
   let server = null;
   let timer = null;
@@ -466,6 +471,17 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
     if (lockPid(p.lock) === process.pid) fs.rmSync(p.lock, { force: true });
   }
 
+  /** NL1: the sender's notes, read and named (spool.js); a failure here is written down, never a stop of the intake. */
+  let spoolAt = 0;
+  function readNotes() {
+    spoolAt = Date.now();
+    try {
+      drainSpool({ dir: p.spool, held: router.held(), gapIn: (id, words) => router.gap(words, id), error: (words) => router.error(words, null) });
+    } catch (e) {
+      router.error(`the intake could not read its spool (${e.message}); notes of lost hook payloads stay there`, null);
+    }
+  }
+
   // PM2c3 (LD334): `version`, the version of Orunmila this intake runs, when its starter gave one.
   const status = () => ({ intake: 'orunmila', pid: process.pid, started_at: startedAt, held: router.held(), socket: p.sock, http: httpState && { ...httpState }, ...(version ? { version } : {}) });
 
@@ -569,6 +585,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       }
       const also = [squat ? "another process was listening on the intake's socket when it started (its pid is not known), so marks sent before then may have gone to it" : null, resumeAlso].filter(Boolean);
       const resumed = router.resume(also.length ? { also: also.join('; ') } : {});
+      readNotes(); // NL1: payloads lost while no intake ran, named in the sessions just resumed
       const s = net.createServer(onConnection);
       await new Promise((resolve, reject) => {
         s.once('error', reject);
@@ -587,6 +604,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
         } catch (e) {
           router.error(`the intake's poll failed: ${e.message}`, null);
         }
+        if (Date.now() - spoolAt >= spoolMs) readNotes(); // NL1
       }, pollMs);
       if (httpPort !== null) {
         httpState = { port: httpPort, listening: false, squat: false };

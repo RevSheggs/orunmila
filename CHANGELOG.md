@@ -9,6 +9,55 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+A patch release: the intake's Sentinel has a watch budget, and never takes on a folder too broad to watch; a hook
+payload that never reaches the intake is named, never lost in silence.
+
+### Upgrading from 1.2.0
+
+**What changes**
+
+- **The intake's Sentinel no longer watches a session whose folder is too broad** (WB1): the file system's root, your
+  home folder or one above it, the temporary folder itself, a system folder, or the folder Orunmila keeps its records
+  in. Before, it read and held every file under such a folder. Such a session's hooks are still recorded, and its log
+  gets a gap naming the folder and why. Its watch row says the watch held nothing, so its report reads the watcher as
+  down, never as a watcher that saw nothing. Start the agent in a project folder to have both witnesses. A folder inside
+  one of these, such as a project under your home folder or a run under the temporary folder, is watched as before.
+- **The intake's Sentinel has a watch budget** (WB2, WB3). For one folder: 25,000 folders, 250,000 files and 512 MiB
+  of text kept for diffs; for every folder together, twice that.
+  - Past the folders or files figure, that folder is not watched, and a gap says why.
+  - Past the text figure, a change is still recorded, without its diff, and a gap names the diff lost.
+  - `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` and `ORUNMILA_SENTINEL_MAX_TEXT_MB` raise it.
+  - A project of 100,000 files (the start-thread test's, F16) is well inside it.
+- **A session's baseline snapshot takes at most the files figure** (WB6). Past it, none is taken (a part would make
+  the closeout read every file left out as new), a gap says so, and the closeout does not rescan that folder.
+- **`ORUNMILA_SENTINEL_MAX_PENDING` now defaults to 20,000** (WB5). Before, it had no limit. A flood of more changes
+  than that waiting at once is dropped and named in a gap, and the closeout's rescan reads the folder again (test 32).
+- **`orunmila status` says what Orunmila's home takes on disk** (WB7), part by part (session logs, the log guard's
+  copies, per-turn reports, the event log), and warns past `ORUNMILA_DISK_WARN_GB` (10 unless set). It removes nothing,
+  and the warning never changes its exit code.
+
+### Fixed
+
+- **A file over the diff size limit is read in chunks and never held whole** (WB4), by the intake's Sentinel and at
+  hook time. Its fingerprint is the same as before, and its mark still says `too_large`. The standalone Sentinel
+  (`orunmila watch`) has none of WB1 to WB4 yet.
+- **`orunmila retention` removes the log guard's copy of each session it removes** (WB7). Before, a full copy of the
+  session's logs stayed in `~/.orunmila/intake/keep/`. A copy an earlier retention left behind is named, and removed
+  with `--yes`; one whose session the running intake still holds is kept, since it may be all that is left of it.
+- **A folder the intake's Sentinel skips by design, removed and made again (`rm -rf node_modules`, then an install),
+  is watched again**. Its changes are counted again. On Linux a watch ends with its folder, and it was never begun
+  again.
+- **A hook payload that never reaches the intake is named, never lost in silence** (NL1). When no intake runs, or
+  it does not take a line within the sender's 1 s, the sender leaves a note in `~/.orunmila/intake/spool/`: the
+  session, the event, the tool and its call, the time, the size and why. Never the payload, which can hold a file's
+  text. The intake names each note as a gap in that session's log once it holds the session, or in its error log after
+  a day. `orunmila status` counts the notes waiting. At most 1,000 are kept; past that, one marker says more were lost.
+- **The standalone watcher (`orunmila watch`, `watch-fs`) records a change made just before it stops** (NL1). Its stop
+  dropped a change still in its 150 ms wait; now it records it, and a stop by a signal waits 300 ms first.
+- **Replay reads the Sentinel as down where its watch rows say the watch held nothing** (`watchers: 0`, as the schema
+  defines it). Before, an agent's edit there read as one the Sentinel saw nothing of, with an
+  `unconfirmed_by_filesystem` conflict.
+
 ## [1.2.0] — 2026-12-10
 
 A minor release: eight more agents (experimental), Claude Code's other hook events recorded, and Codex, Gemini CLI and

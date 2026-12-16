@@ -72,6 +72,21 @@ it('1.4e (W-D11): on the intake route too, a command the agent ran at a time no 
   assert.deepStrictEqual(lapse.unproven_commands, ['git'], 'a lapse of over twice the heartbeat between rows');
 });
 
+it('WB1 (1.2.1 sweep, G7): watch rows that never held a folder prove nothing: down, never proven, with no agent edit or with one', () => {
+  const { provenVerdict } = require('../src/opon/watch/proof');
+  const blind = [row(0, 'started', { watched_as: 'project', watchers: 0, beat_ms: 60000 }), row(60, 'tick', { watchers: 0 }), row(100, 'exited', { exit_status: 'pass', reason: 'the session ended', watchers: 0 })];
+  const p = watchProof({ header, marks: blind });
+  assert.strictEqual(p.proven, false, p.sentence);
+  assert.strictEqual(p.why, 'held_nothing');
+  assert.ok(p.sentence.startsWith('Watcher: down: every watch row for the project folder says the watch held no folder'), p.sentence);
+  assert.strictEqual(provenVerdict('clean', p), 'unproven', 'a judge\'s clean is never shown for it');
+  const withEdit = watchProof({ header, marks: [...blind, edit(30, 'a.js')] });
+  assert.strictEqual(withEdit.why, 'held_nothing', 'the cause first');
+  assert.deepStrictEqual(withEdit.unproven_edits, ['a.js'], 'and the edit still named');
+  const viaWatch = watchProof({ header, marks: blind }, { route: 'watch' });
+  assert.strictEqual(viaWatch.proven, false, 'the same on the watch route');
+});
+
 it('W1: edits outside the project, or into a folder the Sentinel skips by design, do not decide the proof; a row for another folder proves nothing for the project', () => {
   const marks = [row(0, 'started', { watched_as: 'project', watchers: 3, beat_ms: 60000 }), row(5, 'exited', { exit_status: 'pass', reason: 'x', watchers: 3 }), edit(30, '/elsewhere/n.md', { outside: true }), edit(31, 'dist/x.js'), edit(32, 'node_modules/p/i.js')];
   const p = watchProof({ header, marks });
@@ -165,7 +180,7 @@ it('R3d-3 (F3), W-D7: with no record to read, the trail page\'s Watcher line nam
   const reports = [{ turn_id: 't1', summary: { verified: 1 }, claims: [], subtasks: [], undisclosed_changes: [], untracked_writes: [] }];
   const html = renderSessionHtml('ses_wp', reports, null, { witnesses: null, judge: null, watch: null });
   assert.ok(html.includes('>Unproven</span>'), 'the verdict is unchanged: Unproven (W1)');
-  assert.ok(html.includes('For a proven session, keep <code>orunmila watch</code> running in the project folder while the agent works, or record it through the intake (<code>orunmila install --intake</code>, then <code>orunmila intake start</code>).'), html.slice(html.indexOf('Watcher:'), html.indexOf('Watcher:') + 400));
+  assert.ok(html.includes('For a proven session, keep <code>orunmila watch</code> running in the project folder while the agent works, or record it through the intake (<code>orunmila install --intake</code>, then <code>orunmila intake start</code>) with the agent started in a project folder: the intake does not watch your home folder, the root, the temporary folder or a system folder.'), html.slice(html.indexOf('Watcher:'), html.indexOf('Watcher:') + 400));
 });
 
 runAll('watch-proof');

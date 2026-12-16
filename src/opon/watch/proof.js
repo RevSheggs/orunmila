@@ -15,7 +15,9 @@
  *     proven           true when a row shows the project folder watched and every agent edit inside the project
  *                      (a Glove file change, not in a folder the Sentinel skips by design) and every command the agent
  *                      ran (W-D11; on the intake route too since 1.4e) fell in a watched time
- *     why              null, 'no_rows' (no row for the project folder) or 'edits_outside_watch' (edits or commands)
+ *     why              null, 'no_rows' (no row for the project folder), 'held_nothing' (every row for it says the watch
+ *                      held no folder: one too broad to watch, or past the watch budget; 1.2.1 sweep) or
+ *                      'edits_outside_watch' (edits or commands)
  *     unproven_edits   the paths of those edits at a time no row shows watched, in order
  *     unproven_commands  the first word of each such command, in order
  *     sentence         one plain sentence for the report and the pages
@@ -196,7 +198,9 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
       if (!watchedAt(project.spans, BigInt(m.mono_ns))) unprovenCommands.push(String(m.target.text || '').trim().split(/\s+/)[0] || 'a command');
     }
   }
-  const why = !project ? 'no_rows' : unproven.length || unprovenCommands.length ? 'edits_outside_watch' : null;
+  // 1.2.1 sweep (G7): rows that never held a folder show the watch down, so they prove nothing, edit or none.
+  const heldAny = Boolean(project) && project.spans.some((s) => s.points.some((pt) => pt.holds));
+  const why = !project ? 'no_rows' : !heldAny ? 'held_nothing' : unproven.length || unprovenCommands.length ? 'edits_outside_watch' : null;
   const list = (a) => (a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', '));
   const beats = project ? project.beats : 0;
   const n = (k, one, many) => `${k} agent ${k === 1 ? one : many}`;
@@ -210,6 +214,8 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
       ? "Watcher: unproven: no row in the record shows the Sentinel watching this session's project folder, so a change it did not record cannot be told from a change that did not happen. Keep orunmila watch running in the project folder while the agent works (with ORUNMILA_WATCH_ROWS=0 it writes no rows)."
       : why === 'no_rows'
       ? "Watcher: unproven: no row in this session's log shows the Sentinel watching its project folder, so a change it did not record cannot be told from a change that did not happen (sessions recorded before watch rows, or with ORUNMILA_WATCH_ROWS=0, have none)."
+      : why === 'held_nothing'
+      ? 'Watcher: down: every watch row for the project folder says the watch held no folder (a folder too broad to watch, or one past the watch budget), so a change it did not record cannot be told from a change that did not happen. Start the agent in a project folder to have both witnesses.'
       : why === 'edits_outside_watch'
         ? `Watcher: unproven for ${what}: at ${several ? 'their times' : 'its time'} no row shows the Sentinel watching (${list(whatList)}).`
         : watchRoute

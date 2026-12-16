@@ -938,7 +938,7 @@ function installJudge(on) {
     console.log(`${LENSES.babalawo.name} is off (${file}). No verdict log is written; the record is kept as before.`);
     console.log('Any session can still be judged by hand: orunmila judge --session ID');
   }
-  console.log('It takes effect at the intake\'s next start (orunmila intake stop, then orunmila intake start; a launch agent starts it again by itself).');
+  console.log('It takes effect at the intake\'s next start (orunmila intake stop, then orunmila intake start: a stop you ask for is not started again by itself).');
   if (process.env.ORUNMILA_JUDGE_LIVE === '1' || process.env.ORUNMILA_JUDGE_LIVE === '0') {
     console.log(`Note: ORUNMILA_JUDGE_LIVE=${process.env.ORUNMILA_JUDGE_LIVE} is set in this shell, and an intake started from it follows that instead.`);
   }
@@ -3244,7 +3244,7 @@ async function cmdIntake() {
       process.on(sig, async () => {
         if (stopping) return;
         stopping = true;
-        await server.stop(`stopped by ${sig}, which no one asked for through orunmila intake stop`, { signal: sig });
+        await server.stop(`stopped by ${sig}, not by a stop with this run's token`, { signal: sig });
         fs.writeFileSync(lastStop, JSON.stringify({ signal: sig, at: new Date().toISOString() }) + '\n', { mode: 0o600 });
         ranOut();
         process.exit(1);
@@ -3392,15 +3392,16 @@ async function cmdIntake() {
       console.log(`orunmila intake: the intake (pid ${st.pid}) refused the stop (${why}), and is still running; its record names the refusal`);
     } else if (!gone) console.log(`orunmila intake: pid ${st.pid} did not ${answer ? 'stop within 7 s' : 'answer the stop within 2 s'}`);
     if (!gone && force) {
-      // D12 (c): only when asked; the intake's record names this as a stop by SIGTERM no one asked for through its socket.
-      console.log(`orunmila intake: --force: sending SIGTERM to pid ${st.pid}`);
+      // D12 (c): only when asked; the intake's record names this as a stop by SIGTERM, not one with this run's token, and it
+      // exits 1, so under the launch agent launchd starts it again (KeepAlive after a failed exit, launch-agent.js).
+      console.log(`orunmila intake: --force: sending SIGTERM to pid ${st.pid} (it then exits 1: under a launch agent, launchd starts it again)`);
       try {
         process.kill(st.pid, 'SIGTERM');
       } catch (e) {
         console.log(`orunmila intake: SIGTERM could not be sent (${e.code || e.message})`);
       }
       gone = await stopped(5000);
-    } else if (!gone) console.log('orunmila intake: nothing more was sent. orunmila intake stop --force sends it SIGTERM, which its record names as a stop no one asked for through this command');
+    } else if (!gone) console.log('orunmila intake: nothing more was sent. orunmila intake stop --force sends it SIGTERM, which its record names as a stop by a signal, not one with this run\'s token');
     if (gone) console.log(`orunmila intake: stopped (pid ${st.pid})`);
     else if (force) console.log(`orunmila intake: pid ${st.pid} did not stop`);
     // SEC1 (LD415): a stop over the socket is in the record of every session held at the stop, and the next start names it.
@@ -3823,9 +3824,15 @@ The Closeout Gate — read and tune what it enforces
 Both lenses
   orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each
                                                   variable the hooks' starter did not use from a project's .claude settings;
+                                                  hook payloads that never reached the intake, noted in the spool;
                                                   what Orunmila's home takes on disk, part by part, with a warning past
                                                   ORUNMILA_DISK_WARN_GB (10 unless set): it removes nothing; on Linux,
-                                                  that nothing starts the intake again by itself
+                                                  that nothing starts the intake again by itself. Exits 1 when a hook here
+                                                  records nothing: a hook script that is not there, hooks that record to
+                                                  another Orunmila home, a setting that switches hooks off, a sandbox or an
+                                                  allowedHttpHookUrls list that drops the intake's HTTP hooks, or Claude
+                                                  Code sessions here that stopped reaching Orunmila; and when a held
+                                                  session's log was removed while the intake held it
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
   orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole (the log guard's copy
@@ -3863,7 +3870,7 @@ Both lenses
                                                   Sentinel watching), the share of the agent's edits inside the watched
                                                   folders both witnesses recorded, each finding naming both witnesses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
-                                                  (a convenience, not evidence: orunmila verify proves the record)
+                                                  (a convenience, not evidence: orunmila verify checks the record)
 
 Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every lens, law, switch and limit) · known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md
 `;

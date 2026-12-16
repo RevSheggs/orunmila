@@ -621,7 +621,7 @@ it(
     router.refusedStop('bad_token');
     for (const id of ['ses_a', 'ses_b']) {
       const m = refusedIn(id)[1];
-      assert.deepStrictEqual(m.detail, { what: 'intake_stop', asked: 'socket', refused: 'bad_token', reason: '1000 more stop requests without the token were refused since the last such mark' }, id);
+      assert.deepStrictEqual(m.detail, { what: 'intake_stop', asked: 'socket', refused: 'bad_token', reason: "1000 more stop requests without this run's token were refused since the last such mark" }, id);
       assert.deepStrictEqual(markSchema(m), [], id);
     }
     assert.strictEqual(errs()[1].reason, "a stop of the intake was asked over its socket without this run's stop token, and refused: the intake runs on (1000 more refused since the last such line)");

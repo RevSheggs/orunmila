@@ -109,7 +109,7 @@ removed. The package itself stays where the route put it. To move to a newer
 version, run `orunmila update` (or install the newer package and run
 `orunmila install` again: the hooks stay, and run the new copy). `orunmila
 update` does not replace the starter itself: a change to it (such as 1.2.0's
-cap on the refused-variable note) arrives with the next `orunmila install`.
+cap on the refused-variable note, or 1.2.1's home checks, #13) arrives with the next `orunmila install`.
 `orunmila install` also turns on a check once a day that does this by itself, unless you
 have already chosen (`orunmila install --without-updates` turns it off,
 `--with-updates` back on). `orunmila install --registry URL` names the registry
@@ -876,9 +876,9 @@ Windows, so it survives restarts and logins; the three in SECURITY.md too).
 | `ORUNMILA_RUNNER_CLAIMS` | Reads a claim that quotes its test run's own count as a test claim, for the Closeout Gate and the judge: "`npm test` passed (`1 test passed`)" or "Ran `npm test`: **1 test passed**", where today the quoted count is read as a phrase being discussed and the claim is missed. Only a quoted count of passes with no failure in it, and not one after a word reporting someone else's (says, reports, per, printed). Set it where the agent runs for the gate, and where the intake starts for the judge. |
 | `ORUNMILA_UPDATES` | Checks the npm registry for a newer Orunmila at most once a day, from the intake or, where none runs, from a hook, in the background, and switches to it once it is checked and no session is being recorded (`orunmila update` does the same by hand at any time). **On once `orunmila install` has run:** it sets the same switch in Orunmila's home unless you have set it already; `orunmila install --without-updates` turns it off, `--with-updates` on, and `=0` here wins over both. The request sends only the package's name. The check asks npm's public registry, or the one `orunmila install --registry URL` named, and never one the environment names (`ORUNMILA_REGISTRY`, `npm_config_registry`): those reach every hook from a project's `.claude/settings.json`, and `orunmila update` by hand alone reads them. Its answer, in `~/.orunmila/runtime/last-update`, names the registry it asked. |
 | `ORUNMILA_PEER_BUSY` | **On by default; `=0` turns it off.** Notes in each session's record when another session in the same folder is working: from its prompt to the end of its turn, and for the rest of its session once it leaves work running in the background. A change made while this session's command runs and every other session is idle is then credited to that command (at medium confidence), not left unexplained. While another session is working, only a direct cause credits a change, as always. |
-| `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (20,000 unless set; before 1.2.1, no limit). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; the closeout's full rescan reads the folder again and finds what changed. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
+| `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (20,000 unless set; before 1.2.1, no limit). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; where the live path is on (`ORUNMILA_OPON_LIVE`, above), the closeout's full rescan reads the folder again and finds what changed, and with it off nothing does. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
 | `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` | Numbers: the Sentinel's watch budget for one folder, 25,000 folders and 250,000 files unless set (every folder watched together may use twice that). A folder past either, at its start or later, is not watched: the Sentinel holds none of its files, one gap in each session's record names the budget, and the watch's own row says at once that it holds nothing, so an agent's edit there reads the Sentinel as down, never as a watcher that saw nothing. The baseline snapshot takes at most the files figure: past it none is taken, a gap says so, and the closeout does not rescan that folder. |
-| `ORUNMILA_SENTINEL_MAX_TEXT_MB` | A number: the most text, in MiB, the Sentinel keeps for one folder's diffs, 512 unless set (twice that for every folder together). Past it a change is still recorded, with its fingerprints, but without its diff, and a gap names each diff lost. A file over the diff size limit is never held: it is read in chunks, by the Sentinel and at hook time, and its mark says `too_large`. |
+| `ORUNMILA_SENTINEL_MAX_TEXT_MB` | A number: the most text, in MiB, the Sentinel keeps for one folder's diffs, 512 unless set (twice that for every folder together). Past it a change is still recorded, with its fingerprints, but without its diff, and a gap names each diff lost. A file over the diff size limit is never held: it is read in chunks, by the Sentinel and by the intake when it takes a hook's mark, and its mark says `too_large` (the Stain Map's own hooks still read a file whole to diff it). |
 | `ORUNMILA_COMMAND_FACTS` | **On by default; `=0` turns it off.** Reads two facts from each command's own text onto its mark: every host the command line names (a URL's host, and a `user@host` given to ssh, scp, sftp, rsync or git), and that a step of it starts with `sudo`, `doas`, `su`, `pkexec`, `runas` or `gsudo`, or runs PowerShell's `Start-Process` with `-Verb RunAs`. It also reads a test runner's own pass, fail and skip counts from a test run's output (node:test, jest, vitest, mocha, pytest, go, cargo), so "all tests pass" beside a skipped test shows. Around an install command (npm, yarn, pnpm or bun installing, adding, updating or removing), the intake reads npm's lock file (`npm-shrinkwrap.json`, else `package-lock.json`) at the project's root before and after it, and names the packages it gained, changed and lost, each with its version and whether it runs an install script; another manager's lock file is named as not read. Where the closeout runs (`ORUNMILA_OPON_LIVE=1`), a tripwire fingerprints the files outside the watched folders that run code as you (shell start-up files, git and ssh config, ssh's `authorized_keys`, `~/.npmrc`, the agents' own user hook settings, and the start-up folders: macOS's LaunchAgents, Linux's systemd user units and autostart, Windows's Startup folder and PowerShell profiles) at session start and again at the closeout, and names each one that changed, by path only. The closeout also checks the record against the agent's own transcript: every tool call it shows since the session started is looked for by its call id, and each with no mark is named. The session report then names the commands that asked for administrator rights, the hosts the commands named, each test run's counts, each install's packages and each outside file that changed, and the calls with no mark, as plain lines, never a verdict. Testimony from the command line: a command can reach a host it never names, and what a `sudo` command did with its rights is outside what Orunmila sees; a count is what the runner printed, not proof of which tests exist; a package list is what the lock file says, not what is under `node_modules/`; the tripwire reads its files twice, so a change put back in between is not seen, and it does not say who made a change; the transcript is the agent's testimony too, so a call it leaves out is not seen. |
 | `ORUNMILA_WATCH_ROWS` | **On by default; `=0` turns it off.** Writes the Sentinel's own rows in each session's log: when it starts watching each folder (`started`, with how it was chosen: the project, an extra folder, a followed one or the agent's memory folder), a heartbeat each minute, and when it stops. A session with no such row, or an agent edit at a time no row shows the project watched, reads **Unproven**, never Clean. `orunmila watch` and `watch-fs` read the same variable for the rows they write to the event log. |
 | `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project (compared without case where the file system ignores case). `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
@@ -901,9 +901,10 @@ open session's record says a stop was asked and refused (at most once a minute,
 with a count of the refusals between). Anything running as you can read the
 token, the agent included: it makes a stop deliberate, not impossible. The
 command exits 1 when the intake refuses or does not answer within 2 s, and sends
-nothing more; `--force` then sends SIGTERM. A stop signal that comes without
-that ask (`kill`, `--force`, a logout or shutdown) is recorded in every open
-session as one no one asked for, and the intake exits 1, so whatever keeps it
+nothing more; `--force` then sends SIGTERM. It exits 1 too when the intake took
+the stop but has not stopped within 7 s. A stop by a signal (`kill`, `--force`,
+a logout or shutdown) is recorded in every open session as a stop by a signal,
+not one with the token, and the intake exits 1, so whatever keeps it
 running starts it again: the launch agent on macOS (`orunmila intake agent
 install`), the Startup-folder script on Windows. On Linux nothing does: run
 `orunmila intake keep` to keep it running (`orunmila status` says so). A stop no handler can see (`kill -9`, or
@@ -936,7 +937,8 @@ the intake could not name (the lookup timed out, failed, or found no lookup
 tool or no connection) is the session's own, marked unverified with why; the
 report counts those rows. Such a row is no proof the agent sent it: a program
 that closes its connection before the lookup is not named either, and no rule of
-the judge weighs these rows. One seen to come from outside 127.0.0.1 is tampered.
+the judge weighs these rows. On a pinned session, one seen to come from outside
+127.0.0.1 is tampered; before the pin it is unverified too.
 A session's end sent by the command hook while its pinned process still runs
 is written but held: the session is recorded until that process is gone or
 posts for another session (as after `/clear` or `/resume`), and its own next
@@ -972,8 +974,9 @@ file system's root (your own `~/.claude/settings.json` too, when the project is
 under your home folder), and a settings file it cannot read as JSON counts as
 setting them.
 
-Every hook gets the home its starter sits in, whatever `ORUNMILA_HOME` says, so
-a shell that sets another home reads another record, and an intake started from
+Every hook gets the home its starter sits in, whatever `ORUNMILA_HOME` says
+(unless `ORUNMILA_LAWS_LOCK=0` is set outside a project's settings: the hook then
+takes the home it is given), so a shell that sets another home reads another record, and an intake started from
 it never gets what the hooks send by command (a session's start and end, a
 failed tool call). It may take what Claude Code's HTTP hooks send (prompts, tool
 calls, turn ends): they go to the intake's one port, whatever the home, so a
@@ -1074,7 +1077,8 @@ settings file was written. If any, it names the latest in yellow and exits 1:
 their hooks never reached the intake, and Orunmila cannot tell why. A session
 started in a parent folder or a subfolder is kept under another folder's name,
 and is not counted there; the date of the last record is what shows it.
-Checked against how Claude Code 2.1.341 names those folders, on macOS.
+Checked against how Claude Code 2.1.341 names those folders, on macOS; not run
+on Linux or Windows.
 
 Under Claude Code's sandbox (`sandbox.enabled`), Claude Code drops an HTTP
 hook to a host its `sandbox.network.allowedDomains` does not list, with
@@ -1092,14 +1096,16 @@ Orunmila does not read (`localhost`, or one with `*`), it says the sandbox may
 drop them. And a session that ends with no prompt recorded, while Claude Code's
 transcript shows the agent replying, gets a gap at its end; one whose end never
 reaches the intake gets none. Not read: macOS's managed preferences, Windows'
-registry policy, and `--settings`. Native Windows has no Bash sandbox.
+registry policy, and `--settings`. Native Windows has no Bash sandbox (Claude
+Code's documentation; not run on Windows).
 
 Claude Code's `allowedHttpHookUrls` works the same way: where a list is set
 in any settings file and none of its patterns matches the intake's URL,
 Claude Code drops the HTTP hooks with nothing said. `orunmila install
 --intake` then sends every event by the command sender; to keep HTTP, add
 `"http://127.0.0.1:47390/hook"` to the list. A pattern's `*` is any run of
-characters, and the whole URL must match (checked with Claude Code 2.1.341).
+characters, and the whole URL must match (checked with Claude Code 2.1.341, on
+macOS). `orunmila status` names HTTP hooks the list drops, and exits 1.
 
 Some settings switch Orunmila's hooks off altogether: Claude Code's
 `disableAllHooks`, its `allowManagedHooksOnly` in your organisation's managed
@@ -1447,6 +1453,17 @@ judges AI here.
   command output is kept in local
   sidecars (`~/.orunmila/output/`), uncapped by design so the trail is complete;
   nothing leaves the machine.
+- The intake's session logs (`~/.orunmila/sessions/`) are never removed by
+  themselves either. `orunmila retention --keep-days N` (or
+  `ORUNMILA_RETENTION_DAYS=N`) lists the session logs whose last record is older
+  than N days, and with `--yes` removes each whole, with the log guard's copy in
+  `~/.orunmila/intake/keep/`, each removal written first to
+  `~/.orunmila/retention.jsonl`; a session the running intake holds is never
+  removed. It exits 1 while a removal is due and `--yes` was not given, or when
+  one was refused. `orunmila status` says what Orunmila's home takes on disk,
+  part by part (session logs, the log guard's copies, per-turn reports, the
+  event log), and warns past `ORUNMILA_DISK_WARN_GB` (10 unless set). It removes
+  nothing, and the warning never changes its exit code.
 
 ## Sharing a report (privacy)
 

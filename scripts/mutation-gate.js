@@ -2711,7 +2711,7 @@ const MUTANTS = [
     from: ', resumeAlso].filter(Boolean);', to: '].filter(Boolean);',
     fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
   { id: 'TE2-7 verify does not name the stop', file: 'src/verify/session.js', test: 'test/intake-stop.js',
-    from: "      tampers.push(`the intake was stopped by ${d.signal}, which no one asked for (${where('raw log', part, line)})`); // TE2 (LD283)\n", to: '',
+    from: "      tampers.push(`the intake was stopped by ${d.signal}, not by a stop with its token (${where('raw log', part, line)})`); // TE2 (LD283); 1.2.1 sweep: --force sends one\n", to: '',
     fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
   { id: 'TE2-8 the kept stop is named at every start', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
     from: "    fs.rmSync(lastStop, { force: true }); // named once, in this start's gaps\n", to: '',
@@ -10147,6 +10147,25 @@ MUTANTS.push(
   {"id":"FB-F6-3 status says the sandbox drops the hooks as a fact again","file":"bin/orunmila.js","test":"test/install-events.js","from":"${unread.length ? 'may drop' : 'drops'}","to":"drops","fails":["item 2 (status)"]},
   {"id":"FB-F3-1 watch-fs no longer says it has no budget","file":"bin/orunmila.js","test":"test/watch-standalone.js","from":"Ctrl-C to stop.`);\n  console.log(STANDALONE_LIMIT);","to":"Ctrl-C to stop.`);","fails":["F3 (Fable's 1.2.1 check)"]},
   {"id":"FB-F3-2 watch no longer says it has no budget","file":"bin/orunmila.js","test":"test/watch-standalone.js","from":"  console.log(STANDALONE_LIMIT); // F3","to":"  // F3","fails":["F3 (Fable's 1.2.1 check)"]},
+);
+
+// The 1.2.1 grid sweep's fixes (LD536, 2026-12-16): X1 and X2 (code, each with its test beside its code), and the words
+// GS121 holds (X3-X7, W1). GS121-5 (a user project named in shipped source) was watched red; a fault for it would
+// put that name in this file, so none is planted.
+MUTANTS.push(
+  {"id":"GX-1 rows that never held a folder prove the watch again","file":"src/opon/watch/proof.js","test":"test/watch-proof.js","from":" : !heldAny ? 'held_nothing' : unproven.length","to":" : unproven.length","fails":["WB1 (1.2.1 sweep, G7)"]},
+  {"id":"GX-2 trail --marks forgets the rows that held no folder","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":"blind.some((b) => b.from <= t && (b.to === null || b.to >= t)) || ","to":"","fails":["1.2.1 sweep (G3)"]},
+  {"id":"GX-3 trail --marks forgets the gaps","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":" || gaps.some((g) => g.from <= t && g.to >= t)","to":"","fails":["1.2.1 sweep (G3)"]},
+  {"id":"GX-4 trail --marks forgets the folders skipped by design","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":"if (isIgnored(rel, exclusions) && ","to":"if (false && isIgnored(rel, exclusions) && ","fails":["1.2.1 sweep (G3)"]},
+  {"id":"GX-5 trail --marks calls a followed folder out of scope","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":" && !(root !== null && t !== null && inFollowed(root + '/' + fwd(rel), t))) return","to":") return","fails":["1.2.1 sweep (G3)"]},
+  {"id":"GX-6 trail --marks reads no Sentinel state at all","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":"witnessesFor(turn.trail, sentinelAt, monoOf);","to":"witnessesFor(turn.trail);","fails":["1.2.1 sweep (G3)"]},
+  {"id":"GW-1 the signal stop says no one asked again","file":"src/opon/intake/prior-end.js","test":"test/grid-sweep-121.js","from":", not by a stop with its token: \\`orunmila intake stop --force\\`","to":", which no one asked for: \\`orunmila intake stop --force\\`","fails":["GS121-1"]},
+  {"id":"GW-2 R26 forgets the refused stop","file":"src/babalawo/rules/index.js","test":"test/grid-sweep-121.js","from":", or a stop without this run's token was refused and the intake ran on","to":"","fails":["GS121-2"]},
+  {"id":"GW-3 status --help leaves out when it exits 1","file":"bin/orunmila.js","test":"test/grid-sweep-121.js","from":"Exits 1 when a hook here","to":"Exits 1 when a hook","fails":["GS121-3"]},
+  {"id":"GW-4 the judge switch says a launch agent restarts an asked-for stop","file":"bin/orunmila.js","test":"test/grid-sweep-121.js","from":"orunmila intake start: a stop you ask for is not started again by itself)","to":"orunmila intake start; a launch agent starts it again by itself)","fails":["GS121-3"]},
+  {"id":"GW-5 the Glossary drops the refused stop","file":"src/render/trail-visual.js","test":"test/grid-sweep-121.js","from":"['Refused stop',","to":"['Stop',","fails":["GS121-4"]},
+  {"id":"GW-6 the route to a proven session forgets the project folder","file":"src/render/html.js","test":"test/grid-sweep-121.js","from":"then orunmila intake start) with the agent started in a project folder","to":"then orunmila intake start)","fails":["GS121-4"]},
+  {"id":"GW-7 1.2.1's upgrade steps skip install again","file":"CHANGELOG.md","test":"test/grid-sweep-121.js","from":"run `orunmila install` again in each project","to":"restart the intake in each project","fails":["GS121-6"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

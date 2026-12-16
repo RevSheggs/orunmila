@@ -725,7 +725,7 @@
           "items": { "description": "One message from the law loader.", "$comment": "NF6; LD146", "type": "string", "minLength": 1 }
         },
         "reason": {
-          "description": "Why a check was skipped, for example: could not confirm the current turn. On the session's end, the reason the agent gave; on the intake's closing note, why it stopped.",
+          "description": "Why a check was skipped, for example: could not confirm the current turn. On the session's end, the reason the agent gave; on the intake's closing note, why it stopped; on the mark of a refused stop (`refused`), how many stop requests without this run's token were refused since the last such mark.",
           "$comment": "brief v3 lines 242, 575; agent's choice of name, LD36; the session end's and the closing note's use, LD55 and LD56",
           "type": "string"
         },
@@ -767,7 +767,7 @@
           "enum": ["no_token", "bad_token"]
         },
         "channel": {
-          "description": "Glove marks: how the mark reached intake. `http` for HTTP hooks, whose sender intake pins to the session's process at first contact; `command` for a command hook, which the agent can forge: it runs as the agent's own account (a separate account for Orunmila is not part of the free version). Of Glove marks, only the pinning mark carries `sender_pid`: `http` alone does not mean the mark has one.",
+          "description": "Glove marks: how the mark reached intake. `http` for HTTP hooks, whose sender intake pins to the session's process at first contact, and pins again to a new sender running the agent's own program once the pinned process is gone (a resumed session; `pinned_pid` then names the old one); `command` for a command hook, which the agent can forge: it runs as the agent's own account (a separate account for Orunmila is not part of the free version). Of Glove marks, only the pinning mark carries `sender_pid`: `http` alone does not mean the mark has one.",
           "$comment": "brief v4 line 247 (decision I-3, 2026-11-16)",
           "enum": ["http", "command"]
         },

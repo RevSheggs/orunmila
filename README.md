@@ -198,8 +198,9 @@ It narrows where you need to look; it does not replace the look. The edges to kn
 - The Glove is the agent's own tools reporting on themselves. The Sentinel sees that bytes changed, never who changed
   them, and nothing outside the folders it watches (folders outside the project only if you choose them:
   `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). The intake's Sentinel does not
-  watch your home folder, the root or a folder too large to watch: start the agent in a project folder. A session whose
-  record does not show the Sentinel watching reads Unproven, never Clean. The event log `orunmila watch` writes its rows
+  watch your home folder or one above it, the root, the temporary folder itself, a system folder, Orunmila's own folder
+  or a folder past its watch budget: start the agent in a project folder. A session whose record does not show the
+  Sentinel watching reads Unproven, never Clean. The event log `orunmila watch` writes its rows
   to keeps no chain: anything running as you can add a row there. The intake's record is chained.
 - With two agent sessions in one folder, the standalone Sentinel cannot tell their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.

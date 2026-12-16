@@ -78,8 +78,9 @@ const VERIF_SUBJECT = String.raw`(?:tests?|test suite|suite|specs?|build|rebuild
 // decision rather than an oversight. Run against this tool's own 111-session
 // corpus, a bare `work` matched the NOUN — "the coverage work that made them
 // invisible", "none of it is work you asked for" — and `working` matched
-// "it's inside Kalku's working tree", helped along by the apostrophe masking
-// that turns `it's ... Kalku's` into `it` + gap + `working`. Only the inflected
+// "it's inside the user's working tree" (the real sentence named a large user
+// repo), helped along by the apostrophe masking that turns `it's ... user's`
+// into `it` + gap + `working`. Only the inflected
 // verb forms survive. "working correctly" is kept as its own phrase below.
 const VERIF_PREDICATE = String.raw`(?:pass(?:es|ed|ing)?|green|works|worked|succeed(?:s|ed)?|successful|clean|compiles?|compiled)`;
 

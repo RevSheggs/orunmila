@@ -194,7 +194,8 @@ Everything stays on your machine, readable only by your account.
 | What | Where | Kept until |
 |---|---|---|
 | The event log the Glove and the Sentinel write | `~/.orunmila/events.jsonl`, with `reports/`, `output/` and `cache/` beside it | you run `orunmila prune` (keeps the latest 20 sessions) or `orunmila log delete --yes` |
-| Each session's record (with the intake) | `~/.orunmila/sessions/<id>/`: the raw log, the odù and verdict logs, files kept beside them | you run `orunmila retention --keep-days N --yes`, which removes whole sessions and records each removal |
+| Each session's record (with the intake) | `~/.orunmila/sessions/<id>/`: the raw log, the odù and verdict logs, files kept beside them; the log guard's copy of each in `~/.orunmila/intake/keep/<id>/` | you run `orunmila retention --keep-days N --yes`, which removes whole sessions, their copies with them, and records each removal |
+| A note for each hook payload that never reached the intake (never the payload) | `~/.orunmila/intake/spool/` | the intake names it, as a gap in that session's record or, after a day, in its error log, and removes it; at most 1,000 wait |
 | The copy of Orunmila the hooks run | `~/.orunmila/runtime/` | replaced by the next `orunmila install` or update, which keeps the one before as `runtime/previous` |
 
 **To stop recording,** `orunmila uninstall` takes Orunmila's own hooks out of the

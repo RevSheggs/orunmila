@@ -468,7 +468,8 @@ it("F1-F3, F6 (Fable's 1.2.1 check): the docs say another home's intake may take
   for (const [f, t] of [['GUIDE', guide], ['CHANGELOG', unreleased], ['SECURITY', sec]]) assert.deepStrictEqual(missing(t, ['is no proof the agent sent it', 'closes its connection before the lookup']), [], f);
   // F3: the standalone Sentinel's limits.
   assert.deepStrictEqual(missing(readme, ['`orunmila watch` runs the Sentinel while you work.', 'It has no watch budget yet.', '[from 1.2.0](CHANGELOG.md#upgrading-from-120)']), [], 'README');
-  assert.deepStrictEqual(missing(unreleased, ['(`orunmila watch`, `watch-fs`) has none of WB1 to WB4 yet, and says so at its start']), [], 'CHANGELOG');
+  // 1.2.1 sweep (G1): its start line says it has no budget and refuses no folder (WB1-WB3), not WB4, so it says that.
+  assert.deepStrictEqual(missing(unreleased, ['(`orunmila watch`, `watch-fs`) has none of WB1 to WB4 yet; at its start it says it has no budget and refuses no folder']), [], 'CHANGELOG');
   // F6: the limits not said where the user meets them.
   assert.deepStrictEqual(missing(guide, ['one whose end never reaches the intake gets none', 'it says the sandbox may drop them', 'are not read, so a switch set there is not named', 'a later agent edit in a folder left unwatched reads as one it saw nothing of']), [], 'GUIDE');
   assert.deepStrictEqual(missing(unreleased, ['whose end never reaches the intake', 'it says the sandbox may drop them', 'are not read, so a switch set there is not named', 'a later edit in a folder left unwatched reads as one it saw nothing of', 'on Linux nothing does']), [], 'CHANGELOG');

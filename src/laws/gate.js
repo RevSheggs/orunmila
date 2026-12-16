@@ -44,7 +44,7 @@
  *
  * An earlier version of this note quoted "18% of claimed turns" and "8 firings
  * in 1,174 turns, every one genuine", measured over a different corpus (194
- * sessions, from the kalku root). Those figures are no longer quoted. The
+ * sessions, from a large user repo's root). Those figures are no longer quoted. The
  * corpora differ, so the new numbers do not refute the old ones directly — but
  * the old PRECISION claim cannot stand in any case, because until 2026-10-28
  * the receipt side of this very law was broken (P0-5): buildReceipts accepted

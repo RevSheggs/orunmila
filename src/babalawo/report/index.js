@@ -57,6 +57,9 @@ function span(from, to) {
  * What each witness recorded, or that it recorded nothing; never a guess why (lines 197, 690). BW1e (Fable's final
  * review of the 1.2.1 fix round, F4): a Sentinel's own gap (sentinelGap) is in the Sentinel's record, so its half says
  * so, never "the Sentinel had nothing to see" beside the rule's words that the Sentinel's record is missing it.
+ * N5b (Fable's cold check of round 3, LD545): `ownGap` 'intake_down' is the intake's downtime, and the intake's Sentinel,
+ * which runs inside the intake, was down with it: never "had nothing to see". The hooks' route's Sentinel (watch-fs) is
+ * another process; this line is about the intake's record, so it names the intake's Sentinel only.
  */
 function witnessWords(ws, bySeq, ownGap = false) {
   const g = ws.glove || {};
@@ -70,25 +73,35 @@ function witnessWords(ws, bySeq, ownGap = false) {
         : g.status === 'out_of_scope'
           ? `The Glove had nothing to record (${SCOPE[g.scope] || g.scope})`
           : 'The Glove recorded nothing';
-  const sentinel = ownGap
-    ? "the gap is the Sentinel's own"
-    : s.status === 'saw'
-      ? `the Sentinel recorded it ${s.says.join(', then ')}`
-      : s.status === 'saw_nothing'
-        ? 'the Sentinel recorded no change while it was watching'
-        : s.status === 'down'
-          ? 'the Sentinel was down'
-          : s.scope === 'excluded'
-            ? 'the Sentinel skips this folder by design (it does not look inside it)' // W3 (fix round 3): never "saw nothing"
-            : `the Sentinel had nothing to see (${SCOPE[s.scope] || s.scope})`;
+  const sentinel =
+    ownGap === 'intake_down'
+      ? "the intake's Sentinel was down with it" // N5b: it runs inside the intake
+      : ownGap
+        ? "the gap is the Sentinel's own"
+        : s.status === 'saw'
+          ? `the Sentinel recorded it ${s.says.join(', then ')}`
+          : s.status === 'saw_nothing'
+            ? 'the Sentinel recorded no change while it was watching'
+            : s.status === 'down'
+              ? 'the Sentinel was down'
+              : s.scope === 'excluded'
+                ? 'the Sentinel skips this folder by design (it does not look inside it)' // W3 (fix round 3): never "saw nothing"
+                : `the Sentinel had nothing to see (${SCOPE[s.scope] || s.scope})`;
   return `${glove}; ${sentinel}.`;
 }
 
-/** BW1e (F4): an R9 finding on a gap the Sentinel's own record holds (it names the watched folder), never the intake's downtime. */
+/** N5a: a recorded text without its own last full stop, as the sentence that quotes it adds one. */
+const unstop = (s) => String(s).replace(/\.\s*$/, '');
+
+/**
+ * BW1e (F4): an R9 finding on a gap the Sentinel's own record holds (it names the watched folder): true. N5b: the
+ * intake's downtime (its gap names when it went down and came back): 'intake_down'. Anything else: false.
+ */
 function sentinelGap(v, o, bySeq) {
   if (v.rule !== 'R9') return false;
   const d = ((o.mark_seqs || []).map((n) => bySeq.get(n)).find((m) => m) || {}).detail || {};
-  return !(d.since && d.until) && Boolean(d.root && d.lost);
+  if (d.since && d.until) return 'intake_down';
+  return Boolean(d.root && d.lost);
 }
 
 /** The finding's own words, by the rule that decided it. */
@@ -151,8 +164,8 @@ function ruleWords(v, o, bySeq) {
       // BW1d (the 1.2.1 delta sweep, D7): a gap that names the watched folder (the Sentinel's: a folder its watch missed,
       // its budget, its watch failing, a folder too broad to watch, the baseline snapshot) is missing from the Sentinel's
       // record; it was read as "process lost events".
-      if (d.root && d.lost) return `The Sentinel's record is missing ${d.lost}`;
-      return `${mark.source || 'A source'} lost events${d.lost ? `: ${d.lost}` : ''}`;
+      if (d.root && d.lost) return `The Sentinel's record is missing ${unstop(d.lost)}`;
+      return `${mark.source || 'A source'} lost events${d.lost ? `: ${unstop(d.lost)}` : ''}`;
     case 'R10':
       return `${t} changed while sessions overlapped (${(conflict('concurrent_sessions').sessions || []).join(', ')}); it cannot be pinned to one of them`;
     case 'R11':

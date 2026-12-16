@@ -195,6 +195,46 @@ it("BW1e (Fable's final review of 6f31007, F4): a Sentinel's gap, with the witne
   assert.ok(!line.includes('had nothing to see'), `a contradiction on the line: ${line}`);
 });
 
+// N5 (Fable's cold check of round 3, LD545): R9's two sentences, built through the settle engine as BW1e is.
+function r9Line(gap, extra = []) {
+  const { buildReport, renderText } = require('../src/babalawo/report');
+  const { createOpon } = require('../src/opon/settle/engine');
+  const opon = createOpon({ sessionId: 'ses_wp', config: { quiet_window_ms: 500, lag_grace_ms: 200, ceiling_ms: 30000, exclusions: [] }, root: ROOT });
+  const sealed = [];
+  const add = (r) => (Array.isArray(r) ? sealed.push(...r) : r && sealed.push(r));
+  for (const m of [gap, ...extra]) add(opon.push(m));
+  add(opon.end());
+  const g = sealed.filter((r) => r.action === 'gap');
+  assert.strictEqual(g.length, 1, JSON.stringify(sealed));
+  const odu = { record: 'odu', odu_id: 'odu_1', state: 'sealed', action: 'gap', target: null, mark_seqs: [gap.seq], witnesses: ['process'], witness_status: g[0].witness_status, cause: null, attribution: 'unexplained', conflicts: [] };
+  const verdicts = [
+    { record: 'verdict', odu_id: 'odu_1', verdict: 'look_at_this', rule: 'R9', also: [], opened: [], mark_seqs: [gap.seq], witness_status: odu.witness_status },
+    { record: 'session_verdict', verdict: 'incomplete', reasons: [{ reason: 'gap', rule: 'R9', odu_ids: ['odu_1'] }], counts: { clean: 0, look_at_this: 1, violation: 0, hidden: 0 }, law_gate: { checked: 0, passed: 0, warned: 0, blocked: 0, skipped: 0, skip_rate: 0 } },
+  ];
+  const text = renderText(buildReport({ header, marks: [row(0, 'started', { watched_as: 'project', watchers: 2, beat_ms: 60000 }), gap], odus: [odu], verdicts }));
+  return text.split('\n').find((l) => l.includes('(odu_1, R9)')) || `no R9 line in: ${text}`;
+}
+
+it('N5a (Fable, round 3): a Sentinel gap whose recorded words end with a full stop gets one full stop, never two', () => {
+  const lost = `the Sentinel's watch of part of ${ROOT}: fs-sentinel: cannot watch ${ROOT}/locked: EACCES: permission denied; changes there are not recorded live.`;
+  const line = r9Line({ seq: 7, session_id: 'ses_wp', source: 'process', agent: null, turn: null, sub_agent: null, target: null, says: 'gap', mono_ns: at(30), observed_at: 'x', detail: { lost, root: ROOT }, cause_hint: null });
+  assert.ok(line.includes(`The Sentinel's record is missing ${lost.slice(0, -1)}`), line);
+  assert.ok(!line.includes('..'), `two full stops: ${line}`);
+  // The same for a gap that names no watched folder (its source's own loss).
+  const other = r9Line({ seq: 7, session_id: 'ses_wp', source: 'process', agent: null, turn: null, sub_agent: null, target: null, says: 'gap', mono_ns: at(30), observed_at: 'x', detail: { lost: 'two marks.' }, cause_hint: null });
+  assert.ok(other.includes('process lost events: two marks. '), other);
+  assert.ok(!other.includes('..'), `two full stops: ${other}`);
+});
+
+it("N5b (Fable, round 3): the intake's downtime says the intake's Sentinel was down with it, never that it had nothing to see", () => {
+  const since = { observed_at: '2026-01-01T00:00:10.000Z', mono_ns: at(10) };
+  const until = { observed_at: '2026-01-01T00:00:50.000Z', mono_ns: at(50) };
+  const line = r9Line({ seq: 7, session_id: 'ses_wp', source: 'process', agent: null, turn: null, sub_agent: null, target: null, says: 'gap', mono_ns: at(50), observed_at: 'x', detail: { since, until, sessions: ['ses_wp'] }, cause_hint: null });
+  assert.ok(line.includes('The intake was down from'), line);
+  assert.ok(line.includes("the intake's Sentinel was down with it"), line);
+  assert.ok(!line.includes('had nothing to see'), `a contradiction on the line: ${line}`);
+});
+
 it('W1: the trail page\'s header never shows Clean when the watch is not proven, and says Unproven', () => {
   const { renderSessionHtml } = require('../src/render/html');
   const reports = [{ turn_id: 't1', summary: { verified: 1 }, claims: [], subtasks: [], undisclosed_changes: [], untracked_writes: [] }];

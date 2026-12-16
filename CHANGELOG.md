@@ -106,6 +106,9 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 - **The trail's lineage** gave a file read twice, unchanged, before a write two identical edges (`orunmila trail
   --json`'s `edges` and the trail page's graph). It gives one; a file read again after it changed still gives an
   edge for each state it was read in.
+- **The report's line for a gap in the record** (`orunmila report --verdicts`, text and HTML). Where the intake was
+  down, the line said the Sentinel "had nothing to see"; the intake's Sentinel runs inside the intake and was down with
+  it, and the line now says so. Where a gap's recorded words end with a full stop, the line no longer shows two.
 - From Christian Lamas's ([@Christianlamas062](https://github.com/Christianlamas062)) report of a real Antigravity
   session on Windows 11 ([#38](https://github.com/RevSheggs/orunmila/issues/38)):
   - **An Antigravity command's exit code, output and call id** were never read, so "tests pass" could not be backed and

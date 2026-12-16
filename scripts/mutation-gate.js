@@ -10258,7 +10258,7 @@ MUTANTS.push(
   {"id":"BX-13 a watch that fails while live stays counted as held","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      reportAttachError(absDir, err);\n      if (watchers.get(absDir) !== entry) return;","to":"      reportAttachError(absDir, err);\n      return;","fails":["BW1-9 "]},
   {"id":"BX-14 the first window opens after the first walk","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    lastSweep = Date.now(); // BW1: the first sweep's window opens at the start, before the first walk (BW1d, C4)\n    const files = walk(root);","to":"    const files = walk(root);\n    lastSweep = Date.now();","fails":["BW1-10 "]},
   {"id":"BX-15 a timed sweep's next slice waits for another wake","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"          setImmediate(step); // BW1d","to":"          setImmediate(step).unref(); // BW1d","fails":["BW1-11 "]},
-  {"id":"RX-1 a Sentinel gap reads as process lost events again","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"      if (d.root && d.lost) return `The Sentinel's record is missing ${d.lost}`;\n","to":"","fails":["BW1d "]},
+  {"id":"RX-1 a Sentinel gap reads as process lost events again","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"      if (d.root && d.lost) return `The Sentinel's record is missing ${unstop(d.lost)}`;\n","to":"","fails":["BW1d "]},
   // Fable's final review of 6f31007 (LD543): F2, F3, F4.
   {"id":"BX-16 a watch that succeeds keeps the error named for its folder","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    healed(absDir); // BW1e (F3): watched now, so a later failure is named again (N2: at most once a sweep)\n","to":"","fails":["BW1-12 "]},
   {"id":"BX-17 a removed folder is still listed as one the watch cannot take","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    for (const f of failed.values()) if (!f.healed && stillThere(f.dir)) out.push(f.error);","to":"    for (const f of failed.values()) if (!f.healed) out.push(f.error);","fails":["BW1-12 "]},
@@ -10277,6 +10277,15 @@ MUTANTS.push(
   {"id":"BX-27 a refusal held back is never named when the watch closes before a sweep","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    nameOwed(); // N2 (W122's own check): one held back for a sweep that will not come\n","to":"","fails":["BW1-17 "]},
   {"id":"BX-28 the intake's flush leaves a refusal held back to the close, when the session no longer listens","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"      if (!w.blind) w.walker.nameOwed();","to":"      if (false) w.walker.nameOwed();","fails":["BW1-17 "]},
   {"id":"BX-29 a refusal held back is named at every sweep and close, not once","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      f.owed = false;\n      f.named = sweeps;","to":"      f.named = sweeps;","fails":["BW1-14 ","BW1-17 "]},
+);
+
+// 1.2.2 step 1.10, N5 (Fable's cold check of round 3, LD545): R9's two sentences, words only.
+MUTANTS.push(
+  {"id":"RX-3 a Sentinel gap's words keep their own full stop, so the line has two","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"return `The Sentinel's record is missing ${unstop(d.lost)}`;","to":"return `The Sentinel's record is missing ${d.lost}`;","fails":["N5a "]},
+  {"id":"RX-4 another source's lost words keep their own full stop, so the line has two","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"lost events${d.lost ? `: ${unstop(d.lost)}` : ''}","to":"lost events${d.lost ? `: ${d.lost}` : ''}","fails":["N5a "]},
+  {"id":"RX-5 the unstop helper strips nothing","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"const unstop = (s) => String(s).replace(/\\.\\s*$/, '');","to":"const unstop = (s) => String(s);","fails":["N5a "]},
+  {"id":"RX-6 the intake's downtime reads 'the Sentinel had nothing to see' again","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"  if (d.since && d.until) return 'intake_down';\n","to":"  if (d.since && d.until) return false;\n","fails":["N5b "]},
+  {"id":"RX-7 the intake's downtime reads as the Sentinel's own gap","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"    ownGap === 'intake_down'\n","to":"    ownGap === 'never'\n","fails":["N5b "]},
 );
 
 // 1.2.2 step 1.9 (#38, from Christian Lamas's report of a real Antigravity session on Windows 11): the bracket-aware

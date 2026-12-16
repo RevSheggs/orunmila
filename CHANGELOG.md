@@ -9,6 +9,81 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+A patch release: nothing Orunmila did not check reads as checked. A judge that judged nothing, a turn whose claims
+never reached Orunmila, a law gate with no law to apply, a command run before the Sentinel's first row, and a Sentinel
+that watched and saw no write each now say so, never clean and never off. A command Claude Code's sandbox blocked
+while it ran is never read as a pass, and a call still waiting when its turn ended on a refusal is named as refused.
+
+### Upgrading from 1.2.1
+
+**What changes**
+
+- **A session can read Unproven that read Clean in 1.2.1,** in two cases. With the judge on, a session whose verdict
+  log holds no judged record: the judge judged nothing, so the report, the trail page, the dashboard and the commit
+  trailer say Unproven, "the judge had no record of this session to judge" (the trailer still names the judge's own
+  word: `unproven (judge: clean, …; the judge had no record of this session to judge)`). And a session the intake
+  recorded where the agent ran a command at a time no Sentinel row covers (before its first row, or in a lapse): the
+  rule `orunmila watch`'s sessions already had, now on the intake's route too, with each such command named.
+- **`orunmila trail --json`: `sentinel_active` now says whether the Sentinel was on** for the session (a watch row
+  for its project folder, or a write it recorded), not whether it recorded a write. A Sentinel that watched and saw no
+  write read `false`. The count of its writes in the session's turns is the added `sentinel_writes`.
+  `orunmila trail --marks --json` reads `sentinel_active` the same way.
+- **A turn whose final message never reached Orunmila** carries `claims_not_read`, the reason, in its report and in
+  `orunmila json`: such a turn says "claims not read", never "no checkable claims found", and the trail page's header
+  and the dashboard's card say "Claims not read", never "Nothing to check".
+- **The law gate with no law active** (every law switched off in the law files, or none could be loaded) records each
+  turn as skipped, with the reason, as `ORUNMILA_LAWS=off` does; it recorded them as passed. With the judge on, these
+  turns count in the session's skip rate.
+- **`orunmila status`, with the judge off** (the default), says once that the install records sessions and judges
+  none, and how to turn the judge on.
+- **A command Claude Code's sandbox blocked while it ran is never a pass** (two format additions). Claude Code lists
+  what its sandbox blocked with the command's output, and a command whose exit was masked (`npm test ; echo`) read as
+  passed, so it could back "the tests pass". The event log's row now carries `sandbox_blocked: true`, and the intake's
+  mark `exit_status: "blocked"`, a new value. The green law lists such runs under `sandbox_blocked_commands` (not as
+  passing or failed commands), the facts line reads "blocked by the sandbox", strict proof never takes one as proof, a
+  "tests pass" claim whose every test run was blocked is `unverifiable` (cause hint `sandbox-blocked`), and the trail
+  page and `orunmila trail --json` mark the run.
+- **A tool call still waiting when its turn ended on a refusal** (Claude Code's Interrupt hook with reason
+  `permission_denied`) has its missing outcome marked `why: "denied"`, a value the odù format already had; it read
+  `null`. Where a capture gap covers its wait it still reads `gap`, as in 1.2.1: the record cannot tell a refusal
+  from an outcome the gap lost.
+
+**What to do**
+
+- A script that read `sentinel_active: false` as "the Sentinel recorded no write" reads `sentinel_writes` instead.
+- A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
+  as not a pass; one that checks marks against 1.2.1's `spec/mark.schema.json` takes 1.2.2's.
+- Nothing else. A 1.2.1 record reads under 1.2.2 and replays to the verdicts above; 1.2.2's records add only the
+  value and the field named above.
+
+### Fixed
+
+- **Completeness.** A session whose transcript shows no tool call read "each of the 0 tool calls … has a mark in this
+  record". It now reads "Completeness: not checked", with why. Where calls have no mark, the line also says that a call
+  the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no
+  mark in any record, and that the record does not tell such a call from a lost mark.
+- **The report's law gate line,** when no turn was checked, says no law judged the session, never "skip rate 0%".
+- **A command Claude Code's sandbox blocked** while it ran, with its exit masked, read as a passing command and backed
+  a "tests pass" claim. It is never a pass now (above). Only Claude Code's sandbox is read: another agent's blocked
+  command reads by its exit code, as before. The block's shape was read on macOS; on Linux it is not yet checked.
+- **The dashboard** hid a session whose turns' claims were never read, as one with no data. It now shows its card, and
+  the card names the turns whose final message never reached Orunmila.
+- From Christian Lamas's ([@Christianlamas062](https://github.com/Christianlamas062)) report of a real Antigravity
+  session on Windows 11 ([#38](https://github.com/RevSheggs/orunmila/issues/38)):
+  - **An Antigravity command's exit code, output and call id** were never read, so "tests pass" could not be backed and
+    no event named its call. Antigravity's PostToolUse now carries the tool's text as `result` (App 2.38.0 and CLI
+    1.5.22 and later) and the call's `toolCall.id`; both are read. The code comes only from the result's first line,
+    "Command exited with code N." (the form in Antigravity's docs' example); a result without it states none, and the
+    run proves nothing, as before.
+  - **The ask splitter** cut "add(a, b)" at its comma. A comma, "and" or "then" inside brackets no longer splits a part
+    of the ask.
+  - A turn whose claim text arrives empty is named as not read (above).
+  - The drive letter's case (`C:\` in `cwd`, `c:\` in a write's `path`) was checked: the watch proof compares paths in
+    any case on a file system that ignores case (Windows' default), and the home-folder redaction compares Windows paths
+    in any case, so nothing changes.
+
+  Thank you, Christian.
+
 ## [1.2.1] — 2026-12-16
 
 A patch release: the intake's Sentinel has a watch budget, and never takes on a folder too broad to watch; a hook

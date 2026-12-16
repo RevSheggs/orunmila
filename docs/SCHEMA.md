@@ -109,6 +109,12 @@ optional → they will never break 1.x. Downstream consumers should pin to
 - **`silently_dropped[].task_ref`** — opaque handle into the prompt-task
   index. **Never** raw task text; raw text would gate on a future
   `--include prompt_text`.
+- **`claims_not_read`** (optional, on a turn; added in 1.2.2) — why the
+  turn's claims were not read: `"no claim was recorded for this turn"`, or that
+  the agent's final message did not reach Orunmila (none came with the turn's
+  end, and none could be confirmed from a transcript). Present only then: such a
+  turn's `claims` is empty because nothing was read, not because the agent
+  claimed nothing. A turn whose claim was read is unchanged.
 
 ### `--include` (raw text opt-ins)
 
@@ -148,6 +154,18 @@ follows (read from real output, 2026-11-28):
 
 A consumer that reads those claim fields should read the old payload (the
 default whenever the old event log has the session).
+
+## `orunmila trail --json`: the Sentinel's two fields
+
+- **`sentinel_active`** — whether the Filesystem Sentinel was on for the
+  session: a watch row for its project folder, or a write it recorded in the
+  session's turns. Up to 1.2.1 it was `true` only when the Sentinel recorded a
+  write, so one that watched and saw no write read `false` (a change in what it
+  means, named in the 1.2.2 upgrading notes). `orunmila trail --marks --json`
+  reads it the same way.
+- **`sentinel_writes`** (added in 1.2.2) — how many writes the Sentinel
+  recorded in the session's turns: the old meaning of `sentinel_active`, as a
+  count.
 
 ## `orunmila feedback` — per-session drop file
 

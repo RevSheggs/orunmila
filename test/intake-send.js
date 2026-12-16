@@ -153,9 +153,11 @@ it(
   withHome(async ({ base, home, project, p }) => {
     fs.mkdirSync(p.dir, { recursive: true, mode: 0o700 });
     const held = [];
-    const stuck = net.createServer((c) => {
-      held.push(c);
-      c.pause(); // never reads
+    // W121 (the 1.2.1 CI run on Windows, run 49795345486): under Node 18 and 20 a connection paused in its handler still
+    // took the whole line there, so no note was left; the stand-in now pauses each connection before its first read, on
+    // every OS, so it never takes the line anywhere.
+    const stuck = net.createServer({ pauseOnConnect: true }, (c) => {
+      held.push(c); // never reads
     });
     await new Promise((res) => stuck.listen(p.sock, res));
     try {
@@ -199,9 +201,11 @@ it(
   withHome(async ({ home, project, p }) => {
     fs.mkdirSync(p.dir, { recursive: true, mode: 0o700 });
     const held = [];
-    const stuck = net.createServer((c) => {
-      held.push(c);
-      c.pause(); // never reads
+    // W121 (the 1.2.1 CI run on Windows, run 49795345486): under Node 18 and 20 a connection paused in its handler still
+    // took the whole line there, so no note was left; the stand-in now pauses each connection before its first read, on
+    // every OS, so it never takes the line anywhere.
+    const stuck = net.createServer({ pauseOnConnect: true }, (c) => {
+      held.push(c); // never reads
     });
     await new Promise((res) => stuck.listen(p.sock, res));
     try {

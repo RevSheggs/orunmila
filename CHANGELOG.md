@@ -284,10 +284,21 @@ that names a system says what was run there.
   - The standalone Sentinel (`watch-fs`, the hooks' route) names the folder in its own output only, since the event
     log has no row for it yet; its watch rows still read that window as watched.
   - A folder the watch cannot take (no permission; on Linux, no inotify watch left) is named once, not again at every
-    sweep. A watch that fails while live is dropped, so it is not counted as held, and the next sweep watches the folder
-    again and names it. The sweep knows a folder it holds by device and inode, never its birth time (on Linux without
-    statx that reads as the folder's last change). The first sweep's window opens when the watch starts, before its
-    first walk.
+    sweep, and again if it is watched later and then fails again, at most once a sweep: one that fails and is watched
+    again and again between sweeps is named by the next sweep, or as the watch ends if that comes first (a session's
+    release, the intake's stop). A folder that cannot be read is named once too. The intake's Sentinel tells a session
+    that starts later on the same folder of each folder it cannot watch or read, one whose parent lets it be listed but
+    not entered among them. A watch that fails while live is dropped, so it is not counted as held, and the next sweep
+    watches the folder again and names it. The sweep knows a folder it holds by device and inode, never its birth time
+    (on Linux without statx that reads as the folder's last change). The first sweep's window opens when the watch
+    starts, before its first walk.
+- **The intake starts again while it holds a session whose folder its Sentinel cannot watch whole.** Before, a held
+  session whose watch named a gap as it began, for a folder it cannot watch (no permission) or one past the watch
+  budget, made every later start of the intake fail ("resume comes first: this intake already holds sessions") until
+  `~/.orunmila/intake/held.json` was removed or the folder changed, and each failed start added a gap to that session's
+  log. A reboot, a crash or the upgrade itself could leave no session on the machine recorded. The no-permission case
+  is in 1.2.0 too; 1.2.1's budget made it likelier. Now each held session's watch begins after its restart's gap.
+  (Run on macOS; the tests make both cases by hand on every OS, but have not run on Linux or Windows.)
 - **A file over the diff size limit is read in chunks and never held whole** (WB4), by the intake's Sentinel and by
   the intake when it takes a hook's mark. Its fingerprint is the same as before, and its mark still says `too_large`.
   The Stain Map's own hooks still read a file whole to diff it, as before. The standalone Sentinel (`orunmila watch`,

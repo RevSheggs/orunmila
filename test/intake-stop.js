@@ -199,9 +199,12 @@ it("D12 C1-C5 (LD523): a stop over the socket without this run's token, or with 
     assert.deepStrictEqual(await askIntake(paths.sock, { op: 'stop', reason: 'no token' }), { ok: false, refused: 'no_token' }, 'C1');
     assert.deepStrictEqual(await askIntake(paths.sock, { op: 'stop', token: 'f'.repeat(64) }), { ok: false, refused: 'bad_token' }, 'C2');
     assert.deepStrictEqual(await askIntake(paths.sock, { op: 'stop', token: token.trim().slice(1) }), { ok: false, refused: 'bad_token' }, 'C2: a token one character short');
-    // C5: a thousand more, fifty at a time; the intake still answers its status within a second, the same process.
-    for (let i = 0; i < 20; i++) {
-      const answers = await Promise.all(Array.from({ length: 50 }, () => askIntake(paths.sock, { op: 'stop' })));
+    // C5: a thousand more, fifty at a time; the intake still answers its status within a second, the same process. W121 (the
+    // 1.2.1 CI run on Windows): four at a time there, where a named pipe takes only a few waiting connections at once, and
+    // some of a burst of fifty got no answer within the ask's 3 s.
+    const burst = process.platform === 'win32' ? 4 : 50;
+    for (let i = 0; i < 1000 / burst; i++) {
+      const answers = await Promise.all(Array.from({ length: burst }, () => askIntake(paths.sock, { op: 'stop' })));
       assert.ok(answers.every((a) => a && a.refused === 'no_token'), JSON.stringify(answers.find((a) => !a || a.refused !== 'no_token')));
     }
     const t0 = Date.now();

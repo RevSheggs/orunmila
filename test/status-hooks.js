@@ -254,7 +254,8 @@ function hooked(project, when) {
 // stopped being recorded (there, for 10 days: the session started in the parent folder) said nothing. Status now says
 // when this folder was last recorded, and which of Claude Code's own sessions here Orunmila has no record of.
 it("item 6: in a folder with Orunmila's hooks, status names the last session recorded here and each Claude Code session here since Orunmila's first record that has none, and exits 1; one retention removed or the event log holds is recorded", () => {
-  const project = fs.realpathSync(tmpDir());
+  const asGiven = tmpDir(); // W121: as the OS's temp folder names it (macOS: under /var, a link to /private/var; Windows: a short name)
+  const project = fs.realpathSync(asGiven);
   const home = tmpDir();
   const config = tmpDir();
   const fresh = fs.realpathSync(tmpDir());
@@ -265,7 +266,7 @@ it("item 6: in a folder with Orunmila's hooks, status names the last session rec
     const now = Math.floor(Date.now() / 1000) * 1000; // whole seconds: a file time set from a Date's milliseconds can read back one less
     const at = (days) => new Date(now - days * day);
     sessionLog(home, 'ses_old_here', project, at(12));
-    sessionLog(home, 'ses_last_here', path.join(project, 'sub'), at(10), { pad: 'x'.repeat(70 * 1024) }); // a header past one 64 KiB read
+    sessionLog(home, 'ses_last_here', path.join(asGiven, 'sub'), at(10), { pad: 'x'.repeat(70 * 1024) }); // a header past one 64 KiB read; W121: a folder no longer there, under the path as given
     sessionLog(home, 'ses_elsewhere', path.join(home, 'other'), at(1));
     transcript(config, project, 'ses_last_here', at(10)); // recorded
     transcript(config, project, 'ses_before', at(30)); // before Orunmila's first record here: not counted

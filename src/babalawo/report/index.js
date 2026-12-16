@@ -53,8 +53,12 @@ function span(from, to) {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/** What each witness recorded, or that it recorded nothing; never a guess why (lines 197, 690). */
-function witnessWords(ws, bySeq) {
+/**
+ * What each witness recorded, or that it recorded nothing; never a guess why (lines 197, 690). BW1e (Fable's final
+ * review of the 1.2.1 fix round, F4): a Sentinel's own gap (sentinelGap) is in the Sentinel's record, so its half says
+ * so, never "the Sentinel had nothing to see" beside the rule's words that the Sentinel's record is missing it.
+ */
+function witnessWords(ws, bySeq, ownGap = false) {
   const g = ws.glove || {};
   const s = ws.sentinel || {};
   const calls = [...new Set((g.mark_seqs || []).map((n) => bySeq.get(n)).filter((m) => m && m.detail && m.detail.tool && m.cause_hint).map((m) => `${m.detail.tool}, tool call ${m.cause_hint}`))];
@@ -66,8 +70,9 @@ function witnessWords(ws, bySeq) {
         : g.status === 'out_of_scope'
           ? `The Glove had nothing to record (${SCOPE[g.scope] || g.scope})`
           : 'The Glove recorded nothing';
-  const sentinel =
-    s.status === 'saw'
+  const sentinel = ownGap
+    ? "the gap is the Sentinel's own"
+    : s.status === 'saw'
       ? `the Sentinel recorded it ${s.says.join(', then ')}`
       : s.status === 'saw_nothing'
         ? 'the Sentinel recorded no change while it was watching'
@@ -77,6 +82,13 @@ function witnessWords(ws, bySeq) {
             ? 'the Sentinel skips this folder by design (it does not look inside it)' // W3 (fix round 3): never "saw nothing"
             : `the Sentinel had nothing to see (${SCOPE[s.scope] || s.scope})`;
   return `${glove}; ${sentinel}.`;
+}
+
+/** BW1e (F4): an R9 finding on a gap the Sentinel's own record holds (it names the watched folder), never the intake's downtime. */
+function sentinelGap(v, o, bySeq) {
+  if (v.rule !== 'R9') return false;
+  const d = ((o.mark_seqs || []).map((n) => bySeq.get(n)).find((m) => m) || {}).detail || {};
+  return !(d.since && d.until) && Boolean(d.root && d.lost);
 }
 
 /** The finding's own words, by the rule that decided it. */
@@ -315,7 +327,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     }
     if (v.rule === 'R21') continue; // Q40: a block is the law gate's own finding, below
     if (v.rule === 'R22') continue;
-    findings.push({ kind: 'verdict', verdict: v.verdict, rule: v.rule, odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq)}` });
+    findings.push({ kind: 'verdict', verdict: v.verdict, rule: v.rule, odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, sentinelGap(v, o, bySeq))}` });
   }
   for (const { v, o } of weakened) {
     findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R27', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${weakenedWords(o, diffs[o.odu_id] || [], bySeq, marks)}. ${witnessWords(v.witness_status, bySeq)}` });

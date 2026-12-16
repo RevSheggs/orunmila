@@ -9,12 +9,13 @@
  * What happened (one user's machine, macOS, read from the dev Sentinel's log and the event log): a `git worktree add`
  * made a 493-file tree inside a watched folder. The walker saw the new folder, attached a watch to it and each folder
  * under it, and walked it once, part way through the checkout (200 files). A new watch is not live at once (NF65: on
- * macOS a write made at once is lost, never late), so nothing written after that walk was seen, and the 25 folders made
+ * macOS a write made at once is lost, never late), so nothing written after that walk was seen, and the folders made
  * after it (about 25) never got a watch: 28 agent edits there over four hours had no Sentinel row, and the watch rows said the
  * watch held 331 folders, so the proof read the time as watched.
  *
  * The loss is made here on every OS by a watch that drops what it reports in its first `DEAD_MS` (as a new macOS watch
- * did); BW1-0 shows the loss is real with the fix off, so the other tests' passes are the fix's.
+ * did); BW1-0 shows the loss is real with the fix off, so the other tests' passes are the fix's. On Windows a folder's
+ * watch also reports a change inside a folder under it, which heals the loss there; the stand-in drops that report (W121).
  *
  *   BW1-0  control: with no settle walk and no sweep, a folder made in the dead time is never watched
  *   BW1-1  the settle walk: the new folder is walked again once its watch has had time; the folder made in the dead
@@ -32,6 +33,16 @@
  *   BW1-9  a watch that fails while live is dropped: the next sweep watches its folder again and names it
  *   BW1-10 the first sweep's window opens at the start, before the first walk
  *   BW1-11 a timed sweep runs to its end on a quiet process (Fable's cold check of 86b6926)
+ *   BW1-12 a folder watched after it could not be, that then cannot be again, is named again (Fable's final review, F3)
+ *   BW1-13 a session that joins a watch after it named a folder it cannot watch is told too (Fable's final review, F2)
+ *   BW1-14 a folder that flaps on the event path is named once between sweeps, and a refusal held back is named by the
+ *          next sweep (Fable's cold check of 52aca0a, N2)
+ *   BW1-15 a folder that cannot be read is named once, and listed for a session that joins (N3b)
+ *   BW1-16 a folder that cannot be entered stays listed for a joiner; one replaced by a file is not (N3a, N3c)
+ *   BW1-17 a refusal held back for the next sweep is named when the watch ends first: at the walker's close, and by the
+ *          intake Sentinel's flush at a release or a stop (W122's own check)
+ *   BW3-1, BW3-2 the intake starts again while it holds a session whose watch names a gap as it begins: a folder it
+ *          cannot watch, a folder past the watch budget (N1)
  */
 
 const assert = require('assert');
@@ -66,18 +77,35 @@ async function waitFor(cond, ms = 4000) {
 
 const DEAD_MS = 600;
 const realWatch = fs.watch;
+/**
+ * W121 (the 1.2.1 CI run on Windows; Fable's cold check of 86b6926): on Windows a folder's watch also reports a change of
+ * a folder under it when an entry is made inside that one, so the walker walks it again and the loss heals by itself;
+ * macOS and Linux send no such report. Every watch here drops it, so the loss is made the same way on every OS.
+ */
+function plainWatch(p, opts, cb) {
+  return realWatch.call(fs, p, opts, (ev, f) => {
+    if (ev === 'change' && f) {
+      try {
+        if (fs.statSync(path.join(String(p), String(f))).isDirectory()) return;
+      } catch {
+        /* gone: reported as it came */
+      }
+    }
+    cb(ev, f);
+  });
+}
 /** Every watch begun from now drops what it reports in its first DEAD_MS, as a new macOS watch did (NF65). */
 function deadStart() {
   fs.watch = function watch(p, opts, cb) {
     const born = Date.now();
-    return realWatch.call(fs, p, opts, (ev, f) => {
+    return plainWatch(p, opts, (ev, f) => {
       if (Date.now() - born < DEAD_MS) return;
       cb(ev, f);
     });
   };
 }
 const liveStart = () => {
-  fs.watch = realWatch;
+  fs.watch = plainWatch;
 };
 
 /** A walker on a new root, live (a probe seen), with what it reports gathered. */
@@ -106,6 +134,7 @@ async function blindFolder({ root, walker }) {
 }
 
 async function main() {
+  liveStart(); // W121: the stand-in watch from the first walker on
   // BW1-0: the control. With the settle walk and the sweep off, the loss is real.
   {
     const t = await setUp({ settleMs: 0, sweepMs: 0 });
@@ -530,6 +559,377 @@ async function main() {
     ok('BW1-11 a timed sweep runs to its end on a quiet process: its slices do not wait for another wake', () => {
       assert.ok(t.ready && heldAll, 'the walker was not live, or did not hold the 20 folders');
       assert.ok(took !== null && took < 1000, `a sweep of 21 folders in slices of 3 took ${took === null ? 'over 2 s' : `${took} ms`}`);
+    });
+  }
+
+  // BW1-12 (Fable's final review of 6f31007, F3): a folder that could not be watched, then was, then cannot be again, is
+  // named again: a watch that succeeds forgets the error named for its folder.
+  {
+    liveStart();
+    const errs = [];
+    let deny = true;
+    fs.watch = function watch(p, opts, cb) {
+      if (deny && path.basename(String(p)) === 'locked') throw Object.assign(new Error(`EACCES: permission denied, watch '${p}'`), { code: 'EACCES' });
+      return realWatch.call(fs, p, opts, cb);
+    };
+    const pre = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-')));
+    const locked = path.join(pre, 'locked');
+    fs.mkdirSync(locked);
+    const ignore = effectiveIgnore(pre);
+    const found = [];
+    const walker = createWalker({ root: pre, isIgnored: (rel) => isIgnored(rel, ignore), onPath: () => {}, onError: (e) => errs.push(e.message), onUnwatched: (rels) => found.push(rels), settleMs: 0, sweepMs: 0 });
+    const aboutLocked = () => errs.filter((m) => m.includes(`${path.sep}locked`)).length;
+    const listed = () => (typeof walker.unwatchable === 'function' ? walker.unwatchable().map((e) => e.message) : null);
+    let first;
+    let held;
+    let now;
+    let gone;
+    try {
+      walker.start();
+      walker.sweep();
+      first = aboutLocked();
+      deny = false;
+      walker.sweep(); // it can be watched now: the sweep watches it and names it
+      held = walker.watcherCount();
+      fs.rmdirSync(locked);
+      fs.mkdirSync(path.join(pre, 'spacer')); // so the new folder is unlikely to take the old one's inode
+      fs.mkdirSync(locked);
+      deny = true;
+      walker.sweep();
+      walker.sweep();
+      now = listed(); // what a session that joins now is told (BW1-13)
+      fs.rmdirSync(locked);
+      gone = listed(); // a folder no longer there is not one the watch cannot take
+    } finally {
+      liveStart();
+    }
+    const named = aboutLocked();
+    walker.close();
+    ok('BW1-12 a folder watched after it could not be, that then cannot be watched again, is named again', () => {
+      assert.strictEqual(first, 1, `named ${first} times before it could be watched`);
+      assert.strictEqual(held, 2, `the sweep did not watch it once it could (held ${held})`);
+      assert.ok(found.some((rels) => rels.includes('locked')), `the sweep never named it as found: ${JSON.stringify(found)}`);
+      assert.strictEqual(named, 2, `named ${named} times in all: ${errs.join(' | ')}`);
+      assert.ok(now && now.length === 1 && now[0].includes(`${path.sep}locked`), `the folders it cannot watch now: ${JSON.stringify(now)}`);
+      assert.deepStrictEqual(gone, [], 'a removed folder is still listed as one the watch cannot take');
+    });
+  }
+
+  // BW1-13 (Fable's final review of 6f31007, F2): a session that joins a watch after it named a folder it cannot watch is
+  // told too, once, as a session joining a watch stopped at its budget is (F5 of the earlier check).
+  {
+    liveStart();
+    const crypto = require('crypto');
+    const { createRouter } = require('../src/opon/intake/router');
+    const { checkLog, verifySession } = require('../src/verify/session');
+    const { nowMono } = require('../src/opon/intake/mono');
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-home-')));
+    const userHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-user-')));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-join-')));
+    fs.mkdirSync(path.join(root, 'locked'));
+    fs.writeFileSync(path.join(root, 'a.txt'), 'made up\n');
+    fs.watch = function watch(p, opts, cb) {
+      if (path.basename(String(p)) === 'locked') throw Object.assign(new Error(`EACCES: permission denied, watch '${p}'`), { code: 'EACCES' });
+      return realWatch.call(fs, p, opts, cb);
+    };
+    const router = createRouter({ home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: path.join(__dirname, '..', 'src'), orunmilaVersion: '0.0.0-test', installKey: crypto.randomBytes(32), hookSettingsFor: () => [], sentinel: true, baseline: false, watchRows: true, outsideHome: userHome });
+    const gaps = (id) => checkLog(path.join(home, 'sessions', id), 'raw').records.map((r) => r.rec).filter((m) => m.says === 'gap' && m.detail.lost.includes(`${path.sep}locked`)).map((m) => [m.detail.root, m.detail.lost]);
+    let a;
+    let b;
+    let after;
+    let verified;
+    try {
+      for (const id of ['bw13a', 'bw13b']) {
+        router.payload({ session_id: id, cwd: root, hook_event_name: 'SessionStart', source: 'startup' }, { channel: 'command' });
+        router.payload({ session_id: id, cwd: root, hook_event_name: 'UserPromptSubmit', prompt: 'x' }, { channel: 'command' });
+      }
+      [a, b] = [gaps('bw13a'), gaps('bw13b')];
+      router.payload({ session_id: 'bw13b', cwd: root, hook_event_name: 'Stop' }, { channel: 'command' });
+      after = [gaps('bw13a').length, gaps('bw13b').length];
+      verified = verifySession(path.join(home, 'sessions', 'bw13b'));
+    } finally {
+      router.stop('test over');
+      liveStart();
+    }
+    ok('BW1-13 a session that joins a watch after it named a folder it cannot watch is told too, once', () => {
+      assert.strictEqual(a.length, 1, `the first session's gaps for the folder: ${JSON.stringify(a)}`);
+      assert.strictEqual(a[0][0], root, 'the gap names the folder watched');
+      assert.deepStrictEqual(b, a, 'the second session is told the same');
+      assert.deepStrictEqual(after, [1, 1], 'once each, not at every payload');
+      assert.strictEqual(verified.ok, true, verified.words);
+    });
+  }
+
+  // A watch that refuses a folder named `locked`, as the OS does for one with no permission; every OS alike.
+  const refuseLocked = () => {
+    fs.watch = function watch(p, opts, cb) {
+      if (path.basename(String(p)) === 'locked') throw Object.assign(new Error(`EACCES: permission denied, watch '${p}'`), { code: 'EACCES' });
+      return realWatch.call(fs, p, opts, cb);
+    };
+  };
+
+  // BW1-14 (Fable's cold check of 52aca0a, N2): a folder that flaps between sweeps (made again and again, its watch
+  // refused every second time) is named once, not at every refusal; a refusal held back is named by the next sweep, once,
+  // never dropped. Each round calls attach, as a parent's event does (handle); every watch is a stand-in with no handle
+  // on a folder, so no event of the OS's own can add or merge a round (a first form of this test, driven by the OS's
+  // events, missed a round on macOS), and removing a folder behaves alike on every OS.
+  {
+    const EventEmitter = require('events');
+    let deny = false;
+    let attempts = 0;
+    fs.watch = function watch(p) {
+      if (path.basename(String(p)) === 'flap') {
+        attempts++;
+        if (deny) throw Object.assign(new Error(`EACCES: permission denied, watch '${p}'`), { code: 'EACCES' });
+      }
+      const fake = new EventEmitter();
+      fake.close = () => {};
+      return fake;
+    };
+    const errs = [];
+    let tried = 0;
+    let during;
+    let afterSweep;
+    let afterTwo;
+    const pre = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-')));
+    const flap = path.join(pre, 'flap');
+    const ignore = effectiveIgnore(pre);
+    const walker = createWalker({ root: pre, isIgnored: (rel) => isIgnored(rel, ignore), onPath: () => {}, onError: (e) => errs.push(e.message), settleMs: 0, sweepMs: 0 });
+    try {
+      walker.start();
+      for (let i = 0; i <= 20; i++) {
+        deny = i % 2 === 0; // refused, watched, refused, ...: eleven refusals, ten watches
+        const before = attempts;
+        fs.mkdirSync(flap);
+        walker.attach(flap);
+        if (attempts > before) tried++;
+        fs.rmdirSync(flap);
+        fs.mkdirSync(path.join(pre, `spacer${i}`)); // so the next folder does not take this one's inode
+      }
+      deny = true;
+      fs.mkdirSync(flap);
+      walker.attach(flap);
+      const aboutFlap = () => errs.filter((m) => m.includes(`${path.sep}flap`)).length;
+      during = aboutFlap();
+      walker.sweep();
+      afterSweep = aboutFlap();
+      walker.sweep();
+      afterTwo = aboutFlap();
+    } finally {
+      liveStart();
+    }
+    walker.close();
+    ok('BW1-14 a folder that flaps between sweeps is named once, and a refusal held back is named by the next sweep, once', () => {
+      assert.strictEqual(tried, 21, `a watch was tried in ${tried} of the 21 rounds: the stand-in did not flap the folder`);
+      assert.strictEqual(during, 1, `named ${during} times while it flapped, with no sweep between: ${errs.join(' | ')}`);
+      assert.strictEqual(afterSweep, 2, `the sweep did not name the refusal held back (named ${afterSweep} in all)`);
+      assert.strictEqual(afterTwo, 2, `a second sweep named it again (named ${afterTwo} in all)`);
+    });
+  }
+
+  // BW1-15 (N3b): a folder that cannot be read is named once, not at every walk, and is listed for a session that joins
+  // (the intake tells a joining session what unwatchable() gives).
+  {
+    refuseLocked();
+    const realReaddir = fs.readdirSync;
+    const errs = [];
+    const pre = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-')));
+    fs.mkdirSync(path.join(pre, 'locked'));
+    const ignore = effectiveIgnore(pre);
+    const walker = createWalker({ root: pre, isIgnored: (rel) => isIgnored(rel, ignore), onPath: () => {}, onError: (e) => errs.push(e.message), settleMs: 0, sweepMs: 0 });
+    let listed;
+    let readable;
+    fs.readdirSync = function readdirSync(p, ...rest) {
+      if (path.basename(String(p)) === 'locked') throw Object.assign(new Error(`EACCES: permission denied, scandir '${p}'`), { code: 'EACCES' });
+      return realReaddir.call(fs, p, ...rest);
+    };
+    try {
+      walker.start();
+      walker.walk(pre); // a later walk of the same tree (a settle walk, a parent's event)
+      listed = walker.unwatchable().map((e) => e.message);
+      fs.readdirSync = realReaddir; // it can be read now (its watch is still refused)
+      walker.sweep(); // the sweep lists the folder it cannot watch, so it reads it
+      readable = walker.unwatchable().map((e) => e.message);
+    } finally {
+      fs.readdirSync = realReaddir;
+      liveStart();
+    }
+    walker.close();
+    const reads = errs.filter((m) => m.includes('cannot read') && m.includes(`${path.sep}locked`));
+    ok('BW1-15 a folder that cannot be read is named once, and listed for a session that joins until it can be read', () => {
+      assert.strictEqual(reads.length, 1, `named ${reads.length} times over two walks: ${reads.join(' | ')}`);
+      assert.strictEqual(listed.length, 2, `listed for a joiner: ${JSON.stringify(listed)}`);
+      assert.ok(listed[0].includes('cannot watch') && listed[1].includes('cannot read'), `not in the order named: ${JSON.stringify(listed)}`);
+      assert.ok(readable.length === 1 && readable[0].includes('cannot watch'), `once it reads, a joiner is told only that it cannot be watched: ${JSON.stringify(readable)}`);
+    });
+  }
+
+  // BW1-16 (N3a, N3c): a folder its parent lets be listed but not entered (its stat fails with EACCES, and fs.existsSync
+  // reads false) is still listed for a session that joins; a folder replaced by a file of the same name is not.
+  {
+    refuseLocked();
+    const pre = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-')));
+    const locked = path.join(pre, 'locked');
+    fs.mkdirSync(locked);
+    const ignore = effectiveIgnore(pre);
+    const walker = createWalker({ root: pre, isIgnored: (rel) => isIgnored(rel, ignore), onPath: () => {}, onError: () => {}, settleMs: 0, sweepMs: 0 });
+    const realStat = fs.statSync;
+    const realExists = fs.existsSync;
+    let shut;
+    let asFile;
+    try {
+      walker.start();
+      fs.statSync = function statSync(p, ...rest) {
+        if (String(p) === locked) throw Object.assign(new Error(`EACCES: permission denied, stat '${p}'`), { code: 'EACCES' });
+        return realStat.call(fs, p, ...rest);
+      };
+      fs.existsSync = (p) => (String(p) === locked ? false : realExists.call(fs, p));
+      try {
+        shut = walker.unwatchable().length;
+      } finally {
+        fs.statSync = realStat;
+        fs.existsSync = realExists;
+      }
+      fs.rmdirSync(locked);
+      fs.writeFileSync(locked, 'a file now\n');
+      asFile = walker.unwatchable().length;
+    } finally {
+      liveStart();
+    }
+    walker.close();
+    ok('BW1-16 a folder that cannot be entered stays listed for a joiner; one replaced by a file is not', () => {
+      assert.strictEqual(shut, 1, 'a folder whose stat is refused dropped off the list');
+      assert.strictEqual(asFile, 0, "a file in the folder's place is still listed");
+    });
+  }
+
+  // BW1-17 (W122's own check, before its commit): a refusal held back for the next sweep (N2) is named when the watch
+  // ends before a sweep comes: by the walker's close (the standalone route's stop), and on the intake's route by the
+  // Sentinel's flush, which the router runs at a session's release and at the intake's stop while the session still
+  // watches the folder. Stand-in watches, as BW1-14; the intake half raises the parent's event through its stand-in.
+  {
+    const EventEmitter = require('events');
+    const crypto = require('crypto');
+    const { createSentinels } = require('../src/opon/intake/sentinel');
+    const { nowMono } = require('../src/opon/intake/mono');
+    const { unifiedDiff } = require('../src/reconcile/difftool');
+    let deny = false;
+    const listeners = new Map();
+    fs.watch = function watch(p, opts, cb) {
+      if (path.basename(String(p)) === 'flap' && deny) throw Object.assign(new Error(`EACCES: permission denied, watch '${p}'`), { code: 'EACCES' });
+      listeners.set(String(p), typeof opts === 'function' ? opts : cb);
+      const fake = new EventEmitter();
+      fake.close = () => {};
+      return fake;
+    };
+    // Refused, watched, refused: the second refusal comes before any sweep, so it is owed to the next one. A spacer
+    // before each new folder keeps it off the last one's inode, as BW1-14's do.
+    const flap = (pre, raise) => {
+      ['refuse', 'watch', 'refuse'].forEach((how, i) => {
+        if (i) fs.rmdirSync(path.join(pre, 'flap'));
+        fs.mkdirSync(path.join(pre, `spacer${i}`));
+        deny = how === 'refuse';
+        fs.mkdirSync(path.join(pre, 'flap'));
+        raise();
+      });
+    };
+    const named = (msgs) => msgs.filter((m) => m.includes(`${path.sep}flap`) && m.includes('cannot watch')).length;
+    let walkerHalf;
+    let intakeHalf;
+    try {
+      const pre = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-')));
+      const errs = [];
+      const ignore = effectiveIgnore(pre);
+      const walker = createWalker({ root: pre, isIgnored: (rel) => isIgnored(rel, ignore), onPath: () => {}, onError: (e) => errs.push(e.message), settleMs: 0, sweepMs: 0 });
+      walker.start();
+      flap(pre, () => walker.attach(path.join(pre, 'flap')));
+      const before = named(errs);
+      walker.close();
+      const atClose = named(errs);
+      walker.close();
+      walkerHalf = [before, atClose, named(errs)];
+      const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-intake-')));
+      const marks = [];
+      const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: crypto.randomBytes(32), diffOf: unifiedDiff, emit: (r, m) => marks.push(m), settleMs: 0, sweepMs: 0 });
+      s.watch(root, 65536);
+      const gaps = () => marks.filter((m) => m.says === 'gap').map((m) => m.detail.lost);
+      flap(root, () => listeners.get(root)('rename', 'flap'));
+      const owed = named(gaps());
+      s.flush([root]);
+      const flushed = named(gaps());
+      s.stop();
+      intakeHalf = [owed, flushed, named(gaps())];
+    } finally {
+      liveStart();
+    }
+    ok("BW1-17 a refusal held back for the next sweep is named when the watch ends first: at close, and by the intake's flush", () => {
+      assert.deepStrictEqual(walkerHalf, [1, 2, 2], `the walker named the folder [before its close, at it, at a second close] = ${JSON.stringify(walkerHalf)}`);
+      assert.deepStrictEqual(intakeHalf, [1, 2, 2], `the intake's Sentinel named it [before its flush, at the flush, at its stop] = ${JSON.stringify(intakeHalf)}`);
+    });
+  }
+
+  // BW3-1, BW3-2 (Fable's cold check of 52aca0a, N1): the intake starts again while it holds a session whose watch names
+  // a gap as it begins, a folder it cannot watch (BW3-1) or a folder past the watch budget (BW3-2): before, that gap took
+  // the session on before resume, which then refused, so the intake could not start while it held the session. Two
+  // restarts; each writes the restart's gap and then the watch's.
+  for (const [name, variant] of [['BW3-1', 'locked'], ['BW3-2', 'budget']]) {
+    liveStart();
+    const crypto = require('crypto');
+    const { createRouter } = require('../src/opon/intake/router');
+    const { checkLog, verifySession } = require('../src/verify/session');
+    const { nowMono } = require('../src/opon/intake/mono');
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-home-')));
+    const userHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-user-')));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-restart-')));
+    fs.writeFileSync(path.join(root, 'a.txt'), 'made up\n');
+    const opts = { home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: path.join(__dirname, '..', 'src'), orunmilaVersion: '0.0.0-test', installKey: crypto.randomBytes(32), hookSettingsFor: () => [], sentinel: true, baseline: false, watchRows: true, outsideHome: userHome };
+    if (variant === 'locked') {
+      fs.mkdirSync(path.join(root, 'locked'));
+      refuseLocked();
+    } else {
+      for (let i = 0; i < 5; i++) fs.mkdirSync(path.join(root, `d${i}`));
+      opts.sentinelBudget = { folders: 3 };
+    }
+    const id = `bw3${variant}`;
+    const results = [];
+    let router = createRouter(opts);
+    let running = true;
+    let recs;
+    let verified = { ok: false, words: 'not read' };
+    try {
+      router.payload({ session_id: id, cwd: root, hook_event_name: 'SessionStart', source: 'startup' }, { channel: 'command' });
+      router.payload({ session_id: id, cwd: root, hook_event_name: 'UserPromptSubmit', prompt: 'x' }, { channel: 'command' });
+      router.stop('test: a planned stop');
+      running = false;
+      for (let i = 1; i <= 2; i++) {
+        router = createRouter(opts);
+        running = true;
+        try {
+          const r = router.resume({});
+          results.push({ ok: true, gaps: r.gaps.length, failed: r.failed.length });
+        } catch (e) {
+          results.push({ ok: false, error: e.message });
+        }
+        router.stop(`test: restart ${i} over`);
+        running = false;
+      }
+      recs = checkLog(path.join(home, 'sessions', id), 'raw').records.map((r) => r.rec);
+      verified = verifySession(path.join(home, 'sessions', id));
+    } finally {
+      if (running) router.stop('test over');
+      liveStart();
+    }
+    const gapsAt = recs.map((m, i) => [m, i]).filter(([m]) => m && m.says === 'gap' && m.detail);
+    const restarts = gapsAt.filter(([m]) => m.detail.since && m.detail.until).map(([, i]) => i);
+    const watchGaps = gapsAt.filter(([m]) => m.detail.root === root).map(([, i]) => i);
+    ok(`${name} the intake starts again while it holds a session whose watch names a gap as it begins (${variant})`, () => {
+      assert.deepStrictEqual(results, [{ ok: true, gaps: 1, failed: 0 }, { ok: true, gaps: 1, failed: 0 }], JSON.stringify(results));
+      assert.strictEqual(restarts.length, 2, `restart gaps at ${JSON.stringify(restarts)}`);
+      restarts.forEach((at, k) => {
+        const next = k + 1 < restarts.length ? restarts[k + 1] : Infinity;
+        assert.ok(watchGaps.some((w) => w > at && w < next), `restart ${k + 1}: no gap of the watch after the restart's gap (watch gaps at ${JSON.stringify(watchGaps)})`);
+      });
+      assert.strictEqual(verified.ok, true, verified.words);
     });
   }
 

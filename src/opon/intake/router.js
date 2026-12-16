@@ -295,6 +295,8 @@ function writeFacts(pre, post, abs, label, limit, diffOf) {
   const before = pre.regular ? pre.buf : Buffer.alloc(0);
   const after = post.regular ? post.buf : Buffer.alloc(0);
   if (looksBinary(before) || looksBinary(after)) return { ...f, noDiff: 'binary' };
+  // A guard only (RF1): snap() reads a file whole only within the same limit and reads a larger one in chunks (the
+  // branch above), so no test reaches this line.
   if (before.length > limit || after.length > limit) return { ...f, noDiff: 'too_large' };
   if (before.equals(after)) return { ...f, linesAdded: 0, linesRemoved: 0 };
   const diff = diffOf(before.toString('utf8'), after.toString('utf8'), label);
@@ -365,11 +367,12 @@ function createRouter(o) {
     s.watched = true;
     // F5 (Fable's 1.2.1 check): a watch another session's start already stopped at its budget wrote its gap to the sessions
     // watching then; this session joins it watching nothing, so it is told the same, once (nameJoinedBlind, in apply).
+    // BW1e (F2): so too each folder under it the watch named as one it cannot watch, and still does not hold.
     const joined = [];
     const join = (root, ...rest) => {
-      const was = sentinels.blindWords(root);
+      const was = sentinels.joinWords(root);
       sentinels.watch(root, ...rest);
-      if (was) joined.push({ lost: was, root });
+      for (const lost of was) joined.push({ lost, root });
     };
     // WB1: a folder too broad to watch is never walked; its rows say the watch held nothing, and a gap says why (apply).
     if (!s.refused) join(s.root, s.limit, initial); // SN1: `initial`, the Sentinel's first read made off the intake's thread
@@ -520,7 +523,7 @@ function createRouter(o) {
     engine.receive(normalise(s, { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root: s.root }, cause_hint: null }), {});
   }
 
-  /** F5: the gap of each watch this session joined after it had stopped at its budget, once each time its watch begins. */
+  /** F5: the gap of each watch this session joined after it had stopped at its budget (BW1e: or named a folder it cannot watch), once each time its watch begins. */
   function nameJoinedBlind(id, s) {
     if (!s.joinedBlind) return;
     const gaps = s.joinedBlind;
@@ -1151,14 +1154,18 @@ function createRouter(o) {
       try {
         const s = reopen(id, path.join(sessionsDir, sessionFolderName(id)));
         states.set(id, s);
-        watchFor(s);
         entries.push({ id, log: s.log });
       } catch (e) {
         failed.push({ id, reason: e.message });
         error(`a held session could not be reopened after a restart: ${e.message}`, { session_id: id });
       }
     }
+    // N1 (Fable's cold check of 52aca0a): each watch begins once the engine holds every session again, so a gap a watch
+    // names as it begins (a folder it cannot watch, one past the watch budget) lands in a held session, after the
+    // restart's gap. Begun before, that gap took the session on first and resume refused: the intake could not start
+    // again while it held the session (in 1.2.0 for a folder it cannot watch; 1.2.1's budget widened it).
     const out = engine.resume(entries, { also: opts.also });
+    for (const e of entries) watchFor(states.get(e.id)); // N1: after the engine holds them
     for (const e of entries) if (states.get(e.id).lv) live.pair(states.get(e.id).lv); // L2: after the gaps, as the engine resumes first
     for (const e of entries) rowsStart(e.id, states.get(e.id)); // W1: watched again from now, after the restart's gap
     writeHeld();

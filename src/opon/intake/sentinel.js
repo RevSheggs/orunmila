@@ -50,7 +50,8 @@
  *                           the refs under refs/heads (and packed-refs) that changed, at most 20 named
  *     .flush(roots?)        SG1: record every change still waiting out its debounce now (in `roots` only, when given:
  *                           SG1b), each stamped at its last raw event, as its timer would have; one that cannot be
- *                           recorded is named in a gap (SG1b); the watches stay open
+ *                           recorded is named in a gap (SG1b); and a folder the watch was refused again since the last
+ *                           sweep is named (N2, W122), as a release and a stop come here first; the watches stay open
  *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
  * Each content change it sees becomes one `sentinel` mark (created, modified or
@@ -224,6 +225,22 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return w && w.blind ? w.blindLost : null;
   }
 
+  /** The words of the gap for a part of root the walker could not watch or read (N2). */
+  const attachLost = (root, err) => `the Sentinel's watch of part of ${root}: ${err.message}; changes there are not recorded live`;
+
+  /**
+   * BW1e (Fable's final review of the 1.2.1 fix round, F2): the words of every gap a session that joins root's watch now
+   * is told, as the sessions watching then were: the stopped watch's (F5), else one for each folder the walker cannot
+   * watch now (it names such a folder once, to the sessions watching then). None when root is not watched.
+   */
+  function joinWords(root) {
+    const w = watched.get(root);
+    if (!w) return [];
+    const blind = blindWords(root);
+    if (blind) return [blind];
+    return w.walker.unwatchable().map((err) => attachLost(root, err));
+  }
+
   function gap(root, lost, at) {
     const now = at || clock();
     emit(root, { schema_version: 1, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root }, cause_hint: null }, []);
@@ -330,7 +347,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
         }, debounceMs);
         w.pending.set(abs, { timer, at });
       },
-      onError: (err) => gap(root, `the Sentinel's watch of part of ${root}: ${err.message}; changes there are not recorded live`),
+      onError: (err) => gap(root, attachLost(root, err)),
     });
     const listed = w.walker.start();
     for (const f of w.blind ? [] : listed) {
@@ -449,6 +466,13 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       }
     }
     w.dropping = false;
+    // N2 (W122's own check): a folder refused again before the next sweep is named now, while the sessions still watch:
+    // a release and a stop flush here before the watch ends. A stopped watch's gap already says it holds nothing.
+    try {
+      if (!w.blind) w.walker.nameOwed();
+    } catch {
+      /* the gap could not be written: the stop goes on (SG1b) */
+    }
   }
 
   function close(root, w) {
@@ -484,7 +508,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary, blindWords, sweepMs };
+  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

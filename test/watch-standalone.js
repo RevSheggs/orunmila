@@ -17,7 +17,7 @@
  */
 
 const { spawn } = require('child_process');
-const { assert, fs, path, tmpDir, rmrf, run, it, runAll, sleep, ROOT, WINDOWS } = require('./helpers');
+const { assert, fs, path, tmpDir, rmrf, run, it, runAll, sleep, ROOT, WINDOWS, awaitWatching } = require('./helpers');
 
 const real = (p) => fs.realpathSync.native(p);
 const readLog = (home) => {
@@ -90,13 +90,28 @@ it('NL1: a change still in its debounce when the watcher stops is recorded, befo
   process.env.ORUNMILA_HOME = home;
   delete require.cache[require.resolve('../src/store/eventlog')];
   delete require.cache[require.resolve('../src/capture/fs-sentinel')];
+  // W122 (CI run 49840542915, attempt 2: this test failed inside the mutation gate on macOS): a write made before a new
+  // watch is live is lost on macOS, never late (NF65), and under load a fixed second was not enough. So the test waits
+  // for the watch to deliver a probe, then for the write's own event to reach the watcher, and only then stops it. Every
+  // watch the walker begins passes each name it reports to `reported` first.
+  const realWatch = fs.watch;
+  const reported = new Set();
+  fs.watch = function watch(p, opts, cb) {
+    return realWatch.call(fs, p, opts, (ev, f) => {
+      if (f) reported.add(String(f));
+      cb(ev, f);
+    });
+  };
   try {
-    const { startSentinel } = require('../src/capture/fs-sentinel');
+    const { startSentinel, DEBOUNCE_MS } = require('../src/capture/fs-sentinel');
     const { target, link } = linkedProject(base);
-    // A minute's debounce: the change is surely still waiting when stop() comes, whenever the system reports it.
+    // A minute's debounce: the change is surely still waiting when stop() comes.
     const s = startSentinel({ root: link, log: () => {}, rows: { beatMs: 60000 }, debounceMs: 60000 });
+    assert.ok(await awaitWatching(target, (probe) => reported.has(path.basename(probe))), 'the watch never went live');
     fs.writeFileSync(path.join(target, 'late.txt'), 'written just before the stop\n');
-    await sleep(1000); // the raw event's arrival (FSEvents batches by tens of ms; inotify and Windows report at once)
+    assert.ok(await until(() => reported.has('late.txt')), "the write's own event never reached the watcher");
+    // Past the default debounce: a watcher that ignored its option would have recorded it by now (fault NL1-21).
+    await sleep(4 * DEBOUNCE_MS);
     assert.strictEqual(readLog(home).filter((e) => e.type === 'file_write').length, 0, 'not yet recorded: it waits in its debounce');
     s.stop('the test stopped it');
     const log = readLog(home);
@@ -105,6 +120,7 @@ it('NL1: a change still in its debounce when the watcher stops is recorded, befo
     assert.ok(log[at].diff.includes('+written just before the stop'), log[at].diff);
     assert.ok(at < log.findIndex((e) => e.says === 'exited'), 'recorded before the exited row');
   } finally {
+    fs.watch = realWatch;
     if (prev === undefined) delete process.env.ORUNMILA_HOME;
     else process.env.ORUNMILA_HOME = prev;
     delete require.cache[require.resolve('../src/store/eventlog')];

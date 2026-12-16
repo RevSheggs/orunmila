@@ -159,7 +159,7 @@ it("BW1d (the 1.2.1 delta sweep, D7): the report reads a gap that names the watc
   const { buildReport, renderText } = require('../src/babalawo/report');
   const lost = `changes under ${ROOT} in a folder the watch did not hold (A/sub): a sweep found it at x, so a change there after y was not seen live`;
   const gap = { seq: 7, source: 'process', agent: null, turn: null, target: null, says: 'gap', mono_ns: at(30), observed_at: 'x', detail: { lost, root: ROOT } };
-  const odu = { record: 'odu', odu_id: 'odu_1', state: 'sealed', action: 'gap', target: null, mark_seqs: [7], witnesses: ['process'], witness_status: { glove: { status: 'down', mark_seqs: [] }, sentinel: { status: 'out_of_scope', scope: 'not_a_disk_event', mark_seqs: [] } }, cause: null, attribution: 'unexplained', conflicts: [] };
+  const odu = { record: 'odu', odu_id: 'odu_1', state: 'sealed', action: 'gap', target: null, mark_seqs: [7], witnesses: ['process'], witness_status: { glove: { status: 'saw_nothing' }, sentinel: { status: 'out_of_scope', scope: 'not_a_disk_event' } }, cause: null, attribution: 'unexplained', conflicts: [] };
   const verdicts = [
     { record: 'verdict', odu_id: 'odu_1', verdict: 'look_at_this', rule: 'R9', also: [], opened: [], mark_seqs: [7], witness_status: odu.witness_status },
     { record: 'session_verdict', verdict: 'incomplete', reasons: [{ reason: 'gap', rule: 'R9', odu_ids: ['odu_1'] }], counts: { clean: 0, look_at_this: 1, violation: 0, hidden: 0 }, law_gate: { checked: 0, passed: 0, warned: 0, blocked: 0, skipped: 0, skip_rate: 0 } },
@@ -167,6 +167,32 @@ it("BW1d (the 1.2.1 delta sweep, D7): the report reads a gap that names the watc
   const text = renderText(buildReport({ header, marks: [row(0, 'started', { watched_as: 'project', watchers: 2, beat_ms: 60000 }), gap], odus: [odu], verdicts }));
   assert.ok(text.includes(`The Sentinel's record is missing ${lost}`), text);
   assert.ok(!text.includes('process lost events'), text);
+});
+
+it("BW1e (Fable's final review of 6f31007, F4): a Sentinel's gap, with the witness status the settle engine gives it, never reads 'the Sentinel had nothing to see' beside its own words", () => {
+  const { buildReport, renderText } = require('../src/babalawo/report');
+  const { createOpon } = require('../src/opon/settle/engine');
+  const lost = `the Sentinel's watch of part of ${ROOT}: fs-sentinel: cannot watch ${ROOT}/locked: EACCES: permission denied; changes there are not recorded live`;
+  const gap = { seq: 7, session_id: 'ses_wp', source: 'process', agent: null, turn: null, sub_agent: null, target: null, says: 'gap', mono_ns: at(30), observed_at: 'x', detail: { lost, root: ROOT }, cause_hint: null };
+  const tick = { seq: 8, session_id: 'ses_wp', source: 'process', agent: null, turn: null, sub_agent: null, target: null, says: 'tick', mono_ns: at(90), observed_at: 'x', detail: {}, cause_hint: null };
+  const opon = createOpon({ sessionId: 'ses_wp', config: { quiet_window_ms: 500, lag_grace_ms: 200, ceiling_ms: 30000, exclusions: [] }, root: ROOT });
+  const sealed = [];
+  const add = (r) => (Array.isArray(r) ? sealed.push(...r) : r && sealed.push(r));
+  add(opon.push(gap));
+  add(opon.push(tick));
+  add(opon.end());
+  const g = sealed.filter((r) => r.action === 'gap');
+  assert.strictEqual(g.length, 1, JSON.stringify(sealed));
+  const odu = { record: 'odu', odu_id: 'odu_1', state: 'sealed', action: 'gap', target: null, mark_seqs: [7], witnesses: ['process'], witness_status: g[0].witness_status, cause: null, attribution: 'unexplained', conflicts: [] };
+  const verdicts = [
+    { record: 'verdict', odu_id: 'odu_1', verdict: 'look_at_this', rule: 'R9', also: [], opened: [], mark_seqs: [7], witness_status: odu.witness_status },
+    { record: 'session_verdict', verdict: 'incomplete', reasons: [{ reason: 'gap', rule: 'R9', odu_ids: ['odu_1'] }], counts: { clean: 0, look_at_this: 1, violation: 0, hidden: 0 }, law_gate: { checked: 0, passed: 0, warned: 0, blocked: 0, skipped: 0, skip_rate: 0 } },
+  ];
+  const text = renderText(buildReport({ header, marks: [row(0, 'started', { watched_as: 'project', watchers: 2, beat_ms: 60000 }), gap], odus: [odu], verdicts }));
+  const line = text.split('\n').find((l) => l.includes('(odu_1, R9)')) || `no R9 line in: ${text}`;
+  assert.ok(line.includes(`The Sentinel's record is missing ${lost}`), `the rule's words: ${line}`);
+  assert.ok(line.includes("The Glove recorded nothing; the gap is the Sentinel's own."), `the witnesses' words: ${line}`);
+  assert.ok(!line.includes('had nothing to see'), `a contradiction on the line: ${line}`);
 });
 
 it('W1: the trail page\'s header never shows Clean when the watch is not proven, and says Unproven', () => {

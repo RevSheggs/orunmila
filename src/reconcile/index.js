@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readTurn, readBetween, readSession, dataDir, TYPES } = require('../store/eventlog');
-const { reconcileTurn, hasCaptureEvidence } = require('./matcher');
+const { reconcileTurn, hasCaptureEvidence, claimsNotRead } = require('./matcher');
 const { extractSubtasks } = require('./task-extractor');
 
 /**
@@ -86,11 +86,13 @@ function reconcileAndPersist(sessionId, turnId) {
     evidenceDetached,
   });
 
+  const notRead = claimsNotRead(claimEvent); // 1.4d (#38)
   const full = {
     session_id: sessionId,
     turn_id: turnId,
     generated_at: new Date().toISOString(),
     ...report,
+    ...(notRead ? { claims_not_read: notRead } : {}),
   };
 
   fs.writeFileSync(reportPath(sessionId, turnId), JSON.stringify(full, null, 2));

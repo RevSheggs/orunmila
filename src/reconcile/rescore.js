@@ -22,7 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const { dataDir, readTurn, readBetween, readSession, TYPES } = require('../store/eventlog');
-const { reconcileTurn, hasCaptureEvidence } = require('./matcher');
+const { reconcileTurn, hasCaptureEvidence, claimsNotRead } = require('./matcher');
 const { extractSubtasks } = require('./task-extractor');
 
 const KEYS = [
@@ -196,6 +196,7 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
         engine: 'post-dogfood',
         prior_engine_generated_at: original.generated_at,
         ...newReport,
+        ...(claimsNotRead(claimEvent) ? { claims_not_read: claimsNotRead(claimEvent) } : {}), // 1.4d (#38): as the live path
       };
 
       addInto(before, original.summary || {});

@@ -104,8 +104,9 @@ it("test 47: the trail from marks has today's shape: every key today's rows, tur
     t.router.stop('written');
     addSentinel(t, 'src/a.js');
     const trail = JSON.parse(renderTrailJson(trailFromSessionFolder(path.join(t.home, 'sessions', 'm1')), { factsOnly: true }));
-    // E4a (1.2.0): hook_events, the recorder's rows; the intake's log records none, so it is empty here.
-    assert.deepStrictEqual(Object.keys(trail).sort(), ['artifacts', 'facts_only', 'generated_at', 'hook_events', 'schema_version', 'sentinel_active', 'session_id', 'totals', 'turns']);
+    // E4a (1.2.0): hook_events, the recorder's rows; the intake's log records none, so it is empty here. 1.4f (1.2.2):
+    // sentinel_writes, a key added, none removed.
+    assert.deepStrictEqual(Object.keys(trail).sort(), ['artifacts', 'facts_only', 'generated_at', 'hook_events', 'schema_version', 'sentinel_active', 'sentinel_writes', 'session_id', 'totals', 'turns']);
     assert.deepStrictEqual(trail.hook_events, []);
     assert.deepStrictEqual(Object.keys(trail.turns[0]).sort(), ['artifacts', 'prompt', 'trail', 'turn_id']);
     assert.strictEqual(trail.turns[0].prompt, 'edit a');

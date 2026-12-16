@@ -13,9 +13,11 @@
  *     rows             how many watch rows the log holds
  *     roots            [{ root, watched_as, spans, beats }], one per folder the rows name, in the order first seen
  *     proven           true when a row shows the project folder watched and every agent edit inside the project
- *                      (a Glove file change, not in a folder the Sentinel skips by design) fell in a watched time
- *     why              null, 'no_rows' (no row for the project folder) or 'edits_outside_watch'
+ *                      (a Glove file change, not in a folder the Sentinel skips by design) and every command the agent
+ *                      ran (W-D11; on the intake route too since 1.4e) fell in a watched time
+ *     why              null, 'no_rows' (no row for the project folder) or 'edits_outside_watch' (edits or commands)
  *     unproven_edits   the paths of those edits at a time no row shows watched, in order
+ *     unproven_commands  the first word of each such command, in order
  *     sentence         one plain sentence for the report and the pages
  *     W3: skipped      { folder: changes } in the folders the Sentinel skips by design, this session's (its project
  *                      rows' last count less its first)
@@ -184,10 +186,11 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
   }
   // W-D11 (the cold verify of c08a831): on the watch route the rows are the event log's, from any time, not the
   // session's own, so a session whose only change was a command's (`echo > notes.txt`) read proven while no watcher
-  // ran. A command can change files, so there each command the agent ran must fall in a watched time too.
+  // ran. A command can change files, so each command the agent ran must fall in a watched time too. 1.4e (2026-12-16):
+  // on the intake route as well: of this machine's 40 proven intake sessions, 2 had commands (297) before the first row.
   const watchRoute = route === 'watch';
   const unprovenCommands = [];
-  if (watchRoute && project) {
+  if (project) {
     for (const m of marks || []) {
       if (!m || m.source !== 'hook' || m.says !== 'exited' || !isObject(m.target) || m.target.kind !== 'command') continue;
       if (!watchedAt(project.spans, BigInt(m.mono_ns))) unprovenCommands.push(String(m.target.text || '').trim().split(/\s+/)[0] || 'a command');
@@ -211,7 +214,7 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
         ? `Watcher: unproven for ${what}: at ${several ? 'their times' : 'its time'} no row shows the Sentinel watching (${list(whatList)}).`
         : watchRoute
         ? `Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it or ran a command (${beats} ${beats === 1 ? 'heartbeat' : 'heartbeats'} in the record).`
-        : `Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it (${beats} ${beats === 1 ? 'heartbeat' : 'heartbeats'}).`;
+        : `Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it or ran a command (${beats} ${beats === 1 ? 'heartbeat' : 'heartbeats'}).`;
   // W3: what changed where the Sentinel skips by design, this session, and the agent's edits there.
   const { skipped, git } = skippedOf(project);
   const parts = Object.entries(skipped).map(([k, n]) => {
@@ -248,11 +251,30 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
 }
 
 /**
- * R3d-1 (F1, fix round 3d): the one rule every surface applies to a verdict (the report, the pages' judge line, the
- * trailer): `clean` is `unproven` unless the watch is proven; no watch read (null or undefined) is not proven (W1).
+ * 1.4b (backlog 14, guarantee 7): how many records the judge gave a verdict, from a session verdict's `counts` (clean,
+ * look at this, violation); null when the counts are not given whole, so a caller that gives none keeps the old rule.
  */
-function provenVerdict(verdict, watch) {
-  return verdict === 'clean' && !(watch && watch.proven === true) ? 'unproven' : verdict;
+function judgedOf(counts) {
+  if (!isObject(counts)) return null;
+  const n = ['clean', 'look_at_this', 'violation'].map((k) => counts[k]);
+  return n.every((x) => Number.isInteger(x) && x >= 0) ? n[0] + n[1] + n[2] : null;
 }
 
-module.exports = { watchProof, isRow, writeTargets, provenVerdict };
+/**
+ * Why a judge's `clean` is not shown as clean: `unwatched` when the watch is not proven (W1; no watch read, null or
+ * undefined, is not proven), `nothing_judged` when the judge judged no record (`judged` is 0, 1.4b). Empty when it stands.
+ */
+function unprovenWhy(verdict, watch, judged = null) {
+  if (verdict !== 'clean') return [];
+  return [judged === 0 ? 'nothing_judged' : null, !(watch && watch.proven === true) ? 'unwatched' : null].filter(Boolean);
+}
+
+/**
+ * R3d-1 (F1, fix round 3d): the one rule every surface applies to a verdict (the report, the pages' judge line, the
+ * trailer): `clean` is `unproven` unless the watch is proven and, when `judged` is given, the judge judged a record.
+ */
+function provenVerdict(verdict, watch, judged = null) {
+  return unprovenWhy(verdict, watch, judged).length ? 'unproven' : verdict;
+}
+
+module.exports = { watchProof, isRow, writeTargets, provenVerdict, unprovenWhy, judgedOf };

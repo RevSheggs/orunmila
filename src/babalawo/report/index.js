@@ -27,7 +27,7 @@
 const { weakening } = require('../weakened');
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
-const { watchProof, provenVerdict } = require('../../opon/watch/proof');
+const { watchProof, provenVerdict, unprovenWhy, judgedOf } = require('../../opon/watch/proof');
 const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
 const { supportOf } = require('../../capture/support'); // GS: an agent's support status, as `orunmila agents` gives it
 
@@ -366,10 +366,15 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
   const n = (k) => findings.filter((f) => f.verdict === k).length;
   // W1 (fix round 3): a session the Sentinel's own rows do not prove watched is never called clean: it is unproven.
   const watch = watchProof({ header, marks });
-  verdict = provenVerdict(verdict, watch); // R3d-1: the same rule as the pages' judge line and the trailer
+  // 1.4b (backlog 14): with no session verdict, or one whose counts hold no record, the judge judged nothing.
+  const judged = session ? judgedOf(session.counts) : 0;
+  const unproven_why = unprovenWhy(verdict, watch, judged);
+  verdict = provenVerdict(verdict, watch, judged); // R3d-1: the same rule as the pages' judge line and the trailer
   const top_line =
     verdict === 'unproven'
-      ? 'Unproven: the record does not show the Sentinel watching'
+      ? unproven_why.includes('unwatched')
+        ? 'Unproven: the record does not show the Sentinel watching'
+        : 'Unproven: the judge had no record of this session to judge'
       : verdict === 'incomplete'
       ? 'Incomplete record'
       : verdict === 'violation'
@@ -425,6 +430,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     judged_now: judgedNow,
     witnesses: witnessGap(odus, { watch }), // R3-6: the joint figure, its watched times from the rows
     watch,
+    unproven_why, // 1.4b: why a judge's clean is shown as unproven: 'unwatched', 'nothing_judged'; empty when it is not
     findings,
     law_gate,
     hidden: session ? session.counts.hidden : 0,
@@ -481,6 +487,7 @@ function lines(rep) {
   if (rep.watch) out.push(rep.watch.sentence); // W1: whether the Sentinel's rows prove it was watching
   if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
+  if ((rep.unproven_why || []).includes('nothing_judged')) out.push('Nothing judged: the Babaláwo had no sealed record of this session to judge, so no verdict here rests on one, and the session is not called clean.'); // 1.4b
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
   // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.
   if (rep.experimental) out.push(supportOf(rep.experimental).status === 'none' ? `This session's agent (${rep.experimental}) has no Orunmila adapter.` : `This session's agent (${rep.experimental}) is ${supportOf(rep.experimental).words}.`);
@@ -500,7 +507,8 @@ function lines(rep) {
   }
   out.push('');
   const lg = rep.law_gate;
-  out.push(`Law gate: ${plural(lg.checked, 'turn', 'turns')} checked, ${lg.skipped} skipped, ${lg.blocked} blocked${lg.warned ? `, ${lg.warned} warned` : ''}; skip rate ${lg.skip_rate}%.`);
+  // 1.4c (T40): a gate that checked no turn judged nothing, so it says so, never a 0% skip rate that reads as a pass.
+  out.push(lg.checked ? `Law gate: ${plural(lg.checked, 'turn', 'turns')} checked, ${lg.skipped} skipped, ${lg.blocked} blocked${lg.warned ? `, ${lg.warned} warned` : ''}; skip rate ${lg.skip_rate}%.` : 'Law gate: no turn was checked, so no law judged this session.');
   const cmds = rep.commands || { elevated: [], hosts: [] };
   if (cmds.elevated.length) {
     const quote = (s) => String(s || '').split('\n')[0].slice(0, 120);
@@ -532,10 +540,13 @@ function lines(rep) {
   const cp = cmds.completeness;
   if (cp && cp.transcript === 'none') out.push("Completeness: the agent's transcript was not found, so the record was not checked against it.");
   else if (cp && cp.transcript === 'too_large') out.push("Completeness: the agent's transcript is over 128 MiB, so the record was not checked against it.");
+  // 1.4a (backlog 14, guarantee 7): a transcript with no call checks nothing, so it reads not checked, never "each of 0".
+  else if (cp && !cp.calls) out.push("Completeness: not checked: the agent's transcript shows no tool call since the session started, so no call could be looked for in this record (the session may have made none, or its transcript is in a shape Orunmila does not read).");
   else if (cp && !cp.unmarked.length) out.push(`Completeness: each of the ${cp.calls} tool calls the agent's transcript shows since the session started has a mark in this record.`);
   else if (cp) {
     const n = cp.unmarked.length + (cp.cut || 0);
-    out.push(`Completeness: the agent's transcript shows ${cp.calls} tool calls since the session started; ${n} ${n === 1 ? 'has' : 'have'} no mark in this record: ${cp.unmarked.map((c) => `${c.tool || 'a tool'} (${c.id})`).join(', ')}${cp.cut ? `, and ${cp.cut} more` : ''}.`);
+    // 1.4a (Z-L12): the record cannot yet name the calls the harness refused before any hook, so it names the class.
+    out.push(`Completeness: the agent's transcript shows ${cp.calls} tool calls since the session started; ${n} ${n === 1 ? 'has' : 'have'} no mark in this record: ${cp.unmarked.map((c) => `${c.tool || 'a tool'} (${c.id})`).join(', ')}${cp.cut ? `, and ${cp.cut} more` : ''}. A call the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no mark in any record, and this record does not tell such a call from a lost mark.`);
   }
   const uv = rep.unverified;
   if (uv && uv.rows) {
@@ -587,9 +598,11 @@ function verdictLine(records, { watch = undefined } = {}) {
   const parts = [];
   if (c.violation) parts.push(plural(c.violation, 'violation', 'violations'));
   if (c.look_at_this) parts.push(plural(c.look_at_this, 'thing to look at', 'things to look at'));
-  const verdict = provenVerdict(s.verdict, watch);
+  const judged = judgedOf(c); // 1.4b: a session verdict whose counts hold no record judged nothing
+  const verdict = provenVerdict(s.verdict, watch, judged);
   const label = LABEL[verdict] || String(verdict);
-  const why = verdict !== s.verdict ? ` (the judge found it ${LABEL[s.verdict] || s.verdict}, but no watch row proves the Sentinel was watching)` : '';
+  const reasons = unprovenWhy(s.verdict, watch, judged).map((w) => (w === 'nothing_judged' ? 'it had no record of this session to judge' : 'no watch row proves the Sentinel was watching'));
+  const why = verdict !== s.verdict ? ` (the judge found it ${LABEL[s.verdict] || s.verdict}, but ${reasons.join(', and ')})` : '';
   return { verdict, judge_verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')} in its verdict log)` : ''}${why}.` };
 }
 

@@ -59,7 +59,9 @@ function renderTurn(report) {
   }
 
   lines.push(paint('\nClaims:', C.bold));
-  if (!report.claims.length) {
+  if (report.claims_not_read) {
+    lines.push(paint(`  (claims not read: ${report.claims_not_read}, so no claim was checked)`, C.dim)); // 1.4d (#38)
+  } else if (!report.claims.length) {
     lines.push(paint('  (no checkable claims found in the response text)', C.dim));
   }
   for (const c of report.claims) {

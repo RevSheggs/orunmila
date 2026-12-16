@@ -928,6 +928,19 @@ it('gate: ORUNMILA_LAWS=off disables it entirely', () => {
   }
 });
 
+it('1.4c (backlog 14, T40): with no law active the gate records the turn as skipped, saying why, never as passed', () => {
+  const home = tmpHome();
+  const ids = loadLaws({ root: tmpDir() }).laws.map((l) => l.id);
+  assert.ok(ids.length > 0, 'the canon has laws to switch off');
+  fs.writeFileSync(path.join(home, 'laws.json'), JSON.stringify({ laws: ids.map((id) => ({ id, enabled: false })) }));
+  let check = null;
+  const out = decideForTurn({ sessionId: 's1c', turnId: 't1', ...GREEN_LIE, root: tmpDir(), onCheck: (c) => (check = c) });
+  assert.strictEqual(out, null, 'nothing said to the agent');
+  assert.ok(check && typeof check.skipped === 'string', JSON.stringify(check));
+  assert.strictEqual(check.skipped, 'no law is active (every law is switched off in the law files, or none could be loaded), so the turn was not checked');
+  assert.strictEqual(require('../src/opon/intake/adapters/law-gate').translateCheck({ sessionId: 's1c', turn: 't1', observedAt: 'x', check }).mark.detail.result, 'skipped');
+});
+
 it('gate: a turn with no claim text is never judged', () => {
   tmpHome();
   assert.strictEqual(runGate({ session_id: 's7' }, getAdapter('claude-code'), { root: tmpDir() }), null);

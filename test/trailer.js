@@ -82,10 +82,13 @@ it('R3d-1 (F1): a judge\'s clean verdict the watch rows do not prove reads unpro
   assert.strictEqual(trailerLines({ sessionId: 's1', footer: FOOT, sessionVerdict: SV, watch: null })[1], 'Orunmila-Verdict: look_at_this (babalawo 1.2.0)', 'a verdict that is not clean is never changed');
   const base = tmpDir();
   try {
-    for (const rows of [false, true]) {
-      const home = path.join(base, rows ? 'rows' : 'none');
+    // 1.4b: a turn the judge judges, so the watch alone decides; and one with nothing judged, which is never clean.
+    const check = (ms) => ({ ...M.claimed(ms), source: 'law_gate', says: 'checked', target: { kind: 'turn', id: 't1' }, detail: { result: 'passed', findings: [] } });
+    for (const [name, rows, turn, want] of [['none', false, true, 'unproven'], ['rows', true, true, 'clean'], ['empty', true, false, 'unproven']]) {
+      const home = path.join(base, name);
       const s = makeLog(path.join(home, 'sessions'));
       if (rows) s.append(M.watchStarted(0, s.root));
+      if (turn) [M.prompted(10), M.claimed(900), check(901), M.turnEnded(902)].forEach((m) => s.append(m));
       s.append(M.tick(20000));
       const r = replayFolder(s.dir);
       fs.writeFileSync(path.join(s.dir, 'odu.jsonl'), r.odu);
@@ -95,8 +98,10 @@ it('R3d-1 (F1): a judge\'s clean verdict the watch rows do not prove reads unpro
       assert.strictEqual(out.status, 0, out.stdout + out.stderr);
       const rep = run('bin/orunmila.js', { args: ['report', '--verdicts', '--session', 'ses_replay_test', '--json'], env: { ORUNMILA_HOME: home } });
       const verdict = JSON.parse(rep.stdout).verdict;
-      assert.strictEqual(verdict, rows ? 'clean' : 'unproven');
+      assert.strictEqual(verdict, want, name);
       assert.ok(out.stdout.split('\n')[1].startsWith(`Orunmila-Verdict: ${verdict} `), `the trailer says what the report says (${verdict}): ${out.stdout}`);
+      if (name === 'empty') assert.ok(out.stdout.includes('Orunmila-Verdict: unproven (judge: clean, babalawo '), out.stdout);
+      if (name === 'empty') assert.ok(out.stdout.split('\n')[1].endsWith('; the judge had no record of this session to judge)'), out.stdout);
     }
   } finally {
     rmrf(base);

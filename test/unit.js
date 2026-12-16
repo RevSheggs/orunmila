@@ -195,6 +195,34 @@ it('reconcile: reconcileAndPersist writes a report and folds sentinel writes by 
   assert.strictEqual(list.length, 1);
 });
 
+it("1.4d (#38, backlog 14): a turn whose final message never reached Orunmila says its claims were not read, in the terminal, the page and the JSON, and a rescore keeps it; never \"no checkable claims found\"", () => {
+  const home = tmpHome();
+  const { renderJson } = require('../src/render/json');
+  seedEvents([
+    { ts: '2026-01-01T00:00:01Z', session_id: 'S38', turn_id: 't1', type: 'user_prompt', text: 'Create math_ops.py, then run pytest.' },
+    { ts: '2026-01-01T00:00:02Z', session_id: 'S38', turn_id: 't1', source: 'hook', type: 'command_run', command: 'pytest', exit_code: null, failed: false },
+    // #38's shape (Antigravity, Windows): the claim record came with no text and could not be confirmed
+    { ts: '2026-01-01T00:00:03Z', session_id: 'S38', turn_id: 't1', type: 'turn_claim', text: '', claim_unconfirmed: true, claim_source: 'transcript' },
+  ]);
+  const report = reconcile.reconcileAndPersist('S38', 't1');
+  const why = "the agent's final message did not reach Orunmila: none came with the turn's end, and none could be confirmed from a transcript";
+  assert.strictEqual(report.claims_not_read, why);
+  const term = renderTurn(report);
+  assert.ok(term.includes(`(claims not read: ${why}, so no claim was checked)`), term);
+  assert.ok(!term.includes('no checkable claims found'), term);
+  const page = renderSessionHtml('S38', [report], null);
+  assert.ok(page.includes(`Claims not read: ${why.replace(/'/g, '&#39;')}, so no claim was checked.`) && !page.includes('No checkable claims.'), page);
+  const json = JSON.parse(renderJson({ sessionId: 'S38', reports: [report] }));
+  assert.strictEqual(json.turns[0].claims_not_read, why, JSON.stringify(json.turns[0]));
+  require('../src/reconcile/rescore').rescoreAll({ home });
+  assert.strictEqual(reconcile.loadReport('S38', 't1').claims_not_read, why, 'orunmila rescore reads the turn as the live path does');
+  // A turn whose claim was read keeps the old words, and its JSON gains no field.
+  seedEvents([{ ts: '2026-01-01T00:00:04Z', session_id: 'S38b', turn_id: 't1', type: 'turn_claim', text: 'Hello there.' }]);
+  const read = reconcile.reconcileAndPersist('S38b', 't1');
+  assert.ok(!('claims_not_read' in read) && renderTurn(read).includes('no checkable claims found'), renderTurn(read));
+  assert.ok(!('claims_not_read' in JSON.parse(renderJson({ sessionId: 'S38b', reports: [read] })).turns[0]));
+});
+
 it('reconcile: loadReport returns null and listSessionReports [] when nothing exists', () => {
   tmpHome();
   assert.strictEqual(reconcile.loadReport('nope', 't1'), null);

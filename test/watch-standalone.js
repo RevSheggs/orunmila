@@ -297,7 +297,8 @@ it('W-D11: on the watch route a command the agent ran at a time no row covers is
     assert.ok(during.sentence.includes('whenever the agent edited a file in it or ran a command'), during.sentence);
     const { watchProof } = require('../src/opon/watch/proof');
     const intake = watchProof({ header: { project_root: root, config: { exclusions: [] } }, marks: [{ source: 'hook', target: { kind: 'command', text: 'echo x' }, says: 'exited', mono_ns: '5', detail: {} }, { source: 'process', target: { kind: 'process', name: 'sentinel' }, says: 'started', mono_ns: String(10n ** 12n), detail: { root, watchers: 1, beat_ms: 60000 } }] });
-    assert.strictEqual(intake.proven, true, "the intake route's rule is unchanged: its rows are the session's own");
+    // 1.4e (1.2.2): the rule now holds on the intake route too (W-D11 measured 297 commands there run before any row).
+    assert.deepStrictEqual([intake.proven, intake.unproven_commands], [false, ['echo']], "a command before the intake's first watch row is unproven there as well");
   } finally {
     rmrf(base);
   }

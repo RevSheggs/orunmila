@@ -134,12 +134,15 @@ function buildTrail(sessionId, events, sentinelFor) {
   return {
     session_id: sessionId,
     generated_at: new Date().toISOString(),
-    // Honest signal for a facts-first reader: did the independent disk observer
-    // (the Filesystem Sentinel, run via `orunmila watch`/`watch-fs`) contribute
-    // anything to THIS session? false means "the sentinel saw nothing here" —
-    // the trail is hook-announced touches only, with no out-of-band cross-check.
-    // Never left silent, so absence of independent observation is visible.
+    // Honest signal for a facts-first reader: was the independent disk observer
+    // (the Filesystem Sentinel) on for THIS session? Here, from its writes alone;
+    // withWatch() below also reads its watch rows (1.4f), as `orunmila trail --json`
+    // does, so false means no write and no row shows it watching: the trail is
+    // hook-announced touches only. Never left silent; sentinel_writes counts.
     sentinel_active: sentinelWriteCount > 0,
+    // 1.4f: how many of the Sentinel's writes fell in this session's turns; withWatch() then reads it active from its
+    // watch rows too, so a Sentinel that watched and saw no write is not read as off.
+    sentinel_writes: sentinelWriteCount,
     turns,
     artifacts,
     hook_events: hookEvents,
@@ -152,4 +155,14 @@ function buildTrail(sessionId, events, sentinelFor) {
   };
 }
 
-module.exports = { trailForSession, buildTrail, sentinelWritesForTurn };
+/**
+ * 1.4f (the 1.2.0 grid sweep's note): `sentinel_active` from the Sentinel's own watch rows as well as its writes: true
+ * when it recorded a write in the session's turns, or the session's watch proof (src/opon/watch/proof.js) found a row
+ * for the project folder. A watch not read (null) leaves the trail as it was.
+ */
+function withWatch(trail, watch) {
+  if (!watch) return trail;
+  return { ...trail, sentinel_active: (trail.sentinel_writes || 0) > 0 || watch.why !== 'no_rows' };
+}
+
+module.exports = { trailForSession, buildTrail, sentinelWritesForTurn, withWatch };

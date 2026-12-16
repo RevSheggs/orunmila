@@ -297,7 +297,8 @@ function endingNote(ended) {
 }
 
 function renderTurn(report, ended) {
-  const claims = report.claims.map(renderClaim).join('\n') || '<p class="dim">No checkable claims.</p>';
+  // 1.4d (#38): a turn whose final message never reached Orunmila says so, never "No checkable claims."
+  const claims = report.claims.map(renderClaim).join('\n') || (report.claims_not_read ? `<p class="dim">Claims not read: ${esc(report.claims_not_read)}, so no claim was checked.</p>` : '<p class="dim">No checkable claims.</p>');
   const subtasks = report.subtasks.length > 1 ? report.subtasks.map(renderSubtask).join('\n') : '';
   const undisclosed = (report.undisclosed || [])
     .map((u) => {
@@ -347,7 +348,7 @@ function stainByKeyFrom(files) {
  * phrase: untracked writes (disk changed, never disclosed) outrank everything; then claim problems; undisclosed changes
  * are worth a look too (they once read "looks clean").
  */
-function headerVerdict(totals, watch = null) {
+function headerVerdict(totals, watch = null, unread = 0) {
   const verified = totals.verified || 0;
   const caution = (totals.partial || 0) + (totals.unverifiable || 0);
   const problems = (totals.phantom || 0) + (totals.phantom_verification || 0) + (totals.silently_dropped || 0);
@@ -360,6 +361,8 @@ function headerVerdict(totals, watch = null) {
     ? { txt: 'Review recommended', c: COLORS.phantom }
     : caution > 0 || undisclosed > 0
     ? { txt: 'Worth a look', c: COLORS.partial }
+    : totalClaims === 0 && unread > 0
+    ? { txt: 'Claims not read', c: NEUTRAL } // 1.4d (#38): turns whose final message never reached Orunmila, never "Nothing to check"
     : totalClaims === 0
     ? { txt: 'Nothing to check', c: NEUTRAL }
     : watch && watch.proven
@@ -370,7 +373,7 @@ function headerVerdict(totals, watch = null) {
 // The headline. Instead of eight equal-weight pills (where "phantom 140" reads
 // the same as "verified 61"), lead with ONE number and a single proportion bar,
 // so the first glance answers "do I need to look?" before any detail.
-function renderVerdict(totals, turnCount, trail, watch = null) {
+function renderVerdict(totals, turnCount, trail, watch = null, unread = 0) {
   const verified = totals.verified || 0;
   const caution = (totals.partial || 0) + (totals.unverifiable || 0);
   const problems = (totals.phantom || 0) + (totals.phantom_verification || 0) + (totals.silently_dropped || 0);
@@ -396,7 +399,7 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
   </div>`;
   }
 
-  const sev = headerVerdict(totals, watch);
+  const sev = headerVerdict(totals, watch, unread);
 
   // GS3b (Fable's final review, G5-S3): the headline and the bar count claims; a dropped part of the request leads only
   // when no claim needs review, in its own words, and stands beside the bar, not in it. The pill (headerVerdict) still
@@ -566,7 +569,7 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
 <body>
   <h1>orunmila &mdash; session ${esc(sessionId)}</h1>
   ${renderRawIntegrity(trail?.raw_integrity)}
-  ${renderVerdict(totals, reports.length, trail, watch)}
+  ${renderVerdict(totals, reports.length, trail, watch, reports.filter((r) => r.claims_not_read).length)}
   ${renderGap(witnesses)}
   ${renderWatch(watch)}
   ${renderJudge(judge, sessionId)}

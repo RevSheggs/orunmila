@@ -370,7 +370,8 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   const lawErrors = [...envNotes, ...(loaded.errors || [])];
   const active = activeLaws(laws);
   if (!active.length) {
-    onCheck({ findings: [], lawErrors });
+    // 1.4c (backlog 14, guarantee 7): no law judged the turn, so it is skipped, as ORUNMILA_LAWS=off records it, not passed.
+    onCheck({ skipped: 'no law is active (every law is switched off in the law files, or none could be loaded), so the turn was not checked', lawErrors });
     return factsOnly;
   }
 

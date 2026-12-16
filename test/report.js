@@ -360,6 +360,57 @@ it("CF5 (LD385): the report says how many of the transcript's tool calls have a 
   assert.ok(renderText(one({ transcript: 'too_large', calls: 0, unmarked: [] })).includes("Completeness: the agent's transcript is over 128 MiB, so the record was not checked against it."));
 });
 
+it("1.4a (backlog 14, T6, F-L9, Z-L12): a transcript read with no tool call reads not checked, never \"each of the 0 tool calls has a mark\"; a call with no mark names the calls the harness rejects before any hook", () => {
+  const end = (detail) => ({ ...M.claimed(90), source: 'process', agent: null, turn: null, says: 'exited', target: { kind: 'process', name: 'closeout' }, detail: { exit_status: 'pass', ...detail } });
+  const one = (c) => renderText(buildReport({ header: { session_id: 's1', agent: { name: 'claude-code' } }, marks: [end({ completeness: c })], odus: [], verdicts: [] }));
+  const zero = one({ transcript: 'read', calls: 0, unmarked: [] });
+  assert.ok(!zero.includes('each of the 0'), zero);
+  assert.ok(zero.includes("Completeness: not checked: the agent's transcript shows no tool call since the session started, so no call could be looked for in this record (the session may have made none, or its transcript is in a shape Orunmila does not read)."), zero);
+  const lost = one({ transcript: 'read', calls: 3, unmarked: [{ id: 'toolu_1', tool: 'Edit' }] });
+  assert.ok(lost.includes("Completeness: the agent's transcript shows 3 tool calls since the session started; 1 has no mark in this record: Edit (toolu_1). A call the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no mark in any record, and this record does not tell such a call from a lost mark."), lost);
+  assert.ok(!one({ transcript: 'read', calls: 3, unmarked: [] }).includes('refuses before any hook'), 'no unmarked call, no such sentence');
+});
+
+it('1.4b (backlog 14, T40, Z-L5): a session whose judge had no record to judge reads Unproven, saying so, in the report and the pages\' line; never Clean', () => {
+  const { verdictLine } = require('../src/babalawo/report');
+  const rep = reportOf((s) => {
+    s.append(M.watchStarted(0, s.root)); // the watch is proven, so only the empty judgement can keep it from Clean
+    s.append(M.tick(20000));
+  });
+  assert.deepStrictEqual(rep.counts && [rep.counts.clean, rep.counts.look_at_this, rep.counts.violation], [0, 0, 0], 'the premise: the judge judged no record');
+  assert.strictEqual(rep.session_verdict, 'clean', 'the verdict log itself is unchanged: no format change');
+  assert.strictEqual(rep.verdict, 'unproven');
+  const text = renderText(rep).split('\n');
+  assert.strictEqual(text[0], 'Unproven: the judge had no record of this session to judge');
+  assert.ok(text.includes('Nothing judged: the Babaláwo had no sealed record of this session to judge, so no verdict here rests on one, and the session is not called clean.'), text.join('\n'));
+  const zero = { clean: 0, look_at_this: 0, violation: 0, hidden: 0 };
+  const line = verdictLine([{ record: 'session_verdict', verdict: 'clean', counts: zero }], { watch: { proven: true } });
+  assert.deepStrictEqual([line.verdict, line.judge_verdict], ['unproven', 'clean']);
+  assert.ok(line.sentence.endsWith(': Unproven (the judge found it Clean, but it had no record of this session to judge).'), line.sentence);
+  const both = verdictLine([{ record: 'session_verdict', verdict: 'clean', counts: zero }], { watch: null });
+  assert.ok(both.sentence.endsWith(': Unproven (the judge found it Clean, but it had no record of this session to judge, and no watch row proves the Sentinel was watching).'), both.sentence);
+  const one = verdictLine([{ record: 'session_verdict', verdict: 'clean', counts: { ...zero, clean: 1, hidden: 1 } }], { watch: { proven: true } });
+  assert.strictEqual(one.verdict, 'clean', 'one record judged and the watch proven: Clean stays');
+  // No session verdict at all (no verdict log): the report starts from clean, so nothing judged must still stop it.
+  const base = tmpDir();
+  try {
+    const s = makeLog(base);
+    s.append(M.watchStarted(0, s.root));
+    s.append(M.tick(20000));
+    const raw = recordsOf(fs.readFileSync(path.join(s.dir, 'raw.jsonl'), 'utf8'));
+    const none = buildReport({ header: raw[0], marks: raw.slice(1), odus: [], verdicts: [], judgedNow: false });
+    assert.deepStrictEqual([none.verdict, renderText(none).split('\n')[0]], ['unproven', 'Unproven: the judge had no record of this session to judge'], 'no session verdict: nothing judged');
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('1.4c (T40, F-L7): a law gate that checked no turn says so, never "0 turns checked ... skip rate 0%"', () => {
+  const text = renderText(buildReport({ header: { session_id: 's1', agent: { name: 'claude-code' } }, marks: [], odus: [], verdicts: [] }));
+  assert.ok(!text.includes('skip rate 0%'), text);
+  assert.ok(text.includes('Law gate: no turn was checked, so no law judged this session.'), text);
+});
+
 it('D12 B6 (LD523): the report counts the rows from a sender the intake could not name, by why, as unverified, never as another process; with none, no line', () => {
   const ex = (ms, call, why) => ({ ...M.exited(ms, call, 'npm test', 'pass'), detail: { tool: 'Bash', exit_status: 'pass', output_excerpt: '', channel: 'http', ...(why ? { sender_lookup: why } : {}) } });
   const rep = buildReport({ header: { session_id: 's1', agent: { name: 'claude-code' } }, marks: [ex(10, 'b1', 'timed_out'), ex(20, 'b2', 'timed_out'), ex(30, 'b3', 'no_row'), ex(40, 'b4', null), { ...ex(50, 'b5', 'bogus') }], odus: [], verdicts: [] });

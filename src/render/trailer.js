@@ -25,12 +25,14 @@
 const KEYS = ['Orunmila-Session', 'Orunmila-Verdict', 'Orunmila-Seal'];
 
 function trailerLines({ sessionId, footer, sessionVerdict, watch = undefined }) {
-  const { provenVerdict } = require('../opon/watch/proof');
+  const { provenVerdict, unprovenWhy, judgedOf } = require('../opon/watch/proof');
   const out = [`Orunmila-Session: ${sessionId}`];
   if (sessionVerdict) {
     const judge = `${sessionVerdict.judge.name} ${sessionVerdict.judge.version}`;
-    const v = provenVerdict(sessionVerdict.verdict, watch);
-    out.push(v === sessionVerdict.verdict ? `Orunmila-Verdict: ${v} (${judge})` : `Orunmila-Verdict: ${v} (judge: ${sessionVerdict.verdict}, ${judge}; the watch rows do not prove the Sentinel watched)`);
+    const judged = judgedOf(sessionVerdict.counts); // 1.4b: counts that hold no record: the judge judged nothing
+    const v = provenVerdict(sessionVerdict.verdict, watch, judged);
+    const why = unprovenWhy(sessionVerdict.verdict, watch, judged).map((w) => (w === 'nothing_judged' ? 'the judge had no record of this session to judge' : 'the watch rows do not prove the Sentinel watched'));
+    out.push(v === sessionVerdict.verdict ? `Orunmila-Verdict: ${v} (${judge})` : `Orunmila-Verdict: ${v} (judge: ${sessionVerdict.verdict}, ${judge}; ${why.join('; ')})`);
   }
   else if (footer) out.push('Orunmila-Verdict: not judged (no verdict log)');
   else out.push('Orunmila-Verdict: open (not closed out yet)');

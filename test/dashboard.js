@@ -180,4 +180,37 @@ it('GS2 (F4): a false "tested" claim is said once, as one with no passing run be
   }
 });
 
+it("1.4d (#38): a session whose turns' final messages never reached Orunmila has a card, saying \"Claims not read\" and naming those turns; never hidden as having no data, never \"nothing flagged\"", async () => {
+  const base = tmpDir();
+  const h = path.join(base, 'home');
+  const unread = 'ab12cd34-0000-4000-8000-0000000000c1';
+  const empty = 'ab12cd34-0000-4000-8000-0000000000c2';
+  const mixed = 'ab12cd34-0000-4000-8000-0000000000c3';
+  fs.mkdirSync(h, { recursive: true });
+  fs.writeFileSync(path.join(h, 'events.jsonl'), [unread, empty, mixed].map((id) => JSON.stringify({ session_id: id, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n').join(''));
+  const { claimsNotRead } = require('../src/reconcile/matcher');
+  const notRead = { summary: {}, claims_not_read: claimsNotRead({ text: '', claim_unconfirmed: true }) };
+  const reports = { [unread]: { t1: notRead }, [empty]: { t1: { summary: {} } }, [mixed]: { t1: { summary: { verified: 2 } }, t2: notRead } };
+  for (const [id, turns] of Object.entries(reports)) {
+    fs.mkdirSync(path.join(h, 'reports', id), { recursive: true });
+    for (const [turn, report] of Object.entries(turns)) fs.writeFileSync(path.join(h, 'reports', id, `${turn}.json`), JSON.stringify(report));
+  }
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: h, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const page = (await get(port, '/')).body;
+    assert.strictEqual(page.split('>Claims not read<').length - 1, 1, 'the card whose claims were not read');
+    assert.ok(page.includes('1 turn whose final message never reached Orunmila, so no claim in it was checked.'), 'its sentence names the turn');
+    assert.ok(page.includes('2 of 2 claims verified. 1 turn whose final message never reached Orunmila') && !page.includes('nothing flagged'), 'a session with a turn not read is never "nothing flagged"');
+    assert.ok(page.includes('1 session(s) with no reconciliation data hidden'), 'only the session with no claim and its message read is hidden');
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
 runAll('dashboard');

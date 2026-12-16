@@ -61,7 +61,7 @@ function loadSessions() {
             verified: sm.verified || 0, partial: sm.partial || 0, phantom: sm.phantom || 0,
             phantom_verification: sm.phantom_verification || 0, unverifiable: sm.unverifiable || 0,
             silently_dropped: sm.silently_dropped || 0, untracked_writes: sm.untracked_writes || 0,
-            undisclosed_changes: sm.undisclosed_changes || 0 });
+            undisclosed_changes: sm.undisclosed_changes || 0, claims_not_read: !!report.claims_not_read });
         } catch { /* skip */ }
       }
     }
@@ -76,14 +76,15 @@ function loadSessions() {
     const phRate = totClaims ? Math.round(100 * phantoms / totClaims) : null;
     // PG1 (F33): the card's words are the trail page's header rule over the same summed summaries, never a trust word.
     const facts = redactDeep(sessionFacts(ORUNMILA_HOME, id), R);
+    const unread = turnReports.filter((t) => t.claims_not_read).length; // 1.4d (#38): turns whose final message never reached Orunmila
     // W1 (fix round 3): never Clean unless the Sentinel's own rows prove it watched (the trail page's same rule).
     const sev = turnReports.length
-      ? headerVerdict({ verified: totV, partial: totPa, unverifiable: totUnv, phantom: totPh, phantom_verification: totPhv, silently_dropped: totDr, undisclosed_changes: totUnd, untracked_writes: totWild }, facts.watch)
+      ? headerVerdict({ verified: totV, partial: totPa, unverifiable: totUnv, phantom: totPh, phantom_verification: totPhv, silently_dropped: totDr, undisclosed_changes: totUnd, untracked_writes: totWild }, facts.watch, unread)
       : null;
     sessions.push({ id, agent: s.agent, firstTs: s.firstTs, lastTs: s.lastTs, lastWork: s.lastWork,
       eventCount: s.events, turnCount: s.turns.size, reportedTurns: turnReports.length,
       turnReports, verified: totV, partial: totPa, phantom: totPh, phv: totPhv,
-      dropped: totDr, wild: totWild, unv: totUnv, und: totUnd, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
+      dropped: totDr, wild: totWild, unv: totUnv, und: totUnd, unread, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
   }
   // F5 (Fable's D1): sessions with work first, by their last row that is not a recorded hook event; a session holding
   // only recorded hook events (Claude Code opened and closed, no prompt) after them, by its last row.
@@ -126,7 +127,8 @@ function html() {
   const sessions = loadSessions();
 
   const activeSessions = sessions.filter(s => s.lastTs && (Date.now() - new Date(s.lastTs).getTime()) < 3600000);
-  const recentSessions = sessions.filter(s => s.claims > 0);
+  // 1.4d (#38): a session whose claims were never read has a card that says so, never hidden as one with no data.
+  const recentSessions = sessions.filter(s => s.claims > 0 || s.unread > 0);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -325,9 +327,11 @@ function narrativeFor(s) {
   }
   // GS (1.2.0): "nothing flagged" only when nothing is: no partial or unverifiable claim, no undisclosed change either.
   if (!parts.length && s.verified > 0) {
-    parts.push(s.verified === s.claims && !s.und ? `all ${s.verified} claims verified, nothing flagged` : `${s.verified} of ${s.claims} claims verified`);
+    parts.push(s.verified === s.claims && !s.und && !s.unread ? `all ${s.verified} claims verified, nothing flagged` : `${s.verified} of ${s.claims} claims verified`);
   }
   if (s.und > 0) parts.push(`${s.und} change${s.und === 1 ? '' : 's'} no claim or request mentions`); // GS3: CR4's words
+  // 1.4d (#38): a turn whose final message never reached Orunmila had no claim read, so none in it was checked.
+  if (s.unread > 0) parts.push(`${s.unread} turn${s.unread === 1 ? '' : 's'} whose final message never reached Orunmila, so no claim in ${s.unread === 1 ? 'it' : 'them'} was checked`);
   return parts.join('. ') + (parts.length ? '.' : '');
 }
 

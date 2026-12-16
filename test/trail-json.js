@@ -132,4 +132,41 @@ it('sentinel_active is true when a sentinel-observed write lands in a turn windo
   rmrf(home);
 });
 
+it('1.4f (the 1.2.0 grid sweep note): sentinel_active is true when the watch rows show the Sentinel watching the session, a write or not; sentinel_writes counts its writes', () => {
+  const { withWatch } = require('../src/trail');
+  const { fs, path, tmpDir, run } = require('./helpers');
+  const quiet = { sentinel_active: false, sentinel_writes: 0 };
+  assert.deepStrictEqual([withWatch(quiet, { why: null }).sentinel_active, withWatch(quiet, { why: 'edits_outside_watch' }).sentinel_active], [true, true], 'rows show it watching');
+  assert.strictEqual(withWatch(quiet, { why: 'no_rows' }).sentinel_active, false, 'no row: not shown active');
+  assert.strictEqual(withWatch(quiet, null).sentinel_active, false, 'no watch read: as before');
+  assert.strictEqual(withWatch({ sentinel_active: true, sentinel_writes: 2 }, { why: 'no_rows' }).sentinel_active, true, 'a write it recorded still shows it active');
+  const home = tmpHome();
+  const sid = 'sess-count';
+  eventlog.append({ session_id: sid, turn_id: 't1', agent: 'claude-code', type: 'user_prompt', text: 'go', ts: '2026-01-01T00:00:01.000Z' });
+  eventlog.append({ session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: 'file_write', path: 'src/x.js', diff: '+2\n', ts: '2026-01-01T00:00:01.500Z' });
+  eventlog.append({ session_id: sid, turn_id: 't1', agent: 'claude-code', type: 'turn_end', ts: '2026-01-01T00:00:02.000Z' });
+  assert.strictEqual(trailForSession(sid).sentinel_writes, 1);
+  rmrf(home);
+  // The command: an intake session watched, with no write, reads active through `orunmila trail --json`.
+  const { makeLog, M } = require('./helpers-opon');
+  const base = tmpDir();
+  try {
+    const s = makeLog(path.join(base, 'sessions'));
+    s.append(M.watchStarted(0, s.root));
+    s.append(M.prompted(10));
+    s.append(M.turnEnded(900));
+    s.append(M.tick(20000));
+    const out = run('bin/orunmila.js', { args: ['trail', '--json', '--session', 'ses_replay_test'], env: { ORUNMILA_HOME: base } });
+    assert.strictEqual(out.status, 0, out.stdout + out.stderr);
+    const t = JSON.parse(out.stdout);
+    assert.deepStrictEqual([t.sentinel_active, t.sentinel_writes], [true, 0], out.stdout.slice(0, 400));
+    assert.ok(fs.existsSync(s.dir));
+    const marks = run('bin/orunmila.js', { args: ['trail', '--marks', '--json', '--session', 'ses_replay_test'], env: { ORUNMILA_HOME: base } });
+    assert.strictEqual(marks.status, 0, marks.stdout + marks.stderr);
+    assert.strictEqual(JSON.parse(marks.stdout).sentinel_active, true, 'trail --marks --json reads the watch rows too');
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('trail-json');

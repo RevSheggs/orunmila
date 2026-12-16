@@ -249,6 +249,8 @@ function emitTurnReport(report, includedSet, R) {
     session_id: report.session_id,
     turn: report.turn_id,
     claims,
+    // 1.4d (#38): present only when the turn's final message never reached Orunmila; a turn whose claim was read is unchanged
+    ...(typeof report.claims_not_read === 'string' && report.claims_not_read ? { claims_not_read: report.claims_not_read } : {}),
     undisclosed_changes: undisclosed,
     silently_dropped: silentlyDropped,
     summary,

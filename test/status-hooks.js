@@ -48,6 +48,30 @@ it('PM3 (LD291): status names each hook whose script is missing, with its event 
   }
 });
 
+it('1.4g (T21, Z-L3): status says plainly that with the Babaláwo off, as it is by default, sessions are recorded and none is judged; with the judge on, it does not', () => {
+  const project = fs.realpathSync(tmpDir());
+  const home = tmpDir();
+  try {
+    const here = path.join(project, 'kept', 'src', 'capture', 'claude-code');
+    fs.mkdirSync(here, { recursive: true });
+    fs.writeFileSync(path.join(here, 'stop.js'), '// a script that is there\n');
+    fs.mkdirSync(path.join(project, '.claude'));
+    fs.writeFileSync(path.join(project, '.claude', 'settings.json'), JSON.stringify({ hooks: { Stop: [{ matcher: '*', hooks: [{ type: 'command', command: `node "${path.join(here, 'stop.js')}"` }] }] } }));
+    const line = 'The Babaláwo, the judge, is off, as it is by default: this install records sessions and judges none, so no session verdict is written for them. To judge each session as it closes: orunmila install --with-judge.';
+    const off = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
+    assert.ok(off.stdout.includes(line), off.stdout);
+    require('../src/opon/intake/switches').setJudge(home, true);
+    const on = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
+    assert.ok(!on.stdout.includes('judges none'), on.stdout);
+    require('../src/opon/intake/switches').setJudge(home, false);
+    const env = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home, ORUNMILA_JUDGE_LIVE: '1' }, cwd: project });
+    assert.ok(!env.stdout.includes('judges none'), 'ORUNMILA_JUDGE_LIVE=1 in this shell turns it on for an intake started here: ' + env.stdout);
+  } finally {
+    rmrf(project);
+    rmrf(home);
+  }
+});
+
 it("F24: in a Cursor project, status and lenses read Cursor's hooks file: the Stain Map on, for Cursor; a Cursor hook whose script is gone is named; a folder with no agent's hooks reads as before", () => {
   const project = fs.realpathSync(tmpDir());
   const home = tmpDir();

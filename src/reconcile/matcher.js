@@ -303,6 +303,17 @@ function hasCaptureEvidence(events) {
   return (events || []).some((e) => CAPTURE_EVIDENCE_TYPES.has(e.type));
 }
 
+/**
+ * 1.4d (#38, backlog 14): why a turn's claims were not read, or null when they were: no claim record, or one with no
+ * text that could not be confirmed (the agent's final message never reached Orunmila). One rule for the live path and
+ * `orunmila rescore`, so an empty claim list never reads as "nothing to check".
+ */
+function claimsNotRead(claimEvent) {
+  if (!claimEvent) return 'no claim was recorded for this turn';
+  if (!String(claimEvent.text || '').trim() && claimEvent.claim_unconfirmed === true) return "the agent's final message did not reach Orunmila: none came with the turn's end, and none could be confirmed from a transcript";
+  return null;
+}
+
 // strictProof: only a proof of pass licenses a "tests pass" claim (laws/proof.js).
 // It defaults to the ORUNMILA_STRICT_PROOF switch, so every view of the Stain
 // Map judges the same way the gate does.
@@ -499,5 +510,6 @@ module.exports = {
   isInfrastructurePath,
   aliasMatchesPath,
   hasCaptureEvidence,
+  claimsNotRead,
   PHRASE_ALIASES,
 };

@@ -56,6 +56,22 @@ it('W1: an edit after the watch stopped, in a lapse with no heartbeat for over t
   assert.strictEqual(open.proven, true, 'a watch with no end row yet covers up to twice its interval after its last row');
 });
 
+it('1.4e (W-D11): on the intake route too, a command the agent ran at a time no row shows watched reads unproven and is named; one inside a watched time stays proven', () => {
+  const cmd = (s, text) => ({ seq: 0, source: 'hook', target: { kind: 'command', text }, says: 'exited', mono_ns: at(s), observed_at: 'x', detail: {} });
+  const watched = [row(10, 'started', { watched_as: 'project', watchers: 3, beat_ms: 60000 }), cmd(30, 'npm test'), row(60, 'tick', { watchers: 3 })];
+  const ok = watchProof({ header, marks: watched });
+  assert.strictEqual(ok.proven, true, ok.sentence);
+  assert.strictEqual(ok.sentence, 'Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it or ran a command (1 heartbeat).');
+  // this machine's two sessions it flipped (2026-12-16): every lapsed command ran before the first watch row
+  const before = watchProof({ header, marks: [cmd(5, 'echo hi > notes.txt'), ...watched] });
+  assert.strictEqual(before.proven, false);
+  assert.strictEqual(before.why, 'edits_outside_watch');
+  assert.deepStrictEqual(before.unproven_commands, ['echo']);
+  assert.strictEqual(before.sentence, 'Watcher: unproven for 1 agent command: at its time no row shows the Sentinel watching (the command echo).');
+  const lapse = watchProof({ header, marks: [...watched, cmd(400, 'git status'), row(410, 'tick', { watchers: 3 })] });
+  assert.deepStrictEqual(lapse.unproven_commands, ['git'], 'a lapse of over twice the heartbeat between rows');
+});
+
 it('W1: edits outside the project, or into a folder the Sentinel skips by design, do not decide the proof; a row for another folder proves nothing for the project', () => {
   const marks = [row(0, 'started', { watched_as: 'project', watchers: 3, beat_ms: 60000 }), row(5, 'exited', { exit_status: 'pass', reason: 'x', watchers: 3 }), edit(30, '/elsewhere/n.md', { outside: true }), edit(31, 'dist/x.js'), edit(32, 'node_modules/p/i.js')];
   const p = watchProof({ header, marks });
@@ -68,7 +84,8 @@ it('W1: edits outside the project, or into a folder the Sentinel skips by design
 
 it('W1: the report never says Clean session for a session the rows do not prove watched: it says Unproven', () => {
   const { buildReport, renderText } = require('../src/babalawo/report');
-  const base = { header, odus: [], verdicts: [{ record: 'session_verdict', verdict: 'clean', reasons: [], counts: { clean: 0, look_at_this: 0, violation: 0, hidden: 0 }, law_gate: { checked: 0, passed: 0, warned: 0, blocked: 0, skipped: 0, skip_rate: 0 } }] };
+  // 1.4b: one record judged, so the watch alone decides; with none judged it is Unproven whatever the watch says.
+  const base = { header, odus: [], verdicts: [{ record: 'session_verdict', verdict: 'clean', reasons: [], counts: { clean: 1, look_at_this: 0, violation: 0, hidden: 1 }, law_gate: { checked: 0, passed: 0, warned: 0, blocked: 0, skipped: 0, skip_rate: 0 } }] };
   const none = buildReport({ ...base, marks: [] });
   assert.strictEqual(none.verdict, 'unproven');
   assert.strictEqual(none.top_line, 'Unproven: the record does not show the Sentinel watching');
@@ -77,6 +94,8 @@ it('W1: the report never says Clean session for a session the rows do not prove 
   assert.strictEqual(proven.verdict, 'clean');
   assert.strictEqual(proven.top_line, 'Clean session');
   assert.strictEqual(proven.watch.proven, true);
+  const empty = buildReport({ ...base, verdicts: [{ ...base.verdicts[0], counts: { clean: 0, look_at_this: 0, violation: 0, hidden: 0 } }], marks: [row(0, 'started', { watched_as: 'project', watchers: 2, beat_ms: 60000 })] });
+  assert.deepStrictEqual([empty.verdict, empty.top_line], ['unproven', 'Unproven: the judge had no record of this session to judge'], '1.4b');
 });
 
 it('W1: the trail page\'s header never shows Clean when the watch is not proven, and says Unproven', () => {
@@ -88,6 +107,16 @@ it('W1: the trail page\'s header never shows Clean when the watch is not proven,
     const html = renderSessionHtml('ses_wp', reports, null, { witnesses: null, judge: null, watch });
     assert.ok(!html.includes('>Clean</span>') && html.includes('>Unproven</span>'), 'never Clean: ' + JSON.stringify(watch));
   }
+});
+
+it('1.4d (#38): the page header and the dashboard card say "Claims not read" for a session whose turns\' claims never reached Orunmila, never "Nothing to check"', () => {
+  const { renderSessionHtml, headerVerdict } = require('../src/render/html');
+  assert.strictEqual(headerVerdict({}, { proven: true }, 1).txt, 'Claims not read');
+  assert.strictEqual(headerVerdict({}, { proven: true }, 0).txt, 'Nothing to check', 'claims read and none found: unchanged');
+  assert.strictEqual(headerVerdict({}, { proven: true }).txt, 'Nothing to check', 'no count given: unchanged');
+  const reports = [{ turn_id: 't1', summary: { verified: 0 }, claims: [], subtasks: [], undisclosed: [], untracked: [], claims_not_read: 'no claim was recorded for this turn' }];
+  const html = renderSessionHtml('ses_wp', reports, null, { witnesses: null, judge: null, watch: { proven: true, sentence: 'Watcher: proven on.' } });
+  assert.ok(html.includes('>Claims not read</span>') && !html.includes('>Nothing to check</span>'), 'the page header');
 });
 
 it("R3d-1 (F1): the pages' judge line says Unproven where the report does: a clean session verdict the rows do not prove is unproven, and says the judge's own word", () => {
@@ -111,16 +140,19 @@ it('R3d-1 (F1): session facts (the trail page, the dashboard card and its sessio
   const { sessionFacts } = require('../src/render/session-facts');
   const base = tmpDir();
   try {
-    for (const rows of [false, true]) {
-      const home = path.join(base, rows ? 'rows' : 'none');
+    // 1.4b: a turn the judge judges, so the watch alone decides; and one with nothing judged, which is never clean.
+    const check = (ms) => ({ ...M.claimed(ms), source: 'law_gate', says: 'checked', target: { kind: 'turn', id: 't1' }, detail: { result: 'passed', findings: [] } });
+    for (const [name, rows, turn, want] of [['none', false, true, 'unproven'], ['rows', true, true, 'clean'], ['empty', true, false, 'unproven']]) {
+      const home = path.join(base, name);
       const s = makeLog(path.join(home, 'sessions'));
       if (rows) s.append(M.watchStarted(0, s.root));
+      if (turn) [M.prompted(10), M.claimed(900), check(901), M.turnEnded(902)].forEach((m) => s.append(m));
       s.append(M.tick(20000));
       const r = replayFolder(s.dir);
       fs.writeFileSync(path.join(s.dir, 'odu.jsonl'), r.odu);
       fs.writeFileSync(path.join(s.dir, 'verdict.jsonl'), r.verdict);
       const f = sessionFacts(home, 'ses_replay_test');
-      assert.strictEqual(f.judge.verdict, rows ? 'clean' : 'unproven', f.judge.sentence);
+      assert.strictEqual(f.judge.verdict, want, `${name}: ${f.judge.sentence}`);
       assert.strictEqual(f.judge.judge_verdict, 'clean');
     }
   } finally {

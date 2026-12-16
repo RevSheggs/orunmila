@@ -1786,7 +1786,12 @@ function cmdStatus() {
     if (ls.adapter.id === 'claude-code' && ls.exists && sayHttpUrlDrop(ls)) process.exitCode = 1;
     // Item 6 (step 1.7): when this folder was last recorded, and Claude Code's sessions here that Orunmila has no record of.
     if (ls.adapter.id === 'claude-code' && ls.exists && holdsOurHook(readJson(ls.configPath, {})) && sayFolderRecord(ls, sessions)) process.exitCode = 1;
-    if (ls === shown[shown.length - 1]) console.log('  detail: orunmila lenses\n');
+    if (ls === shown[shown.length - 1]) {
+      // 1.4g (T21, Z-L3; LD300 (4) keeps the judge off by default): what "Babaláwo off" means, said plainly once.
+      const judging = require('../src/opon/intake/switches').judgeOn(process.env, orunmilaHome()).on; // the switch, or ORUNMILA_JUDGE_LIVE here
+      if (!judging) console.log('  The Babaláwo, the judge, is off, as it is by default: this install records sessions and judges none, so no session verdict is written for them. To judge each session as it closes: orunmila install --with-judge.');
+      console.log('  detail: orunmila lenses\n');
+    }
   }
 
   console.log(`Event log: ${eventlog.logPath()}`);
@@ -2186,7 +2191,9 @@ function cmdTrail() {
   if (args.includes('--json')) {
     const factsOnly = args.includes('--facts-only');
     const home = !args.includes('--no-redact-home');
-    const { trail, redactList } = redactForRender([], rawTrail, { home, root: process.cwd() });
+    // 1.4f: sentinel_active from the session's watch rows too, so a Sentinel that watched and saw no write is not read as off.
+    const watched = require('../src/trail').withWatch(rawTrail, sessionFactsOf(sessionId).watch);
+    const { trail, redactList } = redactForRender([], watched, { home, root: process.cwd() });
     if (redactList.length) {
       process.stderr.write(`Redacting ${redactList.length} path pattern(s) from the trail (.orunmila/redact): ${redactList.join(', ')}\n`);
     }
@@ -2249,7 +2256,8 @@ function cmdTrailMarks() {
     return;
   }
   const home2 = !args.includes('--no-redact-home');
-  const { trail } = redactForRender([], trailFromSessionFolder(dir), { home: home2, root: process.cwd() });
+  const marked = require('../src/trail').withWatch(trailFromSessionFolder(dir), require('../src/render/session-facts').watchOf(dir)); // 1.4f
+  const { trail } = redactForRender([], marked, { home: home2, root: process.cwd() });
   sayRawIntegrity(trail.raw_integrity, (s) => process.stderr.write(s + '\n'));
   const json = renderTrailJson(trail, { factsOnly: args.includes('--facts-only') });
   const out = flag('out', null);

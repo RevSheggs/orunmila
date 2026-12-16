@@ -4297,6 +4297,25 @@ const MUTANTS = [
   { id: "D12c-30 status says nothing of Linux's missing keeper", file: 'bin/orunmila.js', test: 'test/retention.js',
     from: "    if ((process.env.ORUNMILA_AGENT_PLATFORM || process.platform) === 'linux') {\n      console.log('Intake keeper", to: "    if (false) {\n      console.log('Intake keeper",
     fails: ['D12 (LD523): on Linux, where the intake has run, orunmila status says'] },
+  // LD524 (step 1.3's look at LD412): the format checker a reopen runs over every held record does no work no rule asks for.
+  { id: 'LD524-1 every string is split into characters', file: 'src/verify/schema.js', test: 'test/scale.js',
+    from: "    if ('minLength' in s || 'maxLength' in s) {", to: '    if (true) {',
+    fails: ['LD524: the format checker does no work per value that no rule asks for'] },
+  { id: 'LD524-2 a pattern is compiled at every check', file: 'src/verify/schema.js', test: 'test/scale.js',
+    from: '  if (!re) {', to: '  if (true) {',
+    fails: ['LD524: the format checker does no work per value that no rule asks for'] },
+  { id: 'LD524-3 a branch is checked whole', file: 'src/verify/schema.js', test: 'test/scale.js',
+    from: '  const ok = (x) => validate(root, x, v, null, null);', to: '  const ok = (x) => validate(root, x, v, null, []).length === 0;',
+    fails: ['LD524: the format checker does no work per value that no rule asks for'] },
+  { id: 'LD524-4 every path is written', file: 'src/verify/schema.js', test: 'test/scale.js',
+    from: '  const step = (k) => (probe ? null : { up: path, key: k });', to: '  const step = (k) => (probe ? null : { up: path, key: k, text: pointer({ up: path, key: k }) });',
+    fails: ['LD524: the format checker does no work per value that no rule asks for'] },
+  { id: "LD524-5 a yes/no check ignores a nested value's error", file: 'src/verify/schema.js', test: 'test/spec.js',
+    from: '    else if (!validate(root, x, value, null, null)) bad = true;', to: '    else validate(root, x, value, null, null);',
+    fails: ['the checker: allOf, anyOf, oneOf, not, if/then/else and $ref'] },
+  { id: 'LD524-6 a yes/no check goes on past a missing key', file: 'src/verify/schema.js', test: 'test/scale.js',
+    from: '    if (bad) return false;\n    const props = s.properties || {};', to: '    const props = s.properties || {};',
+    fails: ['LD524: the format checker does no work per value that no rule asks for'] },
 ];
 
 function copyRepo(root) {

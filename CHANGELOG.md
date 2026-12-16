@@ -98,6 +98,11 @@ the intake or ends a session on its own.
 - **Replay reads the Sentinel as down where its watch rows say the watch held nothing** (`watchers: 0`, as the schema
   defines it). Before, an agent's edit there read as one the Sentinel saw nothing of, with an
   `unconfirmed_by_filesystem` conflict.
+- **After a restart, the intake answers in less than half the time** (LD524). Before it answers, it checks every record
+  of every session it held against the record formats; the checker did work no rule asked for. On copies of three held
+  sessions (44 MB of logs, macOS), the first answer came after 25.1 s on 1.2.0 and 10.5 s now. Hooks sent meanwhile
+  are still lost, as before: the restart's gap in each held session covers that time, and the command hook leaves a
+  note (NL1). How long it takes still grows with the held logs.
 
 ## [1.2.0] — 2026-12-10
 

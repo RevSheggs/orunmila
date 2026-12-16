@@ -34,6 +34,17 @@ const ANNOTATIONS = ['$schema', '$id', '$comment', 'title', 'description', 'exam
 const TYPES = ['null', 'boolean', 'object', 'array', 'string', 'number', 'integer'];
 
 const ptr = (seg) => String(seg).replace(/~/g, '~0').replace(/\//g, '~1');
+// LD524: each pattern compiled once per schema node. A reopen checks every record of a held session before the intake
+// listens, so the checker's work per value is the intake's time to answer after a restart.
+const PATTERNS = new WeakMap();
+function patternOf(s) {
+  let re = PATTERNS.get(s);
+  if (!re) {
+    re = new RegExp(s.pattern, 'u'); // no g or y flag, so test() keeps no state between strings
+    PATTERNS.set(s, re);
+  }
+  return re;
+}
 
 function typeOf(v) {
   if (v === null) return 'null';
@@ -96,11 +107,25 @@ function resolve(root, ref) {
   return root.definitions[name];
 }
 
-function validate(root, s, v, path, errs) {
-  const err = (keyword, message, at = path) => errs.push({ path: at, keyword, message });
-  const ok = (x) => validate(root, x, v, path, []).length === 0;
+// LD524: `errs` is the list to fill, or null for a yes/no check (anyOf, oneOf, not, if). A yes/no check returns false
+// at its first error and true when the value matches, and writes no path. A path is a chain of keys, made into a JSON
+// Pointer only when an error is written. What is found is unchanged.
+const pointer = (at) => (at === null ? '' : `${pointer(at.up)}/${ptr(at.key)}`);
 
+function validate(root, s, v, path, errs) {
   if ('$ref' in s) return validate(root, resolve(root, s.$ref), v, path, errs);
+  const probe = errs === null;
+  let bad = false;
+  const err = (keyword, message, at = path) => {
+    if (probe) bad = true;
+    else errs.push({ path: pointer(at), keyword, message });
+  };
+  const ok = (x) => validate(root, x, v, null, null);
+  const sub = (x, value, at) => {
+    if (!probe) validate(root, x, value, at, errs);
+    else if (!validate(root, x, value, null, null)) bad = true;
+  };
+  const step = (k) => (probe ? null : { up: path, key: k });
 
   if ('type' in s) {
     const types = [].concat(s.type);
@@ -108,48 +133,60 @@ function validate(root, s, v, path, errs) {
   }
   if ('enum' in s && !s.enum.some((x) => equal(x, v))) err('enum', `must be one of ${JSON.stringify(s.enum)}`);
   if ('const' in s && !equal(s.const, v)) err('const', `must be ${JSON.stringify(s.const)}`);
+  if (bad) return false;
 
   const t = typeOf(v);
   if (t === 'object') {
     for (const k of s.required || []) {
-      if (!Object.prototype.hasOwnProperty.call(v, k)) err('required', `is required`, `${path}/${ptr(k)}`);
+      if (!Object.prototype.hasOwnProperty.call(v, k)) err('required', `is required`, step(k));
     }
+    if (bad) return false;
     const props = s.properties || {};
     for (const [k, x] of Object.entries(v)) {
-      const at = `${path}/${ptr(k)}`;
-      if (Object.prototype.hasOwnProperty.call(props, k)) validate(root, props[k], x, at, errs);
+      const at = step(k);
+      if (Object.prototype.hasOwnProperty.call(props, k)) sub(props[k], x, at);
       else if (s.additionalProperties === false) err('additionalProperties', 'is not allowed', at);
-      else if (typeOf(s.additionalProperties) === 'object') validate(root, s.additionalProperties, x, at, errs);
+      else if (typeOf(s.additionalProperties) === 'object') sub(s.additionalProperties, x, at);
+      if (bad) return false;
     }
   }
-  if (t === 'array' && 'items' in s) v.forEach((x, i) => validate(root, s.items, x, `${path}/${i}`, errs));
+  if (t === 'array' && 'items' in s) {
+    for (let i = 0; i < v.length && !bad; i++) sub(s.items, v[i], step(i));
+  }
   if (t === 'array' && 'minItems' in s && v.length < s.minItems) err('minItems', `must have at least ${s.minItems} items`);
   if (t === 'number' && 'minimum' in s && v < s.minimum) err('minimum', `must be >= ${s.minimum}`);
   if (t === 'string') {
-    const len = [...v].length;
-    if ('minLength' in s && len < s.minLength) err('minLength', `must have at least ${s.minLength} characters`);
-    if ('maxLength' in s && len > s.maxLength) err('maxLength', `must have at most ${s.maxLength} characters`);
-    if ('pattern' in s && !new RegExp(s.pattern, 'u').test(v)) err('pattern', `must match ${s.pattern}`);
+    if ('minLength' in s || 'maxLength' in s) {
+      const len = [...v].length; // characters, not UTF-16 units; counted only when a length rule asks (LD524)
+      if ('minLength' in s && len < s.minLength) err('minLength', `must have at least ${s.minLength} characters`);
+      if ('maxLength' in s && len > s.maxLength) err('maxLength', `must have at most ${s.maxLength} characters`);
+    }
+    if ('pattern' in s && !patternOf(s).test(v)) err('pattern', `must match ${s.pattern}`);
   }
+  if (bad) return false;
 
-  for (const x of s.allOf || []) validate(root, x, v, path, errs);
+  for (const x of s.allOf || []) {
+    sub(x, v, path);
+    if (bad) return false;
+  }
   if ('anyOf' in s && !s.anyOf.some(ok)) err('anyOf', 'must match at least one schema in anyOf');
   if ('oneOf' in s) {
     const n = s.oneOf.filter(ok).length;
     if (n !== 1) err('oneOf', `must match exactly one schema in oneOf (matched ${n})`);
   }
   if ('not' in s && ok(s.not)) err('not', 'must not match the schema in not');
+  if (bad) return false;
   if ('if' in s) {
     if (ok(s.if)) {
-      if ('then' in s) validate(root, s.then, v, path, errs);
-    } else if ('else' in s) validate(root, s.else, v, path, errs);
+      if ('then' in s) sub(s.then, v, path);
+    } else if ('else' in s) sub(s.else, v, path);
   }
-  return errs;
+  return probe ? !bad : errs;
 }
 
 function compile(schema) {
   audit(schema, schema, '');
-  return (record) => validate(schema, schema, record, '', []);
+  return (record) => validate(schema, schema, record, null, []);
 }
 
 function closed(schema) {

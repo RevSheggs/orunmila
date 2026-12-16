@@ -235,4 +235,74 @@ it('the one-string odù log (LD287): after a restart the live Ọpọ́n resumes
   }
 });
 
+/**
+ * LD524 (step 1.3's look at LD412: a 1.0.1 intake took about 40 s to answer at start): reopening a held session checks
+ * every record of its logs against the formats before the intake listens, and the checker did work no rule asked for.
+ * Each key's path was escaped by two replaces, each string was split into characters with no length rule on it, and
+ * each pattern was compiled again at every check. Counted here, not timed: the work is counted while one check runs.
+ */
+it('LD524: the format checker does no work per value that no rule asks for: no string split without a length rule, no path written unless an error is, each pattern compiled once, a branch stopped at its first error; what it finds is unchanged', () => {
+  const { compile } = require('../src/verify/schema');
+  const schema = {
+    type: 'object',
+    properties: { hash: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' }, name: { type: 'string', maxLength: 2 }, strict: { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: false } },
+    additionalProperties: { type: 'string' },
+  };
+  const check = compile(schema);
+  const count = (fn) => {
+    const n = { split: 0, replace: 0, regexp: 0 };
+    const iter = String.prototype[Symbol.iterator];
+    const replace = String.prototype.replace;
+    const RE = globalThis.RegExp;
+    String.prototype[Symbol.iterator] = function (...a) {
+      n.split++;
+      return iter.apply(this, a);
+    };
+    String.prototype.replace = function (...a) {
+      n.replace++;
+      return replace.apply(this, a);
+    };
+    globalThis.RegExp = class extends RE {
+      constructor(...a) {
+        super(...a);
+        n.regexp++;
+      }
+    };
+    try {
+      return { out: fn(), n };
+    } finally {
+      String.prototype[Symbol.iterator] = iter;
+      String.prototype.replace = replace;
+      globalThis.RegExp = RE;
+    }
+  };
+  const rec = { hash: `sha256:${'a'.repeat(64)}` };
+  for (let i = 0; i < 1000; i++) rec[`field/${i}~`] = 'x'.repeat(10000);
+  const one = count(() => check(rec));
+  assert.deepStrictEqual(one.out, [], 'the record is valid');
+  assert.strictEqual(one.n.split, 0, `1,000 strings with no length rule: ${one.n.split} split into characters`);
+  assert.strictEqual(one.n.replace, 0, `1,000 valid keys holding '/' and '~': ${one.n.replace} replaces, so no path was written`);
+  const many = count(() => {
+    for (let i = 0; i < 1000; i++) check({ hash: `sha256:${'b'.repeat(64)}` });
+  });
+  assert.ok(many.n.regexp <= 1, `1,000 checks of one pattern: ${many.n.regexp} compiled`);
+  // A branch asked only whether it matches stops at its first error: here `required`, before 1,000 length rules.
+  const wide = { type: 'object', required: ['missing'], additionalProperties: { type: 'string', maxLength: 5 } };
+  const either = compile({ anyOf: [wide, { type: 'object' }] });
+  const flat = {};
+  for (let i = 0; i < 1000; i++) flat[`k${i}`] = 'abc';
+  const branch = count(() => either(flat));
+  assert.deepStrictEqual(branch.out, [], 'the second branch matches');
+  assert.strictEqual(branch.n.split, 0, `the failing branch's 1,000 length rules: ${branch.n.split} strings counted after its first error`);
+  // What it finds is unchanged: a key with '~' and '/' is escaped in its path; a length counts characters, not code units.
+  const errs = count(() => check({ hash: 'sha256:short', name: '😀😀😀', strict: { 'a/b~c': 'x' } })).out;
+  assert.deepStrictEqual(
+    errs.map((e) => `${e.path} ${e.keyword}`).sort(),
+    ['/hash pattern', '/name maxLength', '/strict/a~1b~0c additionalProperties'],
+    JSON.stringify(errs),
+  );
+  assert.deepStrictEqual(check({ name: '😀😀' }), [], 'two characters (four UTF-16 units) are within maxLength 2');
+  assert.ok(count(() => check({ name: '😀😀' })).n.split >= 1, 'a string with a length rule is still counted by its characters');
+});
+
 runAll('scale');

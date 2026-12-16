@@ -602,4 +602,49 @@ it('R3e-3 (2): an empty settings file sets nothing, so the user\'s own switches 
   }
 });
 
+// #13 (step 1.7 of the 2026-12-16 plan): Windows names a folder without regard to case, so two homes that differ only in
+// case are one home there. real() keeps the case of a path that does not exist, so made-up paths show the comparison alone.
+it('#13: on Windows the starter takes a home that differs from its own only in case as its own; elsewhere case still counts for a folder that does not exist', () => {
+  const base = realTmp();
+  const cwd = process.cwd();
+  try {
+    const { same, starterEnv } = require('../src/runtime/orunmila-start');
+    const upper = path.join(base, 'Home');
+    const lower = path.join(base, 'home');
+    assert.deepStrictEqual([same(upper, lower, 'win32'), same(upper, lower, 'linux'), same(upper, upper, 'linux'), same(upper, path.join(base, 'other'), 'win32')], [true, false, true, false]);
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    process.chdir(plain);
+    assert.deepStrictEqual(starterEnv(upper, { ORUNMILA_HOME: lower }, 'win32').refused, [], 'one home on Windows: nothing to name');
+    assert.deepStrictEqual(starterEnv(upper, { ORUNMILA_HOME: lower }, 'linux').refused.map((r) => r.name), ['ORUNMILA_HOME'], 'two homes elsewhere');
+  } finally {
+    process.chdir(cwd);
+    rmrf(base);
+  }
+});
+
+// #13: a shell that sets another home starts its intake in that home, which the hooks never reach (the starter gives
+// them its own). The script is told which home was not used, so the sender's notice can name it; only the starter says so.
+it('#13: a home the starter did not use reaches the script as ORUNMILA_HOME_REFUSED, with the file that set it where one did; a value the environment brings for it is never passed on', () => {
+  const base = realTmp();
+  try {
+    const home = fakeHome(base, { 'src/capture/connector.js': 'process.stdout.write(String(process.env.ORUNMILA_HOME_REFUSED));' });
+    const elsewhere = path.join(base, 'elsewhere');
+    const run = (cwd, e) => spawnSync(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), 'src/capture/connector.js'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_LAWS_LOCK: '', CLAUDE_PROJECT_DIR: '', ORUNMILA_HOME_REFUSED: 'planted', ...e } });
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    let r = run(plain, { ORUNMILA_HOME: elsewhere });
+    assert.deepStrictEqual([r.status, JSON.parse(r.stdout)], [0, { value: elsewhere, file: null }], r.stderr);
+    const project = projectWith(base, { ORUNMILA_HOME: elsewhere });
+    r = run(project, { ORUNMILA_HOME: elsewhere });
+    assert.deepStrictEqual([r.status, JSON.parse(r.stdout)], [0, { value: elsewhere, file: path.join(project, '.claude', 'settings.json') }], r.stderr);
+    r = run(plain, { ORUNMILA_HOME: home });
+    assert.deepStrictEqual([r.status, r.stdout], [0, 'undefined'], 'its own home: nothing refused, and the planted value is not passed on');
+    r = run(plain, { ORUNMILA_HOME: elsewhere, ORUNMILA_LAWS_LOCK: '0' });
+    assert.deepStrictEqual([r.status, r.stdout], [0, 'undefined'], 'the lock off: the environment passes as before, but for this one');
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('starter');

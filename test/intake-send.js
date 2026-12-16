@@ -23,11 +23,11 @@ const SRC = path.join(ROOT, 'src');
 const clock = () => ({ mono: nowMono(), wall: new Date().toISOString() });
 
 /** Run the sender with `input` on stdin; resolves { code, stdout, stderr, ms, reach }. */
-function send(home, input, { reach = false } = {}) {
+function send(home, input, { reach = false, env: more = {} } = {}) {
   return new Promise((resolve) => {
     const out = reach ? path.join(home, '..', `reach-${Date.now()}-${Math.random()}.json`) : null;
     const argv = reach ? ['-r', path.join(ROOT, 'scripts', 'hook-reach-preload.js'), SENDER] : [SENDER];
-    const env = { ...process.env, ORUNMILA_HOME: home, ...(reach ? { HOOK_REACH_ROOT: ROOT, HOOK_REACH_OUT: out } : {}) };
+    const env = { ...process.env, ORUNMILA_HOME: home, ...more, ...(reach ? { HOOK_REACH_ROOT: ROOT, HOOK_REACH_OUT: out } : {}) };
     const t0 = Date.now();
     const c = spawn(process.execPath, argv, { env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
@@ -215,6 +215,32 @@ it(
       for (const c of held) c.destroy();
       stuck.close();
     }
+  }),
+);
+
+// #13 (step 1.7 of the 2026-12-16 plan): the starter gives every hook its own home, so a shell that names another home
+// starts its intake where these hooks never send. The starter tells the sender which home it did not use
+// (ORUNMILA_HOME_REFUSED), and the notice names it; the value is the environment's, so it is shown cut and with no
+// control characters.
+it(
+  "#13: with no intake, a SessionStart whose starter did not use another home names it, who set it, the home the hooks use and how to start the intake there; a value not in the starter's shape is left out",
+  withHome(async ({ home, project }) => {
+    const value = path.join(project, 'somewhere else');
+    const file = path.join(project, '.claude', 'settings.json');
+    const said = async (v) => {
+      const r = await send(home, payload(project, { hook_event_name: 'SessionStart', source: 'startup' }), { env: { ORUNMILA_HOME_REFUSED: v } });
+      assert.deepStrictEqual([r.code, r.stderr], [0, '']);
+      return JSON.parse(r.stdout.split('\n')[0]).systemMessage;
+    };
+    assert.strictEqual(
+      await said(JSON.stringify({ value, file })),
+      `Orunmila's recorder (the intake) is not running for the home this session's hooks use (${home}), so this session is not being recorded. This session's environment names another home, "${value}" (set by ${file}), which the hooks do not use: an intake started with it never gets this session. Start the intake with ORUNMILA_HOME set to ${home}: orunmila intake start`,
+    );
+    assert.ok((await said(JSON.stringify({ value, file: null }))).includes(`another home, "${value}", which the hooks do not use`), 'no file: whose value it is is not said');
+    const long = await said(JSON.stringify({ value: `/x\n\u007f${'y'.repeat(400)}`, file: null }));
+    assert.ok(long.includes(`"/x??${'y'.repeat(196)}"`), long);
+    const plain = "Orunmila's recorder (the intake) is not running, so this session is not being recorded. Start it with: orunmila intake start";
+    for (const v of ['planted', '{"value":3}', '{"value":""}', 'null', '']) assert.strictEqual(await said(v), plain, `not the starter's: ${v}`);
   }),
 );
 

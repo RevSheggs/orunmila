@@ -110,6 +110,41 @@ function missingHookScripts(settings) {
   return out;
 }
 
+/**
+ * #13 (step 1.7 of the 2026-12-16 plan): the Orunmila homes a settings object's hooks record to, each read from a hook
+ * that runs the starter (`node "<home>/bin/orunmila-start.js" <script>`, as install writes it). The starter gives every
+ * hook the home it sits in, whatever the shell says (R3-9), so a shell whose home is another one reads another record,
+ * and an intake started from it never gets these hooks' payloads.
+ */
+function hookHomes(settings) {
+  const { STARTER } = require('../src/runtime/install');
+  const homes = [];
+  for (const entries of Object.values((settings && settings.hooks) || {})) {
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      const list = entry && Array.isArray(entry.hooks) ? entry.hooks : entry && typeof entry.command === 'string' ? [{ type: 'command', command: entry.command }] : [];
+      for (const h of list) {
+        if (!h || h.type !== 'command') continue;
+        const { words, at } = scriptOf(h.command);
+        if (at < 0 || path.basename(words[at]) !== STARTER || !path.isAbsolute(words[at])) continue;
+        const home = path.dirname(path.dirname(words[at]));
+        if (!homes.includes(home)) homes.push(home);
+      }
+    }
+  }
+  return homes;
+}
+/** #13: one red line for each home a lens state's hooks record to that is not this shell's; true when any is named. */
+function sayHomeMismatch(ls) {
+  if (!ls || !ls.exists) return false;
+  const { same } = require('../src/runtime/orunmila-start');
+  const mine = orunmilaHome();
+  const others = hookHomes(readJson(ls.configPath, {})).filter((h) => !same(h, mine));
+  for (const theirs of others) {
+    console.log(`  \x1b[31mThis shell's Orunmila home is ${mine}, but the hooks in ${ls.configPath} record to ${theirs}\x1b[0m: an intake started from this shell never gets their payloads, and the commands run here read another record. Set ORUNMILA_HOME to ${theirs} in this shell.`);
+  }
+  return others.length > 0;
+}
+
 // The purpose-named Claude-Code capture scripts (E3a, 1.2.0: the recorder too). We detect an existing
 // install by SCRIPT BASENAME (not full command string) so that a second install
 // pointing at a DIFFERENT copy of orunmila (e.g. ~/.claude/orunmila/... vs
@@ -1487,6 +1522,8 @@ function cmdStatus() {
     }
     // AS4b: an agent with no hooks has no config Orunmila writes.
     console.log(ls.adapter.hookless ? `  config: none (${ls.adapter.hookless}; orunmila watch-fs records its file changes)` : `  config: ${ls.configPath}`);
+    // #13: hooks that record to another home than this shell's: named, and exit 1, as a hook that records nothing is.
+    if (sayHomeMismatch(ls)) process.exitCode = 1;
     // PM3 (LD291): a hook whose script is gone runs nothing; name each one, and exit 1 so a self-check can rely on it.
     const missing = ls.exists ? missingHookScripts(readJson(ls.configPath, {})) : [];
     if (missing.length) {
@@ -2996,6 +3033,9 @@ async function cmdIntake() {
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
+  // #13: an intake of this shell's home, where this folder's hooks record to another: named first; the start and the
+  // status go on as asked, and their exit codes are theirs (`orunmila status` exits 1 for it).
+  if (sub === 'start' || sub === 'status') for (const ls of lensStatesShown()) sayHomeMismatch(ls);
   if (sub === 'start') {
     const st = await statusOf(p.sock);
     if (st) {

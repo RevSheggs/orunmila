@@ -202,15 +202,33 @@ function projectEnvFiles(env) {
   return { named, unsure };
 }
 
-const same = (a, b) => real(a) === real(b);
+/**
+ * #13 (step 1.7 of the 2026-12-16 plan): two folders are one home when their real paths are equal; on Windows, which
+ * names a folder without regard to case, when they are equal but for case (real() keeps the case of a path that does
+ * not exist, and of a drive letter as given).
+ */
+const same = (a, b, platform = process.platform) => {
+  const x = real(a);
+  const y = real(b);
+  return platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
 
-function starterEnv(home, env) {
+/**
+ * #13: a home the starter did not use is handed to the script as ORUNMILA_HOME_REFUSED, one JSON object { value, file }
+ * (file: the settings file that set it, or null when whose it is cannot be told), so the sender's notice that no intake
+ * took the session can name the home the shell named. Only the starter sets it: a value the environment brings for it
+ * is dropped, the lock on or off.
+ */
+const REFUSED_HOME = 'ORUNMILA_HOME_REFUSED';
+
+function starterEnv(home, env, platform = process.platform) {
   const { named, unsure } = projectEnvFiles(env);
   // A file that cannot be read may set the switches or the lock: it counts as setting them.
   const fromProject = new Set([...named.keys(), ...(unsure.length ? [...SWITCHES, 'ORUNMILA_LAWS_LOCK'] : [])]);
   const lockVar = fromProject.has('ORUNMILA_LAWS_LOCK') ? undefined : env.ORUNMILA_LAWS_LOCK;
-  if (lockVar === '0') return { env, refused: [] };
   const out = { ...env };
+  delete out[REFUSED_HOME];
+  if (lockVar === '0') return { env: out, refused: [] };
   const refused = [];
   const whose = (k) => (named.has(k) ? { why: `set by ${named.get(k)[0]}`, file: named.get(k)[0] } : { why: `cannot be told: ${unsure[0]} exists but could not be read as JSON, and it may set it`, file: unsure[0] });
   for (const k of SWITCHES) {
@@ -221,8 +239,10 @@ function starterEnv(home, env) {
   }
   const given = out.ORUNMILA_HOME;
   // R3e-3: the starter's own home, whoever set it, changes nothing, so it is not named.
-  if (given !== undefined && given !== '' && !same(given, home)) {
-    refused.push({ name: 'ORUNMILA_HOME', value: String(given), ...(fromProject.has('ORUNMILA_HOME') ? whose('ORUNMILA_HOME') : { why: "names another folder than this starter's home; whose value it is cannot be told" }) });
+  if (given !== undefined && given !== '' && !same(given, home, platform)) {
+    const r = { name: 'ORUNMILA_HOME', value: String(given), ...(fromProject.has('ORUNMILA_HOME') ? whose('ORUNMILA_HOME') : { why: "names another folder than this starter's home; whose value it is cannot be told" }) };
+    refused.push(r);
+    out[REFUSED_HOME] = JSON.stringify({ value: r.value, file: r.file || null });
   }
   out.ORUNMILA_HOME = home;
   return { env: out, refused };
@@ -288,4 +308,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { SCRIPTS, fingerprintOf, starterEnv, markRefused, REFUSED_CAP, STARTER_ENV }; // the one list: install.js and the updater's self-check read it from here; SEC4's fingerprint, for the test that holds it equal to install.js's
+module.exports = { SCRIPTS, fingerprintOf, starterEnv, markRefused, same, REFUSED_CAP, STARTER_ENV }; // the one list: install.js and the updater's self-check read it from here; SEC4's fingerprint, for the test that holds it equal to install.js's

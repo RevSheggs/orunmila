@@ -63,6 +63,12 @@ the intake or ends a session on its own.
   or one that does not take the start, the hook gives Claude Code one line for you (its `systemMessage`) saying so,
   and how to start or check it. Claude Code does not put it in the agent's context (checked with Claude Code
   2.1.341). Other events print nothing, as before.
+- **`orunmila status` exits 1 when this folder's hooks record to another Orunmila home than this shell's** (#13).
+  Every hook runs Orunmila's starter, which gives it the home the starter sits in, whatever `ORUNMILA_HOME` says. So a
+  shell whose `ORUNMILA_HOME` names another home reads another record, and an intake started from it never gets the
+  hooks' payloads. `status`, `intake start` and `intake status` now say so in red, naming both homes. `status` exits 1,
+  as it does for a hook that records nothing; `intake start` and `intake status` still do what was asked, with their
+  exit codes as before.
 - **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop;
   and on Glove marks `sender_lookup` (an unverified sender) and, on a re-pin, `pinned_pid` beside `sender_pid`. A
   record from 1.2.0 reads as before.
@@ -104,6 +110,14 @@ the intake or ends a session on its own.
   sessions (44 MB of logs, macOS), the first answer came after 25.1 s on 1.2.0 and 10.5 s now. Hooks sent meanwhile
   are still lost, as before: the restart's gap in each held session covers that time, and the command hook leaves a
   note (NL1). How long it takes still grows with the held logs.
+- **A shell that names another Orunmila home is named at the session's start** (#13). Before, the hook said only that
+  no intake was running, while one started from that shell ran in the other home. Now, when no intake runs for the
+  hooks' home and the starter did not use the `ORUNMILA_HOME` it was given, the line for you names that home, the
+  settings file that set it where one did, and the home to start the intake for. The value is shown cut to 200
+  characters, with each control character as `?`.
+- **On Windows, homes are compared without regard to case** (#13), as Windows names folders. Before, a home that
+  differed from the starter's only in case could be refused and named at every hook (read from the code; not run on
+  Windows).
 
 ## [1.2.0] — 2026-12-10
 

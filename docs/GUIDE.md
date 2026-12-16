@@ -962,6 +962,16 @@ file system's root (your own `~/.claude/settings.json` too, when the project is
 under your home folder), and a settings file it cannot read as JSON counts as
 setting them.
 
+Every hook gets the home its starter sits in, whatever `ORUNMILA_HOME` says, so
+a shell that sets another home reads another record, and an intake started from
+it never gets the hooks' payloads. Run in a folder with Orunmila's hooks,
+`orunmila status`, `orunmila intake start` and `orunmila intake status` name a
+home those hooks record to that is not the shell's, in red (`status` exits 1).
+When no intake runs for the hooks' home, the line the hook gives you at a
+session's start names the other home, the settings file that set it where one
+did, and the home to start the intake for. On Windows, homes are compared
+without regard to case.
+
 ## Supported agents
 
 How far each is supported, stated plainly:

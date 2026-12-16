@@ -16,8 +16,9 @@
  * prints nothing, because Claude Code adds some hooks' stdout to the agent's
  * context, with one exception (D12 c, LD523): a SessionStart it could not hand
  * over prints one JSON line whose systemMessage, which Claude Code shows to the
- * user, says the recorder is not taking this session and how to start it. A
- * payload that is not JSON is sent as a string, and the intake
+ * user, says the recorder is not taking this session and how to start it (#13:
+ * with no intake, and a home the starter did not use, it names that home and
+ * the one the hooks use). A payload that is not JSON is sent as a string, and the intake
  * records it in its error log (LD132).
  *
  * NL1 (step 1.2 of the 2026-12-16 plan, no silent loss: while the intake was
@@ -90,11 +91,29 @@ const WHY_WORDS = {
   deadline: `it did not take it within ${DEADLINE_MS / 1000} second`,
   closed: 'it closed the connection before taking it',
 };
-function downNotice(why) {
+/**
+ * #13 (step 1.7 of the 2026-12-16 plan): the home the starter did not use, as it hands it over in ORUNMILA_HOME_REFUSED
+ * ({ value, file }, src/runtime/orunmila-start.js), else null. The value is the environment's, so it is shown with each
+ * control character as `?` and cut at 200 characters.
+ */
+const shown = (s) => Array.from(s, (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? '?' : ch)).join('').slice(0, 200);
+function refusedHome(v) {
+  let o;
+  try {
+    o = JSON.parse(v);
+  } catch {
+    return null; // not the starter's
+  }
+  if (!o || typeof o.value !== 'string' || !o.value) return null;
+  return { value: shown(o.value), file: typeof o.file === 'string' && o.file ? shown(o.file) : null };
+}
+function downNotice(why, home, refused) {
   const said = Object.prototype.hasOwnProperty.call(WHY_WORDS, why) ? WHY_WORDS[why] : String(why).replace(/^error /, 'an error: ');
   const words =
     why === 'no_intake'
-      ? "Orunmila's recorder (the intake) is not running, so this session is not being recorded. Start it with: orunmila intake start"
+      ? refused
+        ? `Orunmila's recorder (the intake) is not running for the home this session's hooks use (${home}), so this session is not being recorded. This session's environment names another home, "${refused.value}"${refused.file ? ` (set by ${refused.file})` : ''}, which the hooks do not use: an intake started with it never gets this session. Start the intake with ORUNMILA_HOME set to ${home}: orunmila intake start`
+        : "Orunmila's recorder (the intake) is not running, so this session is not being recorded. Start it with: orunmila intake start"
       : `Orunmila's recorder (the intake) did not take this session's start (${said}), so the session may not be recorded. Check it with: orunmila intake status`;
   try {
     fs.writeSync(1, JSON.stringify({ systemMessage: words }) + '\n');
@@ -115,7 +134,7 @@ function main() {
     ended = true;
     if (!handed) {
       spool(home, payload, why, bytes);
-      if (payload !== null && typeof payload === 'object' && payload.hook_event_name === 'SessionStart') downNotice(why);
+      if (payload !== null && typeof payload === 'object' && payload.hook_event_name === 'SessionStart') downNotice(why, home, refusedHome(process.env.ORUNMILA_HOME_REFUSED));
     }
     process.exit(0);
   };

@@ -89,8 +89,8 @@ on Linux and Windows, tested in CI only.
 npm install -g orunmila && orunmila install --with-gate
 ```
 
-**Upgrading?** Run `orunmila install` again in each project: what changes [from 1.1.x](CHANGELOG.md#upgrading-from-11x),
-[from 1.0.x](CHANGELOG.md#upgrading-from-10x).
+**Upgrading?** Run `orunmila install` again in each project: what changes [from 1.2.0](CHANGELOG.md#upgrading-from-120),
+[from 1.1.x](CHANGELOG.md#upgrading-from-11x), [from 1.0.x](CHANGELOG.md#upgrading-from-10x).
 
 Then **start a new session** of your agent in that folder (hooks are read when a session starts). After its first turn:
 
@@ -101,7 +101,7 @@ orunmila report
 Then:
 - `orunmila watch` runs the Sentinel while you work. Keep it running in the project folder: its watch rows (one at the
   start, a heartbeat each minute, one at the stop) are what let a session read **Clean**. A session whose record does
-  not show the Sentinel watching every agent edit reads **Unproven**, never Clean.
+  not show the Sentinel watching every agent edit reads **Unproven**, never Clean. It has no watch budget yet.
 - `orunmila trail` makes one offline page for the whole session.
 - For a chained record anyone can verify: `orunmila install --intake`, then `orunmila intake start`.
 

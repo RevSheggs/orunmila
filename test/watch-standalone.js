@@ -471,4 +471,19 @@ it('ORUNMILA_WATCH_ROWS=0: orunmila watch-fs says it writes no rows, and writes 
   }
 });
 
+it("F3 (Fable's 1.2.1 check): orunmila watch-fs and orunmila watch say at their start that they have no watch budget and refuse no folder, as the intake's Sentinel does", () => {
+  const base = tmpDir();
+  const home = path.join(base, 'home');
+  const line = "This standalone Sentinel has no watch budget and refuses no folder: it watches the folder it is started in, however large, and reads every file there it does not skip by design (the intake's Sentinel has a budget, and does not watch your home folder, the file system's root and the like). Start it in a project folder.";
+  try {
+    const { runUntil } = require('./helpers');
+    for (const cmd of ['watch-fs', 'watch']) {
+      const r = runUntil('bin/orunmila.js', { args: [cmd, '--root', base], env: { ORUNMILA_HOME: home }, ms: 1500 });
+      assert.ok(r.stdout.includes(line), `${cmd}: ${r.stdout}${r.stderr}`);
+    }
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('watch-standalone');

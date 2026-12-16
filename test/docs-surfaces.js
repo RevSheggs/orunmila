@@ -451,4 +451,27 @@ it('GS2 (F1-F3, F5-F7): no document or the help calls the trail complete or ever
   assert.deepStrictEqual(vars.filter((v) => ENV_KEYS.includes(v) && sentence.includes(`\`${v}\``)), [], 'and only those');
 });
 
+// Fable's 1.2.1 check (F1-F3, F6, and the README's upgrade link owed at the cut): each limit said where a user meets it,
+// and no line saying the opposite of the code.
+it("F1-F3, F6 (Fable's 1.2.1 check): the docs say another home's intake may take the HTTP hooks' half of a session, an unverified row is no proof, the standalone Sentinel has no budget, and what is not read", () => {
+  const flat = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\s+/g, ' ');
+  const [guide, log, readme, sec] = ['docs/GUIDE.md', 'CHANGELOG.md', 'README.md', 'SECURITY.md'].map(flat);
+  const unreleased = log.slice(log.indexOf('## [Unreleased]'), log.indexOf('## [1.2.0]'));
+  const missing = (t, phrases) => phrases.filter((p) => !t.includes(p));
+  // F1: HTTP hooks go to one port whatever the home (server.js intakePort).
+  const split = "they go to the intake's one port, whatever the home, so a session's record would be split between two homes";
+  for (const [f, t] of [['GUIDE', guide], ['CHANGELOG', unreleased]]) {
+    assert.ok(!t.includes("never gets the hooks' payloads"), `${f}: the opposite of the code`);
+    assert.deepStrictEqual(missing(t, [split]), [], f);
+  }
+  // F2: an unverified sender's row.
+  for (const [f, t] of [['GUIDE', guide], ['CHANGELOG', unreleased], ['SECURITY', sec]]) assert.deepStrictEqual(missing(t, ['is no proof the agent sent it', 'closes its connection before the lookup']), [], f);
+  // F3: the standalone Sentinel's limits.
+  assert.deepStrictEqual(missing(readme, ['`orunmila watch` runs the Sentinel while you work.', 'It has no watch budget yet.', '[from 1.2.0](CHANGELOG.md#upgrading-from-120)']), [], 'README');
+  assert.deepStrictEqual(missing(unreleased, ['(`orunmila watch`, `watch-fs`) has none of WB1 to WB4 yet, and says so at its start']), [], 'CHANGELOG');
+  // F6: the limits not said where the user meets them.
+  assert.deepStrictEqual(missing(guide, ['one whose end never reaches the intake gets none', 'it says the sandbox may drop them', 'are not read, so a switch set there is not named', 'a later agent edit in a folder left unwatched reads as one it saw nothing of']), [], 'GUIDE');
+  assert.deepStrictEqual(missing(unreleased, ['whose end never reaches the intake', 'it says the sandbox may drop them', 'are not read, so a switch set there is not named', 'a later edit in a folder left unwatched reads as one it saw nothing of', 'on Linux nothing does']), [], 'CHANGELOG');
+});
+
 runAll('docs-surfaces');

@@ -28,7 +28,13 @@ orunmila is designed to minimise its own attack surface:
   Unix socket in `~/.orunmila/intake/` (on Windows, a named pipe with a fresh
   name at each start, published in `~/.orunmila/intake/address`) and on
   `127.0.0.1` only (port 47390, or `ORUNMILA_INTAKE_PORT`), for Claude Code's
-  own hooks on the same machine; it contacts nothing. A program running as your
+  own hooks on the same machine; it contacts nothing. Each session is pinned to
+  the process that first sends its hooks over HTTP, and a payload from another
+  is recorded as tampered. A payload whose sender the intake could not name (the
+  lookup timed out or failed, or found no lookup tool or no open connection) is
+  recorded as the session's own, marked unverified: such a row is no proof the
+  agent sent it, since a program that closes its connection before the lookup is
+  not named either, and no rule of the judge weighs these rows. A program running as your
   own account can rewrite that address file, as elsewhere it can replace the
   socket file. A stop asked over the socket must carry the stop token the intake
   writes at each start to `~/.orunmila/intake/stop.token` (readable by you alone);

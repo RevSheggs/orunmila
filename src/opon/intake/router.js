@@ -363,10 +363,19 @@ function createRouter(o) {
   function watchFor(s, initial = null) {
     if (!sentinels || s.watched) return;
     s.watched = true;
+    // F5 (Fable's 1.2.1 check): a watch another session's start already stopped at its budget wrote its gap to the sessions
+    // watching then; this session joins it watching nothing, so it is told the same, once (nameJoinedBlind, in apply).
+    const joined = [];
+    const join = (root, ...rest) => {
+      const was = sentinels.blindWords(root);
+      sentinels.watch(root, ...rest);
+      if (was) joined.push({ lost: was, root });
+    };
     // WB1: a folder too broad to watch is never walked; its rows say the watch held nothing, and a gap says why (apply).
-    if (!s.refused) sentinels.watch(s.root, s.limit, initial); // SN1: `initial`, the Sentinel's first read made off the intake's thread
+    if (!s.refused) join(s.root, s.limit, initial); // SN1: `initial`, the Sentinel's first read made off the intake's thread
     s.extras = extrasFor(s.root); // Q12 (a)
-    for (const x of s.extras) sentinels.watch(x, s.limit);
+    for (const x of s.extras) join(x, s.limit);
+    s.joinedBlind = joined.length ? joined : null;
   }
 
   // W1 (fix round 3, R3-D17): the Sentinel's own rows, per folder it watches for a session (see the head comment).
@@ -511,6 +520,17 @@ function createRouter(o) {
     engine.receive(normalise(s, { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root: s.root }, cause_hint: null }), {});
   }
 
+  /** F5: the gap of each watch this session joined after it had stopped at its budget, once each time its watch begins. */
+  function nameJoinedBlind(id, s) {
+    if (!s.joinedBlind) return;
+    const gaps = s.joinedBlind;
+    s.joinedBlind = null;
+    for (const detail of gaps) {
+      const now = clock();
+      engine.receive(normalise(s, { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail, cause_hint: null }), {});
+    }
+  }
+
   /** WB1: the gap that names a refused folder, once each time the session's watch begins. */
   function nameRefusal(id, s) {
     if (!s.refused || s.refusalNamed || (!sentinels && !o.baseline)) return;
@@ -561,7 +581,7 @@ function createRouter(o) {
    */
   function sweepOffThread(id, s) {
     const ctx = sweepOpen(id);
-    if (!s.baseMap) return sweepClose(id, s, ctx, undefined);
+    if (!s.baseMap || s.refused) return sweepClose(id, s, ctx, undefined); // F4: a refused folder is never walked
     const q = { root: s.root, limit: s.limit, queue: [] };
     s.sweeping = q;
     const job = { root: s.root, exclusions: s.exclusions, key: o.installKey, envValues: readEnvEntries(s.root).entries.map((e) => e.value), sentinel: null };
@@ -580,7 +600,9 @@ function createRouter(o) {
   function sweepClose(id, s, { mark, who }, given) {
     const rescanned = []; // K3: the paths the rescan marked, for git to corroborate
     let walked = 'pass'; // K7 (LD216): fail when the walk threw, so no claim is rated on a walk that did not run
-    if (s.baseMap) {
+    // F4 (Fable's 1.2.1 check): a folder the run refuses (WB1) is not rescanned, as its gap says, even with a baseline taken
+    // before a restart (a session held from 1.2.0, which took one of any folder, or a home folder set differently).
+    if (s.baseMap && !s.refused) {
       try {
         if (given instanceof Error) throw given;
         const snap = given !== undefined ? given : snapshot(s.root, { exclusions: s.exclusions, key: o.installKey, envValues: readEnvEntries(s.root).entries.map((e) => e.value) });
@@ -921,6 +943,7 @@ function createRouter(o) {
     if (typeof tp === 'string' && tp) s.transcriptPath = tp; // CF5: the transcript the closeout reads
     watchFor(s);
     nameRefusal(id, s); // WB1
+    nameJoinedBlind(id, s); // F5
     nameBaselineOver(id, s); // WB6
     if (o.watchMemory === true && sentinels && memoryDir(s) && fs.existsSync(memoryDir(s))) follow(id, s, memoryDir(s), 'memory'); // W2
     // What was frozen at session start, fingerprinted again at every payload (B3, LD147).

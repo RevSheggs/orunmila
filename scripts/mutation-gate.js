@@ -2828,7 +2828,7 @@ const MUTANTS = [
     fails: ['LA3 (LD290)'] },
   // Q12 (a) (LD289): extra folders the Sentinel watches.
   { id: 'Q12-1 the extra folders are not watched', file: 'src/opon/intake/router.js', test: 'test/intake-sentinel.js',
-    from: '    for (const x of s.extras) sentinels.watch(x, s.limit);\n', to: '',
+    from: "    for (const x of s.extras) join(x, s.limit);\n", to: "",
     fails: ['Q12 (a) (LD212, LD289)'] },
   { id: "Q12-2 an extra folder's mark keeps its path relative to that folder", file: 'src/opon/intake/router.js', test: 'test/intake-sentinel.js',
     from: '{ ...mark, target: { ...mark.target, path: path.join(root, mark.target.path) } }', to: 'mark',
@@ -3965,7 +3965,7 @@ const MUTANTS = [
     from: "    if (valid(orunmilaHome) && (holds(r, orunmilaHome) || holds(orunmilaHome, r))) return verdict('records');", to: '',
     fails: ['WB1: the folders too broad', "WB1: a session whose folder holds Orunmila's own record folder"] },
   { id: 'WB1-4 a refused folder is watched anyway', file: 'src/opon/intake/router.js', test: 'test/watch-budget.js',
-    from: '    if (!s.refused) sentinels.watch(s.root, s.limit, initial);', to: '    sentinels.watch(s.root, s.limit, initial);',
+    from: "    if (!s.refused) join(s.root, s.limit, initial);", to: "    join(s.root, s.limit, initial);",
     fails: ["WB1: a session whose folder is the user's home folder", "WB1: a session whose folder holds Orunmila's own record folder"] },
   { id: 'WB1-5 a refused folder is snapshotted anyway', file: 'src/opon/intake/router.js', test: 'test/watch-budget.js',
     from: '    if (o.baseline && !refused && !baselineOver) {', to: '    if (o.baseline && !baselineOver) {',
@@ -4128,7 +4128,7 @@ const MUTANTS = [
     from: '    if (id && holding.has(id)) {', to: '    if (id) {',
     fails: ['NL1: a session the intake does not hold keeps its notes'] },
   { id: "NL1-9 an unheld session's notes wait for ever", file: 'src/opon/intake/spool.js', test: 'test/spool.js',
-    from: '    } else if (!id || now - Date.parse(notes[notes.length - 1].at) > holdMs) {', to: '    } else if (!id) {',
+    from: "    } else if (!id || !(now - Date.parse(notes[notes.length - 1].at) <= holdMs)) {", to: "    } else if (!id) {",
     fails: ['NL1: a session the intake does not hold keeps its notes'] },
   { id: 'NL1-10 a note named is kept, so named again', file: 'src/opon/intake/spool.js', test: 'test/spool.js',
     from: '  for (const name of take) fs.rmSync(path.join(dir, name), { force: true });', to: '',
@@ -4363,7 +4363,7 @@ const MUTANTS = [
     from: "  if (sub === 'start' || sub === 'status') for (const ls of lensStatesShown()) sayHomeMismatch(ls);", to: "  if (sub === 'start') for (const ls of lensStatesShown()) sayHomeMismatch(ls);",
     fails: ['#13: status, intake start and intake status name a shell home'] },
   { id: "#13-16 the shell's own home is named too", file: 'bin/orunmila.js', test: 'test/status-hooks.js',
-    from: '  const others = hookHomes(readJson(ls.configPath, {})).filter((h) => !same(h, mine));', to: '  const others = hookHomes(readJson(ls.configPath, {}));',
+    from: "  const others = hookHomes(settings).filter((h) => !same(h, mine));", to: "  const others = hookHomes(settings);",
     fails: ['#13: status, intake start and intake status name a shell home'] },
   { id: '#13-17 a home is read from any script a hook names', file: 'bin/orunmila.js', test: 'test/status-hooks.js',
     from: '        if (at < 0 || path.basename(words[at]) !== STARTER || !path.isAbsolute(words[at])) continue;', to: '        if (at < 0 || !path.isAbsolute(words[at])) continue;',
@@ -4463,7 +4463,7 @@ const MUTANTS = [
     from: "  const hosts = new Set(['127.0.0.1', ...(port === undefined ? [] : [`127.0.0.1:${port}`])]);", to: "  const hosts = new Set(['127.0.0.1']);",
     fails: ['item 2: the sandbox is on as the first file'] },
   { id: 'I2-11 an entry with spaces round it is not read', file: 'src/capture/claude-code/settings-scopes.js', test: 'test/settings-scopes.js',
-    from: "    if (list.some((d) => typeof d === 'string' && hosts.has(d.trim()))) {", to: '    if (list.some((d) => hosts.has(d))) {',
+    from: "    if (allowFile === null && list.some((d) => typeof d === 'string' && hosts.has(d.trim()))) allowFile = r.file;", to: "    if (allowFile === null && list.some((d) => hosts.has(d))) allowFile = r.file;",
     fails: ['item 2: the sandbox is on as the first file'] },
   { id: 'I2-12 native Windows reads as sandboxed', file: 'src/capture/claude-code/settings-scopes.js', test: 'test/settings-scopes.js',
     from: "  if (on && platform === 'win32') return", to: '  if (false) return',
@@ -10061,6 +10061,25 @@ MUTANTS.push(
   {"id":"GS3b-7a the terminal report's heading says claims only","file":"src/render/terminal.js","test":"test/grid-sweep-3.js","from":"no claim or request mentions them","to":"never mentioned by any claim","fails":["GS3b-7: the terminal report"]},
   {"id":"GS3b-7b the law-file reason forgets the gate may not be installed","file":"src/opon/intake/tamper.js","test":"test/grid-sweep-3.js","from":"so where it is installed, each turn","to":"so each turn","fails":["GS3b-7: the terminal report"]},
   {"id":"GS3c-1 the Report tab calls phantom verification a phantom test again","file":"src/render/trail-visual.js","test":"test/grid-sweep-3.js","from":"phantom_verification: 'Phantom Verification',","to":"phantom_verification: 'Phantom Test',","fails":["GS3c-1: the Report tab"]},
+);
+
+// Fable's check of 1.2.1 (2026-12-16): F1 and F3 to F7, the corrections to steps 1.1 to 1.3 and 1.7 (F2 is words only).
+MUTANTS.push(
+  {"id":"FB-F7-1 a spool note whose time cannot be read waits for ever again","file":"src/opon/intake/spool.js","test":"test/spool.js","from":"!(now - Date.parse(notes[notes.length - 1].at) <= holdMs)","to":"now - Date.parse(notes[notes.length - 1].at) > holdMs","fails":["F7"]},
+  {"id":"FB-F4-1 the closeout rescans a refused folder that has a baseline again","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"    if (s.baseMap && !s.refused) {","to":"    if (s.baseMap) {","fails":["F4 (Fable"]},
+  {"id":"FB-F4-2 the closeout walks a refused folder off the thread again","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"if (!s.baseMap || s.refused) return sweepClose(id, s, ctx, undefined);","to":"if (!s.baseMap) return sweepClose(id, s, ctx, undefined);","fails":["F4 (Fable"]},
+  {"id":"FB-F5-1 a session joining a stopped watch keeps no gap to name","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"      if (was) joined.push({ lost: was, root });","to":"","fails":["F5 (Fable"]},
+  {"id":"FB-F5-2 the joined gap is never written","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"    nameJoinedBlind(id, s); // F5","to":"    // F5","fails":["F5 (Fable"]},
+  {"id":"FB-F5-3 the joined gap is written at every payload","file":"src/opon/intake/router.js","test":"test/watch-budget.js","from":"    const gaps = s.joinedBlind;\n    s.joinedBlind = null;","to":"    const gaps = s.joinedBlind;","fails":["F5 (Fable"]},
+  {"id":"FB-F5-4 the Sentinel never says a watch has stopped","file":"src/opon/intake/sentinel.js","test":"test/watch-budget.js","from":"    return w && w.blind ? w.blindLost : null;","to":"    return null;","fails":["F5 (Fable"]},
+  {"id":"FB-F1-1 status says an intake started here never gets the payloads, HTTP hooks or not","file":"bin/orunmila.js","test":"test/status-hooks.js","from":"  const gets = http\n","to":"  const gets = false\n","fails":["#13: status, intake start"]},
+  {"id":"FB-F1-2 status reads no HTTP hook of the intake","file":"bin/orunmila.js","test":"test/status-hooks.js","from":"e.hooks.some((h) => h && h.type === 'http' && /^http","to":"e.hooks.some((h) => h && h.type === 'https' && /^http","fails":["#13: status, intake start"]},
+  {"id":"FB-F1-3 the start notice says the other home never gets this session again","file":"src/capture/claude-code/intake-send.js","test":"test/intake-send.js","from":", but where Claude Code's HTTP hooks are installed it may take what they send (prompts, tool calls, turn ends: they go to one port, whatever the home), so this session's record would be split between two homes. Start","to":". Start","fails":["#13: with no intake"]},
+  {"id":"FB-F6-1 a wildcard entry is not kept as unread","file":"src/capture/claude-code/settings-scopes.js","test":"test/settings-scopes.js","from":"(d.includes('*') || d.trim()","to":"(d.trim()","fails":["item 2: the sandbox is on"]},
+  {"id":"FB-F6-2 a localhost entry is not kept as unread","file":"src/capture/claude-code/settings-scopes.js","test":"test/settings-scopes.js","from":".split(':')[0] === 'localhost') &&","to":".split(':')[0] === 'localhost.x') &&","fails":["item 2: the sandbox is on"]},
+  {"id":"FB-F6-3 status says the sandbox drops the hooks as a fact again","file":"bin/orunmila.js","test":"test/install-events.js","from":"${unread.length ? 'may drop' : 'drops'}","to":"drops","fails":["item 2 (status)"]},
+  {"id":"FB-F3-1 watch-fs no longer says it has no budget","file":"bin/orunmila.js","test":"test/watch-standalone.js","from":"Ctrl-C to stop.`);\n  console.log(STANDALONE_LIMIT);","to":"Ctrl-C to stop.`);","fails":["F3 (Fable's 1.2.1 check)"]},
+  {"id":"FB-F3-2 watch no longer says it has no budget","file":"bin/orunmila.js","test":"test/watch-standalone.js","from":"  console.log(STANDALONE_LIMIT); // F3","to":"  // F3","fails":["F3 (Fable's 1.2.1 check)"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

@@ -193,8 +193,15 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     w.bytes = 0;
     const own = kind === 'folders' ? b.folders : b.files;
     const all = kind === 'folders' ? b.intakeFolders : b.intakeFiles;
-    gap(root, `changes under ${root}: it holds more than ${limit} ${kind} the Sentinel could take on (its budget: ${own} ${kind} for one folder, ${all} for every folder watched together), so the Sentinel stopped watching it and holds none of its files; a change there is not seen live, and this session's hooks are still recorded (${kind === 'folders' ? 'ORUNMILA_SENTINEL_MAX_FOLDERS' : 'ORUNMILA_SENTINEL_MAX_FILES'} raises it)`);
+    w.blindLost = `changes under ${root}: it holds more than ${limit} ${kind} the Sentinel could take on (its budget: ${own} ${kind} for one folder, ${all} for every folder watched together), so the Sentinel stopped watching it and holds none of its files; a change there is not seen live, and this session's hooks are still recorded (${kind === 'folders' ? 'ORUNMILA_SENTINEL_MAX_FOLDERS' : 'ORUNMILA_SENTINEL_MAX_FILES'} raises it)`;
+    gap(root, w.blindLost);
     if (onBlind) onBlind(root, kind);
+  }
+
+  /** F5 (Fable's 1.2.1 check): the words of the gap a stopped watch of `root` wrote, or null: a session that joins it later is told the same. */
+  function blindWords(root) {
+    const w = watched.get(root);
+    return w && w.blind ? w.blindLost : null;
   }
 
   function gap(root, lost, at) {
@@ -454,7 +461,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary };
+  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary, blindWords };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

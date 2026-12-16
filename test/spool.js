@@ -85,6 +85,20 @@ it(
 );
 
 it(
+  "F7 (Fable's 1.2.1 check): a note of a session not held whose time cannot be read goes to the error log, never waits for ever",
+  withSpool(({ dir, put, drain }) => {
+    put(note({ session_id: 'ses_b', at: 'not a time' }));
+    const { r, gaps, errors } = drain(['ses_a']);
+    assert.deepStrictEqual([r, gaps], [{ named: 0, logged: 1, left: 0 }, []]);
+    assert.deepStrictEqual(errors, ["1 hook payload of session ses_b never reached the intake, sent at not a time (the intake did not take the line within the sender's 1 s): PostToolUse (Write toolu_1). Their marks are not in this record"]);
+    assert.deepStrictEqual(fs.readdirSync(dir), [], 'it goes, so it never counts toward the spool limit for ever');
+    const later = put(note({ session_id: 'ses_b', at: new Date(T0 + HOLD_MS + 120000).toISOString() }));
+    assert.deepStrictEqual(drain(['ses_a']).r, { named: 0, logged: 0, left: 1 }, 'a time ahead of the clock still waits, as a readable one does');
+    assert.deepStrictEqual(fs.readdirSync(dir), [later]);
+  }),
+);
+
+it(
   'NL1: a note naming no session (a payload that was not JSON, or a hook that could not read its stdin) goes to the error log at once',
   withSpool(({ dir, put, drain }) => {
     put(note({ session_id: null, event: null, tool: null, call_id: null, why: 'stdin' }));

@@ -169,4 +169,37 @@ it('1.4f (the 1.2.0 grid sweep note): sentinel_active is true when the watch row
   }
 });
 
+// G5 (1.2.2's grid sweep): a session both the hooks' event log and the intake recorded. `trail --json` builds its trail
+// from the event log, but read sentinel_active from the intake log's watch rows and sentinel_writes from the event log:
+// "watched, and saw no write" for a session whose intake Sentinel recorded 722 writes.
+it('G5 (1.2.2 grid sweep): trail --json reads sentinel_active and sentinel_writes from one record: the intake log its watch rows come from, as --marks counts them', () => {
+  const { makeLog, M } = require('./helpers-opon');
+  const { fs, path, tmpDir, run } = require('./helpers');
+  const base = tmpDir();
+  try {
+    const s = makeLog(path.join(base, 'sessions'));
+    s.append(M.watchStarted(0, s.root));
+    s.append(M.prompted(10));
+    s.append(M.disk(100, 'src/a.ts'));
+    s.append(M.turnEnded(900));
+    s.append(M.tick(20000));
+    // The hooks' event log holds the same session's Glove touch, so `trail --json` builds its trail from that log.
+    const rows = [
+      { session_id: 'ses_replay_test', turn_id: 't1', agent: 'claude-code', type: 'user_prompt', text: 'go', ts: '2026-01-01T00:00:01.000Z' },
+      { session_id: 'ses_replay_test', turn_id: 't1', agent: 'claude-code', type: 'file_write', path: 'src/a.ts', ts: '2026-01-01T00:00:01.500Z' },
+    ];
+    fs.writeFileSync(path.join(base, 'events.jsonl'), rows.map((e) => JSON.stringify(e) + '\n').join(''));
+    const env = { ORUNMILA_HOME: base };
+    const marks = JSON.parse(run('bin/orunmila.js', { args: ['trail', '--marks', '--json', '--session', 'ses_replay_test'], env }).stdout);
+    assert.ok(marks.sentinel_writes > 0, 'the intake Sentinel recorded the write');
+    const out = run('bin/orunmila.js', { args: ['trail', '--json', '--session', 'ses_replay_test'], env });
+    assert.strictEqual(out.status, 0, out.stdout + out.stderr);
+    const t = JSON.parse(out.stdout);
+    assert.ok(t.totals.touches > 0, 'the trail is the event log one');
+    assert.deepStrictEqual([t.sentinel_active, t.sentinel_writes], [true, marks.sentinel_writes], out.stdout.slice(0, 400));
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('trail-json');

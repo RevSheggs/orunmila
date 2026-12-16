@@ -29,18 +29,29 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 - **`orunmila trail --json`: `sentinel_active` now says whether the Sentinel was on** for the session (a watch row
   for its project folder, or a write it recorded), not whether it recorded a write. A Sentinel that watched and saw no
   write read `false`. The count of its writes in the session's turns is the added `sentinel_writes`.
-  `orunmila trail --marks --json` reads `sentinel_active` the same way.
+  `orunmila trail --marks --json` reads `sentinel_active` the same way. Both are read from one record: where the
+  intake keeps a session log for the session, the watch rows and the writes are its Sentinel's, as `--marks` counts
+  them, even when the trail itself is the event log's.
 - **A turn whose final message never reached Orunmila** carries `claims_not_read`, the reason, in its report and in
   `orunmila json`: such a turn says "claims not read", never "no checkable claims found", and the trail page's header
-  and the dashboard's card say "Claims not read", never "Nothing to check".
+  and the dashboard's card say "Claims not read", never "Nothing to check". It is never counted among the turns
+  checked, and a session with one never reads Clean, though every other turn's claims were verified. With no
+  finding, the trail page names such turns as not checked, with no ✓.
 - **The law gate with no law active** (every law switched off in the law files, or none could be loaded) records each
   turn as skipped, with the reason, as `ORUNMILA_LAWS=off` does; it recorded them as passed. With the judge on, these
-  turns count in the session's skip rate.
+  turns count in the session's skip rate. `orunmila laws --check` counts them as skipped ("with no law active"), as
+  it does a turn the gate failed on ("where the gate failed"); its `--json` adds `skipped_no_law` and
+  `skipped_failed` to `live_gate`, each only when a turn had one, as `skipped_writing` is. A report whose law gate
+  skipped every turn says no law judged the session, never "N turns checked".
 - **`orunmila status`, with the judge off** (the default), says once that the install records sessions and judges
-  none, and how to turn the judge on.
+  none, and how to turn the judge on, where hooks here record sessions. Where the intake's hooks are here, it names
+  them as the route this folder's sessions are recorded by, while the intake runs: with the intake's hooks alone, the
+  lens rows read every lens off.
 - **`orunmila install` refuses a flag it does not take,** with exit 2, before it writes anything. It read only the
   flags it knew and ignored the rest, so a typo (`--with-gates`) installed without the gate, said only by the closing
-  lines, and `--dry-run` made a real install.
+  lines, and `--dry-run` made a real install. A flag written with its value after `=` (`--agent=codex`), which 1.2.1
+  ignored and installed for Claude Code, is one it does not take: write `--agent codex`. And `--json` goes with
+  `--dry-run` only; alone it is refused, with exit 2.
 - **A command Claude Code's sandbox blocked while it ran is never a pass** (two format additions). Claude Code lists
   what its sandbox blocked with the command's output, and a command whose exit was masked (`npm test ; echo`) read as
   passed, so it could back "the tests pass". The event log's row now carries `sandbox_blocked: true`, and the intake's
@@ -54,13 +65,13 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   from an outcome the gap lost.
 - **`orunmila trail --marks --json` names a file as it is written** (`README.md`) where the file system ignores
   case (macOS and Windows by default); it named it in lower case. And `orunmila trail --json`'s `edges` no longer
-  repeat an edge for a file read twice unchanged.
+  repeat an edge for a file read twice unchanged, or for a write both witnesses recorded.
 
 **What to do**
 
 - A script that read `sentinel_active: false` as "the Sentinel recorded no write" reads `sentinel_writes` instead.
-- A script that passes `orunmila install` a flag it does not take now stops at exit 2: drop the flag. `orunmila install
-  --help` lists every one.
+- A script that passes `orunmila install` a flag it does not take now stops at exit 2: drop the flag, or give a
+  flag's value as the next word. `orunmila install --help` lists every one.
 - A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
   as not a pass; one that checks marks against 1.2.1's `spec/mark.schema.json` takes 1.2.2's.
 - A script that matched `orunmila trail --marks --json`'s paths in lower case compares them in any case.
@@ -72,12 +83,13 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 - **`orunmila install --dry-run`** shows what install would write and what it would say, and writes nothing: each file
   it would make or change with the hooks it would add and take out, the copy of Orunmila it would keep in its home, and
   install's own words. `--dry-run --json` gives each file's text before and after, for a script. Every route install
-  has takes it (the intake, the gate, the switches, each agent). It runs install's own code with every write held
-  back, and a way of writing it does not hold back stops it, so it can only ever show less than install would do, never
-  write.
+  has takes it (the intake, the gate, the switches, each agent). It runs install's own code with every write it makes
+  through Node's file-system functions held back, and any other such write stops the run and is named. A program
+  install starts is not held back: the plain route asks `claude --version` (pass `--claude-version` to skip it).
 - **`orunmila dashboard`** starts the dashboard that has shipped in the package (`bin/dashboard.js`) with no command
-  to start it: a page of the sessions recorded in Orunmila's home, each opening its report, at
-  `http://127.0.0.1:3773` (`PORT` for another port), on this machine only.
+  to start it: a page of the sessions in Orunmila's event log with a turn report, each opening its report, at
+  `http://127.0.0.1:3773` (`PORT` for another port), on this machine only. The intake's session logs it does not list
+  are counted on the page, with the command that reads each.
 
 ### Fixed
 
@@ -85,12 +97,30 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   record". It now reads "Completeness: not checked", with why. Where calls have no mark, the line also says that a call
   the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no
   mark in any record, and that the record does not tell such a call from a lost mark.
-- **The report's law gate line,** when no turn was checked, says no law judged the session, never "skip rate 0%".
+- **The report's law gate line,** when no turn was checked, says no law judged the session, never "skip rate 0%";
+  when the gate skipped every turn it checked, it says so and that no law judged the session, never "N turns
+  checked".
 - **A command Claude Code's sandbox blocked** while it ran, with its exit masked, read as a passing command and backed
   a "tests pass" claim. It is never a pass now (above). Only Claude Code's sandbox is read: another agent's blocked
   command reads by its exit code, as before. The block's shape was read on macOS; on Linux it is not yet checked.
 - **The dashboard** hid a session whose turns' claims were never read, as one with no data. It now shows its card, and
-  the card names the turns whose final message never reached Orunmila.
+  the card names the turns whose final message never reached Orunmila. The intake's session logs it does not list,
+  which it left out in silence, are counted (above). And a session's page opens for an id that is not hex: the
+  dashboard took hex ids only and served its index page for any other. An id unsafe as a folder name answers 404.
+- **The trail page,** with no finding, read "✓ No findings in the N checked turns", N counting a turn whose final
+  message never reached Orunmila. Such a turn is named apart now, with no ✓ (above). Its glossary explains "Nothing
+  to check", which the page showed with no entry, beside "Not checked", and the words 1.2.2 adds: "Claims not read",
+  "Blocked by the sandbox", "Credited to a command only because it was running then". Its Unproven entry names a
+  command at a time no watch is shown, and the judge that had no record of the session to judge.
+- **`orunmila install --intake`**'s closing line said that, with no law-gate checks, every session's record will be
+  Incomplete (law gate silent). That holds only with the judge on, which is off by default, and the line says so.
+- **`orunmila rescore`** and **`orunmila archives`** named `~/.orunmila/archive/` whatever `ORUNMILA_HOME` said. They
+  name the archive of the home they read.
+- **The intake's hook,** when the intake is not running, said the session was not being recorded. The Stain Map's
+  hooks installed beside it may still record it, so it says the intake is not recording it.
+- **Antigravity's support words** (`orunmila agents`, install, the reports) say what was done: a simulation built from
+  its documentation, read again on 2026-12-16, and fixes from one user's report of a real session on Windows 11 (#38);
+  Orunmila's own tests have not run it on a real session.
 - **A change credited to a command only because it was running then is named, with the doubt** (step 1.6). A change
   the Sentinel recorded while one of the agent's commands ran is credited to that command by its time (at medium
   confidence). Where the agent's own tools changed that file nowhere in the session's record, the report's witness
@@ -106,7 +136,8 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 - **The trail's lineage** gave a file read twice, unchanged, before a write two identical edges (`orunmila trail
   --json`'s `edges` and the trail page's graph). It gives one; a file read again after it changed still gives an
   edge for each state it was read in.
-- **The report's line for a gap in the record** (`orunmila report --verdicts`, text and HTML). Where the intake was
+- **The report's line for a gap in the record** (`orunmila report --verdicts`, text, HTML and `--json`, and `orunmila
+  json`). Where the intake was
   down, the line said the Sentinel "had nothing to see"; the intake's Sentinel runs inside the intake and was down with
   it, and the line now says so. Where a gap's recorded words end with a full stop, the line no longer shows two.
 - From Christian Lamas's ([@Christianlamas062](https://github.com/Christianlamas062)) report of a real Antigravity
@@ -1946,7 +1977,8 @@ saw a credential, rotate it: redaction recognises known formats only.
 **What 0.2.2 does not do.** It protects your log from *other accounts* on your
 computer. It does not protect it from the agent itself, which runs as your own
 user and can still read and change these files. Separating the two is planned for
-the next major release. On Windows, file modes do not apply: the owner-only
+the next major release. (Note added in 1.2.2: 1.0.0 did not separate them, and no
+release has since; SECURITY.md says what guards the log today.) On Windows, file modes do not apply: the owner-only
 settings below have no effect there, so the log is only as private as the folder
 it sits in.
 

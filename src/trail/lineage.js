@@ -142,6 +142,9 @@ function lineageForTurn(turnEvents) {
     if (SINK_TYPES.has(e.type) && sourcesSoFar.length) {
       for (const src of sourcesSoFar) {
         if (src.key === key) continue; // a command reading its own prior write isn't a meaningful edge
+        // G3, G4, G5 (1.2.2's grid sweep): one edge per source state, sink and kind in a turn. One write is two rows when
+        // both witnesses recorded it (the Glove's and the Sentinel's), and each row gave the same edge again.
+        if (edges.some((x) => x.from === src.key && x.to === key && x.from_hash === (src.hash || null) && x.kind === `${src.type}->${e.type}`)) continue;
         edges.push({
           from: src.key,
           to: key,

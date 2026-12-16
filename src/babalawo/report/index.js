@@ -550,7 +550,14 @@ function lines(rep) {
   out.push('');
   const lg = rep.law_gate;
   // 1.4c (T40): a gate that checked no turn judged nothing, so it says so, never a 0% skip rate that reads as a pass.
-  out.push(lg.checked ? `Law gate: ${plural(lg.checked, 'turn', 'turns')} checked, ${lg.skipped} skipped, ${lg.blocked} blocked${lg.warned ? `, ${lg.warned} warned` : ''}; skip rate ${lg.skip_rate}%.` : 'Law gate: no turn was checked, so no law judged this session.');
+  // G8 (1.2.2's grid sweep): nor does a gate that skipped every turn it was given (no law active, say) read "N turns checked".
+  out.push(
+    !lg.checked
+      ? 'Law gate: no turn was checked, so no law judged this session.'
+      : lg.skipped === lg.checked
+        ? `Law gate: ${plural(lg.skipped, 'turn', 'turns')} skipped and none judged, so no law judged this session; skip rate 100%.`
+        : `Law gate: ${plural(lg.checked, 'turn', 'turns')} checked, ${lg.skipped} skipped, ${lg.blocked} blocked${lg.warned ? `, ${lg.warned} warned` : ''}; skip rate ${lg.skip_rate}%.`
+  );
   const cmds = rep.commands || { elevated: [], hosts: [] };
   if (cmds.elevated.length) {
     const quote = (s) => String(s || '').split('\n')[0].slice(0, 120);

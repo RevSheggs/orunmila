@@ -294,6 +294,20 @@ function intakeHttpPorts(file) {
   }
   return [...ports];
 }
+/** G4 (1.2.2's grid sweep): whether a lens's Claude Code settings hold the intake's hooks (its HTTP hooks, or its sender). */
+function intakeHooksHere(ls) {
+  if (!ls.exists || ls.adapter.id !== 'claude-code') return false;
+  if (intakeHttpPorts(ls.configPath).length) return true;
+  return Object.values(readJson(ls.configPath, {}).hooks || {}).some((entries) =>
+    (Array.isArray(entries) ? entries : []).some((e) =>
+      (e && Array.isArray(e.hooks) ? e.hooks : []).some((h) => {
+        if (!h || typeof h.command !== 'string') return false;
+        const { words, at } = scriptOf(h.command);
+        return at >= 0 && path.basename(words[at]) === 'intake-send.js';
+      })
+    )
+  );
+}
 /** Item 2: one red line when this file's intake HTTP hooks go where the sandbox drops them; true when said. */
 function saySandboxDrop(ls) {
   const dropped = intakeHttpPorts(ls.configPath).map((port) => ({ port, box: sandboxHere(port) })).find((x) => x.box.on && !x.box.allowsIntake);
@@ -1321,7 +1335,8 @@ function cmdInstallRun() {
     }
     if (out.length) console.log(`  Taken out (this Claude Code has no such event): Orunmila's ${out.join(', ')}.`);
     if (gates) console.log("  the Closeout Gate's checks go to the intake too (--marks), so each session's record shows the law gate");
-    else console.log('The Closeout Gate is not installed here: with no law-gate checks, every session\'s record will be Incomplete (law gate silent). Add it with: orunmila install --gate-only');
+    // G4 (1.2.2's grid sweep): the judge, off by default, is what reads a silent law gate as Incomplete; said so.
+    else console.log('The Closeout Gate is not installed here: with no law-gate checks, and the judge on, every session\'s record will be Incomplete (law gate silent). Add it with: orunmila install --gate-only');
     for (const line of claudeHooksOff(p)) console.log(line); // slice d (LD529)
     console.log("Nothing is recorded while no intake runs: start it with");
     console.log('  orunmila intake start');
@@ -1823,6 +1838,8 @@ function cmdStatus() {
     // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file. S5b: for the intake's hooks
     // too, so a file with the intake alone is read.
     if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(readJson(ls.configPath, {}));
+    // G4 (1.2.2's grid sweep): the lens row reads every lens off after `install --intake` alone; the route is named.
+    if (ls.adapter.id === 'claude-code' && intakeHooksHere(ls)) console.log("  The intake's hooks are here: sessions in this folder are recorded by the intake, while it runs (orunmila intake status says whether it does).");
     // Slice d (step 1.7, LD529): settings that switch Orunmila's hooks off here, for Claude Code and for Codex.
     if (ls.adapter.id === 'claude-code' && ls.exists && holdsOurHook(readJson(ls.configPath, {}))) {
       const off = claudeHooksOff(ls.configPath);
@@ -1839,7 +1856,9 @@ function cmdStatus() {
     if (ls === shown[shown.length - 1]) {
       // 1.4g (T21, Z-L3; LD300 (4) keeps the judge off by default): what "Babaláwo off" means, said plainly once.
       const judging = require('../src/opon/intake/switches').judgeOn(process.env, orunmilaHome()).on; // the switch, or ORUNMILA_JUDGE_LIVE here
-      if (!judging) console.log('  The Babaláwo, the judge, is off, as it is by default: this install records sessions and judges none, so no session verdict is written for them. To judge each session as it closes: orunmila install --with-judge.');
+      // G4 (1.2.2's grid sweep): said only where hooks here record sessions, never in a folder with nothing installed.
+      const records = shown.some((x) => x.stainMap.length || x.gate.length || intakeHooksHere(x));
+      if (!judging && records) console.log('  The Babaláwo, the judge, is off, as it is by default: this install records sessions and judges none, so no session verdict is written for them. To judge each session as it closes: orunmila install --with-judge.');
       console.log('  detail: orunmila lenses\n');
     }
   }
@@ -2208,7 +2227,21 @@ function keptTrail(sessionId, say) {
   say(fromLogNote(dir));
   const trail = require('../src/trail/from-marks').trailFromSessionFolder(dir);
   sayRawIntegrity(trail.raw_integrity, say);
+  FROM_SESSION_LOG.add(trail);
   return trail;
+}
+const FROM_SESSION_LOG = new WeakSet(); // the trails keptTrail built from the intake's session log
+
+/**
+ * G5 (1.2.2's grid sweep): `sentinel_active` and `sentinel_writes` from one record. Where the session has the intake's
+ * session log, its watch rows are read from that log (src/render/session-facts.js), so where the trail itself is the
+ * event log's, the Sentinel's writes are counted from that log too, as `orunmila trail --marks --json` counts them. The
+ * pair read "watched, and saw no write" for a session whose intake Sentinel recorded hundreds.
+ */
+function writesFromWatchRecord(sessionId, trail) {
+  const dir = FROM_SESSION_LOG.has(trail) ? null : sessionLogDir(sessionId);
+  if (!dir) return trail;
+  return { ...trail, sentinel_writes: require('../src/trail/from-marks').trailFromSessionFolder(dir).sentinel_writes };
 }
 
 /**
@@ -2242,7 +2275,7 @@ function cmdTrail() {
     const factsOnly = args.includes('--facts-only');
     const home = !args.includes('--no-redact-home');
     // 1.4f: sentinel_active from the session's watch rows too, so a Sentinel that watched and saw no write is not read as off.
-    const watched = require('../src/trail').withWatch(rawTrail, sessionFactsOf(sessionId).watch);
+    const watched = require('../src/trail').withWatch(writesFromWatchRecord(sessionId, rawTrail), sessionFactsOf(sessionId).watch);
     const { trail, redactList } = redactForRender([], watched, { home, root: process.cwd() });
     if (redactList.length) {
       process.stderr.write(`Redacting ${redactList.length} path pattern(s) from the trail (.orunmila/redact): ${redactList.join(', ')}\n`);
@@ -2615,7 +2648,8 @@ function cmdRescore() {
     return;
   }
   console.log(`Sessions: ${result.sessions}    Turns: ${result.turns}`);
-  if (result.archive) console.log(`Originals archived to: ~/.orunmila/archive/${result.archive}/`);
+  // G4 (1.2.2's grid sweep): the archive of the home rescore used, as prune names its own log, never ~/.orunmila.
+  if (result.archive) console.log(`Originals archived to: ${path.join(eventlog.dataDir(), 'archive', result.archive)}${path.sep}`);
   console.log('\nAggregate totals (before → after):');
   for (const k of RESCORE_KEYS) {
     const b = result.before[k];
@@ -2638,7 +2672,7 @@ function cmdArchives() {
     console.log('No archives yet. Run `orunmila rescore` to create one.');
     return;
   }
-  console.log(`Archived rescore snapshots (~/.orunmila/archive/):\n`);
+  console.log(`Archived rescore snapshots (${path.join(eventlog.dataDir(), 'archive')}${path.sep}):\n`); // G4: this home's
   for (const a of archives) {
     const m = a.manifest || {};
     console.log(`  ${a.stamp}    turns: ${m.turns ?? '?'}    sessions: ${m.sessions ?? '?'}    engine: ${m.engine_before ?? '?'} → ${m.engine_after ?? '?'}`);
@@ -2820,7 +2854,12 @@ function cmdLaws() {
   console.log(`${flagged} turn(s) raised a finding; ${blocked} would block.`);
   console.log(
     `Live gate: ${live.checked} turn(s) checked, ${live.skipped} skipped ` +
-      `(${live.skipped_unconfirmed} with no confirmed text, ${live.skipped_repeat} repeating the last claim), ${live.blocked} blocked.` +
+      `(${live.skipped_unconfirmed} with no confirmed text, ${live.skipped_repeat} repeating the last claim` +
+      // G8 (1.2.2's grid sweep): every other kind of skip is named when a turn had one, so the parts add up to the whole.
+      (live.skipped_writing ? `, ${live.skipped_writing} while capture was still writing` : '') +
+      (live.skipped_no_law ? `, ${live.skipped_no_law} with no law active` : '') +
+      (live.skipped_failed ? `, ${live.skipped_failed} where the gate failed` : '') +
+      `), ${live.blocked} blocked.` +
       ` ${live.unrecorded} claimed turn(s) have no gate record of their own.` +
       (live.recorded ? '' : ' The gate left no record for this session.') +
       (live.unreadable ? ` ${live.unreadable} record(s) could not be read.` : '')
@@ -3886,8 +3925,10 @@ Both lenses
                                                   cannot record; and when a held session's log was removed while the
                                                   intake held it
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
-  orunmila dashboard                              a page of the sessions recorded here, each opening its report, at
-                                                  http://127.0.0.1:3773 (PORT=N for another port); this machine only
+  orunmila dashboard                              a page of the sessions in the event log with a turn report, each
+                                                  opening its report, at http://127.0.0.1:3773 (PORT=N for another
+                                                  port); this machine only. The intake's session logs it does not
+                                                  list are counted on it
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
   orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole (the log guard's copy
                                                   too) and recorded first
@@ -3922,7 +3963,8 @@ Both lenses
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay
   orunmila report --verdicts --session ID [--html FILE] [--json] [--no-redact-home]
                                                   the session report: top line (Unproven when the log does not show the
-                                                  Sentinel watching), the share of the agent's edits inside the watched
+                                                  Sentinel watching, or the judge had no record of the session to
+                                                  judge), the share of the agent's edits inside the watched
                                                   folders both witnesses recorded, each finding naming both witnesses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify checks the record)

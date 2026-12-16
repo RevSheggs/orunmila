@@ -188,7 +188,8 @@ it(
     assert.ok(r.ms < 1000, `returned in ${r.ms} ms`);
     const out = r.stdout.split('\n');
     assert.deepStrictEqual(out.slice(1), [''], `one line: ${JSON.stringify(r.stdout)}`);
-    assert.deepStrictEqual(JSON.parse(out[0]), { systemMessage: "Orunmila's recorder (the intake) is not running, so this session is not being recorded. Start it with: orunmila intake start" });
+    // S14 (1.2.2's grid sweep, G6): the intake is not recording the session; the Stain Map's hooks beside it still may.
+    assert.deepStrictEqual(JSON.parse(out[0]), { systemMessage: "Orunmila's recorder (the intake) is not running, so the intake is not recording this session. Start it with: orunmila intake start" });
     for (const ev of SESSION_EVENTS) {
       const o = await send(home, payload(project, { hook_event_name: ev }));
       assert.deepStrictEqual([o.code, o.stdout, o.stderr], [0, '', ''], ev);
@@ -245,7 +246,7 @@ it(
     assert.ok((await said(JSON.stringify({ value, file: null }))).includes(`another home, "${value}", which the hooks do not use`), 'no file: whose value it is is not said');
     const long = await said(JSON.stringify({ value: `/x\n\u007f${'y'.repeat(400)}`, file: null }));
     assert.ok(long.includes(`"/x??${'y'.repeat(196)}"`), long);
-    const plain = "Orunmila's recorder (the intake) is not running, so this session is not being recorded. Start it with: orunmila intake start";
+    const plain = "Orunmila's recorder (the intake) is not running, so the intake is not recording this session. Start it with: orunmila intake start"; // S14
     for (const v of ['planted', '{"value":3}', '{"value":""}', 'null', '']) assert.strictEqual(await said(v), plain, `not the starter's: ${v}`);
   }),
 );

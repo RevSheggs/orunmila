@@ -232,4 +232,25 @@ it('DR6: a write the dry run does not plan for (an append, a stream, a link, a f
   }
 });
 
+// G1, G4, G6 and Fable's F4, F5 (1.2.2's grid sweep): the dry run's words said "Copied" of files it never copied, headed
+// a file whose text would not change "Changed", said "other lines change" of a new file with no hook, and marked only
+// the first line of an install message of several lines, so the rest read as the dry run's own words.
+it('1.8 words (1.2.2 grid sweep): would copy, never copied; an unchanged file is not "Changed"; a new file with no hook says so; every line install says is marked', () => {
+  const { words } = require('../src/runtime/dry-run');
+  const w = words({
+    refused: null,
+    exitCode: 0,
+    files: [
+      { path: '/p/notes.txt', before: null, after: 'x' },
+      { path: '/p/same.json', before: '{}', after: '{}' },
+    ],
+    copies: [{ dir: '/h/runtime', count: 3 }],
+    said: [{ to: 'out', line: 'Installed.\nRestart Claude Code (or start a new session) for these to take effect.' }],
+  });
+  assert.ok(w.includes('New file: /p/notes.txt\n  (a new file with no hook in it)'), w);
+  assert.ok(w.includes('Unchanged: /p/same.json\n  (the same text)'), w);
+  assert.ok(w.includes('Would copy: 3 files of Orunmila into /h/runtime') && !w.includes('Copied:'), w);
+  assert.ok(w.includes('  | Installed.\n  | Restart Claude Code (or start a new session) for these to take effect.'), w);
+});
+
 runAll('install-dry-run');

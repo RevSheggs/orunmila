@@ -161,11 +161,14 @@ function liveGateCounts(sessionId, { claims = null } = {}) {
       continue;
     }
     records[name.slice(0, -5)] = s;
-    if (s.skipped_unconfirmed_claim || s.skipped_stale_claim || s.skipped_capture_writing) {
+    if (s.skipped_unconfirmed_claim || s.skipped_stale_claim || s.skipped_capture_writing || s.skipped_no_law || s.skipped_gate_failed) {
       counts.skipped++;
       if (s.skipped_unconfirmed_claim) counts.skipped_unconfirmed++;
       else if (s.skipped_stale_claim) counts.skipped_repeat++;
-      else counts.skipped_writing = (counts.skipped_writing || 0) + 1; // T66: present only when a turn had one
+      else if (s.skipped_capture_writing) counts.skipped_writing = (counts.skipped_writing || 0) + 1; // T66: present only when a turn had one
+      // G8 (1.2.2's grid sweep): no law active, or the gate failed after it took the turn; each present only when a turn had one.
+      else if (s.skipped_no_law) counts.skipped_no_law = (counts.skipped_no_law || 0) + 1;
+      else counts.skipped_failed = (counts.skipped_failed || 0) + 1;
     } else if (s.claim_fp) {
       counts.checked++;
       if (s.blocks > 0) counts.blocked++;
@@ -376,6 +379,8 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   const active = activeLaws(laws);
   if (!active.length) {
     // 1.4c (backlog 14, guarantee 7): no law judged the turn, so it is skipped, as ORUNMILA_LAWS=off records it, not passed.
+    // G8 (1.2.2's grid sweep): in the gate's own record of the turn too, so `laws --check` counts it skipped, not checked.
+    writeState(sessionId, turnId, Object.assign({}, readState(sessionId, turnId), { skipped_no_law: true }));
     onCheck({ skipped: 'no law is active (every law is switched off in the law files, or none could be loaded), so the turn was not checked', lawErrors });
     return factsOnly;
   }
@@ -446,6 +451,8 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
       /* the record of a check must never change the check */
     }
   };
+  let sessionId = null; // G8: kept for the catch below, so a turn the gate failed on is recorded as skipped
+  let turn = null;
   try {
     // Q15 (R3-5): with the laws lock on, a protection variable the repo's .claude settings set is read as unset.
     // R3e-3: each note names the file the variable came from (the repo's, a parent folder's, the user's own, or one not JSON).
@@ -456,7 +463,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
       return null;
     }
 
-    const sessionId = adapter.fields.sessionId(payload);
+    sessionId = adapter.fields.sessionId(payload);
     const { stopKey, stopTurnId, promptId } = require('../capture/turnstate');
 
     // N10: the transcript is never read here. When Stop fires it can still end
@@ -468,7 +475,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
     const claimText = adapter.fields.finalText(payload);
     // NF62: capture may not have run yet for this Stop, so the turn is found
     // from the counter and this Stop's key, not from the counter alone.
-    const turn = stopTurnId(sessionId, stopKey(claimText));
+    turn = stopTurnId(sessionId, stopKey(claimText));
     if (claimText === null) {
       writeState(sessionId, turn, Object.assign({}, readState(sessionId, turn), { skipped_unconfirmed_claim: true }));
       report({ skipped: 'could not confirm the current turn: the Stop payload carried no final message' });
@@ -531,6 +538,8 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
     });
   } catch (e) {
     // A broken law engine may stop enforcing. It may never stop the agent.
+    // G8 (1.2.2's grid sweep): a turn it had taken is recorded as skipped, so `laws --check` never counts it as checked.
+    if (sessionId && turn) writeState(sessionId, turn, Object.assign({}, readState(sessionId, turn), { skipped_gate_failed: true }));
     report({ skipped: `the law gate failed: ${e && e.message}` });
     return null;
   }

@@ -20,8 +20,9 @@ orunmila is designed to minimise its own attack surface:
 - **No network calls in capture or reports** — the hooks, the sentinel and
   every CLI command but `orunmila update` (below) never contact a remote server,
   send no telemetry, and need no account or API key. Everything stays on your machine in `~/.orunmila/`, and the pages
-  Orunmila renders load nothing from the network. `bin/dashboard.js` is a local
-  web server (loopback only since 0.2.2). The benchmark runner
+  Orunmila renders load nothing from the network. `orunmila dashboard` starts
+  `bin/dashboard.js`, a local web server (loopback only since 0.2.2:
+  127.0.0.1:3773, `PORT` for another port). The benchmark runner
   `scripts/bench.js` is not in the npm package: in a git clone, when you invoke
   it, it runs AI agents and calls AI models over the internet. The intake
   (`orunmila intake`, sent to by `orunmila install --intake`) listens on a
@@ -114,8 +115,11 @@ orunmila is designed to minimise its own attack surface:
   to a third); whether a settings file can itself set `CLAUDE_PROJECT_DIR` for
   the hooks is not checked.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.
-  It does not modify your source files. It writes only to its own data dir and
-  to report files you explicitly ask for.
+  It does not modify your source files. It writes only to its own data dir, to
+  report files you explicitly ask for, and, when you run `orunmila install`, to
+  the agent's hook settings (Claude Code's `.claude/settings.json`, or the file
+  your agent reads its hooks from); `orunmila install --dry-run` shows each one
+  first and writes nothing.
 
 The main thing to be aware of: the event log (`~/.orunmila/events.jsonl`) and the
 command-output sidecars (`~/.orunmila/output/`) contain the content of your

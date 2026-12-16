@@ -64,7 +64,9 @@ const { PATTERNS, PREFIXED } = require('../../store/secrets');
 const REDACTION_KINDS = new Set([...PATTERNS, ...PREFIXED].map(([kind]) => kind).concat('env_value'));
 const HEX = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 // S6d (1.2.0, H1, H2, H6): how a turn ended, where its claim came from, who sent a prompt and whether a person did.
-const KEEP_FIELDS = new Set(['ts', 'type', 'source', 'agent', 'turn_id', 'failed', 'exit_code', 'read_kind', 'change_kind', 'binary', 'bytes', 'result_bytes', 'channel', 'claim_unconfirmed', 'ended_by', 'claim_source', 'prompt_source', 'from_human', 'hook', 'at_turn']);
+// S11 (1.2.2's grid sweep, G7): a run the sandbox blocked (step 1.5's `sandbox_blocked`, a boolean), so a fixture's
+// blocked run is never translated as a pass.
+const KEEP_FIELDS = new Set(['ts', 'type', 'source', 'agent', 'turn_id', 'failed', 'exit_code', 'read_kind', 'change_kind', 'binary', 'bytes', 'result_bytes', 'channel', 'claim_unconfirmed', 'ended_by', 'claim_source', 'prompt_source', 'from_human', 'hook', 'at_turn', 'sandbox_blocked']);
 // C5 (E2's recorder): a hook_event row's `fields`, by the recorder's own lists (src/capture/hook-event.js). A listed key
 // is kept; a number, a boolean or null under it is kept (counts, sizes, flags); a path, a command, a tool name, an id or
 // a host is stripped as the same kind of field is at the top level; any other value is masked. A key off the lists is

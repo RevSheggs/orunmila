@@ -56,7 +56,7 @@ flowchart LR
 
 | Folder | What lives there |
 |---|---|
-| `bin/` | `orunmila.js`, the command line; every command starts here. `dashboard.js`, a local web page over the log |
+| `bin/` | `orunmila.js`, the command line; every command starts here. `dashboard.js`, a local web page over the log, which `orunmila dashboard` starts |
 | `src/capture/` | The Glove: one adapter per agent (`agents.js`), the shared capture engine (`core.js`), Claude Code's hook scripts, the Closeout Gate's Cursor hooks (`cursor/`), and the Sentinel (`fs-sentinel/`). Observe-only: it never refuses and always exits 0 |
 | `src/store/` | The flat event log (`eventlog.js`), secret redaction (`secrets.js`), and the reader for older logs |
 | `src/reconcile/` | Claim and request extraction (fixed rules, no model) and the matcher that gives each claim its outcome |

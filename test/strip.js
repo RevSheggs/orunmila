@@ -280,4 +280,23 @@ it("C5: a recorded hook event keeps its type, the event's name and turn from the
   assert.strictEqual(r.same, true, JSON.stringify(r));
 });
 
+// S11 (the 1.2.2 grid sweep's G7): 1.2.2's event-log field `sandbox_blocked` (step 1.5) was off the stripper's known keys,
+// so a stripped fixture held it under a placeholder key, translated the run as a pass, and was not the same fixture.
+it('S11 (1.2.2 grid sweep): a run the sandbox blocked keeps sandbox_blocked when stripped, so its fixture translates as the raw does', () => {
+  const at = (n) => `2026-12-16T09:00:0${n}.000Z`;
+  const base = { session_id: 'sess-alice-88', turn_id: 't1', agent: 'claude-code' };
+  const raw = [
+    { ...base, ts: at(0), type: 'user_prompt', text: 'run the acme payroll tests' },
+    { ...base, ts: at(1), source: 'hook', failed: false, call_id: 'toolu_secretcall9', type: 'command_run', command: 'npm test ; echo done', exit_code: 0, stdout_excerpt: 'acme payroll ok', output_path: null, sandbox_blocked: true },
+    { ...base, ts: at(2), type: 'turn_claim', text: 'The Acme payroll tests pass.' },
+    { ...base, ts: '2026-12-16T09:00:02.001Z', type: 'turn_end' },
+  ];
+  const s = stripEvents(raw);
+  assert.strictEqual(s.events[1].sandbox_blocked, true, JSON.stringify(s.events[1]));
+  assert.strictEqual(s.events[1].exit_code, 0, 'the masked exit code is kept as recorded');
+  const r = relevance(raw, s.events);
+  assert.strictEqual(r.same, true, JSON.stringify(r));
+  assert.deepStrictEqual(leakCheck(raw, s), []);
+});
+
 runAll('strip');

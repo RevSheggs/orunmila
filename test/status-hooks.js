@@ -72,6 +72,25 @@ it('1.4g (T21, Z-L3): status says plainly that with the Babaláwo off, as it is 
   }
 });
 
+// G4 (1.2.2's grid sweep): status said "this install records sessions" in a folder where nothing was installed, and after
+// `install --intake` alone its lens row read every lens off and never named the intake route the sessions go by.
+it('1.4g (1.2.2 grid sweep): status says an install records sessions only where hooks here record them, and names the intake route when only its hooks are here', () => {
+  const project = fs.realpathSync(tmpDir());
+  const home = tmpDir();
+  try {
+    const none = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
+    assert.ok(!none.stdout.includes('judges none') && !none.stdout.includes('records sessions'), 'nothing installed here: ' + none.stdout);
+    fs.mkdirSync(path.join(project, '.claude'));
+    fs.writeFileSync(path.join(project, '.claude', 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [{ matcher: '*', hooks: [{ type: 'http', url: 'http://127.0.0.1:47390/hook' }] }] } }));
+    const intake = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
+    assert.ok(intake.stdout.includes("The intake's hooks are here: sessions in this folder are recorded by the intake, while it runs (orunmila intake status says whether it does)."), intake.stdout);
+    assert.ok(intake.stdout.includes('judges none'), 'the intake records sessions here, so the judge line is said: ' + intake.stdout);
+  } finally {
+    rmrf(project);
+    rmrf(home);
+  }
+});
+
 it("F24: in a Cursor project, status and lenses read Cursor's hooks file: the Stain Map on, for Cursor; a Cursor hook whose script is gone is named; a folder with no agent's hooks reads as before", () => {
   const project = fs.realpathSync(tmpDir());
   const home = tmpDir();

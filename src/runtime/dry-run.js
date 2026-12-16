@@ -216,15 +216,18 @@ function words(p) {
     const now = new Set(hookLines(f.after));
     const add = [...now].filter((x) => !was.has(x));
     const drop = [...was].filter((x) => !now.has(x));
-    lines.push(`${f.before === null ? 'New file' : 'Changed'}: ${f.path}`);
+    // G1, G4, G6, Fable's F4 (1.2.2's grid sweep): a file whose text would not change is not "Changed", and a new file
+    // with no hook in it says so, never "other lines change".
+    lines.push(`${f.before === null ? 'New file' : f.before === f.after ? 'Unchanged' : 'Changed'}: ${f.path}`);
     for (const x of add) lines.push(`  + ${x}`);
     for (const x of drop) lines.push(`  - ${x}`);
-    if (!add.length && !drop.length) lines.push(f.before === f.after ? '  (the same text)' : '  (no hook added or taken out; other lines change)');
+    if (!add.length && !drop.length) lines.push(f.before === null ? '  (a new file with no hook in it)' : f.before === f.after ? '  (the same text)' : '  (no hook added or taken out; other lines change)');
   }
-  for (const c of p.copies) lines.push(`Copied: ${c.count} files of Orunmila into ${c.dir}`);
+  for (const c of p.copies) lines.push(`Would copy: ${c.count} files of Orunmila into ${c.dir}`); // nothing was copied
   if (p.files.length || p.copies.length) lines.push('');
   lines.push(`Install would say (and exit ${p.exitCode}):`);
-  for (const s of p.said) lines.push(`  ${s.to === 'err' ? '! ' : '| '}${s.line}`);
+  // Fable's F5 (1.2.2's grid sweep): every line of a message of several lines is marked, so none reads as the dry run's own.
+  for (const s of p.said) for (const l of String(s.line).split('\n')) lines.push(`  ${s.to === 'err' ? '! ' : '| '}${l}`);
   return lines.join('\n');
 }
 

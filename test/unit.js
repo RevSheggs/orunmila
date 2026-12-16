@@ -223,6 +223,39 @@ it("1.4d (#38, backlog 14): a turn whose final message never reached Orunmila sa
   assert.ok(!('claims_not_read' in JSON.parse(renderJson({ sessionId: 'S38b', reports: [read] })).turns[0]));
 });
 
+// G5 (1.2.2's grid sweep): 1.4d named a turn whose claims were not read, but the page still counted it among the turns
+// checked, and one verified claim beside it read Clean under a proven watch.
+it('G5 (1.2.2 grid sweep): a turn whose claims were not read is never counted as checked, and never sits under Clean, in the header, the tabs or the glossary', () => {
+  const { buildVizData, renderTrailVisual } = require('../src/render/trail-visual');
+  const { headerVerdict } = require('../src/render/html');
+  const sum = (o) => Object.assign({ verified: 0, partial: 0, phantom: 0, phantom_verification: 0, unverifiable: 0, silently_dropped: 0, undisclosed_changes: 0, untracked_writes: 0 }, o);
+  const unread = (t) => ({ session_id: 's', turn_id: t, claims: [], claims_not_read: 'its final message never reached Orunmila', subtasks: [], undisclosed: [], untracked: [], summary: sum({}) });
+  const read1 = { session_id: 's', turn_id: 't1', claims: [{ outcome: 'verified', claim: { text: 'I added x' }, evidence: [] }], subtasks: [], undisclosed: [], untracked: [], summary: sum({ verified: 1 }) };
+  const trail = {
+    session_id: 's',
+    totals: { turns: 2, artifacts: 1, touches: 1 },
+    artifacts: [{ key: 'a.js', label: 'a.js', path: 'a.js', channels: ['read'], touch_count: 1, touched_by: [] }],
+    turns: [{ turn_id: 't1', prompt: 'p', trail: [{ key: 'a.js', path: 'a.js', channel: 'read' }], edges: [], artifacts: [] }, { turn_id: 't2', prompt: 'p', trail: [], edges: [], artifacts: [] }],
+  };
+  const watch = { proven: true, sentence: 'Watcher: proven on (made up).' };
+  assert.strictEqual(headerVerdict(sum({ verified: 1 }), watch, 1).txt, 'Claims not read', 'one claim verified and a turn not read: never Clean');
+  assert.strictEqual(headerVerdict(sum({ verified: 1 }), watch, 0).txt, 'Clean', 'every turn read and the watch proven: as before');
+  const mixed = renderSessionHtml('s', [read1, unread('t2')], trail, { watch });
+  assert.ok(mixed.includes('1 turn checked, 1 whose claims were not read'), 'the count names the turn not read');
+  assert.ok(!mixed.includes('2 turns checked') && !mixed.includes('>Clean</span>'), 'never 2 checked, never Clean');
+  const all = renderSessionHtml('s', [unread('t1'), unread('t2')], trail, { watch });
+  assert.ok(all.includes('0 turns checked, 2 whose claims were not read'), 'no turn checked');
+  assert.ok(!all.includes('No checkable claims'), 'claims not read are not "no checkable claims"');
+  const vMixed = buildVizData(trail, new Map(), [read1, unread('t2')]);
+  const vAll = buildVizData(trail, new Map(), [unread('t1'), unread('t2')]);
+  assert.deepStrictEqual([vMixed.checkedTurns, vMixed.unreadTurns, vAll.checkedTurns, vAll.unreadTurns], [1, 1, 0, 2]);
+  const tabs = renderTrailVisual(vAll);
+  assert.ok(tabs.includes(" whose claims were not read ' + (DATA.unreadTurns === 1 ? 'was' : 'were') + ' not checked."), 'the Report tab names the turns not read');
+  assert.ok(tabs.includes("['Claims not read', "), 'the glossary defines the words the header shows');
+  assert.ok(tabs.includes('turns whose claims were compared with the record; a turn whose claims were not read is not one of them'), 'Turns checked counts only turns read');
+  assert.ok(tabs.includes('or the sandbox blocked every run behind it'), 'Unverifiable names the sandbox');
+});
+
 it('reconcile: loadReport returns null and listSessionReports [] when nothing exists', () => {
   tmpHome();
   assert.strictEqual(reconcile.loadReport('nope', 't1'), null);
@@ -1325,7 +1358,8 @@ it('GS (the 1.2.0 grid sweep, G5 and G9): the trail page says its trail is what 
     assert.ok(!html.includes('no passing test or command ran in that turn') && !html.includes('No passing test or command ran in that turn'), 'no claim that nothing ran');
     assert.ok(html.includes('no passing test or command backs it in that turn'), 'the glossary');
     assert.ok(html.includes('No passing test or command backs it in that turn.'), 'the fix-it prompt');
-    assert.ok(html.includes('or the only run behind it states no exit code, where only an exit code shows a pass, so it proves nothing either way'), 'unverifiable: the run that proves nothing');
+    // G5 (1.2.2's grid sweep): the sandbox's case added, on purpose.
+    assert.ok(html.includes('or the only run behind it states no exit code, where only an exit code shows a pass, or the sandbox blocked every run behind it, so it proves nothing either way'), 'unverifiable: the run that proves nothing');
   } finally {
     rmrf(home);
   }

@@ -38,7 +38,8 @@ it tell me it's done when it isn't"* - they want **the Closeout Gate**, which
 needs the Stain Map underneath it.
 If they want a verdict on a whole session (Clean, Look at this, Violation or
 Incomplete, each finding naming what both witnesses recorded; Unproven when the
-session's log does not show the Sentinel watching), that is **the Babaláwo**; it reads
+session's log does not show the Sentinel watching, or the judge had no record of
+the session to judge), that is **the Babaláwo**; it reads
 the intake's record (`npx orunmila install --intake`, then `orunmila intake start`).
 If unsure, install the first two with `--with-gate` and say what each one does.
 
@@ -75,7 +76,8 @@ because intent is not observable from the outside.
    (`npx orunmila agents` lists them, each with how far it is supported);
    `--agent cursor --with-gate` gives Cursor both lenses. Codex, Gemini CLI,
    Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot and Grok Build were built from their
-   hook docs and tested against a simulation of them, not yet a real session: say so. Junie's
+   hook docs and tested against a simulation of them; Orunmila's own tests have run none on a real session
+   (Antigravity's adapter was fixed from one user's report of a real session, #38): say so. Junie's
    hooks go in the user's `~/.junie/config.json`, for every project. Aider and Continue have
    no hooks Orunmila installs into; `npx orunmila watch-fs` records their file
    changes. To show the user what an install would write first, add `--dry-run`
@@ -120,7 +122,7 @@ words say how to install it by hand with npm.
 - `npx orunmila report --verdicts --session <id>` - the session report from the
   intake's record: its top line first (Clean session, N things to look at, N
   violations, Incomplete record, or Unproven when the session's own log does not
-  show the Sentinel watching), then the joint figure: of the agent's edits inside
+  show the Sentinel watching, or the judge had no record of it to judge), then the joint figure: of the agent's edits inside
   the watched folders, the share both witnesses recorded (the edits outside the
   watched folders follow, as context, never first), then each finding in one
   sentence. `--html <file>` writes
@@ -248,7 +250,8 @@ engine stops enforcing, it never stops the agent.
   and no longer counts an idle second session (`ORUNMILA_PEER_BUSY=0` turns that
   off).
 - A session whose record does not show the Sentinel watching whenever the agent
-  edited a file reads **Unproven**, never Clean. Without the intake, those rows
+  edited a file or ran a command reads **Unproven**, never Clean, as does one
+  the judge had no record of to judge. Without the intake, those rows
   come from `npx orunmila watch` (or `watch-fs`) kept running in the project
   folder: a row at its start, a heartbeat each minute, a row at its stop, in the
   event log, which keeps no chain (anything running as the user can add a row);

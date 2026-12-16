@@ -25,6 +25,28 @@ it('LG9 (note 9): prune names the log of the home it prunes, not ~/.orunmila, wh
   }
 });
 
+// G4 (1.2.2's grid sweep): prune's fault was in rescore and archives too: each named ~/.orunmila/archive/ whatever
+// ORUNMILA_HOME said, while the archive went to that home.
+it('LG9b (1.2.2 grid sweep): rescore and archives name the archive in the home they use, not ~/.orunmila, when ORUNMILA_HOME sets another', () => {
+  const home = fs.realpathSync(tmpDir());
+  const prev = process.env.ORUNMILA_HOME;
+  try {
+    process.env.ORUNMILA_HOME = home;
+    require('../src/demo/seed').seedDemoSession();
+    const r = run('bin/orunmila.js', { args: ['rescore'], env: { ORUNMILA_HOME: home } });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes(`Originals archived to: ${path.join(home, 'archive')}${path.sep}`), r.stdout);
+    assert.ok(!r.stdout.includes('~/.orunmila'), r.stdout);
+    const a = run('bin/orunmila.js', { args: ['archives'], env: { ORUNMILA_HOME: home } });
+    assert.ok(a.stdout.includes(`Archived rescore snapshots (${path.join(home, 'archive')}${path.sep}):`), a.stdout);
+    assert.ok(!a.stdout.includes('~/.orunmila'), a.stdout);
+  } finally {
+    if (prev === undefined) delete process.env.ORUNMILA_HOME;
+    else process.env.ORUNMILA_HOME = prev;
+    rmrf(home);
+  }
+});
+
 /**
  * The router loaded afresh with its case probe answering true, so these tests hold the folded branch on every OS
  * (RN-CASE, as test/intake-router.js does: asked of the real file system, Linux counts case, the folded branch never
@@ -144,6 +166,20 @@ it('LG6b (note 6): a file read, changed, then read again before a write gives an
     { ts: '2026-01-01T00:00:03.000Z', type: 'file_write', path: 'src/b.js' },
   ]);
   assert.deepStrictEqual(edges.map((e) => e.from_hash), ['a'.repeat(64), 'b'.repeat(64)]);
+});
+
+// G3, G4, G5 (1.2.2's grid sweep): with the Sentinel on, one write is two rows (the Glove's and the Sentinel's), and each
+// took its own edge from every earlier source, so the demo page listed four edges twice, word for word.
+it('LG6c (1.2.2 grid sweep): one write both witnesses recorded gives one lineage edge from each source, not two alike', () => {
+  const { lineageForTurn } = require('../src/trail/lineage');
+  const h = 'a'.repeat(64);
+  const { edges, trail } = lineageForTurn([
+    { ts: '2026-01-01T00:00:01.000Z', type: 'file_read', path: 'src/config.js', hash: h },
+    { ts: '2026-01-01T00:00:02.000Z', type: 'file_write', path: 'src/server.js' },
+    { ts: '2026-01-01T00:00:02.100Z', type: 'file_write', path: 'src/server.js', source: 'fs-sentinel' },
+  ]);
+  assert.deepStrictEqual(edges.map((e) => [e.from, e.to, e.from_hash, e.kind]), [['src/config.js', 'src/server.js', h, 'file_read->file_write']]);
+  assert.strictEqual(trail.length, 3, 'both rows of the write are still in the trail: only the repeated edge goes');
 });
 
 it('LG14 (note 14): orunmila dashboard starts the dashboard that ships (bin/dashboard.js), on this machine only, and --help lists it', async () => {

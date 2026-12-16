@@ -412,6 +412,18 @@ it('1.4c (T40, F-L7): a law gate that checked no turn says so, never "0 turns ch
   assert.ok(text.includes('Law gate: no turn was checked, so no law judged this session.'), text);
 });
 
+it('G8 (1.2.2 grid sweep): a law gate that skipped every turn it was given says no law judged the session, never "1 turn checked"', () => {
+  const rep = reportOf((s) => {
+    s.append(M.prompted(0));
+    closedTurn(s, 100, 'skipped');
+    s.append(M.tick(10000));
+  });
+  const text = renderText(rep);
+  assert.ok(!text.includes('Law gate: 1 turn checked'), text);
+  assert.ok(text.includes('Law gate: 1 turn skipped and none judged, so no law judged this session; skip rate 100%.'), text);
+  assert.ok(renderHtml(rep).includes('Law gate: 1 turn skipped and none judged, so no law judged this session; skip rate 100%.'), 'the HTML report says the same');
+});
+
 it('D12 B6 (LD523): the report counts the rows from a sender the intake could not name, by why, as unverified, never as another process; with none, no line', () => {
   const ex = (ms, call, why) => ({ ...M.exited(ms, call, 'npm test', 'pass'), detail: { tool: 'Bash', exit_status: 'pass', output_excerpt: '', channel: 'http', ...(why ? { sender_lookup: why } : {}) } });
   const rep = buildReport({ header: { session_id: 's1', agent: { name: 'claude-code' } }, marks: [ex(10, 'b1', 'timed_out'), ex(20, 'b2', 'timed_out'), ex(30, 'b3', 'no_row'), ex(40, 'b4', null), { ...ex(50, 'b5', 'bogus') }], odus: [], verdicts: [] });

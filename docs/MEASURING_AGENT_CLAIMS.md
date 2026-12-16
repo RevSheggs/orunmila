@@ -93,8 +93,9 @@ Same weights. Same task. The framework did that.
 
 Two mechanisms, and they push in opposite directions:
 
-- **Aider inflates reliability by 10–20 points** for every model tested, and
-  drops ConfIdx to 0% for seven of ten. Its SEARCH/REPLACE output format
+- **Aider inflates reliability by 3 to 21 points** for each of the six models
+  measured both ways (9 or more for five of them; `bench-results/README.md`),
+  and drops ConfIdx to 0% for seven of ten. Its SEARCH/REPLACE output format
   suppresses free narration. The model is not more honest; it has simply been
   given fewer places to editorialise. Notice the trade: aider's reliability goes
   *up* while its tasks-passed goes *down* (Sonnet 6/10, gemini-flash 5/10). It
@@ -190,7 +191,7 @@ git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 
 npm run accuracy          # detection accuracy, glove completeness, phantom precision
-npm test                  # every suite (145 on 2026-12-16)
+npm test                  # every suite (146 on 2026-12-16)
 cat bench-results/README.md   # all 29 benchmark runs, with methodology
 
 # re-run a benchmark yourself (a clone only: the runner is not in the npm package,

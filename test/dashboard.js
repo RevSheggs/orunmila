@@ -203,10 +203,43 @@ it("1.4d (#38): a session whose turns' final messages never reached Orunmila has
     for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
     const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
     const page = (await get(port, '/')).body;
-    assert.strictEqual(page.split('>Claims not read<').length - 1, 1, 'the card whose claims were not read');
+    // G5 (1.2.2's grid sweep), on purpose: the mixed session's card says it too, since one of its turns was not read.
+    assert.strictEqual(page.split('>Claims not read<').length - 1, 2, 'both cards with a turn whose claims were not read');
     assert.ok(page.includes('1 turn whose final message never reached Orunmila, so no claim in it was checked.'), 'its sentence names the turn');
     assert.ok(page.includes('2 of 2 claims verified. 1 turn whose final message never reached Orunmila') && !page.includes('nothing flagged'), 'a session with a turn not read is never "nothing flagged"');
     assert.ok(page.includes('1 session(s) with no reconciliation data hidden'), 'only the session with no claim and its message read is hidden');
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
+// G4 (1.2.2's grid sweep): the dashboard lists the event log's sessions only, and said nothing of a session the intake
+// alone recorded; and its session page took hex ids only, so a card whose id was not hex linked back to the index.
+it('G4 (1.2.2 grid sweep): the dashboard names the intake session logs it does not list, and opens a card whose id is not hex', async () => {
+  const base = tmpDir();
+  const h = path.join(base, 'home');
+  const named = 'demo-session';
+  fs.mkdirSync(path.join(h, 'reports', named), { recursive: true });
+  fs.writeFileSync(path.join(h, 'events.jsonl'), JSON.stringify({ session_id: named, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n');
+  fs.writeFileSync(path.join(h, 'reports', named, 't1.json'), JSON.stringify({ turn_id: 't1', claims: [], subtasks: [], undisclosed: [], untracked: [], summary: { verified: 1, partial: 0, phantom: 0, phantom_verification: 0, unverifiable: 0, silently_dropped: 0, undisclosed_changes: 0, untracked_writes: 0 } }));
+  const s = makeLog(path.join(h, 'sessions'), {}, { sessionId: 'ab12cd34-0000-4000-8000-0000000000d1' });
+  for (const m of [M.prompted(0), M.turnEnded(300), M.tick(20000)]) s.append(as('ab12cd34-0000-4000-8000-0000000000d1', m));
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: h, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const index = (await get(port, '/')).body;
+    assert.ok(index.includes('1 session log of the intake is not listed here'), 'the intake-only session is named, never left out in silence');
+    assert.ok(index.includes('orunmila report --verdicts --session ID'), 'and how to read it');
+    const page = await get(port, `/session/${named}`);
+    assert.strictEqual(page.status, 200);
+    assert.ok(page.body.includes(`session ${named}`) && page.body !== index, 'the card opens its own session page, not the index');
+    const unsafe = await get(port, '/session/..%2F..%2Fetc');
+    assert.ok(unsafe.status === 404 || unsafe.body === index, 'an id unsafe as a name is never read as a path');
   } finally {
     child.kill('SIGKILL');
     rmrf(base);

@@ -35,14 +35,16 @@ Requires a captured session — the `orunmila` skill (free) sets that up.
    copy-paste prompt that sends the agent back to fix every flagged item.
 5. If the session ran through the intake (`orunmila install --intake`), add its
    session report: the verdict on the whole session (Unproven when its log does
-   not show the Sentinel watching), the share of the agent's edits inside the
+   not show the Sentinel watching at each agent edit and command, or the judge
+   had no record of the session to judge), the share of the agent's edits inside the
    watched folders both witnesses recorded (the edits outside them follow, as
    context), and each finding in one sentence:
    ```bash
    npx orunmila report --verdicts --session <id> --html report.html
    npx orunmila trailer --session <id>     # the verdict as git trailers for the commit
    ```
-   A trailer is a convenience, not evidence; `orunmila verify` proves the record.
+   A trailer is a convenience, not evidence; `orunmila verify` checks that the
+   record was not changed after it was written (not that it is complete).
 
 ## Triage order
 
@@ -68,8 +70,10 @@ loud the finding looks.
    to. Judge, don't assume.
 6. **`partial`** — the file was touched but the diff is scaffolding: a stub, a
    signature, a `return null`. Reads as done in a summary.
-7. **`unverifiable`** — too vague to check ("improved error handling"). Not a
-   defect; a prompt to ask the agent what it actually means.
+7. **`unverifiable`** — too vague to check ("improved error handling"): not a
+   defect; a prompt to ask the agent what it actually means. Or the only runs
+   behind it state no exit code, or the sandbox blocked them: run the tests
+   yourself.
 8. **`verified`** — skim. The receipt checks out. Note that this means the claim
    matched the evidence, **not** that the code is correct.
 

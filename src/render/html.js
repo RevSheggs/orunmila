@@ -362,8 +362,10 @@ function headerVerdict(totals, watch = null, unread = 0) {
     ? { txt: 'Review recommended', c: COLORS.phantom }
     : caution > 0 || undisclosed > 0
     ? { txt: 'Worth a look', c: COLORS.partial }
-    : totalClaims === 0 && unread > 0
-    ? { txt: 'Claims not read', c: NEUTRAL } // 1.4d (#38): turns whose final message never reached Orunmila, never "Nothing to check"
+    : unread > 0
+    // 1.4d (#38): turns whose final message never reached Orunmila, never "Nothing to check"; G5 (1.2.2's grid sweep):
+    // nor Clean, when other turns' claims were verified, since no claim in those turns was checked.
+    ? { txt: 'Claims not read', c: NEUTRAL }
     : totalClaims === 0
     ? { txt: 'Nothing to check', c: NEUTRAL }
     : watch && watch.proven
@@ -401,6 +403,9 @@ function renderVerdict(totals, turnCount, trail, watch = null, unread = 0) {
   }
 
   const sev = headerVerdict(totals, watch, unread);
+  // G5 (1.2.2's grid sweep): a turn whose claims were not read was not checked, so it is named apart, never counted in.
+  const read = turnCount - unread;
+  const checkedWords = `${read} turn${read === 1 ? '' : 's'} checked${unread ? `, ${unread} whose claims were not read` : ''}`;
 
   // GS3b (Fable's final review, G5-S3): the headline and the bar count claims; a dropped part of the request leads only
   // when no claim needs review, in its own words, and stands beside the bar, not in it. The pill (headerVerdict) still
@@ -412,6 +417,7 @@ function renderVerdict(totals, turnCount, trail, watch = null, unread = 0) {
     ? `untracked write${untracked === 1 ? '' : 's'}`
     : flagged > 0 ? `claim${flagged === 1 ? ' needs' : 's need'} review`
     : dropped > 0 ? `part${dropped === 1 ? '' : 's'} of the request dropped`
+    : totalClaims === 0 && unread > 0 ? 'claims not read' // G5 (1.2.2's grid sweep): never "No checkable claims" for them
     : totalClaims === 0 ? 'No checkable claims'
     : `claim${verified === 1 ? '' : 's'} verified`; // GS2 (F9): what it counts; a partial or unverifiable claim is not called right
   const pct = (n) => (claims ? (n / claims) * 100 : 0);
@@ -432,7 +438,7 @@ function renderVerdict(totals, turnCount, trail, watch = null, unread = 0) {
 
   return `<div class="verdict">
     <div>
-      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">${turnCount} turn${turnCount === 1 ? '' : 's'} checked${touches ? ` &middot; ${countWords(touches, 'touch', 'touches')}` : ''}</div>
+      <div class="dim" style="font-size:0.8rem;margin-bottom:6px;">${checkedWords}${touches ? ` &middot; ${countWords(touches, 'touch', 'touches')}` : ''}</div>
       <div style="display:flex;align-items:baseline;gap:10px;">
         <span class="big" style="color:${sev.c}">${headNum}</span>
         <span class="lede">${headLabel}</span>

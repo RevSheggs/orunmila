@@ -103,7 +103,7 @@ Then:
 - `orunmila watch` runs the Sentinel while you work; it has no watch budget yet. Keep it running in the project folder:
   its watch rows (one at the start, a heartbeat each minute, one at the stop) are what let a session read **Clean**. A
   session whose record does not show the Sentinel watching every agent edit and command reads **Unproven**, never Clean.
-- `orunmila trail` makes one offline page for a session; `orunmila dashboard` lists every session at 127.0.0.1:3773.
+- `orunmila trail` makes one offline page for a session; `orunmila dashboard` lists the event log's sessions at 127.0.0.1:3773.
 - For a chained record anyone can verify: `orunmila install --intake`, then `orunmila intake start`.
 
 **What install writes.** To see it first, writing nothing: `orunmila install --dry-run`.

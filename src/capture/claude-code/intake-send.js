@@ -114,7 +114,8 @@ function downNotice(why, home, refused) {
       ? refused
         ? // F1 (Fable's 1.2.1 check): Claude Code's HTTP hooks post to one port whatever the home, so the other home's intake may take part of the session
           `Orunmila's recorder (the intake) is not running for the home this session's hooks use (${home}), so this session is not being recorded there. This session's environment names another home, "${refused.value}"${refused.file ? ` (set by ${refused.file})` : ''}, which the hooks do not use: an intake started with it never gets what these hooks send by command (this session's start and end, a failed tool call), but where Claude Code's HTTP hooks are installed it may take what they send (prompts, tool calls, turn ends: they go to one port, whatever the home), so this session's record would be split between two homes. Start the intake with ORUNMILA_HOME set to ${home}: orunmila intake start`
-        : "Orunmila's recorder (the intake) is not running, so this session is not being recorded. Start it with: orunmila intake start"
+        : // G6 (1.2.2's grid sweep): the intake is not recording it; the capture hooks installed beside it still may.
+          "Orunmila's recorder (the intake) is not running, so the intake is not recording this session. Start it with: orunmila intake start"
       : `Orunmila's recorder (the intake) did not take this session's start (${said}), so the session may not be recorded. Check it with: orunmila intake status`;
   try {
     fs.writeSync(1, JSON.stringify({ systemMessage: words }) + '\n');

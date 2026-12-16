@@ -1403,6 +1403,51 @@ it('laws --check prints zero skips as 0, and says when the gate left no record',
   h.done();
 });
 
+// G8 (1.2.2's grid sweep): 1.4c had the gate say a turn no law judged was skipped, but the gate's own record of the turn
+// kept the claim's fingerprint and no skip, so laws --check counted the turn as checked.
+it('laws --check counts a turn no law judged as skipped, never as checked, and names why (G8, 1.4c)', () => {
+  const h = hookSequence('count-nolaw');
+  const ids = loadLaws({ root: tmpDir() }).laws.map((l) => l.id);
+  fs.writeFileSync(path.join(h.home, 'laws.json'), JSON.stringify({ laws: ids.map((id) => ({ id, enabled: false })) }));
+  h.prompt('fix debit.ts');
+  assert.strictEqual(h.stop(), null, 'nothing is said to the agent');
+  const res = lawsCheck(h, 'count-nolaw');
+  assert.ok(
+    res.stdout.includes('Live gate: 0 turn(s) checked, 1 skipped (0 with no confirmed text, 0 repeating the last claim, 1 with no law active), 0 blocked.'),
+    res.stdout
+  );
+  const live = JSON.parse(lawsCheck(h, 'count-nolaw', ['--json']).stdout).live_gate;
+  assert.deepStrictEqual([live.checked, live.skipped, live.skipped_no_law], [0, 1, 1], JSON.stringify(live));
+  h.done();
+});
+
+// G8's class: a gate that failed after it wrote the turn's fingerprint left the turn counted as checked too.
+it('laws --check counts a turn the gate failed on as skipped, never as checked (G8)', () => {
+  const home = tmpHome();
+  const evaluate = require('../src/laws/evaluate');
+  const real = evaluate.evaluateTurn;
+  const gatePath = require.resolve('../src/laws/gate');
+  delete require.cache[gatePath];
+  evaluate.evaluateTurn = () => {
+    throw new Error('planted');
+  };
+  let fresh;
+  try {
+    fresh = require('../src/laws/gate');
+  } finally {
+    evaluate.evaluateTurn = real;
+    delete require.cache[gatePath];
+  }
+  const adapter = { fields: { sessionId: (p) => p.session_id, finalText: (p) => p.claim } };
+  let check = null;
+  const out = fresh.runGate({ session_id: 'g8-fail', claim: CLEAN_FINAL }, adapter, { root: tmpDir(), onCheck: (c) => (check = c) });
+  assert.strictEqual(out, null, 'a failed gate never stops the agent');
+  assert.ok(check && /the law gate failed: planted/.test(check.skipped), JSON.stringify(check));
+  const live = fresh.liveGateCounts('g8-fail');
+  assert.deepStrictEqual([live.checked, live.skipped, live.skipped_failed], [0, 1, 1], JSON.stringify(live));
+  assert.strictEqual(home, process.env.ORUNMILA_HOME);
+});
+
 // NF62 left turns with no record, and overwrote others, and the counts above
 // could not see either: test 41's skip rate is read with this count beside them.
 it('laws --check counts claimed turns the gate holds no record of, an overwritten record included (NF62)', () => {

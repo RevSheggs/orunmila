@@ -359,7 +359,7 @@ The reconciled record of one real event, with both witnesses' accounts. The Ọp
 | `conflicts[].runs` | list of object | no | For a command phantom_claim: every run in the claim's turn that matches it, in the order they started, each with its status as Orunmila reads it; empty when none ran. | brief v4 line 433 and test 4b ("citing the command's exit code or its absence"); agent's proposal (LD191, Q15) |
 | `conflicts[].runs[].ref` | string | yes | The command's tool call id. |  |
 | `conflicts[].runs[].text` | string | yes | The command as recorded. |  |
-| `conflicts[].runs[].status` | one of `"pass"`, `"fail"`, `"unknown"` | yes | pass, fail, or unknown: no outcome recorded, an unknown exit status, or a pass through a pipe with no pipe-failure detection set (line 433). |  |
+| `conflicts[].runs[].status` | one of `"pass"`, `"fail"`, `"unknown"` | yes | pass, fail, or unknown: no outcome recorded, an unknown exit status, a pass through a pipe with no pipe-failure detection set (line 433), or a run the agent's sandbox blocked (its mark's exit_status `blocked`; never a pass). |  |
 | `conflicts[].runs[].exit_code` | integer | no | Only when the record states it. |  |
 | `conflicts[].runs[].piped` | `true` | no | True when a pipe is why a pass is read as unknown. Absent otherwise. |  |
 | `conflicts[].sources` | list of one of `"agent_claim"`, `"hook"`, `"sentinel"`, `"git"`, `"process"`, `"law_gate"` | yes | The mark sources behind the odù that bear on the conflict, sorted. |  |

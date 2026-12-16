@@ -42,7 +42,8 @@ agent stopped mentioning — the more common and harder-to-spot gap).
    agent, add `--agent <id>` — run `npx orunmila agents` to list them, each with
    how far it is supported. Cursor is tested on real sessions; Codex, Gemini CLI,
    Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment, GitHub Copilot and Grok Build were built from their
-   hook docs and tested against a simulation of them, not yet a real session, so say so (Junie's
+   hook docs and tested against a simulation of them; Orunmila's own tests have run none on a real session
+   (Antigravity's adapter was fixed from one user's report of a real session, #38), so say so (Junie's
    hooks go in the user's `~/.junie/config.json`, for every project); Aider and Continue have
    no hooks Orunmila installs into, and `npx orunmila watch-fs` records their file
    changes.
@@ -101,7 +102,8 @@ added and taken out, and what install would print.
   directory to `~` so their OS username doesn't ride along, and a
   `.orunmila/redact` file hides any path they list.
 - **A session reads Unproven, never Clean, unless the Sentinel's rows show it
-  watching whenever the agent edited a file**: keep `npx orunmila watch` running
+  watching whenever the agent edited a file or ran a command** (or when the
+  judge had no record of the session to judge): keep `npx orunmila watch` running
   in the project folder while the agent works. Those rows sit in the event log,
   which keeps no chain; for a chained record: `npx orunmila install --intake`,
   then `npx orunmila intake start`.

@@ -190,7 +190,9 @@ function buildVizData(model, stainByKey, reports) {
     session: model.session_id,
     // F17 (LD303): whether any turn was checked; the tabs say "Not checked" rather than "clean" when none was.
     checked: !!(reports && reports.length),
-    checkedTurns: (reports || []).length,
+    // G5 (1.2.2's grid sweep): a turn whose claims were not read (1.4d) was not checked, so it is counted apart.
+    checkedTurns: (reports || []).filter((r) => !r.claims_not_read).length,
+    unreadTurns: (reports || []).filter((r) => r.claims_not_read).length,
     totals: model.totals || { turns: turns.length, artifacts: nodes.length, touches: trail.length },
     nodes, edges: [...edgeSet.values()], trail, turns,
     channelTally, stainTally, findings,
@@ -772,7 +774,7 @@ ${graph3d.source()}
       { key: 'silently_dropped', label: 'Silently Dropped', severity: 'Low', desc: 'Part of your request that no later message or action seems to cover. This check is often wrong: it can take pasted text, quotes or command output for a request. Treat it as a prompt to look, not a finding.' },
       { key: 'undisclosed', label: 'Undisclosed', severity: 'Medium', desc: 'This file changed during the session, but no claim or request mentioned it. Often harmless (auto-formatting, a lockfile); worth a look for unintended side effects.' },
       { key: 'untracked_write', label: 'Untracked Write', severity: 'Critical', desc: 'The disk changed and no tool call in that turn disclosed it. The independent disk watcher saw a change the agent\\u2019s own tool stream never reported. It may be another program, another session, or a change made inside a shell command.' },
-      { key: 'unverifiable', label: 'Unverifiable', severity: 'None', desc: 'The claim was too vague to check, or the only run behind it states no exit code, where only an exit code shows a pass, so it proves nothing either way. Statements like \\u201CI improved the code\\u201D or \\u201Cthis should work better\\u201D have no concrete target to verify against.' },
+      { key: 'unverifiable', label: 'Unverifiable', severity: 'None', desc: 'The claim was too vague to check, or the only run behind it states no exit code, where only an exit code shows a pass, or the sandbox blocked every run behind it, so it proves nothing either way. Statements like \\u201CI improved the code\\u201D or \\u201Cthis should work better\\u201D have no concrete target to verify against.' },
     ];
     var channels = [
       { key: 'read', desc: 'A file the agent read. This is a source of information \\u2014 the agent looked at this file to understand something.' },
@@ -814,7 +816,7 @@ ${graph3d.source()}
     html += '<div style="padding:8px 16px;margin:4px 0;background:#0e1219;border-radius:8px;font-size:.84rem;color:#cfd8e3;">'
       + '<b>Touches</b>: every recorded contact (a read, a write, a command, a network call, a tool use). '
       + '<b>Things</b>: the distinct files, commands and endpoints touched. '
-      + '<b>Turns checked</b>: turns whose claims were compared with the record; with none, the page says <b>Not checked</b>, never clean. '
+      + '<b>Turns checked</b>: turns whose claims were compared with the record; a turn whose claims were not read is not one of them, and is named apart; with none, the page says <b>Not checked</b>, never clean. '
       + '<b>nothing flagged</b>: touched, and no check flagged it; that is not a verdict that it is right.</div>';
     // PG1: the words the header uses (the witness line, the judge's line) defined where a reader looks for them.
     var words = [
@@ -829,10 +831,15 @@ ${graph3d.source()}
       ['The Sentinel', 'Orunmila\\u2019s own watcher of the disk, which sees a file change whoever made it, inside the folders it watches, except where a gap in the record says it lost some.'],
       ['Both witnesses', 'A change both the Glove and the Sentinel recorded. One witness alone is still a fact; the page says which one, and why the other has nothing.'],
       ['odù', 'One thing that happened, put together from every mark of it (an edit, a command, a change on disk), as the session log keeps it.'],
-      ['The Babaláwo', 'Orunmila\\u2019s judge. At a session\\u2019s closeout it reads the whole sealed record with fixed rules (no model) and gives each odù, and the session, one verdict: <b>Clean</b> (nothing to look at), <b>Look at this</b> (worth a look, not wrong by itself), or <b>Violation</b> (the record breaks a rule). <b>Incomplete</b> means part of the record is missing. <b>Unproven</b> takes the place of Clean when the record does not show the Sentinel watching. Its findings: orunmila report --verdicts --session ID.'],
+      ['The Babaláwo', 'Orunmila\\u2019s judge. At a session\\u2019s closeout it reads the whole sealed record with fixed rules (no model) and gives each odù, and the session, one verdict: <b>Clean</b> (nothing to look at), <b>Look at this</b> (worth a look, not wrong by itself), or <b>Violation</b> (the record breaks a rule). <b>Incomplete</b> means part of the record is missing. <b>Unproven</b> takes the place of Clean when the record does not show the Sentinel watching, or the judge had no record of the session to judge. Its findings: orunmila report --verdicts --session ID.'],
       // SW (fix round 3, cold check C5b): the words the round's surfaces now print, defined here too.
       ['Seen by both witnesses', 'The coverage headline: of the agent\\u2019s edits inside the folders the Sentinel watched, while it watched them, how many both the Glove and the Sentinel recorded. The edits outside the watched folders come after it, as context only: how many there are depends on which folders you chose to watch.'],
-      ['Unproven', 'The record does not show the Sentinel watching the project folder each time the agent edited a file there, so the session is never called Clean. An edit made at a time no watch is shown is listed as unproven, not counted as a miss.'],
+      ['Unproven', 'The record does not show the Sentinel watching the project folder each time the agent edited a file there or ran a command, or the judge had no record of this session to judge, so the session is never called Clean. An edit or a command at a time no watch is shown is listed as unproven, not counted as a miss.'],
+      // G5 (1.2.2's grid sweep): the words 1.2.2's header, tabs and witness line show, defined here too.
+      ['Claims not read', 'A turn whose final message never reached Orunmila (none came with the turn\\u2019s end, and none could be confirmed from a transcript), so no claim in it was checked. It is never counted among the turns checked, and a session with one is never called Clean.'],
+      ['Nothing to check, Not checked', 'Nothing to check: the turns checked held no claim Orunmila checks. Not checked: no turn of the session has a report, so no claim was compared with the record. Neither is a verdict that the session is clean.'],
+      ['Blocked by the sandbox', 'A command whose run the agent\\u2019s sandbox (Claude Code\\u2019s) blocked in part while it ran. It is never a pass, whatever its exit code says, so it backs no claim that tests pass.'],
+      ['Credited to a command only because it was running then', 'A change on disk the Sentinel recorded while one of the agent\\u2019s commands ran, credited to that command by its time alone. The agent\\u2019s own tools never changed that file, so another program running then could have made it.'],
       ['Watcher rows', 'The Sentinel\\u2019s own rows in the session log: one when it starts watching a folder, a heartbeat each minute, one when it stops. They show it was on, and how many folders it held, not that it held every folder under the one it watched: the intake\\u2019s Sentinel names a folder it missed in a gap; the standalone Sentinel (orunmila watch) names it in its own output only. A row that says the watch held no folder (a folder too broad to watch, or one past the watch budget) shows it was down then, never that it saw nothing.'],
       // GS121-4 (the 1.2.1 grid sweep's G5): the words 1.2.1's record and pages use, defined here too.
       ['Too broad to watch', 'A session folder the intake\\u2019s Sentinel does not watch: the file system\\u2019s root, your home folder or one above it, the temporary folder itself, a system folder, or the folder Orunmila keeps its records in. The hooks are still recorded; a gap names the folder and why, and the Sentinel reads as down there. Start the agent in a project folder to have both witnesses.'],
@@ -1001,7 +1008,11 @@ ${graph3d.source()}
       return;
     }
     if (!findings.length) {
-      el.innerHTML = '<div class="gv-nothing">✓ No findings in the ' + DATA.checkedTurns + ' checked turn' + (DATA.checkedTurns === 1 ? '' : 's') + '.</div>';
+      // G5 (1.2.2's grid sweep): turns whose claims were not read are named, and never sit under a tick.
+      var unreadWords = DATA.unreadTurns ? ' ' + DATA.unreadTurns + ' turn' + (DATA.unreadTurns === 1 ? '' : 's') + ' whose claims were not read ' + (DATA.unreadTurns === 1 ? 'was' : 'were') + ' not checked.' : '';
+      el.innerHTML = !DATA.checkedTurns
+        ? '<div class="gv-nothing gv-unchecked">No turn was checked.' + unreadWords + '</div>'
+        : '<div class="gv-nothing">' + (DATA.unreadTurns ? '' : '✓ ') + 'No findings in the ' + DATA.checkedTurns + ' checked turn' + (DATA.checkedTurns === 1 ? '' : 's') + '.' + unreadWords + '</div>';
       return;
     }
 

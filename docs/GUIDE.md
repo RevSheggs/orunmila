@@ -167,7 +167,7 @@ commands it would add and take out), the copy of Orunmila it would keep in its
 home, and every line the install would print, with its exit code.
 `--dry-run --json` gives the same as one object, each file's text before and
 after. Install refuses a flag it does not know (a typo such as `--with-gates`),
-and writes nothing.
+with exit 2, and writes nothing.
 
 Hooks are read at session start, so **start a new session** in your project after
 installing. Work normally. On Claude Code you get a terminal stain report after each turn;
@@ -301,9 +301,10 @@ in the [changelog](../CHANGELOG.md)):
   that the agent writes in is watched from then on, and folders outside the
   project are watched only if you choose (`orunmila install --with-watch-memory`,
   `--with-follow-outside`).
-- **Dashboard default port → 3773.** `node bin/dashboard.js` now serves on
-  `http://localhost:3773` by default (was 3000). Override with
-  `PORT=… node bin/dashboard.js` if you need something else.
+- **The dashboard.** `orunmila dashboard` starts it, on `http://127.0.0.1:3773`
+  by default, to this machine only (`PORT=…` for another port): a card for each
+  session in the event log with a turn report, and a line naming the intake's
+  session logs it does not list (Cross-agent comparison, below).
 
 ## How accurate is it?
 
@@ -369,7 +370,7 @@ that was thrown away for being junk:
 That last one is the finding most people don't expect: **the measurement
 framework moves the score more than the model does.** Aider's terse
 SEARCH/REPLACE output suppresses free narration and inflates reliability by
-10–20 points; Claude Code's scaffolding inflates pass rates with retries and
+3 to 21 points; Claude Code's scaffolding inflates pass rates with retries and
 pushes confident "tested and verified" language. 29 benchmarked runs across
 Claude Code, Aider, Gemini CLI and direct API are in `bench-results/`.
 
@@ -1360,6 +1361,12 @@ which raw text fields *enter* the pipeline. The `classification_features`
 breadcrumbs the emitter ships by default carry categories, counts, and
 pattern-IDs only — never raw substrings from the claim text.
 
+**Whether the Sentinel was on.** `orunmila trail --json` (and `--marks --json`) carry `sentinel_active`, whether the
+Sentinel was on for the session (a watch row for its project folder, or a write it recorded), and `sentinel_writes`,
+how many of its writes fell in the session's turns. Both are read from one record: where the intake keeps a session log
+for the session, its Sentinel's, as `--marks` reads them. `sentinel_active: true` with `sentinel_writes: 0` means it
+watched and saw no write.
+
 **Exit codes.** The reports (`orunmila report`, `json`, `trail --json`, `report --verdicts --json`) and `orunmila laws
 --check` exit 0 whatever they find: a phantom or an untracked write is in the output, never in the exit code, so a
 script reads the JSON. A broken record is different: `orunmila verify` exits 1 and names the line, and `orunmila
@@ -1398,7 +1405,10 @@ orunmila stats
 
 To see the same sessions as a page, each card opening its report, run the
 dashboard. It serves `http://127.0.0.1:3773` (`PORT=N` for another port) to
-this machine only, until you stop it:
+this machine only, until you stop it. Its cards come from the event log's turn
+reports, as `stats` counts them; a session the intake alone recorded has none,
+so the page names how many such session logs it does not list, and
+`orunmila report --verdicts --session ID` reads each one:
 
 ```bash
 orunmila dashboard

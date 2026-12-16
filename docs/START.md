@@ -43,8 +43,8 @@ orunmila trail
 For the second witness, run `orunmila watch` in another terminal, in the project
 folder, while you work. It writes its own rows (one when it starts, a heartbeat
 each minute, one when it stops), and those rows are what let the page read
-**Clean**: an agent edit at a time no row shows the Sentinel watching makes the
-session **Unproven**, never Clean. Those rows go to the event log, which keeps no
+**Clean**: an agent edit or command at a time no row shows the Sentinel watching
+makes the session **Unproven**, never Clean. Those rows go to the event log, which keeps no
 chain; the intake (below) keeps a chained record.
 
 For a record anyone can check, the **intake** (optional; it records Claude Code
@@ -82,7 +82,7 @@ In all: 1 reason the record is incomplete, 3 things to look at.
 - Look at this: .DS_Store changed and no agent tool call or command explains it (it may have been you, a formatter or another program). The Glove recorded nothing; the Sentinel recorded it modified. (odu_0006, R6)
 - Look at this: The agent changed 2 files its turns' claims never mention: src/parser.js (The Glove recorded modified (Edit, tool call e1); the Sentinel recorded it modified); test/parser.test.js (The Glove recorded modified (Edit, tool call e2); the Sentinel recorded it modified). (odu_0002, odu_0003, R2)
 
-Law gate: 0 turns checked, 0 skipped, 0 blocked; skip rate 0%.
+Law gate: no turn was checked, so no law judged this session.
 3 Clean events are hidden; the verdict log holds every one.
 ```
 
@@ -92,8 +92,9 @@ How to read it:
   Incomplete or Unproven. Incomplete means evidence is missing, so the record
   cannot be called clean; here the law gate kept no record. Unproven means the
   session's record does not show the Sentinel watching whenever the agent
-  edited a file, so a quiet record cannot be told from a blind one (a session
-  recorded with neither the intake nor `orunmila watch` running reads Unproven).
+  edited a file or ran a command, so a quiet record cannot be told from a blind
+  one (a session recorded with neither the intake nor `orunmila watch` running
+  reads Unproven), or that the judge had no record of the session to judge.
 - **The second line is the joint figure:** of the agent's edits inside the
   folders the Sentinel watched, the share both witnesses recorded. "Both" is the
   normal case. After it come what caused them, and each change no agent action
@@ -124,7 +125,7 @@ How to read it:
 | Mark (àmì) | A raw observation | One report from one witness about one thing at one moment |
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |
 | Odù | A reconciled event | One record per real event, naming both witnesses |
-| Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove reads Unproven) |
+| Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove, or one it had no record of to judge, reads Unproven) |
 | Claim-reality gap | A mismatch | Where what the agent claimed (or was asked) and what the record shows differ: what differs, never why |
 | Law gate | The turn checker | Reads each turn's closing words; two of its six laws can stop a turn |
 | Ọ̀pẹ̀lẹ̀ | The harness | Output 2, a paid product: not part of this release |

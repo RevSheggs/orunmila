@@ -53,8 +53,8 @@ A join of one outside event gives one of three answers:
 
 Orunmila's session verdict is its own, and a join is reported beside it, never in place of it:
 
-- Unproven replaces only Clean. A session whose Sentinel watch is not proven reads Unproven instead of Clean; every
-  other verdict is unchanged (`src/opon/watch/proof.js`, `provenVerdict`).
+- Unproven replaces only Clean. A session whose Sentinel watch is not proven, or whose judge judged no record of it,
+  reads Unproven instead of Clean; every other verdict is unchanged (`src/opon/watch/proof.js`, `provenVerdict`).
 - Incomplete comes from a gap (R9), a silent law gate (R13) or a silent Glove (R14) (`src/babalawo/verdict/index.js`).
 
 A join never upgrades either. An outside record that saw the write does not make an Unproven session proven or an

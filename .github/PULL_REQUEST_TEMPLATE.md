@@ -16,6 +16,7 @@
 - [ ] `npm run coverage` — c8 thresholds in `.c8rc.json` pass.
 - [ ] `npm run accuracy:gate` — detection accuracy stays `>= 95%`.
 - [ ] `npm run lint` — eslint flat config passes.
+- [ ] `npm run mutation:gate` — every planted bug is caught (CONTRIBUTING.md; publishing runs it too).
 
 > The accuracy gate measures **detection accuracy**, not test coverage.
 > Please don't pad coverage with assertion-free tests, or tune the accuracy

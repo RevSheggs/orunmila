@@ -13,6 +13,7 @@ const { listSessionReports } = require('../src/reconcile');
 const { listArchives, listArchivedSessionReports } = require('../src/reconcile/rescore');
 const { trailForSession } = require('../src/trail');
 const { redactForRender, buildRedactor, redactDeep } = require('../src/render/redact');
+const { sessionFolderName } = require('../src/opon/intake/paths');
 
 // NI1 (LD264): the model-benchmark section is gone. Its results came from scripts/bench.js, which calls AI models over
 // the internet and is not shipped; the free version makes no internet call (O, 2026-11-24).
@@ -123,8 +124,33 @@ function proportionBar(v, pa, ph, phv, unv) {
 
 // ── page render ──
 
+/**
+ * G4 (1.2.2's grid sweep): the intake's session logs in <home>/sessions whose session has no card here. The cards come
+ * from the event log's turn reports; a session the intake alone recorded has none, so it is named, as `orunmila stats`
+ * names it, never left out in silence.
+ */
+function unlistedSessionLogs(sessions) {
+  const dir = path.join(ORUNMILA_HOME, 'sessions');
+  const listed = new Set();
+  for (const s of sessions) {
+    try {
+      listed.add(sessionFolderName(s.id));
+    } catch {
+      /* an id unsafe as a folder name has no session log */
+    }
+  }
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return 0; // no session logs
+  }
+  return names.filter((n) => !listed.has(n) && fs.existsSync(path.join(dir, n, 'raw.jsonl'))).length;
+}
+
 function html() {
   const sessions = loadSessions();
+  const unlisted = unlistedSessionLogs(sessions);
 
   const activeSessions = sessions.filter(s => s.lastTs && (Date.now() - new Date(s.lastTs).getTime()) < 3600000);
   // 1.4d (#38): a session whose claims were never read has a card that says so, never hidden as one with no data.
@@ -284,6 +310,7 @@ function html() {
       : '<p style="color:var(--text3);font-size:13px;">No sessions with reconciliation data yet. Hook up an agent and start working.</p>'}
   </div>
   ${sessions.length > recentSessions.length ? `<p style="color:var(--text3);font-size:12px;margin-top:8px;">${sessions.length - recentSessions.length} session(s) with no reconciliation data hidden</p>` : ''}
+  ${unlisted ? `<p style="color:var(--text3);font-size:12px;margin-top:8px;">${unlisted} session ${unlisted === 1 ? 'log of the intake is' : 'logs of the intake are'} not listed here: ${unlisted === 1 ? 'it has' : 'they have'} no turn report in the event log, which these cards are built from. Each one&#39;s report: orunmila report --verdicts --session ID</p>` : ''}
 </div>
 
 <div style="height:48px"></div>
@@ -380,9 +407,19 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify(listArchives().map((a) => ({ stamp: a.stamp, manifest: a.manifest }))));
   }
   // Optional archive snapshot: /session/<id>?archive=<stamp>
-  const sessionMatch = req.url.match(/^\/session\/([a-f0-9-]+)(?:\?(.*))?$/);
+  // G4 (1.2.2's grid sweep): any id safe as a name opens its page, as the cards link them; it took hex ids only, so a card
+  // whose id was not hex (another agent's, the demo's) served the index. An id unsafe as a name is never read as a path.
+  const sessionMatch = req.url.match(/^\/session\/([^/?#]+)(?:\?(.*))?$/);
+  let sessionId = null;
   if (sessionMatch) {
-    const sessionId = sessionMatch[1];
+    try {
+      sessionId = sessionFolderName(decodeURIComponent(sessionMatch[1]));
+    } catch {
+      res.writeHead(404);
+      return res.end('No such session');
+    }
+  }
+  if (sessionId) {
     const params = new URLSearchParams(sessionMatch[2] || '');
     const stamp = params.get('archive');
     try {

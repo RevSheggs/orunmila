@@ -18,6 +18,9 @@ const SAMPLE = 'experimental: built, tested only with sample data; results may b
 // AD3 (agent adapters round, 2026-12-07): an adapter rebuilt from its agent's hook docs and played through the imitation
 // (test/agent-sim) passes against those docs; only a real session shows the agent does what its docs say.
 const SIMULATED = 'experimental: tested against a simulation built from its hook documentation (read 2026-12-07); not yet run on a real session';
+// G6 (1.2.2's grid sweep): Antigravity's adapter was fixed from one user's real session (#38, Windows 11) and its docs
+// read again on 2026-12-16 (src/capture/agents.js), so its words say so.
+const ANTIGRAVITY = "experimental: tested against a simulation built from its hook documentation (read 2026-12-16), and fixed from one user's report of a real session on Windows 11 (#38); Orunmila's own tests have not run it on a real session";
 // AS4: an agent with no hooks Orunmila can use; install writes nothing and names the Sentinel.
 const SENTINEL_ONLY = (label) => `experimental, sentinel only (${label} has no hooks Orunmila can use; orunmila watch-fs records its file changes); results may be wrong`;
 
@@ -35,7 +38,7 @@ const SUPPORT = {
   cursor: { status: 'supported', words: "supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown); the editor's agent reads the same hooks file, not yet run there; Cursor is now named Grok Build, and its hooks page (read 2026-12-07) describes the same file" },
   'gemini-cli': { status: 'experimental', words: SIMULATED },
   codex: { status: 'experimental', words: SIMULATED },
-  antigravity: { status: 'experimental', words: SIMULATED },
+  antigravity: { status: 'experimental', words: ANTIGRAVITY },
   'qwen-code': { status: 'experimental', words: SIMULATED },
   qoder: { status: 'experimental', words: SIMULATED },
   junie: { status: 'experimental', words: SIMULATED },

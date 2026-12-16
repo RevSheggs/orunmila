@@ -162,7 +162,8 @@ inflates pass rates with retries.
 
 **Key patterns:**
 
-- **Aider inflates reliability by 10–20pp** for every model tested. Its terse
+- **Aider inflates reliability by 3–21pp** for each model in the table above
+  (9pp or more for five of the six). Its terse
   output format produces fewer extractable claims, and the ones it produces
   are more likely action-backed.
 - **Aider hides phantom verifications.** 7 of 10 models show 0% ConfIdx through

@@ -658,7 +658,7 @@
                   "type": "string"
                 },
                 "status": {
-                  "description": "pass, fail, or unknown: no outcome recorded, an unknown exit status, or a pass through a pipe with no pipe-failure detection set (line 433).",
+                  "description": "pass, fail, or unknown: no outcome recorded, an unknown exit status, a pass through a pipe with no pipe-failure detection set (line 433), or a run the agent's sandbox blocked (its mark's exit_status `blocked`; never a pass).",
                   "enum": [
                     "pass",
                     "fail",

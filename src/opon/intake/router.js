@@ -1154,14 +1154,18 @@ function createRouter(o) {
       try {
         const s = reopen(id, path.join(sessionsDir, sessionFolderName(id)));
         states.set(id, s);
-        watchFor(s);
         entries.push({ id, log: s.log });
       } catch (e) {
         failed.push({ id, reason: e.message });
         error(`a held session could not be reopened after a restart: ${e.message}`, { session_id: id });
       }
     }
+    // N1 (Fable's cold check of 52aca0a): each watch begins once the engine holds every session again, so a gap a watch
+    // names as it begins (a folder it cannot watch, one past the watch budget) lands in a held session, after the
+    // restart's gap. Begun before, that gap took the session on first and resume refused: the intake could not start
+    // again while it held the session (in 1.2.0 for a folder it cannot watch; 1.2.1's budget widened it).
     const out = engine.resume(entries, { also: opts.also });
+    for (const e of entries) watchFor(states.get(e.id)); // N1: after the engine holds them
     for (const e of entries) if (states.get(e.id).lv) live.pair(states.get(e.id).lv); // L2: after the gaps, as the engine resumes first
     for (const e of entries) rowsStart(e.id, states.get(e.id)); // W1: watched again from now, after the restart's gap
     writeHeld();

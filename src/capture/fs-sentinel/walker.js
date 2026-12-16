@@ -62,6 +62,13 @@
  * BW1e (Fable's final review of the 1.2.1 fix round): a watch that succeeds forgets the error named for its folder, so
  * one that fails again later is named again; unwatchable() gives the error named for each folder it cannot watch now
  * (one there and not held), so a caller can tell a listener that comes later.
+ * Fable's cold check of 52aca0a: a folder that fails again after a watch is named at once only when a sweep has begun
+ * since it was last named; else the next sweep names it, once, so one that flaps between sweeps is named at most once a
+ * sweep (N2); one the watch ends before a sweep names is named at close, or earlier by a caller's nameOwed() (the
+ * intake's Sentinel's flush, while its sessions still listen), so none is left unnamed. A folder that cannot be read is
+ * named once too, and listed for a listener that comes later (N3b); a folder is listed while a stat reads a folder or
+ * fails for any reason but its absence, so one its parent lets be listed but not entered stays listed and a file in its
+ * place does not (N3a, N3c).
  */
 
 const fs = require('fs');
@@ -82,7 +89,10 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   let lastSweep = null; // BW1: when the sweep before (or the start) ran, ms
   let attached = 0; // BW1: watches begun, so a settle walk knows it found a folder
   let sweeping = null; // BW1c: a timed sweep under way: { stack, found, at, done: [resolve...] }
-  const failed = new Map(); // BW1d (C1): absDir -> { code, error } named for it, so the sweep's retries name it once
+  // BW1d (C1): `${kind}\0${absDir}` -> { dir, kind, code, err, error, named, healed, owed }, the error named for a folder
+  // ('watch': it cannot be watched; 'read': it cannot be read, N3b), so the sweep's retries name it once; in naming order.
+  const failed = new Map();
+  let sweeps = 0; // N2: sweeps begun, so a folder that fails again after a watch is named at most once a sweep
   const limitOf = (x) => (typeof x === 'function' ? x() : x);
   function over(kind, limit) {
     if (exceeded) return;
@@ -170,7 +180,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       if (onWatcherCount) onWatcherCount(watchers.size);
     });
     watchers.set(absDir, entry);
-    failed.delete(absDir); // BW1e (F3): watched now, so a later failure is named again
+    healed(absDir); // BW1e (F3): watched now, so a later failure is named again (N2: at most once a sweep)
     attached++;
     watcher.on('close', () => {
       if (watchers.get(absDir) !== entry) return;
@@ -236,6 +246,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       } catch {
         continue; // gone since, or not readable: attach() said so when it could not watch it
       }
+      healed(dir, 'read'); // N3b: readable now, so a joiner is not told it cannot be read
       for (const ent of entries) if (ent.isDirectory()) s.stack.push(path.join(dir, ent.name));
     }
   }
@@ -248,6 +259,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   }
   function sweep() {
     if (closed || exceeded) return [];
+    sweepBegin();
     const s = { stack: [root], found: [], at: Date.now() };
     sweepSome(s, Infinity);
     return sweepEnd(s);
@@ -257,6 +269,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     return new Promise((resolve) => {
       if (closed || exceeded) return resolve([]);
       if (sweeping) return sweeping.done.push(resolve);
+      sweepBegin();
       sweeping = { stack: [root], found: [], at: Date.now(), done: [resolve] };
       const step = () => {
         const s = sweeping;
@@ -274,22 +287,84 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     });
   }
 
-  /** BW1d (C1): name a folder's attach error once: the sweep tries each folder it does not hold every minute. */
-  function failOnce(absDir, err) {
+  const errorOf = (kind, absDir, err) => (kind === 'read' ? reportReadError(absDir, err) : reportAttachError(absDir, err));
+
+  /**
+   * BW1d (C1): name a folder's error once: the sweep tries each folder it does not hold every minute. BW1e (F3): one that
+   * failed, then was watched (or read), then fails again is named again; N2: at once only when a sweep has begun since it
+   * was last named, else by the next sweep (sweepBegin), so a folder that flaps between sweeps is named at most once a
+   * sweep, and never left unnamed.
+   */
+  function failOnce(absDir, err, kind = 'watch') {
     const code = (err && (err.code || err.message)) || 'error';
-    const had = failed.get(absDir);
-    if (had && had.code === code) return;
-    failed.set(absDir, { code, error: reportAttachError(absDir, err) });
+    const key = `${kind}\0${absDir}`;
+    const had = failed.get(key);
+    if (had && had.code === code) {
+      if (!had.healed) return; // still failing: named already, or owed to the next sweep
+      had.healed = false;
+      if (had.named === sweeps) {
+        had.owed = true; // N2: failed again before a sweep began: the next one names it
+        had.err = err;
+        return;
+      }
+    }
+    failed.delete(key); // set again, so the list keeps the order of naming
+    failed.set(key, { dir: absDir, kind, code, err, error: errorOf(kind, absDir, err), named: sweeps, healed: false, owed: false });
+  }
+
+  /** BW1e (F3): absDir is watched (or read) now, so a later failure of that kind is named again (N2: once a sweep). */
+  function healed(absDir, kind = 'watch') {
+    const had = failed.get(`${kind}\0${absDir}`);
+    if (had) had.healed = true;
+  }
+
+  /** N2: a sweep begins: each failure held back since its folder was last named is named now, once. */
+  function sweepBegin() {
+    sweeps++;
+    nameOwed();
   }
 
   /**
-   * BW1e (F2): the error named for each folder the walker cannot watch now, oldest first: one still there (a watch that
-   * succeeds forgets its folder's error, in attach).
+   * N2: each failure held back since its folder was last named, named now, once: at a sweep's start, at close, and by a
+   * caller whose listeners stop listening before the close (the intake's Sentinel flushes at a release and at a stop),
+   * so one held back when no sweep comes is never left unnamed (W122's own check).
+   */
+  function nameOwed() {
+    for (const f of failed.values()) {
+      if (!f.owed) continue;
+      f.owed = false;
+      f.named = sweeps;
+      f.error = errorOf(f.kind, f.dir, f.err);
+    }
+  }
+
+  /**
+   * N3a, N3c: a folder is still there while a stat reads a folder, or fails for any reason but its absence: one its parent
+   * lets be listed but not entered fails with EACCES (where fs.existsSync reads false); a file in its place is not one.
+   */
+  function stillThere(dir) {
+    try {
+      return fs.statSync(dir).isDirectory();
+    } catch (err) {
+      return !(err && (err.code === 'ENOENT' || err.code === 'ENOTDIR'));
+    }
+  }
+
+  /**
+   * BW1e (F2): the error named for each folder the walker cannot watch or read now, in naming order: one still there and
+   * not watched (or read) since (N3).
    */
   function unwatchable() {
     const out = [];
-    for (const [dir, f] of failed) if (fs.existsSync(dir)) out.push(f.error);
+    for (const f of failed.values()) if (!f.healed && stillThere(f.dir)) out.push(f.error);
     return out;
+  }
+
+  /** N3b: the error named for a folder the walker cannot read, given to onError, and returned. */
+  function reportReadError(absDir, err) {
+    const e = new Error(`fs-sentinel: cannot read ${absDir}: ${err && err.message}`);
+    onError(e);
+    return e;
   }
 
   /** The error named for absDir, given to onError, and returned (BW1e). */
@@ -387,9 +462,10 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       try {
         entries = fs.readdirSync(dir, { withFileTypes: true });
       } catch (err) {
-        onError(new Error(`fs-sentinel: cannot read ${dir}: ${err && err.message}`));
+        failOnce(dir, err, 'read'); // N3b: named once, and listed for a listener that comes later
         continue;
       }
+      healed(dir, 'read');
       for (const ent of entries) {
         const abs = path.join(dir, ent.name);
         if (ignored(abs)) continue;
@@ -417,6 +493,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   }
 
   function close() {
+    nameOwed(); // N2 (W122's own check): one held back for a sweep that will not come
     closed = true;
     if (sweepTimer) clearInterval(sweepTimer); // BW1
     sweepTimer = null;
@@ -441,7 +518,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     return watchers.size;
   }
 
-  return { start, walk, attach, close, watcherCount, sweep, sweepSoon, unwatchable };
+  return { start, walk, attach, close, watcherCount, sweep, sweepSoon, unwatchable, nameOwed };
 }
 
 module.exports = { createWalker, SETTLE_MS, SETTLE_ROUNDS, SWEEP_MS, SWEEP_SLICE };

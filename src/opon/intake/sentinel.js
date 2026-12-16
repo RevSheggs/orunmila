@@ -50,7 +50,8 @@
  *                           the refs under refs/heads (and packed-refs) that changed, at most 20 named
  *     .flush(roots?)        SG1: record every change still waiting out its debounce now (in `roots` only, when given:
  *                           SG1b), each stamped at its last raw event, as its timer would have; one that cannot be
- *                           recorded is named in a gap (SG1b); the watches stay open
+ *                           recorded is named in a gap (SG1b); and a folder the watch was refused again since the last
+ *                           sweep is named (N2, W122), as a release and a stop come here first; the watches stay open
  *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
  * Each content change it sees becomes one `sentinel` mark (created, modified or
@@ -465,6 +466,13 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       }
     }
     w.dropping = false;
+    // N2 (W122's own check): a folder refused again before the next sweep is named now, while the sessions still watch:
+    // a release and a stop flush here before the watch ends. A stopped watch's gap already says it holds nothing.
+    try {
+      if (!w.blind) w.walker.nameOwed();
+    } catch {
+      /* the gap could not be written: the stop goes on (SG1b) */
+    }
   }
 
   function close(root, w) {

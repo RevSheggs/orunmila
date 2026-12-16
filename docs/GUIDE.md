@@ -915,7 +915,8 @@ leave no note: a payload sent while no intake runs is covered by the gap the
 intake writes at its next start, as before. At a session's start with no intake
 running, or one that does not take the start, the hook gives Claude Code one
 line for you (its `systemMessage`) saying the session is not being recorded,
-and how to start or check the intake.
+and how to start or check the intake. Claude Code does not put that line in the
+agent's context (checked with Claude Code 2.1.341).
 
 Each session is pinned to the process that first sends its hooks over HTTP,
 running Claude Code's own program; a payload from another process is recorded

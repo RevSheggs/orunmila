@@ -61,7 +61,8 @@ the intake or ends a session on its own.
   A held end does not outlast a restart of the intake: the next start reads the session as ended.
 - **The hook tells you when the intake is not recording a session** (D12). At a session's start with no intake running,
   or one that does not take the start, the hook gives Claude Code one line for you (its `systemMessage`) saying so,
-  and how to start or check it. Other events print nothing, as before.
+  and how to start or check it. Claude Code does not put it in the agent's context (checked with Claude Code
+  2.1.341). Other events print nothing, as before.
 - **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop;
   and on Glove marks `sender_lookup` (an unverified sender) and, on a re-pin, `pinned_pid` beside `sender_pid`. A
   record from 1.2.0 reads as before.

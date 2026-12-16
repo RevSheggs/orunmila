@@ -74,6 +74,13 @@ npx orunmila demo
 Renders a sample report from a scripted session — one of everything, no setup,
 nothing touched in their real log.
 
+To show what an install would write in their project before it does:
+```bash
+npx orunmila install --dry-run
+```
+It writes nothing and lists each file it would change, with the hook commands
+added and taken out, and what install would print.
+
 ## What to tell the user
 
 - **It reports evidence, never intent.** A red stain means the receipt is

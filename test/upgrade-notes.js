@@ -31,7 +31,8 @@ it('EU3: orunmila html names what replaces it and when: report --verdicts --html
 
 it('EU3: orunmila prune names what replaces it for the intake\'s logs (retention) and says it stays for the old event log', () => {
   const out = cli(['prune']).stdout;
-  assert.ok(out.includes('`orunmila retention`') && out.includes('~/.orunmila/events.jsonl'), out);
+  // Step 1.10 (note 9): it names the old event log of the home it prunes, not a fixed ~/.orunmila (LG9 holds the path).
+  assert.ok(out.includes('`orunmila retention`') && out.includes('prune trims the old event log (') && out.includes('events.jsonl)'), out);
 });
 
 it("EU3: the changelog has a section for the version package.json names, and the release it belongs to (x.y.0) has upgrade notes (what changes, what to do, what still works) naming every S4.9 command", () => {

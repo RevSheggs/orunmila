@@ -1017,7 +1017,40 @@ function installOutside(key, on) {
   if (process.env[v] === '1' || process.env[v] === '0') console.log(`Note: ${v}=${process.env[v]} is set in this shell, and wins over the switch where it is set.`);
 }
 
+// Step 1.8 (1.2.2; T34): every flag install reads, so one it does not know is refused before anything is written (a typo
+// such as --with-gates installed the Stain Map without the gate), and --dry-run, which shows what install would write.
+const INSTALL_FLAGS = new Set(['--with-watch-memory', '--without-watch-memory', '--with-follow-outside', '--without-follow-outside', '--with-verify-runtime', '--without-verify-runtime', '--with-judge', '--without-judge', '--with-updates', '--without-updates', '--global', '--gate-only', '--intake', '--with-gate', '--with-laws', '--allow-older', '--dry-run', '--json', '--help', '-h']);
+const INSTALL_VALUES = new Set(['--agent', '--registry', '--claude-version']); // each takes the word after it
 function cmdInstall() {
+  const rest = args.slice(1);
+  for (let i = 0; i < rest.length; i++) {
+    if (INSTALL_VALUES.has(rest[i])) {
+      i++;
+      continue;
+    }
+    if (INSTALL_FLAGS.has(rest[i])) continue;
+    console.error(`Refusing: install does not take ${JSON.stringify(rest[i])}, so nothing was written. Every flag it takes: orunmila install --help`);
+    process.exitCode = 2;
+    return;
+  }
+  if (args.includes('--json') && !args.includes('--dry-run')) {
+    console.error('Refusing: --json goes with --dry-run (orunmila install --dry-run --json); nothing was written.');
+    process.exitCode = 2;
+    return;
+  }
+  if (!args.includes('--dry-run')) return cmdInstallRun();
+  const dr = require('../src/runtime/dry-run');
+  const p = dr.plan(cmdInstallRun);
+  const cur = p.files.find((f) => path.basename(f.path) === 'current' && path.basename(path.dirname(f.path)) === 'runtime');
+  const folder = cur ? cur.after.trim() : null;
+  const dir = folder ? path.join(path.dirname(cur.path), folder) : null;
+  const runtime = folder ? { folder, dir, fresh: p.copies.some((c) => c.dir === dir) } : null;
+  if (args.includes('--json')) console.log(JSON.stringify({ dry_run: true, exit_code: p.exitCode, refused: p.refused, files: p.files, copies: p.copies, runtime, said: p.said }, null, 2));
+  else console.log(dr.words(p));
+  process.exitCode = p.exitCode;
+}
+
+function cmdInstallRun() {
   if (args.includes('--with-watch-memory') || args.includes('--without-watch-memory')) return installOutside('memory', args.includes('--with-watch-memory'));
   if (args.includes('--with-follow-outside') || args.includes('--without-follow-outside')) return installOutside('outside', args.includes('--with-follow-outside'));
   if (args.includes('--with-verify-runtime') || args.includes('--without-verify-runtime')) return installVerifyRuntime(args.includes('--with-verify-runtime'));
@@ -2422,7 +2455,8 @@ function cmdPrune() {
   // we NEVER trim it automatically — only when the user runs this, and only by
   // whole sessions (keeping a partial session would corrupt its turn lineage).
   // Ship item 5 (B6w, LD165): the per-session logs are removed whole by retention instead.
-  console.log('prune trims the old event log (~/.orunmila/events.jsonl). The per-session logs the intake writes are removed whole, and recorded, by `orunmila retention`, which replaces prune for them.');
+  // Step 1.10 (the 1.2.0 grid sweep's note 9): the log of the home it prunes, as its last lines name it, never a fixed ~/.orunmila.
+  console.log(`prune trims the old event log (${eventlog.logPath()}). The per-session logs the intake writes are removed whole, and recorded, by \`orunmila retention\`, which replaces prune for them.`);
   const keep = Math.max(1, parseInt(flag('keep', '20'), 10) || 20);
   const before = logSizeKB();
   const res = eventlog.pruneToRecentSessions(keep);
@@ -2541,6 +2575,15 @@ function cmdLog() {
   }
   console.error('Usage: orunmila log redact | orunmila log delete [--yes]');
   process.exit(1);
+}
+
+/**
+ * Step 1.10 (the 1.2.0 grid sweep's note 14): `orunmila dashboard` starts the dashboard that ships (bin/dashboard.js),
+ * which no command started: a page of the sessions in Orunmila's home, each opening its report, served on 127.0.0.1
+ * only, at PORT or 3773, until it is stopped.
+ */
+function cmdDashboard() {
+  require('./dashboard.js');
 }
 
 function cmdStats() {
@@ -3700,6 +3743,7 @@ const COMMANDS = {
   agents: cmdAgents,
   laws: cmdLaws,
   stats: cmdStats,
+  dashboard: cmdDashboard, // step 1.10 (note 14)
   status: cmdStatus,
   prune: cmdPrune,
   retention: cmdRetention,
@@ -3772,6 +3816,8 @@ Install
   orunmila install --allow-older                  install over a home that runs a newer Orunmila (refused without it):
                                                   every project on the home moves back to this copy
   orunmila install --with-gate [--agent ID]       both lenses, for claude-code or cursor (--with-laws is the original spelling)
+  orunmila install ... --dry-run [--json]         what install would write and say, written nowhere (--json: each file's text
+                                                  before and after); a flag install does not take is refused, nothing written
   orunmila install --gate-only                    add the Closeout Gate to an existing Stain Map install
   orunmila install --intake                       send the Stain Map's hook payloads to the intake too (claude-code; start
                                                   it first); StopFailure and Interrupt by the Claude Code version, as
@@ -3837,6 +3883,8 @@ Both lenses
                                                   cannot record; and when a held session's log was removed while the
                                                   intake held it
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
+  orunmila dashboard                              a page of the sessions recorded here, each opening its report, at
+                                                  http://127.0.0.1:3773 (PORT=N for another port); this machine only
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
   orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole (the log guard's copy
                                                   too) and recorded first

@@ -78,7 +78,9 @@ because intent is not observable from the outside.
    hook docs and tested against a simulation of them, not yet a real session: say so. Junie's
    hooks go in the user's `~/.junie/config.json`, for every project. Aider and Continue have
    no hooks Orunmila installs into; `npx orunmila watch-fs` records their file
-   changes.
+   changes. To show the user what an install would write first, add `--dry-run`
+   to the same line: it writes nothing and lists each file it would change, with
+   the hook commands added and taken out, and what install would print.
 3. **Tell the user to start a new session.** Hooks are read at session start, so
    an already-running session will not pick this up. This step is skipped
    constantly and it is the usual reason someone reports "it isn't working".

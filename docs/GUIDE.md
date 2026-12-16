@@ -161,6 +161,14 @@ orunmila lenses                          # which do I have right now?
 Any command followed by `--help` or `-h` prints its own lines of `orunmila
 --help` and runs nothing: `orunmila install --help` installs nothing.
 
+To see what an install would do first, add `--dry-run` to any of the lines
+above: it writes nothing, and shows each file it would change (the hook
+commands it would add and take out), the copy of Orunmila it would keep in its
+home, and every line the install would print, with its exit code.
+`--dry-run --json` gives the same as one object, each file's text before and
+after. Install refuses a flag it does not know (a typo such as `--with-gates`),
+and writes nothing.
+
 Hooks are read at session start, so **start a new session** in your project after
 installing. Work normally. On Claude Code you get a terminal stain report after each turn;
 run `orunmila watch` in a second terminal, in the project folder, for the
@@ -890,7 +898,7 @@ Windows, so it survives restarts and logins; the three in SECURITY.md too).
 | `ORUNMILA_EDIT_VERBS` | Reads "I edited X", "modified", "rewrote", "patched" and "wired" as claims of changed work, for the Closeout Gate and the judge (today's verbs: added, created, updated, fixed and others). |
 | `ORUNMILA_RUNNER_CLAIMS` | Reads a claim that quotes its test run's own count as a test claim, for the Closeout Gate and the judge: "`npm test` passed (`1 test passed`)" or "Ran `npm test`: **1 test passed**", where today the quoted count is read as a phrase being discussed and the claim is missed. Only a quoted count of passes with no failure in it, and not one after a word reporting someone else's (says, reports, per, printed). Set it where the agent runs for the gate, and where the intake starts for the judge. |
 | `ORUNMILA_UPDATES` | Checks the npm registry for a newer Orunmila at most once a day, from the intake or, where none runs, from a hook, in the background, and switches to it once it is checked and no session is being recorded (`orunmila update` does the same by hand at any time). **On once `orunmila install` has run:** it sets the same switch in Orunmila's home unless you have set it already; `orunmila install --without-updates` turns it off, `--with-updates` on, and `=0` here wins over both. The request sends only the package's name. The check asks npm's public registry, or the one `orunmila install --registry URL` named, and never one the environment names (`ORUNMILA_REGISTRY`, `npm_config_registry`): those reach every hook from a project's `.claude/settings.json`, and `orunmila update` by hand alone reads them. Its answer, in `~/.orunmila/runtime/last-update`, names the registry it asked. |
-| `ORUNMILA_PEER_BUSY` | **On by default; `=0` turns it off.** Notes in each session's record when another session in the same folder is working: from its prompt to the end of its turn, and for the rest of its session once it leaves work running in the background. A change made while this session's command runs and every other session is idle is then credited to that command (at medium confidence), not left unexplained. While another session is working, only a direct cause credits a change, as always. |
+| `ORUNMILA_PEER_BUSY` | **On by default; `=0` turns it off.** Notes in each session's record when another session in the same folder is working: from its prompt to the end of its turn, and for the rest of its session once it leaves work running in the background. A change made while this session's command runs and every other session is idle is then credited to that command (at medium confidence), not left unexplained. Where the agent's own tools changed that file nowhere in the record, the report names it as credited to the command only by its time, and says another program running then could have made it. While another session is working, only a direct cause credits a change, as always. |
 | `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (20,000 unless set; before 1.2.1, no limit). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; where the live path is on (`ORUNMILA_OPON_LIVE`, above), the closeout's full rescan reads the folder again and finds what changed, and with it off nothing does. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
 | `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` | Numbers: the Sentinel's watch budget for one folder, 25,000 folders and 250,000 files unless set (every folder watched together may use twice that). A folder past either, at its start or later, is not watched: the Sentinel holds none of its files, one gap in each session's record names the budget, and the watch's own row says at once that it holds nothing, so an agent's edit there reads the Sentinel as down, never as a watcher that saw nothing. The baseline snapshot takes at most the files figure: past it none is taken, a gap says so, and the closeout does not rescan that folder. |
 | `ORUNMILA_SENTINEL_MAX_TEXT_MB` | A number: the most text, in MiB, the Sentinel keeps for one folder's diffs, 512 unless set (twice that for every folder together). Past it a change is still recorded, with its fingerprints, but without its diff, and a gap names each diff lost. A file over the diff size limit is never held: it is read in chunks, by the Sentinel and by the intake when it takes a hook's mark, and its mark says `too_large` (the Stain Map's own hooks still read a file whole to diff it). |
@@ -1386,6 +1394,14 @@ side by side:
 
 ```bash
 orunmila stats
+```
+
+To see the same sessions as a page, each card opening its report, run the
+dashboard. It serves `http://127.0.0.1:3773` (`PORT=N` for another port) to
+this machine only, until you stop it:
+
+```bash
+orunmila dashboard
 ```
 
 For controlled benchmarks, the task corpus provides identical prompts to

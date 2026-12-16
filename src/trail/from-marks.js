@@ -87,10 +87,33 @@ function keptText(dir, ref, e) {
   }
 }
 
-/** One mark as today's event, or null when today has no event for it. */
-function toEvent(m, dir) {
+/**
+ * Step 1.10 (the 1.2.0 grid sweep's note 4, CASE16): each file's one spelling for the session, by its folded key: the
+ * Sentinel's (the disk's own name) where it recorded one, else the first the Glove recorded. Only a spelling that folds
+ * to the key, as the intake's normaliser writes it (src/opon/intake/paths.js).
+ */
+function spellings(marks) {
+  const disk = new Map();
+  const glove = new Map();
+  for (const m of marks) {
+    const t = isObject(m.target) ? m.target : null;
+    if (!t || (t.kind !== 'file' && t.kind !== 'dir') || typeof t.path !== 'string' || typeof t.as_written !== 'string' || !t.as_written || t.as_written.toLowerCase() !== t.path) continue;
+    const into = m.source === 'sentinel' ? disk : glove;
+    if (!into.has(t.path)) into.set(t.path, t.as_written);
+  }
+  for (const [k, v] of disk) glove.set(k, v);
+  return glove;
+}
+
+/**
+ * One mark as today's event, or null when today has no event for it. A file's path is its spelling from `spelled`
+ * (spellings() above) where it has one, so a row names README.md, not the folded readme.md, and every row of one file
+ * still carries one path, which the witnesses are matched on.
+ */
+function toEvent(m, dir, spelled = new Map()) {
   const d = isObject(m.detail) ? m.detail : {};
-  const t = isObject(m.target) ? m.target : {};
+  const t0 = isObject(m.target) ? m.target : {};
+  const t = typeof t0.path === 'string' && spelled.has(t0.path) ? { ...t0, path: spelled.get(t0.path) } : t0;
   const e = { ts: m.observed_at, session_id: m.session_id, turn_id: m.turn || null, agent: m.agent, call_id: m.cause_hint || undefined };
   if (m.sub_agent) Object.assign(e, { sub_agent_id: m.sub_agent.id, sub_agent_type: m.sub_agent.type });
   if (m.source === 'sentinel' && DISK.has(m.says) && t.kind === 'file') {
@@ -196,11 +219,15 @@ function trailFromSessionFolder(dir) {
   const raw = checkLog(dir, 'raw');
   const recs = raw.records.filter(({ part, line }) => part === 1 || line !== 1).map(({ rec }) => rec);
   const sessionId = recs[0]?.session_id;
-  const events = recs.slice(1).map((m) => toEvent(m, dir)).filter(Boolean);
+  const spelled = spellings(recs.slice(1));
+  const events = recs.slice(1).map((m) => toEvent(m, dir, spelled)).filter(Boolean);
   // 1.2.1 sweep (G3): each Glove write's time on the session's own clock, and the Sentinel's state then.
-  const sentinelAt = sentinelReader(recs[0], recs.slice(1));
+  // Step 1.10: the reader takes the folded key, as before; a spelling folds to one key only, so the map back is exact.
+  const keyOf = new Map([...spelled].map(([k, v]) => [v, k]));
+  const readAt = sentinelReader(recs[0], recs.slice(1));
+  const sentinelAt = (p, mono) => readAt(keyOf.get(p) || p, mono);
   const monoOf = new Map();
-  for (const m of recs.slice(1)) if (m.source === 'hook' && DISK.has(m.says) && isObject(m.target) && m.target.kind === 'file') monoOf.set(`${m.observed_at}|${m.target.path}`, m.mono_ns);
+  for (const m of recs.slice(1)) if (m.source === 'hook' && DISK.has(m.says) && isObject(m.target) && m.target.kind === 'file') monoOf.set(`${m.observed_at}|${spelled.get(m.target.path) || m.target.path}`, m.mono_ns);
   const sentinel = events.filter((e) => e.source === 'fs-sentinel');
   const hook = events.filter((e) => e.source !== 'fs-sentinel');
   // Each turn's window: its first event to the next turn's first event (NF25).

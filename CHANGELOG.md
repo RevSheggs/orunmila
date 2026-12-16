@@ -13,6 +13,8 @@ A patch release: nothing Orunmila did not check reads as checked. A judge that j
 never reached Orunmila, a law gate with no law to apply, a command run before the Sentinel's first row, and a Sentinel
 that watched and saw no write each now say so, never clean and never off. A command Claude Code's sandbox blocked
 while it ran is never read as a pass, and a call still waiting when its turn ended on a refusal is named as refused.
+It also adds `orunmila install --dry-run`, which shows what install would write and writes nothing, and
+`orunmila dashboard`, which starts the dashboard that has shipped with no command to start it.
 
 ### Upgrading from 1.2.1
 
@@ -36,6 +38,9 @@ while it ran is never read as a pass, and a call still waiting when its turn end
   turns count in the session's skip rate.
 - **`orunmila status`, with the judge off** (the default), says once that the install records sessions and judges
   none, and how to turn the judge on.
+- **`orunmila install` refuses a flag it does not take,** with exit 2, before it writes anything. It read only the
+  flags it knew and ignored the rest, so a typo (`--with-gates`) installed without the gate, said only by the closing
+  lines, and `--dry-run` made a real install.
 - **A command Claude Code's sandbox blocked while it ran is never a pass** (two format additions). Claude Code lists
   what its sandbox blocked with the command's output, and a command whose exit was masked (`npm test ; echo`) read as
   passed, so it could back "the tests pass". The event log's row now carries `sandbox_blocked: true`, and the intake's
@@ -47,14 +52,32 @@ while it ran is never read as a pass, and a call still waiting when its turn end
   `permission_denied`) has its missing outcome marked `why: "denied"`, a value the odù format already had; it read
   `null`. Where a capture gap covers its wait it still reads `gap`, as in 1.2.1: the record cannot tell a refusal
   from an outcome the gap lost.
+- **`orunmila trail --marks --json` names a file as it is written** (`README.md`) where the file system ignores
+  case (macOS and Windows by default); it named it in lower case. And `orunmila trail --json`'s `edges` no longer
+  repeat an edge for a file read twice unchanged.
 
 **What to do**
 
 - A script that read `sentinel_active: false` as "the Sentinel recorded no write" reads `sentinel_writes` instead.
+- A script that passes `orunmila install` a flag it does not take now stops at exit 2: drop the flag. `orunmila install
+  --help` lists every one.
 - A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
   as not a pass; one that checks marks against 1.2.1's `spec/mark.schema.json` takes 1.2.2's.
+- A script that matched `orunmila trail --marks --json`'s paths in lower case compares them in any case.
 - Nothing else. A 1.2.1 record reads under 1.2.2 and replays to the verdicts above; 1.2.2's records add only the
   value and the field named above.
+
+### Added
+
+- **`orunmila install --dry-run`** shows what install would write and what it would say, and writes nothing: each file
+  it would make or change with the hooks it would add and take out, the copy of Orunmila it would keep in its home, and
+  install's own words. `--dry-run --json` gives each file's text before and after, for a script. Every route install
+  has takes it (the intake, the gate, the switches, each agent). It runs install's own code with every write held
+  back, and a way of writing it does not hold back stops it, so it can only ever show less than install would do, never
+  write.
+- **`orunmila dashboard`** starts the dashboard that has shipped in the package (`bin/dashboard.js`) with no command
+  to start it: a page of the sessions recorded in Orunmila's home, each opening its report, at
+  `http://127.0.0.1:3773` (`PORT` for another port), on this machine only.
 
 ### Fixed
 
@@ -68,6 +91,21 @@ while it ran is never read as a pass, and a call still waiting when its turn end
   command reads by its exit code, as before. The block's shape was read on macOS; on Linux it is not yet checked.
 - **The dashboard** hid a session whose turns' claims were never read, as one with no data. It now shows its card, and
   the card names the turns whose final message never reached Orunmila.
+- **A change credited to a command only because it was running then is named, with the doubt** (step 1.6). A change
+  the Sentinel recorded while one of the agent's commands ran is credited to that command by its time (at medium
+  confidence). Where the agent's own tools changed that file nowhere in the session's record, the report's witness
+  sentence, and the trail page and dashboard that show it, now name it: "Credited to a command the agent ran only
+  because it was running then: … The agent's own tools never changed it, so another program running at that time could
+  have made it." The credit and every verdict are unchanged, and the sentence reads the record only, never the agent's
+  claim.
+- **`orunmila prune`** named `~/.orunmila/events.jsonl` as the log it trims, whatever `ORUNMILA_HOME` said. It
+  names the log of the home it prunes.
+- **`orunmila trail --marks`** named a file by the key Orunmila folds its case to (`readme.md` for `README.md`)
+  where the file system ignores case. Each file now has one spelling for the session: the name the Sentinel recorded
+  on disk, else the first the agent used. Both witnesses are still matched on it.
+- **The trail's lineage** gave a file read twice, unchanged, before a write two identical edges (`orunmila trail
+  --json`'s `edges` and the trail page's graph). It gives one; a file read again after it changed still gives an
+  edge for each state it was read in.
 - From Christian Lamas's ([@Christianlamas062](https://github.com/Christianlamas062)) report of a real Antigravity
   session on Windows 11 ([#38](https://github.com/RevSheggs/orunmila/issues/38)):
   - **An Antigravity command's exit code, output and call id** were never read, so "tests pass" could not be backed and

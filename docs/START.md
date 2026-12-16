@@ -29,6 +29,9 @@ npm install -g orunmila
 orunmila install --with-gate
 ```
 
+To see first what it would write, add `--dry-run` to the second line: it lists
+each file it would change, with the hooks it would add, and writes nothing.
+
 Then start a **new** session of your agent in that folder (hooks are read when a
 session starts) and give it a small task. On Claude Code, after each turn Orunmila
 prints a short report under the agent's answer. For the whole session as one page:

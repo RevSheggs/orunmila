@@ -183,6 +183,14 @@ function witnessGap(odus, { watch = undefined } = {}) {
   const j = { inside: 0, both: 0, percent: null, missed: [], down: [], unproven: [], outside: 0, skipped: 0, other_scope: 0, unexplained: [] };
   const noRows = Boolean(watch) && watch.why === 'no_rows';
   const unprovenAt = new Set(watch && Array.isArray(watch.unproven_edits) ? watch.unproven_edits : []);
+  // 1.6 (D9 (a), LD542): a change made while the agent's command ran is credited to that command by its time alone
+  // (AT1). Where the agent's own tools changed that file nowhere in the record, another program could have made it, and
+  // the sentence says so. It reads the records only, never a claim (Phase 0.3: a claim naming a file hid nine changes).
+  const toolChanged = new Set();
+  for (const o of odus) {
+    if (o.record === 'odu' && o.state === 'sealed' && CHANGE_VERBS.includes(o.action) && o.target && o.target.kind === 'file' && ((o.witness_status || {}).glove || {}).status === 'saw') toolChanged.add(String(o.target.path));
+  }
+  const byCommand = new Map(); // key -> the path as written
   for (const o of odus) {
     if (o.record !== 'odu' || o.state !== 'sealed' || !CHANGE_VERBS.includes(o.action) || !o.target || o.target.kind !== 'file') continue;
     if (o.net_change && o.net_change.changed === false) continue;
@@ -201,6 +209,7 @@ function witnessGap(odus, { watch = undefined } = {}) {
     else c.neither++;
     const name = String(o.target.path); // the key: folded where the file system ignores case
     const shown = typeof o.target.as_written === 'string' && o.target.as_written ? o.target.as_written : name; // CASE16
+    if (cause === 'agent_command' && !toolChanged.has(name) && !byCommand.has(name)) byCommand.set(name, shown); // 1.6
     if (!g && !cause) {
       j.unexplained.push(shown);
       continue;
@@ -238,6 +247,10 @@ function witnessGap(odus, { watch = undefined } = {}) {
     if (c.both_command) how.push(`${c.both_command} by a command the agent ran (the Glove recorded the command, the Sentinel the change)`);
     if (c.both_other) how.push(`${c.both_other} by another agent action the Glove recorded`);
     parts.push(`By the odù's attribution, of the ${both} both recorded: ${how.join(', ')}.`);
+  }
+  if (byCommand.size) {
+    const them = byCommand.size === 1 ? 'it' : 'them';
+    parts.push(`Credited to a command the agent ran only because it was running then: ${namesWords([...byCommand.values()])}. The agent's own tools never changed ${them}, so another program running at that time could have made ${them}.`);
   }
   if (j.outside) parts.push(`Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded ${plural(j.outside, 'agent edit', 'agent edits')}.`);
   if (j.skipped) parts.push(`In folders the Sentinel skips by design, the Glove alone recorded ${plural(j.skipped, 'agent edit', 'agent edits')}.`);

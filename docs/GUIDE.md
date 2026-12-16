@@ -1063,6 +1063,22 @@ started in a parent folder or a subfolder is kept under another folder's name,
 and is not counted there; the date of the last record is what shows it.
 Checked against how Claude Code 2.1.341 names those folders, on macOS.
 
+Under Claude Code's sandbox (`sandbox.enabled`), Claude Code drops an HTTP
+hook to a host its `sandbox.network.allowedDomains` does not list, with
+nothing said; command hooks run outside the sandbox (checked with Claude Code
+2.1.341 on macOS). So `orunmila install --intake` reads the settings files
+that apply to the folder (managed, local, project and your own, in Claude
+Code's order) and, with the sandbox on, sends every event by the command
+sender. It records the same, but no session is pinned to the claude process.
+To keep the HTTP hooks, add `"127.0.0.1:47390"` (the intake's port, or your
+`ORUNMILA_INTAKE_PORT`) to `sandbox.network.allowedDomains`, then install
+again. Orunmila never changes the sandbox itself: that entry also lets the
+agent's sandboxed commands reach the intake's port. `orunmila status` names
+HTTP hooks the sandbox drops, and exits 1. And a session that ends with no
+prompt recorded, while Claude Code's transcript shows the agent replying,
+gets a gap at its end. Not read: macOS's managed preferences, Windows'
+registry policy, and `--settings`. Native Windows has no Bash sandbox.
+
 Every project on one machine shares that home, so they all run the one copy
 `~/.orunmila/runtime/current` names, and an install in any project moves them
 all. An install by an older Orunmila than the one that wrote a project's hooks

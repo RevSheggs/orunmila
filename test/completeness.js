@@ -9,7 +9,7 @@
  */
 
 const { assert, fs, path, tmpDir, rmrf, it, runAll } = require('./helpers');
-const { transcriptCalls, completeness, MAX_NAMED } = require('../src/capture/completeness');
+const { transcriptCalls, transcriptReplies, completeness, MAX_NAMED } = require('../src/capture/completeness');
 const { createRouter } = require('../src/opon/intake/router');
 const { verifySessionLog } = require('../src/opon/ledger/session-log');
 
@@ -27,6 +27,29 @@ it("CF5 (LD385): the transcript's tool calls since the session started, the main
     '',
   ].join('\n');
   assert.deepStrictEqual(transcriptCalls(text, '2026-11-28T09:00:00.000Z'), [{ id: 'toolu_a', tool: 'Read' }, { id: 'toolu_b', tool: 'Bash' }]);
+});
+
+it("item 2 (step 1.7): the agent's replies since a time are counted on the main thread, each message once by its id, else by its line's uuid, else by the line itself", () => {
+  const since = '2026-11-28T09:00:00.000Z';
+  const msg = (ts, extra = {}) => ({ type: 'assistant', timestamp: ts, message: { role: 'assistant', content: [{ type: 'text', text: 'x' }] }, ...extra });
+  const text = [
+    msg('2026-11-28T08:59:00.000Z', { message: { id: 'm_old', content: [] } }),
+    msg('2026-11-28T09:00:01.000Z', { message: { id: 'm1', content: [] } }),
+    msg('2026-11-28T09:00:02.000Z', { message: { id: 'm1', content: [] }, uuid: 'u_other' }), // the same reply, streamed on
+    msg('2026-11-28T09:00:03.000Z', { uuid: 'u1' }),
+    msg('2026-11-28T09:00:04.000Z', { uuid: 'u1' }),
+    msg('2026-11-28T09:00:05.000Z', { uuid: 'u2', message: { id: '', content: [] } }),
+    msg('2026-11-28T09:00:06.000Z'),
+    msg('2026-11-28T09:00:07.000Z', { isSidechain: true, uuid: 'u_side' }),
+    msg('2026-11-28T09:00:08.000Z', { uuid: '' }),
+    { type: 'assistant', uuid: 'u_no_time' },
+    { type: 'user', timestamp: '2026-11-28T09:00:09.000Z', uuid: 'u_user' },
+  ].map((l) => JSON.stringify(l));
+  // m1, u1, u2, and the two lines with neither (each its own line): five.
+  assert.strictEqual(transcriptReplies([...text, 'not json', ''].join('\n'), since), 5);
+  assert.strictEqual(transcriptReplies(text.join('\n'), null), 6, 'with no time given, the reply before it counts too');
+  assert.strictEqual(transcriptReplies('', since), 0);
+  assert.strictEqual(transcriptReplies(null, since), 0);
 });
 
 it('CF5: the calls with no mark are named, in transcript order; a long list is cut and counted; no transcript, or one too large, says so', () => {

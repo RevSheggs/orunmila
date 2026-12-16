@@ -29,8 +29,11 @@ function machine() {
   m.senderCmd = `node "${path.join(m.data, 'bin', 'orunmila-start.js')}" src/capture/claude-code/intake-send.js`;
   return m;
 }
+// Item 2 (step 1.7): Claude Code's settings for the folder are read by install --intake and status; the user's and the
+// managed ones are this machine's throwaway folders, never the real ones.
+const claudeEnv = (m) => ({ CLAUDE_CONFIG_DIR: path.join(m.home, '.claude'), ORUNMILA_CLAUDE_MANAGED_DIR: path.join(m.base, 'managed') });
 function install(m, { version, args = [], env = {} } = {}) {
-  const e = { ...process.env, HOME: m.home, USERPROFILE: m.home, ORUNMILA_HOME: m.data, ORUNMILA_INTAKE_PORT: '0', ...env };
+  const e = { ...process.env, HOME: m.home, USERPROFILE: m.home, ORUNMILA_HOME: m.data, ORUNMILA_INTAKE_PORT: '0', ...claudeEnv(m), ...env };
   if (version !== undefined) e.ORUNMILA_CLAUDE_VERSION = version;
   return spawnSync(process.execPath, [BIN, 'install', ...args], { cwd: m.proj, encoding: 'utf8', env: e });
 }
@@ -172,8 +175,8 @@ it('S4d: uninstall takes out the StopFailure and Interrupt entries install wrote
   }
 });
 
-function status(m, version) {
-  return spawnSync(process.execPath, [BIN, 'status'], { cwd: m.proj, encoding: 'utf8', env: { ...process.env, HOME: m.home, USERPROFILE: m.home, ORUNMILA_HOME: m.data, ORUNMILA_CLAUDE_VERSION: version } });
+function status(m, version, env = {}) {
+  return spawnSync(process.execPath, [BIN, 'status'], { cwd: m.proj, encoding: 'utf8', env: { ...process.env, HOME: m.home, USERPROFILE: m.home, ORUNMILA_HOME: m.data, ORUNMILA_CLAUDE_VERSION: version, ...claudeEnv(m), ...env } });
 }
 
 it('S4c: status names the Claude Code version and the two events wired; exit 0', () => {
@@ -385,6 +388,84 @@ it('S5b (status): with the Stain Map wired and the intake not, each route is rea
     assert.ok(r.stdout.includes('  Claude Code: 2.1.336 (ORUNMILA_CLAUDE_VERSION); StopFailure and Interrupt wired\n'), r.stdout);
     assert.ok(r.stdout.includes('which the intake does not receive here: orunmila install --intake adds them.'), r.stdout);
     assert.ok(!r.stdout.includes('which Orunmila does not hook here'), r.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+// Item 2 of the 10 Dec list (step 1.7 of the 2026-12-16 plan, LD528): under Claude Code's sandbox an HTTP hook to a host
+// its sandbox.network.allowedDomains does not list is dropped, with nothing said (five real sessions, Claude Code
+// 2.1.341, macOS); command hooks run outside the sandbox. So a session there was recorded with no prompt.
+const PORT = { ORUNMILA_INTAKE_PORT: '47390' };
+const put = (file, v) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(v));
+};
+const SANDBOXED = "  No HTTP hook: Claude Code's sandbox is on here (sandbox.enabled in FILE), and it drops an HTTP hook to a host its sandbox.network.allowedDomains does not list, with nothing said (checked with Claude Code 2.1.341). So every event goes by the command sender, which runs outside the sandbox. It records the same, but no session is pinned to the claude process, so a payload another program sends for a session is not told apart.\n  To keep the HTTP hooks: add \"127.0.0.1:47390\" to sandbox.network.allowedDomains (the agent's sandboxed commands can then reach the intake's port too), then run orunmila install --intake again. Orunmila never changes your sandbox.\n";
+
+it("item 2: under Claude Code's sandbox (any settings file the folder loads, by Claude Code's order) install --intake sends every event by the command sender, with no HTTP hook, and says what that costs and how to keep HTTP; with the intake's host allowed, or no sandbox, HTTP as before", () => {
+  const m = machine();
+  try {
+    const local = path.join(m.proj, '.claude', 'settings.local.json');
+    const user = path.join(m.home, '.claude', 'settings.json');
+    const managed = path.join(m.base, 'managed', 'managed-settings.json');
+    put(local, { sandbox: { enabled: true } });
+    const r = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const s = read(m);
+    assert.deepStrictEqual(Object.keys(s.hooks), [...INTAKE_COMMAND, ...INTAKE_HTTP, 'StopFailure', 'Interrupt'], 'the same events, in the same order');
+    for (const ev of Object.keys(s.hooks)) assert.deepStrictEqual(s.hooks[ev], [{ matcher: '*', hooks: [{ type: 'command', command: m.senderCmd }] }], ev);
+    assert.ok(r.stdout.includes('  the command sender for SessionStart, PostToolUseFailure, SessionEnd, UserPromptSubmit, PreToolUse, PostToolUse, Stop, StopFailure, Interrupt\n'), r.stdout);
+    assert.ok(r.stdout.includes(SANDBOXED.replace('FILE', local)), r.stdout);
+    assert.ok(!r.stdout.includes('HTTP hooks to'), r.stdout);
+    // The intake's host on the sandbox's list (the user's file; the lists merge): HTTP again, each earlier sender replaced.
+    put(user, { sandbox: { network: { allowedDomains: ['127.0.0.1:47390'] } } });
+    const a = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
+    assert.strictEqual(a.status, 0, a.stdout + a.stderr);
+    for (const ev of INTAKE_HTTP) assert.deepStrictEqual(read(m).hooks[ev], [{ matcher: '*', hooks: [{ type: 'http', url: 'http://127.0.0.1:47390/hook', timeout: 2 }] }], ev);
+    assert.ok(a.stdout.includes(`  Claude Code's sandbox is on here (sandbox.enabled in ${local}), and ${user} lets the intake's host through (sandbox.network.allowedDomains), so the HTTP hooks reach it.\n`), a.stdout);
+    // Another port is not the intake's.
+    put(user, { sandbox: { network: { allowedDomains: ['127.0.0.1:1'] } } });
+    assert.strictEqual(commandsOf(((x) => (assert.strictEqual(x.status, 0), read(m)))(install(m, { version: '2.1.336', args: ['--intake'], env: PORT }))).Stop.join(), m.senderCmd);
+    // A managed file outranks the folder's: off there is off.
+    put(managed, { sandbox: { enabled: false } });
+    const off = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
+    assert.strictEqual(read(m).hooks.Stop[0].hooks[0].type, 'http');
+    assert.ok(!off.stdout.includes("Claude Code's sandbox") && off.stdout.includes('  HTTP hooks to http://127.0.0.1:47390/hook for'), off.stdout);
+    // On in the managed file alone, named as the file.
+    fs.rmSync(local);
+    put(managed, { sandbox: { enabled: true } });
+    const on = install(m, { version: '2.1.336', args: ['--intake'], env: PORT });
+    assert.ok(on.stdout.includes(SANDBOXED.replace('FILE', managed)), on.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it("item 2 (status): the intake's HTTP hooks where Claude Code's sandbox drops them are named in red, with the file that turns it on and both ways out, and exit 1; the intake's host allowed, or the hooks by the command sender: nothing named", () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'], env: PORT }).status, 0);
+    const s = read(m);
+    s.sandbox = { enabled: true };
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    const r = status(m, '2.1.336');
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(
+      r.stdout.includes(`  \x1b[31mClaude Code's sandbox is on here (sandbox.enabled in ${m.settings}), and it drops the intake's HTTP hooks in ${m.settings}\x1b[0m, with nothing said: 127.0.0.1:47390 is not in sandbox.network.allowedDomains, so no prompt, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "127.0.0.1:47390" to sandbox.network.allowedDomains.\n`),
+      r.stdout,
+    );
+    s.sandbox.network = { allowedDomains: ['127.0.0.1'] };
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    const ok = status(m, '2.1.336');
+    assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+    assert.ok(!ok.stdout.includes("Claude Code's sandbox"), ok.stdout);
+    delete s.sandbox.network;
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'], env: PORT }).status, 0);
+    const sent = status(m, '2.1.336');
+    assert.strictEqual(sent.status, 0, sent.stdout + sent.stderr);
+    assert.ok(!sent.stdout.includes('drops'), sent.stdout);
   } finally {
     rmrf(m.base);
   }

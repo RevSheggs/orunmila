@@ -159,7 +159,7 @@ const { prepareOffThread } = require('./start-worker');
 const { canonicalize } = require('../../verify/canonical');
 const { installManager, readLock, lockChange } = require('../../capture/package-lock');
 const { tripwirePaths, tripwireFingerprints, tripwireChanges } = require('../../capture/outside-tripwire');
-const { readTranscriptCalls, readTranscriptText, completeness, MAX_BYTES: TRANSCRIPT_MAX_BYTES } = require('../../capture/completeness');
+const { readTranscriptCalls, readTranscriptText, transcriptReplies, completeness, MAX_BYTES: TRANSCRIPT_MAX_BYTES } = require('../../capture/completeness');
 const { turnAssistantTextOf } = require('../../capture/transcript');
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
 
@@ -208,7 +208,9 @@ function turnsFrom(dir) {
   const lastPrompt = lastOf((r) => r.says === 'prompted' && ['hook', 'agent_claim'].includes(r.source));
   const ended = lastOf((r) => r.says === 'ended' && isObject(r.target) && r.target.kind === 'session') > lastPrompt;
   const swept = lastOf((r) => r.says === 'exited' && r.source === 'process' && isObject(r.target) && r.target.kind === 'process' && r.target.name === 'closeout') > lastPrompt;
-  return { header: recs[0], n, open, tampered, ended, swept };
+  // Step 1.7 (item 2): the prompts recorded, so a session reopened with one is not named as one whose prompts never came.
+  const prompts = recs.filter((r) => r.says === 'prompted' && ['hook', 'agent_claim'].includes(r.source)).length;
+  return { header: recs[0], n, open, tampered, ended, swept, prompts };
 }
 
 /**
@@ -686,7 +688,7 @@ function createRouter(o) {
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
     const ci = isCaseInsensitive(root);
-    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
+    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -753,7 +755,7 @@ function createRouter(o) {
     const baseMap = baseline === null ? null : baselineMap(baseline);
     if (live) lv = live.open(dir, log.header(), baseMap, log); // TE1's rest (LD285)
     const tamper = createTamperWatch({ header: { ...header, project_root: root }, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), clock });
-    return { log, root, ci, refused, baselineOver, n: 0, open: false, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
+    return { log, root, ci, refused, baselineOver, n: 0, open: false, prompts: 0, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
   }
 
   function normalise(s, m) {
@@ -925,6 +927,7 @@ function createRouter(o) {
     const tampered = s.tamper.check().map((m) => engine.receive(normalise(s, { ...m, session_id: id }), {}));
     const ev = p.hook_event_name;
     if (ev === 'UserPromptSubmit') s.ended = false; // LD249: a prompt after the end resumes the session
+    if (ev === 'UserPromptSubmit') s.prompts++; // step 1.7 (item 2): a prompt reached the intake
     if (ev !== 'SessionEnd') rowsStart(id, s); // W1: the watch's started row, before this payload's marks
     if (ev === 'SessionStart') {
       writeHeld();
@@ -1021,8 +1024,35 @@ function createRouter(o) {
     return { ok: t.rejects.length === 0 && results.every((r) => r.ok), results };
   }
 
+  /**
+   * Step 1.7 of the 2026-12-16 plan (backlog item 2, T14): a session that ends with no prompt recorded. Under Claude
+   * Code's sandbox its HTTP hooks are dropped with nothing said while the command sender's start and end arrive, so the
+   * record held no prompt and read as an empty session. Claude Code's transcript is read then, and only then, by the
+   * closeout count's rule and cap: the agent's replies on the main thread since this record began mean its prompts never
+   * reached the intake, and one gap says so (S5a's shape: no format change). A transcript over the cap gets a gap saying
+   * it was not counted. No transcript, or no reply in it, is a session closed with no prompt: nothing is written. Once a
+   * session in this run.
+   */
+  function nameSilence(id, s) {
+    s.silenceNamed = true;
+    const r = readTranscriptText(s.transcriptPath, o.transcriptMaxBytes);
+    let lost = null;
+    const head = "the session's prompts: none reached the intake while it held this session";
+    if (r.transcript === 'too_large') {
+      const max = o.transcriptMaxBytes === undefined ? TRANSCRIPT_MAX_BYTES : o.transcriptMaxBytes;
+      lost = `${head}, and Claude Code's transcript is over ${max} bytes, so it was not read to count the agent's replies`;
+    } else if (r.transcript === 'read') {
+      const n = transcriptReplies(r.text, s.startedAt);
+      if (n) lost = `${head}, yet Claude Code's transcript holds ${n} ${n === 1 ? 'reply' : 'replies'} from the agent since this record began, so its prompts, tool calls and turn ends were lost on the way (the intake was not running for them, or Claude Code dropped its HTTP hooks with nothing said: under its sandbox, behind a proxy, or outside allowedHttpHookUrls; orunmila status names the settings it can read)`;
+    }
+    if (!lost) return;
+    const now = clock();
+    engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, target: null, says: 'gap', detail: { lost }, cause_hint: null }, {});
+  }
+
   /** The session's end (LD55, W1, K5): its watch rows end, it is not ticked, and its closeout comes after a lag grace. */
   function endSession(id, s) {
+    if (!s.prompts && !s.silenceNamed) nameSilence(id, s); // step 1.7 (item 2)
     rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
     s.ended = true;
     if (s.lv && s.closeoutAt === null) s.closeoutAt = BigInt(clock().mono) + s.graceNs; // K5: a lag grace after the end

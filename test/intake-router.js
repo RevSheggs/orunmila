@@ -629,4 +629,79 @@ it(
   }),
 );
 
+// Step 1.7 of the 2026-12-16 plan (backlog item 2, T14): under Claude Code's sandbox its HTTP hooks are dropped with
+// nothing said, while the command sender's SessionStart and SessionEnd arrive, so a session's record held no prompt and
+// read as an empty session. At its end, with no prompt recorded, the transcript is read: the agent's replies since the
+// record began mean its prompts never arrived, and a gap says so.
+const reply = (timestamp, id) => ({ type: 'assistant', timestamp, message: { id, role: 'assistant', content: [{ type: 'text', text: 'ok' }] } });
+const START = '2026-11-22T09:00:00.000Z'; // fakeClock's first wall time: the record's start
+
+it(
+  "item 2 at the router: a session that ends with no prompt recorded, while Claude Code's transcript holds the agent's replies since its record began, gets one gap at its end naming them; none, no transcript or a prompt recorded (in this run or before a restart): no gap; a transcript over the cap: a gap saying so",
+  withRouter(
+    ({ router, make, project, dir }) => {
+      const { compile, closed } = require('../src/verify/schema');
+      const markSchema = compile(closed(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'spec', 'mark.schema.json'), 'utf8'))));
+      const at = (s) => `2026-11-22T09:00:${s}.000Z`;
+      const tr = path.join(path.dirname(project), 'replied.jsonl');
+      // A reply before the record began, one reply streamed as two lines, another, and a sub-agent's: two counted.
+      transcriptAt(tr, [usr('go'), reply('2026-11-22T08:59:59.000Z', 'm0'), reply(at('01'), 'm1'), reply(at('02'), 'm1'), reply(at('03'), 'm2'), { ...reply(at('04'), 'm3'), isSidechain: true }]);
+      const quiet = path.join(path.dirname(project), 'quiet.jsonl');
+      transcriptAt(quiet, [usr('go'), reply('2026-11-22T08:59:00.000Z', 'm0'), { type: 'system', timestamp: at('05') }]);
+      const big = path.join(path.dirname(project), 'big.jsonl');
+      transcriptAt(big, [reply(at('01'), 'x'.repeat(3000))]);
+      const send = (r, sid, x, tp) => assert.strictEqual(r.payload({ ...x, session_id: sid, transcript_path: tp }, { channel: 'command' }).ok, true, `${sid} ${x.hook_event_name}`);
+      const gaps = (sid) => marks(dir(sid)).filter((m) => m.says === 'gap');
+      const p = cc(project);
+      // The sandbox's case: start and end by the command sender, nothing between.
+      send(router, 'ses_silent', p.start(), tr);
+      send(router, 'ses_silent', p.end(), tr);
+      const ms = marks(dir('ses_silent'));
+      assert.deepStrictEqual(ms.map((m) => [m.says, m.target && m.target.kind]), [['ended', 'session'], ['gap', null]]);
+      const g = ms[1];
+      assert.deepStrictEqual([g.source, g.turn, g.target], ['process', null, null]);
+      assert.strictEqual(
+        g.detail.lost,
+        "the session's prompts: none reached the intake while it held this session, yet Claude Code's transcript holds 2 replies from the agent since this record began, so its prompts, tool calls and turn ends were lost on the way (the intake was not running for them, or Claude Code dropped its HTTP hooks with nothing said: under its sandbox, behind a proxy, or outside allowedHttpHookUrls; orunmila status names the settings it can read)",
+      );
+      assert.deepStrictEqual(markSchema(g), [], 'a valid mark naming only fields the spec declares');
+      // Once: a second end names nothing more.
+      send(router, 'ses_silent', p.end(), tr);
+      assert.strictEqual(gaps('ses_silent').length, 1);
+      // One reply: said in the singular.
+      const one = path.join(path.dirname(project), 'one.jsonl');
+      transcriptAt(one, [reply(at('09'), 'm9')]);
+      send(router, 'ses_one', p.start(), one);
+      send(router, 'ses_one', p.end(), one);
+      assert.ok(gaps('ses_one')[0].detail.lost.includes('holds 1 reply from the agent since'), gaps('ses_one')[0].detail.lost);
+      // No reply since the record began, no transcript, or a prompt recorded: a session closed with no prompt, or one
+      // whose prompts arrived; no gap.
+      for (const [sid, tp] of [['ses_quiet', quiet], ['ses_none', path.join(path.dirname(project), 'none.jsonl')]]) {
+        send(router, sid, p.start(), tp);
+        send(router, sid, p.end(), tp);
+        assert.deepStrictEqual(gaps(sid), [], sid);
+      }
+      send(router, 'ses_asked', p.start(), tr);
+      send(router, 'ses_asked', p.prompt('go'), tr);
+      send(router, 'ses_asked', p.end(), tr);
+      assert.deepStrictEqual(gaps('ses_asked'), []);
+      // A prompt recorded before a restart counts: the log is read again when the session is reopened.
+      send(router, 'ses_before', p.prompt('go'), tr);
+      send(make(), 'ses_before', p.end(), tr);
+      assert.deepStrictEqual(gaps('ses_before'), [], 'reopened with its prompt');
+      // Over the cap: not read, and said.
+      send(router, 'ses_big', p.start(), big);
+      send(router, 'ses_big', p.end(), big);
+      assert.strictEqual(
+        gaps('ses_big')[0].detail.lost,
+        "the session's prompts: none reached the intake while it held this session, and Claude Code's transcript is over 2000 bytes, so it was not read to count the agent's replies",
+      );
+      for (const sid of ['ses_silent', 'ses_one', 'ses_quiet', 'ses_none', 'ses_asked', 'ses_before', 'ses_big']) assert.strictEqual(verifySessionLog(dir(sid)).ok, true, sid);
+      assert.ok(fs.statSync(tr).size < 2000, 'the replied transcript is under the cap');
+      assert.strictEqual(START, raw(dir('ses_silent'))[0].observed_at, "the record's start, which the count runs from");
+    },
+    { transcriptMaxBytes: 2000 },
+  ),
+);
+
 runAll('intake-router');

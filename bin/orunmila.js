@@ -255,6 +255,37 @@ function sayFolderRecord(ls, eventIds) {
   return true;
 }
 
+/**
+ * Item 2 of the 10 Dec list (step 1.7, LD528): under Claude Code's sandbox an HTTP hook to a host its
+ * `sandbox.network.allowedDomains` does not list is dropped, with nothing said; command hooks run outside the sandbox
+ * (five real sessions, Claude Code 2.1.341, macOS). What the Claude Code settings files that apply here say of it, read
+ * in Claude Code's order (src/capture/claude-code/settings-scopes.js). ORUNMILA_CLAUDE_MANAGED_DIR is for tests: the
+ * folder read in place of the OS's managed-settings folder.
+ */
+function sandboxHere(port) {
+  const sc = require('../src/capture/claude-code/settings-scopes');
+  const scopes = sc.scopesFor({ global: args.includes('--global'), managedRoot: process.env.ORUNMILA_CLAUDE_MANAGED_DIR || null });
+  return sc.sandboxOf(sc.readScopes(scopes), { port });
+}
+const INTAKE_URL = /^http:\/\/127\.0\.0\.1:([0-9]+)\/hook$/;
+/** Item 2: one red line when this file's intake HTTP hooks go where the sandbox drops them; true when said. */
+function saySandboxDrop(ls) {
+  const ports = new Set();
+  for (const entries of Object.values(readJson(ls.configPath, {}).hooks || {})) {
+    for (const e of Array.isArray(entries) ? entries : []) {
+      for (const h of e && Array.isArray(e.hooks) ? e.hooks : []) {
+        const m = h && h.type === 'http' && INTAKE_URL.exec(String(h.url || ''));
+        if (m) ports.add(Number(m[1]));
+      }
+    }
+  }
+  const dropped = [...ports].map((port) => ({ port, box: sandboxHere(port) })).find((x) => x.box.on && !x.box.allowsIntake);
+  if (!dropped) return false;
+  const { port, box } = dropped;
+  console.log(`  \x1b[31mClaude Code's sandbox is on here (sandbox.enabled in ${box.file}), and it drops the intake's HTTP hooks in ${ls.configPath}\x1b[0m, with nothing said: 127.0.0.1:${port} is not in sandbox.network.allowedDomains, so no prompt, tool call or turn end of a session here reaches the intake. Run orunmila install --intake again (it then sends every event by the command sender), or add "127.0.0.1:${port}" to sandbox.network.allowedDomains.`);
+  return true;
+}
+
 // The purpose-named Claude-Code capture scripts (E3a, 1.2.0: the recorder too). We detect an existing
 // install by SCRIPT BASENAME (not full command string) so that a second install
 // pointing at a DIFFERENT copy of orunmila (e.g. ~/.claude/orunmila/... vs
@@ -1117,7 +1148,12 @@ function cmdInstall() {
     }
     const settings = readJson(p, {});
     const sender = hookFor('src/capture/claude-code/intake-send.js');
-    const url = `http://127.0.0.1:${require('../src/opon/intake/server').intakePort()}/hook`;
+    const port = require('../src/opon/intake/server').intakePort();
+    const url = `http://127.0.0.1:${port}/hook`;
+    // Item 2 (step 1.7, LD528): under Claude Code's sandbox, unless the intake's host is on its list, the four HTTP events
+    // go by the command sender too, which runs outside the sandbox. Orunmila never changes the user's sandbox itself.
+    const box = sandboxHere(port);
+    const byHttp = !box.on || box.allowsIntake;
     // One channel per event (H2, LD140): Claude Code's own HTTP hooks where they are
     // known to fire, so each session is pinned to the claude process; the command
     // sender for SessionStart (command-only) and the two not yet measured over HTTP.
@@ -1135,9 +1171,12 @@ function cmdInstall() {
     }
     const out = syncGatedEvents(settings, { known: gated.known, wire: [], lacks: gated.lacks }).removed;
     for (const ev of INTAKE_COMMAND_EVENTS) mergeClaudeHook(settings, ev, '*', sender);
-    for (const ev of INTAKE_HTTP_EVENTS) (settings.hooks[ev] = settings.hooks[ev] || []).push({ matcher: '*', hooks: [{ type: 'http', url, timeout: 2 }] });
+    for (const ev of INTAKE_HTTP_EVENTS) {
+      if (byHttp) (settings.hooks[ev] = settings.hooks[ev] || []).push({ matcher: '*', hooks: [{ type: 'http', url, timeout: 2 }] });
+      else mergeClaudeHook(settings, ev, '*', sender);
+    }
     for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', sender);
-    const sent = [...INTAKE_COMMAND_EVENTS, ...(gated.known ? gated.wire : GATED.filter((ev) => Array.isArray(settings.hooks[ev]) && settings.hooks[ev].some((e) => ((e && e.hooks) || []).some(ours))))];
+    const sent = [...INTAKE_COMMAND_EVENTS, ...(byHttp ? [] : INTAKE_HTTP_EVENTS), ...(gated.known ? gated.wire : GATED.filter((ev) => Array.isArray(settings.hooks[ev]) && settings.hooks[ev].some((e) => ((e && e.hooks) || []).some(ours))))];
     // BB5b (LD276; brief v4 line 678): an installed Closeout Gate sends its checks to the intake too, by an argument,
     // never an environment prefix (not every shell a hook runs in reads one). The gate is never installed from here.
     let gates = 0;
@@ -1155,8 +1194,14 @@ function cmdInstall() {
     const ce = require('../src/capture/claude-events');
     console.log(`The recorder (Claude Code's other ${ce.RECORDED.length} hook events) is not part of the intake's hooks: ${ce.recorderAddWords(cv && cv.version)}.`);
     console.log(`The intake is registered in ${p}, beside any hooks already there:`);
-    console.log(`  HTTP hooks to ${url} for ${INTAKE_HTTP_EVENTS.join(', ')} (every tool; each session pinned to the claude process)`);
+    if (byHttp) console.log(`  HTTP hooks to ${url} for ${INTAKE_HTTP_EVENTS.join(', ')} (every tool; each session pinned to the claude process)`);
     console.log(`  the command sender for ${sent.join(', ')}`);
+    if (!byHttp) {
+      console.log(`  No HTTP hook: Claude Code's sandbox is on here (sandbox.enabled in ${box.file}), and it drops an HTTP hook to a host its sandbox.network.allowedDomains does not list, with nothing said (checked with Claude Code 2.1.341). So every event goes by the command sender, which runs outside the sandbox. It records the same, but no session is pinned to the claude process, so a payload another program sends for a session is not told apart.`);
+      console.log(`  To keep the HTTP hooks: add "127.0.0.1:${port}" to sandbox.network.allowedDomains (the agent's sandboxed commands can then reach the intake's port too), then run orunmila install --intake again. Orunmila never changes your sandbox.`);
+    } else if (box.on) {
+      console.log(`  Claude Code's sandbox is on here (sandbox.enabled in ${box.file}), and ${box.allowFile} lets the intake's host through (sandbox.network.allowedDomains), so the HTTP hooks reach it.`);
+    }
     if (out.length) console.log(`  Taken out (this Claude Code has no such event): Orunmila's ${out.join(', ')}.`);
     if (gates) console.log("  the Closeout Gate's checks go to the intake too (--marks), so each session's record shows the law gate");
     else console.log('The Closeout Gate is not installed here: with no law-gate checks, every session\'s record will be Incomplete (law gate silent). Add it with: orunmila install --gate-only');
@@ -1656,6 +1701,8 @@ function cmdStatus() {
     // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file. S5b: for the intake's hooks
     // too, so a file with the intake alone is read.
     if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(readJson(ls.configPath, {}));
+    // Item 2 (step 1.7, LD528): the intake's HTTP hooks where Claude Code's sandbox drops them.
+    if (ls.adapter.id === 'claude-code' && ls.exists && saySandboxDrop(ls)) process.exitCode = 1;
     // Item 6 (step 1.7): when this folder was last recorded, and Claude Code's sessions here that Orunmila has no record of.
     if (ls.adapter.id === 'claude-code' && ls.exists && holdsOurHook(readJson(ls.configPath, {})) && sayFolderRecord(ls, sessions)) process.exitCode = 1;
     if (ls === shown[shown.length - 1]) console.log('  detail: orunmila lenses\n');

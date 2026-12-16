@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Olusegun Oluwatosin Ayoade
+'use strict';
+
+/**
+ * src/capture/claude-code/settings-scopes.js — step 1.7 of the 2026-12-16 plan ("never silently absent"): the Claude
+ * Code settings files that apply to a folder, in Claude Code's order ("Settings precedence, highest first: managed
+ * settings, command line, project local, shared project, user", its settings page, read 2026-12-16), and what they say
+ * about the hooks' way to Orunmila's intake.
+ *
+ *   scopesFor({ cwd, home, env, platform, global, managedRoot }) -> [{ scope, file }]
+ *     managed (its file, then each `managed-settings.d/*.json` in name order), this folder's
+ *     `.claude/settings.local.json` and `.claude/settings.json`, then the user's `settings.json` in CLAUDE_CONFIG_DIR,
+ *     else `~/.claude` (the settings page: "Claude Code then stores your settings ... there instead"). `global`: managed
+ *     and the user's. The command line (`--settings`) is not a file here and is not read; nor are macOS's managed
+ *     preferences or Windows' registry policy. `managedRoot` replaces the OS's managed folder (tests).
+ *   readScopes(scopes) -> [{ scope, file, settings, unreadable }]: settings null where the file is not there or is not
+ *     a JSON object (`unreadable` true for one that is there and is not).
+ *   sandboxOf(read, { platform, port }) -> { on, file, allowsIntake, allowFile, why }
+ *     on: `sandbox.enabled` as the first file by precedence that sets it to true or false says (default false). Never
+ *     on native Windows ("Bash sandboxing runs on macOS, Linux, and WSL2", the sandboxing page). allowsIntake: an
+ *     entry of `sandbox.network.allowedDomains`, in any file (the lists merge), that is `127.0.0.1` or
+ *     `127.0.0.1:<port>`. Under the sandbox, Claude Code drops an HTTP hook to a host not on that list, with nothing
+ *     said (three real sessions, Claude Code 2.1.341, macOS, 2026-12-16; LD528); command hooks run outside it.
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const MANAGED = {
+  darwin: '/Library/Application Support/ClaudeCode',
+  linux: '/etc/claude-code',
+  win32: 'C:\\Program Files\\ClaudeCode',
+};
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+function managedFiles(platform, managedRoot) {
+  const dir = managedRoot || MANAGED[platform] || MANAGED.linux;
+  const join = platform === 'win32' && !managedRoot ? path.win32.join : path.join;
+  const files = [join(dir, 'managed-settings.json')];
+  let names = [];
+  try {
+    names = fs.readdirSync(join(dir, 'managed-settings.d')).filter((n) => n.endsWith('.json')).sort();
+  } catch {
+    /* no drop-in folder */
+  }
+  for (const n of names) files.push(join(dir, 'managed-settings.d', n));
+  return files;
+}
+
+function scopesFor({ cwd = process.cwd(), home = require('os').homedir(), env = process.env, platform = process.platform, global = false, managedRoot = null } = {}) {
+  const user = path.join(env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'settings.json');
+  const out = managedFiles(platform, managedRoot).map((file) => ({ scope: 'managed', file }));
+  if (!global) {
+    out.push({ scope: 'local', file: path.join(cwd, '.claude', 'settings.local.json') });
+    out.push({ scope: 'project', file: path.join(cwd, '.claude', 'settings.json') });
+  }
+  out.push({ scope: 'user', file: user });
+  return out;
+}
+
+function readScopes(scopes) {
+  return scopes.map(({ scope, file }) => {
+    let text;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      return { scope, file, settings: null, unreadable: false };
+    }
+    try {
+      const v = JSON.parse(text);
+      return isObject(v) ? { scope, file, settings: v, unreadable: false } : { scope, file, settings: null, unreadable: true };
+    } catch {
+      return { scope, file, settings: null, unreadable: true };
+    }
+  });
+}
+
+function sandboxOf(read, { platform = process.platform, port } = {}) {
+  let on = false;
+  let file = null;
+  for (const r of read) {
+    const sb = r.settings && isObject(r.settings.sandbox) ? r.settings.sandbox : null;
+    if (sb && typeof sb.enabled === 'boolean') {
+      on = sb.enabled;
+      file = r.file;
+      break;
+    }
+  }
+  const hosts = new Set(['127.0.0.1', ...(port === undefined ? [] : [`127.0.0.1:${port}`])]);
+  let allowFile = null;
+  for (const r of read) {
+    const sb = r.settings && isObject(r.settings.sandbox) ? r.settings.sandbox : null;
+    const list = sb && isObject(sb.network) && Array.isArray(sb.network.allowedDomains) ? sb.network.allowedDomains : [];
+    if (list.some((d) => typeof d === 'string' && hosts.has(d.trim()))) {
+      allowFile = r.file;
+      break;
+    }
+  }
+  if (on && platform === 'win32') return { on: false, file, allowsIntake: allowFile !== null, allowFile, why: 'native Windows has no Bash sandbox' };
+  return { on, file, allowsIntake: allowFile !== null, allowFile, why: null };
+}
+
+module.exports = { scopesFor, readScopes, sandboxOf, managedFiles, MANAGED };

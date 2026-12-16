@@ -77,6 +77,24 @@ the intake or ends a session on its own.
   settings file was written). If any, it names the latest in yellow and exits 1. It reads Claude Code's session files
   by name and time only, never what is in them. Not seen: a session started in a parent folder or a subfolder. Checked
   against how Claude Code 2.1.341 names its folders, on macOS; not run on Linux or Windows.
+- **Under Claude Code's sandbox, `orunmila install --intake` sends every event by the command sender** (item 2).
+  Claude Code drops an HTTP hook to a host its `sandbox.network.allowedDomains` does not list, with nothing said, and
+  command hooks run outside the sandbox (checked on five real sessions, Claude Code 2.1.341, macOS). Before, a session
+  there was recorded with no prompt, tool call or turn end.
+  - Install reads the Claude Code settings files that apply to the folder, in Claude Code's order: managed, local,
+    project, your own.
+  - With the sandbox on, install writes the command sender for all seven events, and says what that costs: no session
+    is pinned to the claude process, so a payload another program sends for a session is not told apart.
+  - Orunmila never changes your sandbox. To keep the HTTP hooks, add `"127.0.0.1:47390"` (the intake's port) to
+    `sandbox.network.allowedDomains`, then install again.
+  - Native Windows has no Bash sandbox, so the HTTP hooks stay there.
+- **`orunmila status` exits 1 when the intake's HTTP hooks here are where the sandbox drops them** (item 2). It names
+  the file that turns the sandbox on, and both ways out.
+- **A session that ends with no prompt recorded, while the agent replied, gets a gap** (item 2). At the session's end,
+  and only then, the intake reads Claude Code's transcript, with the closeout count's rule and cap. If it shows the
+  agent's replies since the record began, its prompts never reached the intake, and a gap in its record says so (with
+  the judge on, a gap makes the record Incomplete). A transcript too large to read gets a gap saying it was not counted. No transcript, or no
+  reply in it, is a session closed with no prompt, and nothing is written.
 - **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop;
   and on Glove marks `sender_lookup` (an unverified sender) and, on a re-pin, `pinned_pid` beside `sender_pid`. A
   record from 1.2.0 reads as before.

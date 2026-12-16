@@ -470,8 +470,8 @@ function renderJudge(judge, sessionId) {
  * R3d-3 (F3): how a session gets the watch rows that can prove it; the dashboard says the same. W-D7 (2026-12-03): the
  * standalone `orunmila watch` writes them too now, so it is named first, the intake second.
  */
-const PROVEN_ROUTE = 'For a proven session, keep orunmila watch running in the project folder while the agent works, or record it through the intake (orunmila install --intake, then orunmila intake start) with the agent started in a project folder: the intake does not watch your home folder, the root, the temporary folder or a system folder.';
-const PROVEN_ROUTE_HTML = 'For a proven session, keep <code>orunmila watch</code> running in the project folder while the agent works, or record it through the intake (<code>orunmila install --intake</code>, then <code>orunmila intake start</code>) with the agent started in a project folder: the intake does not watch your home folder, the root, the temporary folder or a system folder.';
+const PROVEN_ROUTE = 'For a proven session, keep orunmila watch running in the project folder while the agent works, or record it through the intake (orunmila install --intake, then orunmila intake start) with the agent started in a project folder: the intake does not watch your home folder or one above it, the root, the temporary folder itself or a system folder.';
+const PROVEN_ROUTE_HTML = 'For a proven session, keep <code>orunmila watch</code> running in the project folder while the agent works, or record it through the intake (<code>orunmila install --intake</code>, then <code>orunmila intake start</code>) with the agent started in a project folder: the intake does not watch your home folder or one above it, the root, the temporary folder itself or a system folder.';
 
 /** W1 (fix round 3): whether the Sentinel's rows prove it watched; null (no session log to read) says so too. */
 function renderWatch(watch) {

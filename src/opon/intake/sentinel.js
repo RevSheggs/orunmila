@@ -22,6 +22,11 @@
  *                 holds nothing, so replay reads the Sentinel as down there (settle/engine.js, WB1). Past the text
  *                 budget it keeps no more files' text: a change to such a file is still a mark, with no diff, and a gap
  *                 names the diff lost (as NF30's); one gap says when the budget fills
+ *     settleMs, sweepMs  BW1 (the blind Sentinel of 2026-12-16; test/watch-blind.js): the walker walks a folder that
+ *                 appeared again settleMs later (its own 1000 ms unless given), and sweeps every sweepMs (SWEEP_MS,
+ *                 60,000 ms, unless given; 0 turns it off) for folders under a root its watch does not hold; each sweep
+ *                 that finds one watches it, records its files as they are, and writes one gap naming the folders and
+ *                 the window (from the sweep before) in which a change there was not seen live
  *     emit(root, mark, keep)   a translated mark (no session_id yet) for every
  *                              held session of `root`, with the files to keep
  *     .ignoreFor(root)  what this Sentinel does not watch under root: today's
@@ -64,7 +69,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { createWalker } = require('../../capture/fs-sentinel/walker');
+const { createWalker, SWEEP_MS } = require('../../capture/fs-sentinel/walker');
 const { effectiveIgnore, isIgnored } = require('../../capture/fs-sentinel/ignore');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { fingerprint, fingerprintHash, onRedactionList } = require('./redact');
@@ -135,7 +140,7 @@ const textless = (s) => Boolean(s) && !s.binary && !s.big && !s.buf;
 
 const ignoreFor = (root) => effectiveIgnore(root).filter((e) => String(e).replace(/\/+$/, '') !== WATCHED_ANYWAY);
 
-function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, maxPending = MAX_PENDING, budget = {}, onBlind = null }) {
+function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, maxPending = MAX_PENDING, budget = {}, onBlind = null, settleMs, sweepMs = SWEEP_MS }) {
   const watched = new Map(); // root -> { users, walker, store, pending, limit, ignore, bytes, blind, textFull }
   const b = { ...BUDGET };
   for (const k of Object.keys(BUDGET)) if (budget && Number.isFinite(budget[k]) && budget[k] >= 0) b[k] = budget[k];
@@ -196,6 +201,19 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     w.blindLost = `changes under ${root}: it holds more than ${limit} ${kind} the Sentinel could take on (its budget: ${own} ${kind} for one folder, ${all} for every folder watched together), so the Sentinel stopped watching it and holds none of its files; a change there is not seen live, and this session's hooks are still recorded (${kind === 'folders' ? 'ORUNMILA_SENTINEL_MAX_FOLDERS' : 'ORUNMILA_SENTINEL_MAX_FILES'} raises it)`;
     gap(root, w.blindLost);
     if (onBlind) onBlind(root, kind);
+  }
+
+  /**
+   * BW1: a sweep found folders under root the watch did not hold (a new watch not yet live when they were made, the 16
+   * Dec blind Sentinel): one gap names them and the window, from the sweep before to this one. The walker watches them
+   * now, and their files went to onPath, so each is recorded as it is.
+   */
+  function unheld(root, w, rels, { since, at }) {
+    if (w.blind) return;
+    const n = rels.length;
+    const list = n > 10 ? `${rels.slice(0, 10).join(', ')} and ${n - 10} more` : rels.join(', ');
+    const them = n === 1 ? 'it' : 'them';
+    gap(root, `changes under ${root} in ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold (${list}): a sweep found ${them} at ${new Date(at).toISOString()}, so a change there after ${new Date(since).toISOString()} was not seen live; the Sentinel watches ${them} now and has recorded ${n === 1 ? 'its' : 'their'} files as they are`);
   }
 
   /** F5 (Fable's 1.2.1 check): the words of the gap a stopped watch of `root` wrote, or null: a session that joins it later is told the same. */
@@ -287,6 +305,9 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       maxDirs: () => folderCap(w), // WB2
       maxFiles: () => fileCap(w),
       onBudget: (kind, cap) => blindRoot(root, w, kind, cap),
+      settleMs, // BW1: the walker's own (1000 ms) unless given
+      sweepMs: folderOnly ? 0 : sweepMs, // BW1: a folder-only watch has no folder under it to lose
+      onUnwatched: (rels, info) => unheld(root, w, rels, info),
       onSkipped: (abs) => skippedChange(root, w, abs), // W3
       onPath: (abs) => {
         w.raw += 1; // R3c-1: every path event the walker hands over, for health()
@@ -294,7 +315,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
         const prev = w.pending.get(abs);
         if (!prev && w.pending.size >= maxPending) {
           // T32 (test 32, LD374): flooded past its limit, the Sentinel drops what comes after it, and says so once per flood.
-          if (!w.dropping) gap(root, `changes under ${root}: more than ${maxPending} paths were waiting at once, so the Sentinel dropped the rest of this flood and did not record them live; the closeout's rescan reads the folder again`, at);
+          if (!w.dropping) gap(root, `changes under ${root}: more than ${maxPending} paths were waiting at once, so the Sentinel dropped the rest of this flood and did not record them live; the closeout's rescan reads the folder again only when the live path is on (ORUNMILA_OPON_LIVE=1, or the judge on), and with it off nothing reads them again`, at);
           w.dropping = true;
           return;
         }
@@ -461,7 +482,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary, blindWords };
+  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary, blindWords, sweepMs };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

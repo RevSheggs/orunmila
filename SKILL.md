@@ -139,8 +139,10 @@ words say how to install it by hand with npm.
   when a hook here records nothing (a hook script that is not there, hooks that
   record to another Orunmila home, a setting that switches hooks off, a sandbox or
   an `allowedHttpHookUrls` list that drops the intake's HTTP hooks, Claude Code
-  sessions here that stopped reaching Orunmila), and when a held session's log was
-  removed: tell the user what it names; it is a finding, not a failure of the tool.
+  sessions here that stopped reaching Orunmila, a hook on an event this Claude
+  Code version does not have, or the recorder on events it cannot record), and
+  when a held session's log was removed: tell the user what it names; it is a
+  finding, not a failure of the tool.
 - `npx orunmila demo` - renders a sample report from a scripted session. Use this
   to show someone what they'd get before installing anything.
 

@@ -3979,7 +3979,7 @@ const MUTANTS = [
   // WB2-WB6, #14 (1.2.1, step 1.1 of the 2026-12-16 plan, the watch budget): no walk, store, text or queue without a
   // limit, a limit met is said at once and read by replay as the Sentinel down, and a big file is never read whole.
   { id: 'WB2-1 the folders budget is never met', file: 'src/capture/fs-sentinel/walker.js', test: 'test/watch-budget.js',
-    from: "    if (watchers.size >= cap) return over('folders', cap);", to: '',
+    from: "    if (watchers.size >= cap) {\n      over('folders', cap);\n      return false;\n    }", to: '',
     fails: ['WB2: a folder holding more folders', 'WB2: the budget for every folder watched together', 'WB2: a folder made during the session', 'WB2 at the router'] },
   { id: 'WB2-2 the files budget is never met at a walk', file: 'src/capture/fs-sentinel/walker.js', test: 'test/watch-budget.js',
     from: '          if (files.length >= cap) {', to: '          if (false) {',
@@ -10166,6 +10166,24 @@ MUTANTS.push(
   {"id":"GW-5 the Glossary drops the refused stop","file":"src/render/trail-visual.js","test":"test/grid-sweep-121.js","from":"['Refused stop',","to":"['Stop',","fails":["GS121-4"]},
   {"id":"GW-6 the route to a proven session forgets the project folder","file":"src/render/html.js","test":"test/grid-sweep-121.js","from":"then orunmila intake start) with the agent started in a project folder","to":"then orunmila intake start)","fails":["GS121-4"]},
   {"id":"GW-7 1.2.1's upgrade steps skip install again","file":"CHANGELOG.md","test":"test/grid-sweep-121.js","from":"run `orunmila install` again in each project","to":"restart the intake in each project","fails":["GS121-6"]},
+  // The 1.2.1 final review (Fable, LD537): S1 in code, and the words GS121-7 holds.
+  {"id":"GX-7 a watch down part way reads proven again","file":"src/opon/watch/proof.js","test":"test/watch-proof.js","from":" : dropped ? 'held_nothing' : null;","to":" : null;","fails":["S1 (1.2.1 final review)"]},
+  {"id":"GW-8 the help names a forced stop as one no one asked for again","file":"bin/orunmila.js","test":"test/grid-sweep-121.js","from":"                                                  by a signal, not one with this run's token","to":"                                                  no one asked for","fails":["GS121-7"]},
+  {"id":"GW-9 the spec names a signal stop as one no one asked for again","file":"spec/mark.schema.json","test":"test/grid-sweep-121.js","from":"by a signal, not by a stop with the run's stop token (`orunmila intake stop --force` sends SIGTERM), with `signal`;","to":"by a signal that no one asked for, with `signal`;","fails":["GS121-7"]},
+  {"id":"GW-10 the flood gap promises a rescan with the live path off","file":"src/opon/intake/sentinel.js","test":"test/grid-sweep-121.js","from":" only when the live path is on (ORUNMILA_OPON_LIVE=1, or the judge on), and with it off nothing reads them again","to":"","fails":["GS121-7"]},
+  {"id":"GW-11 a socket stop before 1.2.1 is said to carry a token","file":"src/opon/intake/prior-end.js","test":"test/grid-sweep-121.js","from":"; before 1.2.1 with no token)","to":")","fails":["GS121-7"]},
+  // The blind Sentinel (LD539): BW1 in the walker, BW2 in both Sentinels, and S1b (the watch route's old rows).
+  {"id":"BX-1 a folder that appeared is never walked again","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"        if (fresh) settleLater(abs, 1);","to":"","fails":["BW1-1"]},
+  {"id":"BX-2 a sweep watches nothing it finds","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      if (attach(dir)) {","to":"      if (false && attach(dir)) {","fails":["BW1-2","BW1-2b"]},
+  {"id":"BX-3 a sweep names nothing","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"if (!closed && s.found.length && onUnwatched) onUnwatched(","to":"if (false && onUnwatched) onUnwatched(","fails":["BW1-2","BW2-1","BW2-2"]},
+  {"id":"BX-4 the sweeps never run on their own","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"sweepTimer = setInterval(sweepSoon, sweepMs);","to":"sweepTimer = setInterval(() => {}, sweepMs);","fails":["BW1-2b","BW2-1","BW2-2"]},
+  {"id":"BX-5 a folder a rescan finds is not walked","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"        if (attach(abs)) {\n          for (const f of walk(abs)) onPath(f);\n          settleLater(abs, 1);\n        }","to":"        attach(abs);","fails":["BW1-5"]},
+  {"id":"BX-6 the intake's Sentinel does not sweep","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"      sweepMs: folderOnly ? 0 : sweepMs, // BW1","to":"      sweepMs: 0, // BW1","fails":["BW2-1"]},
+  {"id":"BX-7 the intake's gap says the folders were held","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"the watch did not hold (${list}): a sweep found","to":"the watch held (${list}): a sweep found","fails":["BW2-1"]},
+  {"id":"BX-8 watch-fs does not sweep by default","file":"src/capture/fs-sentinel/index.js","test":"test/watch-blind.js","from":"opts.sweepMs : SWEEP_MS;","to":"opts.sweepMs : 0;","fails":["BW2-3"]},
+  {"id":"BX-9 the intake's Sentinel does not sweep by default","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"onBlind = null, settleMs, sweepMs = SWEEP_MS })","to":"onBlind = null, settleMs, sweepMs = 0 })","fails":["BW2-3"]},
+  {"id":"BX-10 a timed sweep runs in one slice, holding the process","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"        sweepSome(s, sweepSlice);","to":"        sweepSome(s, Infinity);","fails":["BW1-6"]},
+  {"id":"GX-8 an old row that held nothing marks a later session down again","file":"src/opon/watch/proof.js","test":"test/watch-proof.js","from":"!pt.holds && meets(s, i)","to":"!pt.holds","fails":["S1b"]},
 );
 
 // 1.2.2 step 1.9 (#38, from Christian Lamas's report of a real Antigravity session on Windows 11): the bracket-aware

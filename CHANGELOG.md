@@ -89,7 +89,7 @@ while it ran is never read as a pass, and a call still waiting when its turn end
 A patch release: the intake's Sentinel has a watch budget, and never takes on a folder too broad to watch; a hook
 payload that never reaches the intake is named, never lost in silence. A resumed session is recorded as its own again;
 a sender the intake cannot name is unverified, no longer a forgery; and a line any process can send no longer stops
-the intake or ends a session on its own.
+the intake or ends a session on its own. Both Sentinels now find a folder their watch missed, watch it and name it.
 
 This release was run on macOS only, apart from its test suite, which CI runs on Linux and Windows too. Each line below
 that names a system says what was run there.
@@ -130,7 +130,7 @@ that names a system says what was run there.
 - **`orunmila intake stop` reads the intake's answer, and sends a signal only with `--force`** (D12). A refusal, or no
   answer within 2 s, ends with exit 1 and nothing more sent. Before, it sent SIGTERM itself when the intake did not
   stop in time. `--force` sends SIGTERM, which the record names as a stop by a signal; under the launch agent, launchd
-  then starts the intake again, as after any stop by a signal.
+  then starts the intake again (read from its settings, not run), as after any stop by a signal.
 - **A resumed session is recorded as its own again** (D12). A resumed session (`claude --resume`) posts from a new
   process, and Orunmila pins a session to the process that first posted for it. Before, every one of its payloads was
   recorded as tampered (R17, a Violation). Now, when the pinned process is gone (not running, or running another
@@ -200,7 +200,7 @@ that names a system says what was run there.
   - Codex's `allow_managed_hooks_only = true` in its requirements file (`/etc/codex/requirements.toml` on macOS and
     Linux, `%ProgramData%\OpenAI\Codex\requirements.toml` on Windows): Codex then ignores user, project and session
     hooks. The paths are from Codex's source; Codex was not run. Not read: the Windows registry value that can name
-    another file, and macOS's managed preferences.
+    another file, macOS's managed preferences, and a cloud bundle.
   - For Claude Code, macOS's managed preferences, Windows' registry policy and `--settings` are not read, so a switch
     set there is not named.
 - **Claude Code's `allowedHttpHookUrls` is read** (step 1.7). Where it is set and no pattern matches the intake's URL,
@@ -222,12 +222,23 @@ that names a system says what was run there.
 2. Restart the intake: `orunmila intake stop`, then `orunmila intake start`. A 1.2.0 `orunmila intake stop` (an older
    copy a script still runs) sends no token: a 1.2.1 intake refuses its stop, and that command then sends SIGTERM, which
    the record names as a stop by a signal (on macOS the launch agent then starts the intake again; on Linux nothing
-   does, so start it, and `orunmila intake keep` keeps it running).
+   does, so start it, and `orunmila intake keep` keeps it running; both read from the code, not run).
 3. A script that stopped the intake with its own line on the socket must send the token in
    `~/.orunmila/intake/stop.token` (`{"op":"stop","token":"..."}`), or call `orunmila intake stop`.
 
 ### Fixed
 
+- **Both Sentinels watch a folder made before its parent's new watch was live** (BW1). On 16 December a `git worktree
+  add` inside a watched folder ran faster than the new watches went live (on macOS a change made at once is lost, not
+  late). The Sentinel walked the new folder once, part way through, and the 25 folders git made after that walk were
+  never watched. Edits there had no Sentinel row for hours, while the watch rows said the watch held, so the proof read
+  that time as watched. Now a folder that appears is walked again a second later, and again while each walk finds
+  more. Every 60 s a sweep watches any folder under the root the watch does not hold, records its files as they are,
+  and names it with the window in which a change there was not seen live; it checks 500 folders at a time, so a hook
+  is still answered meanwhile. The intake's Sentinel names it in a gap in
+  the session's log; the standalone Sentinel (`watch-fs`) in its own log only, since the event log has no row for it
+  yet. A folder a rescan finds (where the system names no file) is now walked too. (Run on macOS; the test makes the
+  loss on every OS; not run on Linux or Windows.)
 - **A file over the diff size limit is read in chunks and never held whole** (WB4), by the intake's Sentinel and by
   the intake when it takes a hook's mark. Its fingerprint is the same as before, and its mark still says `too_large`.
   The Stain Map's own hooks still read a file whole to diff it, as before. The standalone Sentinel (`orunmila watch`,
@@ -248,10 +259,13 @@ that names a system says what was run there.
 - **On Windows, a stop of the intake by Ctrl+Break is in the record** (D12). The intake handles SIGBREAK there, and its
   mark named a signal the record format did not allow, so the mark went to the session's quarantine log instead. The
   format now takes `SIGBREAK`. (Checked against the 1.2.0 format on macOS; not run on Windows.)
-- **`orunmila trail --json --marks` says what the odù says of a Glove write the Sentinel did not record.** Where the
-  session's watch rows say the watch held no folder, or a gap covers the write, the Sentinel reads `down`; in a folder
-  skipped by design (unless a row shows it followed then), `out_of_scope`. Before, both read `saw_nothing`, as if the
-  Sentinel had watched there and seen nothing.
+- **`orunmila trail --json --marks` says what the odù says of a Glove write the Sentinel did not record,** in most
+  cases. Where the session's watch rows say the watch held no folder, or a gap with a start and an end covers the write,
+  the Sentinel reads `down`; in a folder skipped by design (unless a row shows it followed then), `out_of_scope`.
+  Before, both read `saw_nothing`, as if the Sentinel had watched there and seen nothing. Two cases still differ (not
+  fixed): a gap at one instant (a flood or text-budget gap) between a call's start and its write, and watch rows that
+  name the project folder in another case on a file system that ignores case. There `trail --json --marks` reads
+  `saw_nothing` where the odù reads `down`.
 - **Replay reads the Sentinel as down where its watch rows say the watch held nothing** (`watchers: 0`, as the schema
   defines it). Before, an agent's edit there read as one the Sentinel saw nothing of, with an
   `unconfirmed_by_filesystem` conflict.

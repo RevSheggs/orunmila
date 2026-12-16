@@ -32,7 +32,7 @@ it("GS121-1: a stop by a signal is named as one without this run's token, which 
   assert.ok(signal.includes('not by a stop with its token') && signal.includes('orunmila intake stop --force'), signal);
   assert.ok(!signal.includes('no one asked'), signal);
   const socket = priorEnd({ lastStop: { socket: true, at, held: 1 } });
-  assert.ok(socket.includes("with this run's stop token"), socket);
+  assert.ok(socket.includes("with the run's stop token"), socket);
   for (const rel of ['src/babalawo/report/index.js', 'src/verify/session.js', 'src/opon/intake/prior-end.js']) assert.ok(!read(rel).includes('which no one asked for'), rel);
   assert.ok(read('src/babalawo/report/index.js').includes('orunmila intake stop --force\\` sends SIGTERM'), 'the report names --force'); // a template: its backticks escaped
   assert.ok(read('src/opon/intake/router.js').includes("more stop requests without this run's token"), 'a wrong token is counted too');
@@ -107,6 +107,40 @@ it("GS121-6: 1.2.1's upgrade steps run install again, and its notes say what the
   for (const w of ['intake/keep/', 'intake/spool/']) assert.ok(start.includes(w), w);
   assert.ok(flat(read('SECURITY.md')).includes('takes the pin'), 'SECURITY: the re-pin');
   assert.ok(flat(read('SKILL.md')).includes('exits 1'), 'SKILL.md: status');
+});
+
+// The 1.2.1 final review (Fable, 2026-12-16): the words a fix left behind (S2 the help, S3 the spec, S4 the flood gap),
+// one it made false (S7: a stop over the socket before 1.2.1 carried no token), lists that read as whole (S6, S8), a
+// Fixed line wider than the code (S5), and N2, N4, N7.
+it("GS121-7: the help, the spec and the Sentinel's flood gap say what 1.2.1 does; the notes say no more than was done", () => {
+  const home = tmpHome();
+  try {
+    const env = { ORUNMILA_HOME: home, ORUNMILA_UPDATES: '0' };
+    const help = flat(run('bin/orunmila.js', { args: ['--help'], env, cwd: home }).stdout);
+    assert.ok(!help.includes('no one asked for'), 'S2: the help');
+    assert.ok(help.includes("then SIGTERM, which the record names as a stop by a signal, not one with this run's token"), 'S2: --force');
+    const status = flat(run('bin/orunmila.js', { args: ['status', '--help'], env, cwd: home }).stdout);
+    assert.ok(status.includes('a hook on an event this Claude Code version does not have, or the recorder on events it cannot record'), 'S6: ' + status);
+  } finally {
+    rmrf(home);
+  }
+  const bin = flat(read('bin/orunmila.js'));
+  assert.ok(!bin.includes('no one asked for') && !bin.includes('Nothing sends to it yet'), 'S2: the comments');
+  for (const rel of ['spec/mark.schema.json', 'spec/FIELDS.md']) assert.ok(!read(rel).includes('no one asked for'), 'S3: ' + rel);
+  assert.ok(read('spec/mark.schema.json').includes("from 1.2.1 with the run's stop token"), 'S3: asked');
+  assert.ok(read('src/opon/intake/sentinel.js').includes("the closeout's rescan reads the folder again only when the live path is on"), 'S4');
+  const { priorEnd } = require('../src/opon/intake/prior-end');
+  const socket = priorEnd({ lastStop: { socket: true, at: '2026-12-16T00:00:00.000Z', held: 1 } });
+  assert.ok(socket.includes("from 1.2.1 with the run's stop token") && socket.includes('before 1.2.1 with no token'), 'S7: ' + socket);
+  assert.ok(read('src/babalawo/report/index.js').includes('before 1.2.1 with no token'), 'S7: the report');
+  const s = flat(changelogSection('1.2.1'));
+  assert.ok(s.includes("macOS's managed preferences, and a cloud bundle"), 'S8');
+  assert.ok(s.includes('a gap with a start and an end covers the write') && s.includes('Two cases still differ (not fixed)'), 'S5');
+  assert.ok(s.includes('both read from the code, not run') && s.includes('launchd then starts the intake again (read from its settings, not run)'), 'N2');
+  const { PROVEN_ROUTE } = require('../src/render/html');
+  assert.ok(PROVEN_ROUTE.includes('the temporary folder itself'), 'N4: ' + PROVEN_ROUTE);
+  assert.ok(!read('src/render/trailer.js').includes('What proves anything is'), 'N7');
+  assert.ok(flat(read('SKILL.md')).includes('a hook on an event this Claude Code version does not have, or the recorder on events it cannot record'), 'S6: SKILL.md');
 });
 
 runAll('grid-sweep-121');

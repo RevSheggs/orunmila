@@ -167,7 +167,7 @@ it('TE2: the judge reads a stop no one asked for as R26, Look at this, and the r
     const f = rep.findings.find((x) => x.rule === 'R26' && x.odu_id === stopped.odu_id);
     assert.ok(f && f.sentence.includes("stopped by SIGHUP, not by a stop with this run's token"), JSON.stringify(rep.findings)); // 1.2.1 sweep
     const g = rep.findings.find((x) => x.rule === 'R26' && x.odu_id === socket.odu_id);
-    assert.ok(g && g.sentence.includes("Orunmila's intake was stopped over its socket while this session was held: that is what `orunmila intake stop` sends, with this run's stop token, which anything else running as you can read, the agent included; Orunmila does not know who asked"), JSON.stringify(rep.findings));
+    assert.ok(g && g.sentence.includes("Orunmila's intake was stopped over its socket while this session was held: that is what `orunmila intake stop` sends (from 1.2.1 with the run's stop token, which anything else running as you can read, the agent included; before 1.2.1 with no token); Orunmila does not know who asked"), JSON.stringify(rep.findings));
   } finally {
     rmrf(base);
   }

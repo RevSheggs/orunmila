@@ -38,7 +38,7 @@ const path = require('path');
 const { append, TYPES } = require('../../store/eventlog');
 const { unifiedDiff } = require('../../reconcile/difftool');
 const { redactString } = require('../../store/secrets');
-const { createWalker } = require('./walker');
+const { createWalker, SWEEP_MS } = require('./walker');
 const { createStore } = require('./hasher');
 const { effectiveIgnore, isIgnored } = require('./ignore');
 
@@ -122,12 +122,24 @@ function startSentinel(opts = {}) {
     );
   }
 
+  // BW1 (the blind Sentinel of 2026-12-16; test/watch-blind.js): a folder that appeared is walked again once its watch
+  // has had time to go live (opts.settleMs, the walker's 1000 ms unless given), and every opts.sweepMs (SWEEP_MS, 60 s,
+  // unless given; 0 turns it off) a sweep watches any folder under root the watch does not hold, records its files as
+  // they are, and says so here. The event log has no row for that window yet (a format change: O's word).
+  const sweepMs = Number.isInteger(opts.sweepMs) && opts.sweepMs >= 0 ? opts.sweepMs : SWEEP_MS;
   const walker = createWalker({
     root,
     isIgnored: (rel) => isIgnored(rel, ignoreList),
     onPath,
     onError,
     onWatcherCount: opts.onWatcherCount,
+    settleMs: opts.settleMs,
+    sweepMs,
+    onUnwatched: (rels, { since, at }) => {
+      const n = rels.length;
+      const list = n > 10 ? `${rels.slice(0, 10).join(', ')} and ${n - 10} more` : rels.join(', ');
+      log(`[fs-sentinel] ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold, found by a sweep at ${new Date(at).toISOString()}: ${list}; a change there after ${new Date(since).toISOString()} was not seen live; watching ${n === 1 ? 'it' : 'them'} now, ${n === 1 ? 'its' : 'their'} files recorded as they are`);
+    },
   });
 
   // Initial walk seeds baselines so pre-existing files don't all emit a write,
@@ -190,7 +202,7 @@ function startSentinel(opts = {}) {
     walker.close();
   }
 
-  return { stop, walker, store, ignoreList, root };
+  return { stop, walker, store, ignoreList, root, sweepMs };
 }
 
 // CLI entry: `node src/capture/fs-sentinel/index.js [root]`

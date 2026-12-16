@@ -17,6 +17,8 @@
  *              file mark, its path normalised against the project as the intake does (inside: relative, `/`; outside:
  *              absolute, outside: true); each command as an `exited` command mark (W2's named write targets)
  *     time     each event's `ts` (the wall clock both processes stamp), in ns
+ *     span     S1b: the session's first and last event's time, so a watch row from another time (the log's rows are
+ *              from any time) never marks this session down for part of it
  *   readEvents(home)  the event log in <home>, parsed, a line that is not JSON left out; [] when there is none. Kept
  *                     while the file's size and time are unchanged, so the dashboard reads it once for all its cards.
  */
@@ -124,7 +126,10 @@ function watchFromEvents(events, sessionId) {
       marks.push({ source: 'hook', target: { kind: 'command', text: e.command }, says: 'exited', mono_ns, observed_at: e.ts, detail: {} });
     }
   }
-  return watchProof({ header: { project_root: root, config: { exclusions: exclusions || [] } }, marks }, { route: 'watch' });
+  // S1b: the session's first and last event, so a row from another time does not decide it (proof.js).
+  const times = mine.map((e) => monoOf(e.ts)).filter((x) => x !== null).map((x) => BigInt(x));
+  const span = times.length ? { from: times.reduce((a, b) => (b < a ? b : a)), to: times.reduce((a, b) => (b > a ? b : a)) } : null;
+  return watchProof({ header: { project_root: root, config: { exclusions: exclusions || [] } }, marks }, { route: 'watch', span });
 }
 
 module.exports = { watchFromEvents, readEvents };

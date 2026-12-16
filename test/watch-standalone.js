@@ -373,7 +373,7 @@ it("W-D4: a session whose intake log is there but does not verify is never read 
 
 it('W-D7: the route to a proven session names orunmila watch first, then the intake', () => {
   const { renderSessionHtml, PROVEN_ROUTE } = require('../src/render/html');
-  assert.strictEqual(PROVEN_ROUTE, 'For a proven session, keep orunmila watch running in the project folder while the agent works, or record it through the intake (orunmila install --intake, then orunmila intake start) with the agent started in a project folder: the intake does not watch your home folder, the root, the temporary folder or a system folder.');
+  assert.strictEqual(PROVEN_ROUTE, 'For a proven session, keep orunmila watch running in the project folder while the agent works, or record it through the intake (orunmila install --intake, then orunmila intake start) with the agent started in a project folder: the intake does not watch your home folder or one above it, the root, the temporary folder itself or a system folder.');
   const html = renderSessionHtml('ses_x', [], null, { witnesses: null, judge: null, watch: null });
   assert.ok(html.includes('keep <code>orunmila watch</code> running in the project folder'), html.slice(html.indexOf('Watcher:'), html.indexOf('Watcher:') + 400));
 });

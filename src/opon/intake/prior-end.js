@@ -44,7 +44,7 @@ function priorEnd({ lastStop = null, run = null, bootNow, toleranceMs = TOLERANC
   if (lastStop && typeof lastStop.crash === 'string') return `the intake crashed (${lastStop.crash}) at ${lastStop.at}; no stop was asked for`;
   if (lastStop && lastStop.socket === true) {
     const n = Number.isInteger(lastStop.held) ? lastStop.held : null;
-    return `the intake was stopped over its socket at ${lastStop.at}${n === null ? '' : `, while it held ${n} ${n === 1 ? 'session' : 'sessions'}`}: that is what \`orunmila intake stop\` sends, with this run's stop token, which anything else running as you can read, the agent included; Orunmila does not know who asked`;
+    return `the intake was stopped over its socket at ${lastStop.at}${n === null ? '' : `, while it held ${n} ${n === 1 ? 'session' : 'sessions'}`}: that is what \`orunmila intake stop\` sends (from 1.2.1 with the run's stop token, which anything else running as you can read, the agent included; before 1.2.1 with no token); Orunmila does not know who asked`;
   }
   if (!run || !Number.isInteger(run.pid)) return null;
   const was = `it ran as pid ${run.pid} from ${run.started_at}`;

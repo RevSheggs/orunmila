@@ -10,8 +10,8 @@
  *   Orunmila-Verdict: <the session verdict> (<judge> <version>) | open (not closed out yet) | not judged (no verdict log)
  *   Orunmila-Seal: <the raw log's last hash at the closeout, from footer.json> | (only when the session closed out)
  *
- * A convenience, never evidence: anyone, the agent included, can write or strip a trailer. What proves anything is the
- * session's logs and `orunmila verify` over them; the seal names which record to verify. It is outside the evidence
+ * A convenience, never evidence: anyone, the agent included, can write or strip a trailer. The evidence is the session's
+ * logs, which `orunmila verify` checks; the seal names which record to verify. It is outside the evidence
  * path (brief line 495): it writes nothing of Orunmila's, only the commit message a person asked it to.
  *
  * R3d-1 (F1): `watch` is the session's watch proof (src/opon/watch/proof.js), the same rule the report applies: a judge's

@@ -191,6 +191,20 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 
   Thank you, Christian.
 
+- **A folder the Sentinel followed** (step 2.2, read in the record's odù; the intake's route):
+  - **A change it saw after the follow began is no longer credited as the agent's earlier write's witness.** The follow
+    starts after the agent's write to a folder, and its first look takes the file as the write left it, so a later
+    change of the same file that joined the write's group was counted as the Sentinel seeing the write. Where the rows
+    say the follow began after the write, the Sentinel is now out of scope for it, so the share both witnesses saw can
+    read slightly lower there, never higher. A folder no row names reads as before.
+  - **A followed folder past the watch budget** (its rows say the watch held no folder) reads the Sentinel down there,
+    as the project folder already did; it read "saw nothing".
+  - **A followed folder under a folder named like a skipped one** (`build`, `out`, `dist` and the others) was read as
+    skipped whole, because the skip list was matched on the whole path. A path is now judged by its place inside the
+    folder that watched it, with the project's list.
+
+  A record's sealed odù are not changed; `orunmila replay` of an earlier record with such a folder gives the new reading.
+
 ## [1.2.1] — 2026-12-16
 
 A patch release: the intake's Sentinel has a watch budget, and never takes on a folder too broad to watch; a hook

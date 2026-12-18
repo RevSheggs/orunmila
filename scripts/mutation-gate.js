@@ -1319,7 +1319,7 @@ const MUTANTS = [
     from: "      if (g.target && g.target.outside && !inWatchedExtra(g.target.path, g.first)) return { status: 'out_of_scope', scope: 'outside_root' };\n", to: "",
     fails: ['test 67 (group half)'] },
   { id: "G1-3 the header's exclusions are not read", file: 'src/opon/settle/engine.js', test: 'test/group.js',
-    from: "if (g.target && isIgnored(g.target.path, exclusions) && ", to: "if (false && ",
+    from: "if (g.target && isIgnored(asWatched, exclusions) && ", to: "if (false && ",
     fails: ["a Glove write to a path the Sentinel does not watch"] },
   { id: 'G1-4 a read: the Sentinel saw nothing', file: 'src/opon/settle/engine.js', test: 'test/group.js',
     from: "      if (!disk) return { status: 'out_of_scope', scope: 'not_a_disk_event' };\n", to: "",
@@ -10401,6 +10401,12 @@ MUTANTS.push(
   {"id":"WI-43 the glossary's judge entry does not give where the agent worked as a cause of Unproven","file":"src/render/trail-visual.js","test":"test/worked-in.js","from":"Sentinel watching, when the agent worked in a folder no watch covered, or when the judge had no record of the session to judge. Its findings","to":"Sentinel watching, or when the judge had no record of the session to judge. Its findings","fails":["WI26:"]},
   {"id":"WI-44 the glossary's Unproven entry does not give where the agent worked as a cause","file":"src/render/trail-visual.js","test":"test/worked-in.js","from":"or the agent ran commands or wrote files in a folder no watch covered then (Worked here, unwatched), ","to":"","fails":["WI26:"]},
   {"id":"WI-45 the glossary's Followed entry does not say a followed folder covers only itself","file":"src/render/trail-visual.js","test":"test/worked-in.js","from":" Where the agent worked, a followed folder outside the project counts as watched only for itself, not for the folders inside it.","to":"","fails":["WI26:"]},
+  {"id":"WT-1 F9 reverted: a Sentinel mark in a folder followed only after the write is its witness again","file":"src/opon/settle/engine.js","test":"test/worktree-stain.js","from":"if (abs !== null && !extra && followedOnlyLater(abs, g.first)) return { status: 'out_of_scope',","to":"if (false) return { status: 'out_of_scope',","fails":["WT1","WT3"]},
+  {"id":"WT-2 F9 judged at the group's last moment, not its first","file":"src/opon/settle/engine.js","test":"test/worktree-stain.js","from":"!extra && followedOnlyLater(abs, g.first)","to":"!extra && followedOnlyLater(abs, g.last)","fails":["WT1"]},
+  {"id":"WT-3 F9's half for a folder skipped by design inside the project dropped","file":"src/opon/settle/engine.js","test":"test/worktree-stain.js","from":"    return root && isIgnored(g.target.path, exclusions) ? fwd(root).replace(/\\/+$/, '') + '/' + g.target.path : null;\n","to":"    return null;\n","fails":["WT3"]},
+  {"id":"WT-4 F9 applied where no row names the folder (an older record)","file":"src/opon/settle/engine.js","test":"test/worktree-stain.js","from":"!inFollowed(abs, t) && followed.some((f) => f.from > t && covers(f, abs));","to":"!inFollowed(abs, t);","fails":["WT2"]},
+  {"id":"WT-5 a followed root's rows that say its watch held nothing are read for the project only","file":"src/opon/settle/engine.js","test":"test/worktree-stain.js","from":"    if (!own && m.detail.watched_as === 'project') return;\n","to":"    if (!own) return;\n","fails":["WT4"]},
+  {"id":"WT-6 an outside path judged for exclusions on its whole path again","file":"src/opon/settle/engine.js","test":"test/worktree-stain.js","from":"g.target && (g.target.outside ? relInWatch(g.target.path, g.first) : g.target.path);","to":"g.target && g.target.path;","fails":["WT5"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

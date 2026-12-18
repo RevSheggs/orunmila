@@ -356,17 +356,47 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   // that saw nothing.
   const blind = []; // { from, to | null }
   const projectKey = () => (typeof root === 'string' && root ? fk(fwd(root)).replace(/(.)\/+$/, '$1') : null); // at a row's time: `ci` is set below
+  // Step 2.2 (WT4): the same times for each root beyond the project (a followed folder or tree, memory, an extra), from
+  // its own rows: past the budget the router writes `watchers: 0` for every session watching it (router.js rowsBlind).
+  const blindRoots = new Map(); // root (as `followed` keys it) -> [{ from, to | null }]
   function rowBlind(m, r) {
-    if (projectKey() === null || r !== projectKey() || !Number.isInteger(m.detail.watchers)) return;
+    if (!Number.isInteger(m.detail.watchers)) return;
+    const own = projectKey() !== null && r === projectKey();
+    if (!own && m.detail.watched_as === 'project') return;
+    if (!own && !blindRoots.has(r)) blindRoots.set(r, []);
+    const list = own ? blind : blindRoots.get(r);
     const at = BigInt(m.mono_ns);
-    const open = blind.find((b) => b.to === null);
+    const open = list.find((b) => b.to === null);
     if (m.detail.watchers === 0 && m.says !== 'exited') {
-      if (!open) blind.push({ from: at, to: null });
+      if (!open) list.push({ from: at, to: null });
     } else if (open) open.to = at;
   }
   const inBlind = (g) => blind.some((b) => b.from <= g.last && (b.to === null || b.to >= g.first));
-  const inFollowed = (abs, t) => followed.some((f) => f.from <= t && (f.to === null || t <= f.to) && (f.folder ? path.posix.dirname(fk(abs)) === f.root : fk(abs) === f.root || fk(abs).startsWith(f.root + '/')));
+  const covers = (f, abs) => (f.folder ? path.posix.dirname(fk(abs)) === f.root : fk(abs) === f.root || fk(abs).startsWith(f.root + '/'));
+  const inFollowed = (abs, t) => followed.some((f) => f.from <= t && (f.to === null || t <= f.to) && covers(f, abs));
   const inWatchedExtra = (p, t = null) => typeof p === 'string' && (watchExtra.some((x) => p === x || p.startsWith(x.endsWith('/') ? x : x + '/')) || (t !== null && inFollowed(p, t)));
+  // F9 (step 2.2; the research TODO's F9): the rows name a folder followed only from after `t`. The follow starts at the
+  // agent's write (PostToolUse) and its first walk takes the file as that write left it, so a Sentinel mark there in a
+  // group that began at `t` is a later change's, never that write's witness. A folder no row names reads as before.
+  const followedOnlyLater = (abs, t) => !inFollowed(abs, t) && followed.some((f) => f.from > t && covers(f, abs));
+  const inBlindFollowed = (abs, g) => followed.some((f) => covers(f, abs) && (blindRoots.get(f.root) || []).some((b) => b.from <= g.last && (b.to === null || b.to >= g.first)));
+  /** The absolute path a follow covers for g's target: its own when outside; inside the project, when skipped by design. */
+  function followedAbs(g) {
+    if (!g.target || typeof g.target.path !== 'string') return null;
+    if (g.target.outside) return g.target.path;
+    return root && isIgnored(g.target.path, exclusions) ? fwd(root).replace(/\/+$/, '') + '/' + g.target.path : null;
+  }
+  /**
+   * WT5 (step 2.2): an outside path as the Sentinel that watched it reads it, relative to that folder (the innermost
+   * followed root covering it at `t`, else a header extra), so a tree under a folder named like a skipped one (build) is
+   * not skipped whole. The engine reads no disk: the header's list stands in for the tree's own `.orunmila/ignore`.
+   */
+  function relInWatch(p, t) {
+    const f = followed.filter((x) => x.from <= t && (x.to === null || t <= x.to) && covers(x, p)).sort((a, b) => b.root.length - a.root.length)[0];
+    const extra = watchExtra.map((x) => x.replace(/(.)\/+$/, '$1')).filter((x) => p === x || p.startsWith(x + '/')).sort((a, b) => b.length - a.length)[0];
+    const at = f ? f.root : extra;
+    return typeof at === 'string' ? p.slice(at.length + 1) : p;
+  }
   const due = []; // L1b: the paths of settled file changes due a fingerprint, in the order they settled
   let sweepKey = null; // K2: the key of the closeout sweep's own group, once it has begun
   const awaiting = []; // K7 (LD216): phantom file claims waiting for the closeout's rescan, each { make, path }
@@ -429,14 +459,24 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
 
   function witness(g, name) {
     const mine = g.sources.map((s, i) => (name === 'glove' ? GLOVE.has(s) : s === name) ? i : -1).filter((i) => i >= 0);
-    if (mine.length) return { status: 'saw', mark_seqs: mine.map((i) => g.seqs[i]), says: mine.map((i) => g.says[i]), slots: mine.map((i) => g.slots[i]) };
+    if (mine.length) {
+      // F9 (step 2.2): a Sentinel mark in a folder followed only after this group began is no witness of it.
+      const abs = name === 'sentinel' ? followedAbs(g) : null;
+      const extra = abs !== null && g.target.outside && watchExtra.some((x) => abs === x || abs.startsWith(x.endsWith('/') ? x : x + '/'));
+      if (abs !== null && !extra && followedOnlyLater(abs, g.first)) return { status: 'out_of_scope', scope: g.target.outside ? 'outside_root' : 'excluded' };
+      return { status: 'saw', mark_seqs: mine.map((i) => g.seqs[i]), says: mine.map((i) => g.says[i]), slots: mine.map((i) => g.slots[i]) };
+    }
     const disk = ((g.key.startsWith('file:') || g.key.startsWith('dirchange:')) && g.says.some((v) => DISK.has(v))) || Boolean(g.missed);
     if (name === 'sentinel') {
       if (!disk) return { status: 'out_of_scope', scope: 'not_a_disk_event' };
       if (g.target && g.target.outside && !inWatchedExtra(g.target.path, g.first)) return { status: 'out_of_scope', scope: 'outside_root' };
-      // W2: a folder skipped by design that the rows say was followed, at this group's time, is watched.
-      if (g.target && isIgnored(g.target.path, exclusions) && !(root && !g.target.outside && inFollowed(fwd(root).replace(/\/+$/, '') + '/' + g.target.path, g.first))) return { status: 'out_of_scope', scope: 'excluded' };
+      // W2: a folder skipped by design that the rows say was followed, at this group's time, is watched. WT5: an outside
+      // path is judged by its place in the folder that watched it.
+      const asWatched = g.target && (g.target.outside ? relInWatch(g.target.path, g.first) : g.target.path);
+      if (g.target && isIgnored(asWatched, exclusions) && !(root && !g.target.outside && inFollowed(fwd(root).replace(/\/+$/, '') + '/' + g.target.path, g.first))) return { status: 'out_of_scope', scope: 'excluded' };
       if (!(g.target && g.target.outside) && inBlind(g)) return { status: 'down' }; // WB1: the rows say the watch held nothing
+      const abs = followedAbs(g);
+      if (abs !== null && inBlindFollowed(abs, g)) return { status: 'down' }; // WT4: the rows say a followed root's watch held nothing
     }
     if (gaps.some((x) => (x.who === 'both' || x.who === name) && x.from <= g.last && x.to >= g.first)) return { status: 'down' };
     return { status: 'saw_nothing' };

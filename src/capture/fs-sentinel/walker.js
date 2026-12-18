@@ -518,7 +518,10 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     return watchers.size;
   }
 
-  return { start, walk, attach, close, watcherCount, sweep, sweepSoon, unwatchable, nameOwed };
+  /** WT28, NL2: every watch closed and forgotten (root's folder was replaced), so the next sweep watches it all anew. */
+  const forget = () => detachTree(root);
+
+  return { start, walk, attach, close, watcherCount, sweep, sweepSoon, unwatchable, nameOwed, forget };
 }
 
 module.exports = { createWalker, SETTLE_MS, SETTLE_ROUNDS, SWEEP_MS, SWEEP_SLICE };

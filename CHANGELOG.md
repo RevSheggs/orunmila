@@ -11,7 +11,9 @@ change in what one means is named in this file first, in its release's upgrading
 
 A minor release, 1.3.0: Orunmila checks where the agent worked, not only the project folder. A session where the agent
 ran commands or wrote files in a folder no watch covered no longer reads Clean, and the Sentinel's reading of the
-folders it follows outside the project is corrected. It holds 1.2.2's changes too, given after its own.
+folders it follows outside the project is corrected. The intake also watches three places an agent could act unseen,
+each on by default: the git worktrees it makes or enters, a folder its command runs in that no watch covers, and git's
+own record of how refs moved. It holds 1.2.2's changes too, given after its own.
 
 ### Upgrading from 1.2.2
 
@@ -31,6 +33,24 @@ folders it follows outside the project is corrected. It holds 1.2.2's changes to
 - **`orunmila judge` gives the session's verdict by the report's rule.** Where the watch lowers the judge's clean, its
   line says "the judge's verdict: clean (…); the session reads unproven: …", with why; it said "the session's
   verdict: clean" whatever the watch showed.
+- **The intake watches three more places, each on by default** (each turned off as "What to do" says):
+  - **A git worktree** a command of the session makes or enters, or a file tool writes into, is followed by the
+    Sentinel and watched whole, with its own watch rows (`watched_as: worktree`). When it is removed, each file the
+    watch held there is recorded as deleted, and its exited row says "the worktree was removed".
+  - **A command's folder no watch covers** is listed when the command starts and again when it ends. Each file it made,
+    changed or removed is recorded as a `fingerprinted` mark of Orunmila's own, its `cause_hint` the command's call id,
+    and watch rows (`watched_as: command`) cover the folder for the command's length, so the watch proof counts it as
+    seen. A folder too broad to list (the home folder, the file system's root, Orunmila's record folder and the like),
+    or one holding more than 20,000 files and folders, is named in one gap a session and not listed.
+  - **Git's reflogs**, the files where git keeps how each ref moved, are read at each command's end and each watch
+    beat, with no git program started. Each move of a ref during the session (a commit, a reset, a checkout, a push)
+    is a `git` mark naming the ref, with `reflog`: the commit before and after, and git's own words, redacted and cut
+    to 200 characters. Git's name and email are never kept. A commit then a reset leaves HEAD where it was; the
+    reflog shows both moves. A branch deleted, or a reflog rewritten, is named in a gap.
+- **A watched folder removed whole has each file it held recorded as deleted.** macOS reports nothing under a watched
+  folder that is itself removed. The intake's Sentinel checks each folder it watches at each command's end and each
+  watch beat, and `orunmila watch` checks its folder each second; one gap (in `orunmila watch`, one line) says the
+  folder was removed, and a folder made again in its place is watched again.
 
 **What to do**
 
@@ -42,7 +62,14 @@ folders it follows outside the project is corrected. It holds 1.2.2's changes to
   output says so.
 - A script that reads `orunmila judge`'s line for "the session's verdict:" finds, where the session reads unproven,
   "the judge's verdict:", then the session's.
-- Nothing else. A 1.2.2 record reads under 1.3.0, and 1.3.0 adds no field or value to any record.
+- To turn one of the three off: `orunmila install --without-follow-worktrees`, `--without-command-stain` or
+  `--without-ref-stain` (each `--with-` form turns it on again), or `ORUNMILA_FOLLOW_WORKTREES=0`,
+  `ORUNMILA_COMMAND_STAIN=0` or `ORUNMILA_REF_STAIN=0` where the intake starts; the variable wins where it is set, and
+  the launch agent copies each. Each takes effect at the intake's next start, whose printout names each one's state.
+- A script that reads session records meets the watch rows' `watched_as` values `worktree` and `command`; Orunmila's own
+  `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
+  made and `link` for a link; and `detail.reflog` on `git` marks. docs/SCHEMA.md gives each.
+- Nothing else. A 1.2.2 record reads under 1.3.0; the values and the field above are 1.3.0's only additions to a record.
 
 ### Added
 

@@ -469,6 +469,19 @@ function wtWrite(t, sid, file, text) {
   t.router.payload({ ...b, hook_event_name: 'PostToolUse', tool_response: {} }, { channel: 'command' });
 }
 const quoted = (p) => `"${p}"`;
+/**
+ * A file rewritten in place: git on Windows marks a worktree's .git file hidden, and Windows refuses a write that
+ * replaces a hidden file (EPERM; CI run 50305187945, WT16), so it is opened as it is and cut to the new text.
+ */
+function rewrite(file, text) {
+  const fd = fs.openSync(file, 'r+');
+  try {
+    fs.ftruncateSync(fd, 0);
+    fs.writeSync(fd, text, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 
 it('WT10 (made by the command): a worktree a command of the session makes is followed from its end, whole, with its rows; a later change two folders down is a Sentinel mark by its full path', async () => {
   const t = wtSetup();
@@ -681,6 +694,97 @@ it("WT14c (a removal's flood): the Sentinel records each file it held under a re
   }
 });
 
+it("WT28 (O, 18 Dec: \"orunmila shouldnt miss anything\"; a removed root): a watched folder removed whole has each file it held recorded as deleted, once, with one gap; made again, it is watched anew", async () => {
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const root = path.join(base, 'tree');
+    fs.mkdirSync(path.join(root, 'a'), { recursive: true });
+    for (const n of ['x', 'y']) fs.writeFileSync(path.join(root, 'a', `${n}.js`), n);
+    fs.writeFileSync(path.join(root, 'top.js'), 't');
+    const got = [];
+    const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: Buffer.alloc(32, 3), diffOf: () => 'd', debounceMs: 20, emit: (r, m) => got.push(m) });
+    s.watch(root, 1 << 20, null, { depth: 'tree' });
+    same(s.replaced([root]), [], 'the folder its watch began on: nothing to do');
+    fs.rmSync(root, { recursive: true, force: true }); // macOS reports nothing for this (measured 18 Dec)
+    await sleep(300); // where the system does report the deletions (Linux, Windows), they are recorded first
+    same(s.replaced([root]), [root], 'acted on');
+    const deleted = () => got.filter((m) => m.says === 'deleted').map((m) => m.target.path).sort();
+    same(deleted(), ['a/x.js', 'a/y.js', 'top.js'], 'each file it held, once');
+    const removed = got.filter((m) => m.says === 'gap' && m.detail.lost.startsWith(`changes under ${root}: the folder itself was removed`));
+    same(removed.length, 1, 'one gap says the folder was removed');
+    same(s.replaced([root]), [], 'found once');
+    fs.mkdirSync(path.join(root, 'b'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'b', 'again.js'), 'g');
+    s.replaced([root]); // made again: watched anew, its files compared with what the watch held
+    for (let i = 0; i < 40 && !got.some((m) => m.says === 'created' && m.target.path === 'b/again.js'); i++) await sleep(50);
+    fs.writeFileSync(path.join(root, 'b', 'again.js'), 'g2'); // and a change after it is seen live
+    for (let i = 0; i < 60 && !got.some((m) => m.says === 'modified' && m.target.path === 'b/again.js'); i++) await sleep(50);
+    same(got.filter((m) => m.target && m.target.path === 'b/again.js').map((m) => m.says), ['created', 'modified'], 'made again, then changed: each once');
+    same(deleted(), ['a/x.js', 'a/y.js', 'top.js'], 'nothing recorded twice');
+    same(s.replaced([path.join(base, 'not-watched')]), [], 'a folder not watched: nothing');
+    s.stop();
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('WT28b (a removed root, in the router): a folder outside the project the agent followed, removed by its command, has its files recorded as deleted at that command\'s end; one removed between commands, at the next beat', async () => {
+  const t = wtSetup({ followOutside: true, watchBeatMs: 200 });
+  const out = path.join(t.base, 'out');
+  const out2 = path.join(t.base, 'out2');
+  try {
+    wtPrompt(t, 'ses_wt28b');
+    const held = new Map();
+    for (const d of [out, out2]) {
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, 'held.js'), 'h');
+      wtWrite(t, 'ses_wt28b', path.join(d, 'w.js'), 'w'); // W2: this folder followed from this write, its own files
+      assert.ok(await awaitWatching(d, t.outsideSeen('ses_wt28b')));
+      await sleep(100);
+      held.set(d, fs.readdirSync(d).map((n) => slash(path.join(d, n))).sort()); // what the watch holds: every file there
+    }
+    const deletedOut = (d) => t.marks('ses_wt28b').filter((m) => m.source === 'sentinel' && m.says === 'deleted' && m.target.path.startsWith(slash(d) + '/')).map((m) => m.target.path).sort();
+    wtCommand(t, 'ses_wt28b', `rm -rf ${quoted(out)}`, () => fs.rmSync(out, { recursive: true, force: true }));
+    same(deletedOut(out), held.get(out), "at the command's end");
+    fs.rmSync(out2, { recursive: true, force: true }); // no command of this session
+    for (let i = 0; i < 40 && deletedOut(out2).length < held.get(out2).length; i++) {
+      await sleep(50);
+      t.router.poll();
+    }
+    same(deletedOut(out2), held.get(out2), 'at a beat');
+    await sleep(300);
+    t.router.poll();
+    same(deletedOut(out), held.get(out), 'never twice');
+  } finally {
+    t.done();
+  }
+});
+
+it("WT28c (the walker's forget): every watch it holds is closed and forgotten, and the next sweep watches the folder whole again and lists each file in it", () => {
+  const { createWalker } = require('../src/capture/fs-sentinel/walker');
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const root = path.join(base, 'tree');
+    fs.mkdirSync(path.join(root, 'a', 'b'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'a', 'b', 'f.js'), 'f');
+    const paths = [];
+    const w = createWalker({ root, isIgnored: () => false, onPath: (p) => paths.push(p), sweepMs: 0 });
+    w.start();
+    same(w.watcherCount(), 3, 'tree, a, a/b');
+    w.forget();
+    same(w.watcherCount(), 0, 'forgotten');
+    same(w.sweep(), [root], 'the sweep finds the folder unheld');
+    same(w.watcherCount(), 3, 'watched whole again');
+    same(paths, [path.join(root, 'a', 'b', 'f.js')], 'its file listed');
+    w.close();
+  } finally {
+    rmrf(base);
+  }
+});
+
+
+
 it('WT9b (a refusal, in the router): a worktree a command makes where step 1.1 refuses to watch is named in one gap, never followed, never named twice', () => {
   const t = wtSetup((base) => ({ outsideHome: path.join(base, 'wt') })); // the worktree is the home folder here
   const wt = path.join(t.base, 'wt');
@@ -777,11 +881,11 @@ it('WT16 (no double watch): inside a followed worktree, an agent\'s write starts
     // Its .git file broken, so it is no live worktree (the two-way check): a write follows only its folder (followOutside).
     const gitFile = path.join(wt, '.git');
     const good = fs.readFileSync(gitFile, 'utf8');
-    fs.writeFileSync(gitFile, 'gitdir: /made/up/nowhere\n');
+    rewrite(gitFile, 'gitdir: /made/up/nowhere\n');
     wtWrite(t, 'ses_wt16', path.join(wt, 'sub', 'n.js'), 'n');
     const real = fs.realpathSync.native(wt);
     same(t.started('ses_wt16'), [[t.root, 'project'], [path.join(real, 'sub'), 'followed']]);
-    fs.writeFileSync(gitFile, good); // repaired: a live worktree again
+    rewrite(gitFile, good); // repaired: a live worktree again
     wtCommand(t, 'ses_wt16', `cd ${quoted(wt)} && ls`, null); // entered: the whole tree, and sub/'s own watch ends
     same(t.started('ses_wt16').slice(2), [[real, 'worktree']]);
     const subEnd = t.rows('ses_wt16').filter((m) => m.says === 'exited' && m.detail.root === path.join(real, 'sub'));

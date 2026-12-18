@@ -315,7 +315,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     }
     const folderOnly = depth === 'folder'; // W2: this folder's own files; nothing under it, and no summary
     const ignore = folderOnly ? [] : ignoreFor(root);
-    const w = { users: 1, folderOnly, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() }, raw: 0, bytes: 0, blind: null, textFull: false };
+    const w = { users: 1, folderOnly, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() }, raw: 0, bytes: 0, blind: null, textFull: false, rootId: rootIdOf(root) };
     watched.set(root, w);
     begin(root, w, initial);
   }
@@ -535,8 +535,9 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   }
 
   /**
-   * Step 2.2: root itself was removed (a worktree git removed). macOS reports no change under a watched folder that is
-   * itself removed (measured 18 Dec: a file or a folder removed inside the root is reported, the root removed is not), so
+   * Step 2.2: root itself was removed (a worktree git removed; WT28: any watched root, through replaced() below). macOS
+   * reports no change under a watched folder that is itself removed (measured 18 Dec: a file or a folder removed inside
+   * the root is reported, the root removed is not; `rm -rf` of the root, three files gone, nothing recorded), so
    * what waits is recorded first (SG1), then each file the watch held that is not on disk now is recorded as deleted, as
    * the Sentinel finds it, stamped now; past maxPending of them, the rest are named in one gap (T32's rule). Where the
    * deletions were reported (Linux, Windows), the watch holds them no more, and nothing is recorded twice. How many marks.
@@ -553,11 +554,61 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return take.length;
   }
 
+  /**
+   * WT28: the folder at root now, or null when there is none: its device and inode, and its birth time where the system
+   * keeps one apart from its last change (Linux can give a folder made again the inode of the one removed, as CI run
+   * 50305187945 showed for a file; without statx, a folder's birth time reads as its last change and equals it: BW1d,
+   * C2). `bt` is decided when the watch begins: true, false, or undefined (decide it from this reading).
+   */
+  function rootIdOf(root, bt) {
+    try {
+      const st = fs.statSync(root);
+      if (!st.isDirectory()) return null;
+      const own = bt === undefined ? st.birthtimeMs !== st.ctimeMs : bt;
+      return { key: `${st.dev}:${st.ino}${own ? `:${st.birthtimeMs}` : ''}`, bt: own };
+    } catch {
+      return null;
+    }
+  }
+  const sameRoot = (a, b) => (a === null || b === null ? a === b : a.key === b.key);
+
+  /**
+   * WT28 (O, 18 Dec: "orunmila shouldnt miss anything"): each root in `only` whose folder is no longer the one its watch
+   * holds (removed whole, or removed and made again) is acted on, once: what waits is recorded, then each file the watch
+   * held that is gone is recorded as deleted (gone()), and one gap says the folder was removed, stamped when found; a
+   * folder made again in its place is swept at once (the walker watches it anew, each file in it that differs from what
+   * the watch held is recorded, and the sweep's own gap names the window). The router calls this at each command's end
+   * and each watch beat. Where the system did report the deletions (Linux, Windows), the watch holds those files no more,
+   * and nothing is recorded twice. Returns the roots acted on.
+   */
+  function replaced(only) {
+    const acted = [];
+    for (const root of only) {
+      const w = watched.get(root);
+      if (!w || w.blind) continue;
+      const id = rootIdOf(root, w.rootId ? w.rootId.bt : undefined);
+      if (sameRoot(id, w.rootId)) continue;
+      const was = w.rootId;
+      w.rootId = id;
+      const n = gone(root);
+      if (was !== null) {
+        const at = clock();
+        gap(root, `changes under ${root}: the folder itself was removed${id ? ' and made again' : ''}, which a watch does not report file by file on every system (macOS reports nothing under it); the Sentinel found it at ${at.wall}, recorded each file it held there that is gone as deleted (${n}), stamped then, not when removed, and ${id ? 'watches the folder there now' : 'looks for it again at each command\'s end and each watch beat'}; a file made and removed in between is not seen`, at);
+      }
+      if (id !== null) {
+        w.walker.forget(); // its watches were on the folder removed (Linux ends them; a reused inode would read as held)
+        w.walker.sweep();
+      }
+      acted.push(root);
+    }
+    return acted;
+  }
+
   function stop() {
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, flush, gone, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
+  return { watch, unwatch, roots, flush, gone, replaced, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

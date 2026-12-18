@@ -442,6 +442,8 @@ function createRouter(o) {
   const beatMs = o.watchBeatMs === undefined ? 60000 : o.watchBeatMs;
   const beatNs = BigInt(beatMs) * NS_PER_MS;
   const watchedRoots = (s) => [[s.root, 'project'], ...(s.extras || []).map((x) => [x, 'extra']), ...(s.follows || new Map())];
+  /** WT28: the roots replaced() checks for a session: every one it watches but a worktree, whose removal worktreeBeat acts on. */
+  const replacedRoots = (s) => watchedRoots(s).filter(([, as]) => as !== 'worktree').map(([r]) => r);
   /** W3: a watch row's counts of what changed in the folders skipped by design, and .git's state, when there is any. */
   function summaryOf(root) {
     const s = sentinels.summary(root);
@@ -582,7 +584,9 @@ function createRouter(o) {
   function gitFileId(dir) {
     try {
       const st = fs.lstatSync(path.join(dir, '.git'));
-      return `${st.dev}:${st.ino}`;
+      // CI run 50305187945 (WT26, Linux): git removed and made the worktree again inside one command, and its new .git
+      // file had the old one's inode; its birth time (a file git writes once) tells them apart.
+      return `${st.dev}:${st.ino}:${st.birthtimeMs}`;
     } catch {
       return null;
     }
@@ -676,10 +680,14 @@ function createRouter(o) {
 
   /** Step 2.3 (Fable 9): whether the Sentinel's watch of `root` holds a folder now (not refused, not past its budget). */
   const holding = (root) => Boolean(sentinels) && sentinels.health(root).watchers > 0;
-  /** Step 2.3: the folders of this session a watch covers whole now: the project's, an extra folder's, a tree it follows. */
+  /**
+   * Step 2.3: the folders of this session a watch covers whole now: the project's, an extra folder's, a tree it follows.
+   * Each as realpathSync.native reads it, as the command's folder is read (CS26, CI run 50305187945: on Windows a project
+   * under %TEMP% can be held in its 8.3 short form, and the stain listed the watched project at every command).
+   */
   function stainCoveredRoots(s) {
     if (!s.watched) return [];
-    return [s.root, ...(s.extras || []), ...[...(s.follows || new Map())].filter(([, a]) => a !== 'followed').map(([d]) => d)].filter(holding);
+    return [s.root, ...(s.extras || []), ...[...(s.follows || new Map())].filter(([, a]) => a !== 'followed').map(([d]) => d)].filter(holding).map((d) => realNative(d) || d);
   }
   /** Step 2.3: whether a watch of this session covers all of `dir` (Fable 9: a watch that holds nothing covers nothing). */
   function stainCovered(s, dir) {
@@ -1727,6 +1735,8 @@ function createRouter(o) {
     for (const r of t.rejects) results.push(engine.receive({ session_id: id, adapter_reject: r.reason, payload: p }, from));
     for (const m of stained) results.push(engine.receive(m, {})); // step 2.3
     for (const m of refMoves) results.push(engine.receive(m, {})); // step 2.4
+    // WT28 (O, 18 Dec): a watched folder the command removed whole: each file the watch held there, deleted, after its marks.
+    if (sentinels && s.watched && kind === 'command' && (ev === 'PostToolUse' || ev === 'PostToolUseFailure')) sentinels.replaced(replacedRoots(s));
     if (file && file.diffLost) {
       const gap = {
         schema_version: 1,
@@ -1822,6 +1832,12 @@ function createRouter(o) {
     const ticks = engine.poll();
     const now = BigInt(clock().mono);
     for (const [id, s] of states) if (!s.sweeping && s.watched && s.follows && s.follows.size) worktreeBeat(id, s, now); // step 2.2
+    // WT28: once a watch beat, a watched folder removed whole between commands (a worktree's removal is worktreeBeat's).
+    for (const s of states.values()) {
+      if (!sentinels || s.sweeping || !s.watched || (s.rtBeat !== undefined && now - s.rtBeat < beatNs)) continue;
+      s.rtBeat = now;
+      sentinels.replaced(replacedRoots(s));
+    }
     // Step 2.4: a session whose reflogs are read (Fable 8: refEnd stops that at its end, its release and the intake's stop).
     if (o.refStain === true) for (const [id, s] of states) if (!s.sweeping && s.rsReady) refBeat(id, s, now);
     for (const [id, s] of states) if (!s.sweeping) rowsBeat(id, s, now); // W1: each watch's heartbeat (SN2: never inside a sweep's marks)

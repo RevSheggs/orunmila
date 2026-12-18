@@ -227,7 +227,11 @@ is worked out when the command runs, from the session's events in the event log
   change of folder into it, each read), or, for a folder only named, at its
   `first_at`; `false` when not; `null` when no watch rows were read. A watch
   covers its own folder and every folder in it, except a folder followed
-  outside the project, which covers only itself. A folder the Sentinel skips by
+  outside the project (`watched_as: followed`), which covers only itself. A git
+  worktree the intake follows (`worktree`) is covered whole while its rows run;
+  a command's folder the command stain listed (`command`) is covered whole from
+  the command's start row to its end row, when the listing held at its end. A
+  folder the Sentinel skips by
   design inside a watched folder (`.git`, `node_modules`, build output such as
   `dist`; `orunmila status` lists them) reads `true`, though the Sentinel counts
   the changes there and does not record them. The rows are read on their clock

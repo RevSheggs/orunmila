@@ -535,4 +535,24 @@ it("CS25 (Orunmila's own record folder): a folder that holds it is refused, name
   }
 });
 
+it('CS26 (CI run 50305187945, Windows: a folder by its 8.3 short name): a command run in the watched project, its folder given in the form the payload gave, is covered: never listed, no rows', () => {
+  const t = setup();
+  const raw = tmpDir(); // as the system gives it: on Windows CI, under C:\Users\RUNNER~1\..., the short form
+  const project = path.join(raw, 'p');
+  fs.mkdirSync(path.join(project, 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'sub', 'x.js'), 'x\n');
+  try {
+    const sid = 'ses_cs26';
+    t.router.payload({ session_id: sid, transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: project, hook_event_name: 'UserPromptSubmit', prompt: 'go' }, { channel: 'command' });
+    command(t, sid, 'ls', () => fs.writeFileSync(path.join(project, 'sub', 'y.js'), 'y\n'), project);
+    command(t, sid, 'cd sub && ls', null, project);
+    same(t.stained(sid).length, 0, 'nothing fingerprinted: the watch covers it');
+    same(t.marks(sid).filter((m) => m.target && m.target.name === 'sentinel' && m.detail && m.detail.watched_as === 'command').length, 0, 'no command rows');
+  } finally {
+    t.done();
+    rmrf(raw);
+  }
+});
+
+
 runAll('command-stain');

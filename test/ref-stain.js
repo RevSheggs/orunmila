@@ -494,4 +494,31 @@ it('RS20 (the record of a move): its words redacted and cut to 200 characters; p
   }
 });
 
+it("RS21 (the reflog's reader, readRange): at most maxBytes from a byte on, none past the end; a FIFO or a folder is null; every descriptor it opens is closed", () => {
+  const { readRange } = require('../src/opon/intake/regular-file');
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const f = path.join(base, 'log');
+    fs.writeFileSync(f, '0123456789');
+    const text = (r) => (r ? [r.buf.toString('utf8'), r.size] : null);
+    same(text(readRange(f, 4, 3)), ['456', 10], 'a part from byte 4');
+    same(text(readRange(f, 8, 100)), ['89', 10], 'to the end, no further');
+    same(text(readRange(f, 20, 5)), ['', 10], 'past the end: nothing, with the size');
+    same(readRange(path.join(base, 'absent'), 0, 5), null, 'absent');
+    same(readRange(base, 0, 5), null, 'a folder');
+    if (process.platform !== 'win32') {
+      const fifo = path.join(base, 'fifo');
+      spawnSync('mkfifo', [fifo]);
+      same(readRange(fifo, 0, 5), null, 'a FIFO: never read, never waited on');
+      const open = () => fs.readdirSync('/dev/fd').length; // macOS and Linux only
+      const before = open();
+      for (let i = 0; i < 20; i++) for (const p of [f, fifo, base, path.join(base, 'absent')]) readRange(p, 2, 4);
+      same(open(), before, 'every descriptor closed');
+    }
+  } finally {
+    rmrf(base);
+  }
+});
+
+
 runAll('ref-stain');

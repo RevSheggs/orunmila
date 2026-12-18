@@ -47,6 +47,7 @@ const DEBOUNCE_MS = 150;
 // NL1: how long a signal's stop waits first, so a raw event the system reports late (FSEvents batches it by tens of ms; a
 // loaded machine takes longer) is pending by the stop, which records it.
 const SETTLE_MS = 2 * DEBOUNCE_MS;
+const ROOT_CHECK_MS = 1000; // NL2: how often the folder it watches is checked for its removal
 
 function startSentinel(opts = {}) {
   const root = path.resolve(opts.root || process.cwd());
@@ -175,6 +176,50 @@ function startSentinel(opts = {}) {
       rowFailed = true;
     }
   }
+  // NL2 (O, 18 Dec: "orunmila shouldnt miss anything"): the folder it watches removed whole. macOS reports no change under
+  // a watched folder that is itself removed (measured 18 Dec: `rm -rf` of it, every file gone, nothing reported), and
+  // Linux's watch ends with the folder. Every opts.rootCheckMs (1 s unless given) the folder there is compared with the
+  // one the watch began on, by device and inode: when it is gone or another, what waits is recorded, each file it held
+  // that is gone is recorded as deleted, once, and it says so here; a folder made again in its place is swept at once
+  // (watched anew, each file in it that differs recorded). Where the system did report the deletions, the store holds
+  // those files no more, and nothing is recorded twice.
+  // Its device and inode, and its birth time where the system keeps one apart from its last change (decided at the
+  // start: Linux can give a folder made again the inode of the one removed; without statx a birth time equals the last
+  // change, BW1d, C2).
+  let ownBirth;
+  const idOf = () => {
+    try {
+      const st = fs.statSync(root);
+      if (!st.isDirectory()) return null;
+      if (ownBirth === undefined) ownBirth = st.birthtimeMs !== st.ctimeMs;
+      return `${st.dev}:${st.ino}${ownBirth ? `:${st.birthtimeMs}` : ''}`;
+    } catch {
+      return null;
+    }
+  };
+  let rootId = idOf();
+  function rootCheck() {
+    const id = idOf();
+    if (id === rootId) return;
+    const was = rootId;
+    rootId = id;
+    for (const [absPath, t] of [...pending]) {
+      clearTimeout(t);
+      pending.delete(absPath);
+      emit(absPath);
+    }
+    const gone = store.under(root).filter((f) => !fs.existsSync(f));
+    for (const f of gone) emit(f);
+    if (was !== null) log(`[fs-sentinel] ${root} itself was removed${id ? ' and made again' : ''}: ${gone.length} file(s) it held there recorded as deleted, stamped when found, not when removed${id ? '; watching the folder there now' : '; looking for it again each second'}; a file made and removed in between is not seen`);
+    if (id !== null) {
+      walker.forget(); // its watches were on the folder removed
+      walker.sweep();
+    }
+  }
+  const rootCheckMs = Number.isInteger(opts.rootCheckMs) && opts.rootCheckMs > 0 ? opts.rootCheckMs : ROOT_CHECK_MS;
+  const checker = setInterval(rootCheck, rootCheckMs);
+  if (checker.unref) checker.unref();
+
   let beat = null;
   if (rows) {
     row('started', { beat_ms: rows.beatMs, exclusions: ignoreList });
@@ -200,6 +245,7 @@ function startSentinel(opts = {}) {
       beat = null;
       row('exited', { reason }); // before the walker closes, so it still names what the watch held
     }
+    clearInterval(checker); // NL2
     walker.close();
   }
 

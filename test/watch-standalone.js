@@ -128,6 +128,44 @@ it('NL1: a change still in its debounce when the watcher stops is recorded, befo
   }
 });
 
+it('NL2 (O, 18 Dec: "orunmila shouldnt miss anything"): the folder the standalone Sentinel watches, removed whole, has each file it held recorded as deleted, once, and says so; made again, it is watched anew', async () => {
+  const base = tmpDir();
+  const home = path.join(base, 'home');
+  const prev = process.env.ORUNMILA_HOME;
+  process.env.ORUNMILA_HOME = home;
+  delete require.cache[require.resolve('../src/store/eventlog')];
+  delete require.cache[require.resolve('../src/capture/fs-sentinel')];
+  let s = null;
+  try {
+    const { startSentinel } = require('../src/capture/fs-sentinel');
+    const root = path.join(real(base), 'project');
+    fs.mkdirSync(path.join(root, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'a.js'), 'a\n');
+    fs.writeFileSync(path.join(root, 'sub', 'b.js'), 'b\n');
+    const said = [];
+    s = startSentinel({ root, log: (m) => said.push(m), debounceMs: 20, rootCheckMs: 50 });
+    const writes = (kind) => readLog(home).filter((e) => e.type === 'file_write' && e.change_kind === kind).map((e) => e.rel_path).sort();
+    fs.rmSync(root, { recursive: true, force: true }); // macOS reports nothing for this (measured 18 Dec)
+    assert.ok(await until(() => writes('delete').length >= 2, 5000), JSON.stringify(readLog(home)));
+    await sleep(300);
+    assert.deepStrictEqual(writes('delete'), ['a.js', 'sub/b.js'], 'each file it held, once');
+    assert.strictEqual(said.filter((m) => m.includes(`${root} itself was removed`)).length, 1, said.join('\n'));
+    fs.mkdirSync(root);
+    fs.writeFileSync(path.join(root, 'c.js'), 'c\n');
+    assert.ok(await until(() => writes('create').includes('c.js'), 5000), 'made again: watched anew');
+    await sleep(300);
+    assert.deepStrictEqual(writes('create'), ['c.js'], 'once');
+    assert.deepStrictEqual(writes('delete'), ['a.js', 'sub/b.js'], 'nothing recorded twice');
+  } finally {
+    if (s) s.stop();
+    if (prev === undefined) delete process.env.ORUNMILA_HOME;
+    else process.env.ORUNMILA_HOME = prev;
+    delete require.cache[require.resolve('../src/store/eventlog')];
+    rmrf(base);
+  }
+});
+
+
 it('NL1: orunmila watch-fs, stopped by SIGINT just after a write, settles first and records it (not on Windows: no handler gets another process\'s SIGINT)', async () => {
   if (WINDOWS) return;
   const base = tmpDir();

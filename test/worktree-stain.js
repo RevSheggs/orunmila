@@ -133,4 +133,131 @@ it("WT5: a followed tree is judged for exclusions by the path inside it, so a tr
   }
 });
 
+// ---- The reader of git's own worktree files (plan, "What the slice builds" 3 and 5): no git program is started. ----
+// WT6, WT7 write made-up layouts to a temporary folder (the files git keeps, written by the test); WT8 feeds Windows
+// forms through a reader of its own, so it runs alike on every OS.
+
+const fs = require('fs');
+const path = require('path');
+
+function layout(base, files) {
+  for (const [rel, text] of Object.entries(files)) {
+    const p = path.join(base, rel);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    if (text !== null) fs.writeFileSync(p, text);
+  }
+}
+
+it("WT6: the worktree list keeps an entry only when its folder's .git names it back; a folder gone is gone; a long or two-line gitdir is not read", () => {
+  const { listWorktrees } = require('../src/opon/intake/worktrees');
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const common = path.join(base, 'repo', '.git');
+    const admin = (n) => path.join(common, 'worktrees', n);
+    layout(base, {
+      'repo/.git/HEAD': 'ref: refs/heads/main\n',
+      'repo/.git/worktrees/a/gitdir': `${path.join(base, 'wt-a', '.git')}\n`,
+      'wt-a/.git': `gitdir: ${admin('a')}\n`,
+      'repo/.git/worktrees/b/gitdir': `${path.join(base, 'wt-b', '.git')}\n`, // its folder is gone
+      'repo/.git/worktrees/c/gitdir': `${path.join(base, 'wt-c', '.git')}\n`,
+      'wt-c/.git': `gitdir: ${admin('a')}\n`, // names another entry
+      'repo/.git/worktrees/d/gitdir': `${path.join(base, 'wt-d', '.git')}${' '.repeat(5000)}\n`,
+      'wt-d/.git': `gitdir: ${admin('d')}\n`,
+      'repo/.git/worktrees/e/gitdir': `${path.join(base, 'wt-e', '.git')}\n${path.join(base, 'wt-a', '.git')}\n`,
+      'wt-e/.git': `gitdir: ${admin('e')}\n`,
+      // git's relative form (worktree.useRelativePaths): each side relative to the file's own folder.
+      'repo/.git/worktrees/f/gitdir': `${path.relative(admin('f'), path.join(base, 'wt-f', '.git'))}\n`,
+      'wt-f/.git': `gitdir: ${path.relative(path.join(base, 'wt-f'), admin('f'))}\n`,
+    });
+    const got = listWorktrees(common);
+    same(got, [
+      { name: 'a', folder: path.join(base, 'wt-a'), state: 'live' },
+      { name: 'b', folder: path.join(base, 'wt-b'), state: 'gone' },
+      { name: 'f', folder: path.join(base, 'wt-f'), state: 'live' },
+    ]);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it("WT7: a folder's repository is found by walking up to its .git: a folder; a linked worktree's file through commondir; none; never at or above home", () => {
+  const { commonDirOf } = require('../src/opon/intake/worktrees');
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const common = path.join(base, 'home', 'repo', '.git');
+    layout(base, {
+      'home/repo/.git/HEAD': 'ref: refs/heads/main\n',
+      'home/repo/sub/deeper/x.js': '',
+      'home/repo/.git/worktrees/a/commondir': '../..\n',
+      'home/repo/.git/worktrees/a/gitdir': `${path.join(base, 'home', 'wt-a', '.git')}\n`,
+      'home/wt-a/.git': `gitdir: ${path.join(common, 'worktrees', 'a')}\n`,
+      'home/wt-a/src/y.js': '',
+      'home/plain/x/z.js': '',
+      'home/.git/HEAD': 'ref: refs/heads/main\n', // a repository at home itself is never read
+    });
+    const home = path.join(base, 'home');
+    same(commonDirOf(path.join(home, 'repo', 'sub', 'deeper'), { home }), { common, top: path.join(home, 'repo') });
+    same(commonDirOf(path.join(home, 'wt-a', 'src'), { home }), { common, top: path.join(home, 'wt-a') });
+    same(commonDirOf(path.join(home, 'plain', 'x'), { home }), null, 'no repository below home');
+    same(commonDirOf(home, { home }), null, 'home itself');
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('WT8: Windows forms (a drive letter, either slash, another case) are read as Windows paths on every OS; case folds only where the session folds', () => {
+  const { listWorktrees } = require('../src/opon/intake/worktrees');
+  const W = path.win32;
+  const files = new Map([
+    ['c:\\users\\me\\repo\\.git\\worktrees\\x\\gitdir', 'C:/Users/me/AppData/Local/Temp/x/.git\n'],
+    ['c:\\users\\me\\appdata\\local\\temp\\x\\.git', 'gitdir: c:/users/me/repo/.git/worktrees/x\n'],
+  ]);
+  const dirs = new Map([
+    ['c:\\users\\me\\repo\\.git\\worktrees', ['x']],
+    ['c:\\users\\me\\appdata\\local\\temp\\x', []],
+  ]);
+  const k = (p) => W.normalize(p).toLowerCase(); // NTFS as Windows has it by default: case ignored
+  const io = {
+    read: (p, max) => (files.has(k(p)) && files.get(k(p)).length <= max ? files.get(k(p)) : null),
+    list: (p) => dirs.get(k(p)) || null,
+    kind: (p) => (files.has(k(p)) ? 'file' : dirs.has(k(p)) ? 'dir' : null),
+    real: (p) => (files.has(k(p)) || dirs.has(k(p)) ? W.normalize(p) : null),
+  };
+  same(listWorktrees('C:\\Users\\me\\repo\\.git', { io, caseFolds: true }), [{ name: 'x', folder: 'C:\\Users\\me\\AppData\\Local\\Temp\\x', state: 'live' }]);
+  same(listWorktrees('C:\\Users\\me\\repo\\.git', { io, caseFolds: false }), [], 'the back-pointer differs in case: not the same entry where case counts');
+});
+
+it("WT9: a worktree is followed only past every guard: step 1.1's refusals and the router's too broad, named; not inside the project (unless skipped by design) nor inside a followed tree", () => {
+  const { followVerdict } = require('../src/opon/intake/worktrees');
+  const { refusedRoot } = require('../src/opon/intake/root-guard');
+  const { tooBroad } = require('../src/opon/intake/router');
+  const P = path.posix;
+  const home = '/made/up/home/me';
+  const project = P.join(home, 'project');
+  const ctx = {
+    project,
+    followed: [P.join(home, 'wt-big')],
+    exclusions: ['node_modules', 'dist'],
+    refused: (d) => refusedRoot(d, { home, tmp: [], orunmilaHome: P.join(home, '.orunmila'), platform: 'linux', caseInsensitive: false }),
+    tooBroad: (d) => tooBroad(d, { root: project, home, caseInsensitive: false }),
+    style: P,
+  };
+  const why = (d) => {
+    const v = followVerdict(d, ctx);
+    return v.follow ? 'follow' : v.why + (v.refusal ? `:${v.refusal.why}` : '');
+  };
+  same(why('/'), 'refused:root');
+  same(why(home), 'refused:home');
+  same(why('/made/up'), 'refused:above_home');
+  same(why('/tmp'), 'refused:temp');
+  same(why('/private/tmp'), 'refused:temp');
+  same(why(P.join(home, '.orunmila')), 'refused:records');
+  same(why('/usr'), 'refused:system');
+  same(why(P.join(home, 'project')), 'too_broad', 'the project itself');
+  same(why(P.join(project, 'sub', 'wt')), 'inside_project');
+  same(why(P.join(project, 'dist', 'wt')), 'follow', 'inside the project, under a folder skipped by design');
+  same(why(P.join(home, 'wt-big', 'nested')), 'inside_followed');
+  same(why('/tmp/claude/scratchpad/rc'), 'follow', 'a worktree inside the temp folder');
+});
+
 runAll('worktree-stain');

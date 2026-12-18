@@ -200,4 +200,39 @@ it("RS6 (the intake's words, install): the start line names the ref stain's stat
   }
 });
 
+it('RS7 (the beat): a move made outside any command (by another program, or the user) is read at the next watch beat', () => {
+  const t = setup({ watchBeatMs: 0 });
+  try {
+    prompt(t, 'ses_rs7');
+    command(t, 'ses_rs7', 'ls', null); // the session's reflogs are read from here on
+    fs.writeFileSync(path.join(t.root, 'a.js'), 'g\n');
+    t.git('commit', '-q', '--no-verify', '-am', 'seventh'); // no command of the session around it
+    same(t.moves('ses_rs7'), [], 'not yet read');
+    t.router.poll();
+    const head = t.moves('ses_rs7').filter((m) => t.ref(m) === '.git/HEAD');
+    same(head.map((m) => [m.detail.reflog.to, m.detail.reflog.message.split(':')[0]]), [[t.git('rev-parse', 'HEAD'), 'commit']]);
+    t.router.poll();
+    same(t.moves('ses_rs7').filter((m) => t.ref(m) === '.git/HEAD').length, 1, 'a move is read once');
+  } finally {
+    t.done();
+  }
+});
+
+it("RS8 (the beat's pace): between two beats a poll reads no reflog; the command's end still does", () => {
+  const t = setup({ watchBeatMs: 3600000 });
+  try {
+    prompt(t, 'ses_rs8');
+    command(t, 'ses_rs8', 'ls', null);
+    t.router.poll(); // this beat reads, and finds nothing
+    fs.writeFileSync(path.join(t.root, 'a.js'), 'h\n');
+    t.git('commit', '-q', '--no-verify', '-am', 'eighth');
+    t.router.poll(); // an hour has not passed
+    same(t.moves('ses_rs8'), [], 'not read between beats');
+    command(t, 'ses_rs8', 'git status', null);
+    same(t.moves('ses_rs8').filter((m) => t.ref(m) === '.git/HEAD').length, 1, 'read at the command\'s end');
+  } finally {
+    t.done();
+  }
+});
+
 runAll('ref-stain');

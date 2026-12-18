@@ -163,7 +163,7 @@ const { translateCheck } = require('./adapters/law-gate');
 const { normalisePath, isCaseInsensitive, sessionFolderName } = require('./paths');
 const { readEnvEntries } = require('./leak-check');
 const { fingerprint, fingerprintHash, onRedactionList, redactText } = require('./redact');
-const { readRegular, streamRegular } = require('./regular-file');
+const { readRegular, readRange, streamRegular } = require('./regular-file');
 const { unifiedDiff } = require('../../reconcile/difftool');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { getAdapter } = require('../../capture/agents');
@@ -217,12 +217,23 @@ const STAIN_FILES = 20000;
 const STAIN_MARKS = 1000;
 const STAIN_PENDING = 64;
 const STAIN_ENDED = 'the command ended';
+// Fable's cold check (18 Dec), finding 6: a command whose end never came is listed again when the turn, the session, the
+// intake or its place among those waiting ends, its row saying which.
+const STAIN_TURN = "the turn ended before the command's end came: listed again then";
+const STAIN_SESSION = 'the session ended while the command ran: listed again then';
+const STAIN_RELEASED = 'the intake let the session go while the command ran: listed again then';
+const STAIN_STOPPED = 'the intake stopped while the command ran: listed again then';
+const STAIN_EVICTED = 'more commands waited for their end at once than Protocol holds: listed again early';
 // Step 2.4 (the ref stain): the most reflog files read for a repository, the most bytes read from one a time, and the
 // longest message kept.
 const REF_LOGS = 1000;
 const REF_READ = 1024 * 1024;
 const REF_MESSAGE = 200;
-const REFLOG_LINE = /^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*? \d+ [+-]\d{4}\t(.*)$/;
+// A reflog line: the commit before, after, who, git's own time, and its words after a tab, which git leaves out (with the
+// tab) when a move has none (update-ref; Fable's cold check, 18 Dec, finding 2). The last bytes held of each log, to see
+// it rewritten where it was read to (finding 3).
+const REFLOG_LINE = /^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*? (\d+) [+-]\d{4}(?:\t(.*))?$/;
+const REF_TAIL = 64;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function defaultHookSettings(root) {
@@ -506,6 +517,8 @@ function createRouter(o) {
       sentinels.unwatch(d);
     }
     s.follows.set(dir, as); // before the watch begins, so a gap it writes as it begins (past the budget) reaches this session
+    s.wtIds = s.wtIds || new Map();
+    s.wtIds.set(dir, gitFileId(dir)); // Fable 7: the worktree this is, so one removed and made again in its place is found
     s.wtKeep = s.wtKeep || new Set();
     s.wtKeep.add(dir);
     const was = sentinels.joinWords(dir); // F5, BW1e: a watch already stopped at its budget, or a part of it it cannot watch
@@ -565,10 +578,25 @@ function createRouter(o) {
     return Boolean(c) && liveSet(s, c.common).has(folded(s, dir));
   }
 
-  /** Step 2.2: each worktree this session follows that is no longer one is acted on a settle after now (worktreeBeat). */
+  /** Step 2.2 (Fable 7): the id of a worktree's `.git` file (git makes it anew with the worktree), or null. */
+  function gitFileId(dir) {
+    try {
+      const st = fs.lstatSync(path.join(dir, '.git'));
+      return `${st.dev}:${st.ino}`;
+    } catch {
+      return null;
+    }
+  }
+  /**
+   * Step 2.2: each worktree this session follows that is no longer one, or is another made in its place (its `.git` file
+   * another; Fable 7), is acted on a settle after now (worktreeBeat).
+   */
   function noticeRemovals(s, now) {
     s.wtGone = s.wtGone || new Map();
-    for (const [d, a] of s.follows || new Map()) if (a === 'worktree' && !s.wtGone.has(d) && !stillWorktree(s, d)) s.wtGone.set(d, now);
+    for (const [d, a] of s.follows || new Map()) {
+      if (a !== 'worktree' || s.wtGone.has(d)) continue;
+      if (!stillWorktree(s, d) || (s.wtIds && s.wtIds.get(d) !== gitFileId(d))) s.wtGone.set(d, now);
+    }
   }
 
   /**
@@ -586,7 +614,10 @@ function createRouter(o) {
       const lists = new Map();
       for (const c of [here && here.common, (commonDirOf(s.root, { home }) || {}).common]) if (c && !lists.has(c)) lists.set(c, liveSet(s, c));
       const top = here ? realNative(here.top) : null;
-      if (top && lists.get(here.common).has(folded(s, top))) followWorktree(id, s, top); // entered
+      if (top && lists.get(here.common).has(folded(s, top))) {
+        followWorktree(id, s, top); // entered
+        refHoldTop(s, top); // step 2.4: its HEAD log from now (Fable 5)
+      }
       s.wtPre.delete(callId);
       s.wtPre.set(callId, lists);
       while (s.wtPre.size > WORKTREE_PENDING) s.wtPre.delete(s.wtPre.keys().next().value);
@@ -616,10 +647,20 @@ function createRouter(o) {
       s.follows.delete(d);
       s.wtKeep.delete(d);
       sentinels.unwatch(d);
+      if (stillWorktree(s, d)) followWorktree(id, s, d); // Fable 7: made again in its place since: followed afresh
     }
     if (s.wtBeat !== undefined && now - s.wtBeat < beatNs) return;
     s.wtBeat = now;
     noticeRemovals(s, now);
+  }
+
+  /** Step 2.2 (Fable, below its cut): a file tool's write into a live linked worktree follows it, its HEAD log held from now. */
+  function writeWorktree(id, s, abs) {
+    const here = commonDirOf(path.dirname(abs), { home: userHome() });
+    const top = here ? realNative(here.top) : null;
+    if (!top || !liveSet(s, here.common).has(folded(s, top))) return;
+    followWorktree(id, s, top);
+    refHoldTop(s, top);
   }
 
   /**
@@ -633,48 +674,61 @@ function createRouter(o) {
     return named && !named.unresolved ? named.folder : base;
   }
 
-  /** Step 2.3: whether a watch of this session covers all of `dir`: the project's, an extra folder's, or a tree it follows. */
+  /** Step 2.3 (Fable 9): whether the Sentinel's watch of `root` holds a folder now (not refused, not past its budget). */
+  const holding = (root) => Boolean(sentinels) && sentinels.health(root).watchers > 0;
+  /** Step 2.3: the folders of this session a watch covers whole now: the project's, an extra folder's, a tree it follows. */
+  function stainCoveredRoots(s) {
+    if (!s.watched) return [];
+    return [s.root, ...(s.extras || []), ...[...(s.follows || new Map())].filter(([, a]) => a !== 'followed').map(([d]) => d)].filter(holding);
+  }
+  /** Step 2.3: whether a watch of this session covers all of `dir` (Fable 9: a watch that holds nothing covers nothing). */
   function stainCovered(s, dir) {
-    const under = (d) => folded(s, dir) === folded(s, d) || inside(folded(s, dir), folded(s, d));
-    if (s.watched && under(s.root)) return true;
-    if ((s.extras || []).some(under)) return true;
-    return [...(s.follows || new Map())].some(([d, a]) => a !== 'followed' && under(d));
+    return stainCoveredRoots(s).some((d) => folded(s, dir) === folded(s, d) || inside(folded(s, dir), folded(s, d)));
   }
 
   /**
-   * Step 2.3: every regular file under `dir`, as its path -> its signature (size, both times, file id), by the Sentinel's
-   * own skip rules (the default list, which skips `.git`, the ref stain's (step 2.4); .gitignore); a link is never
-   * followed, and a folder that cannot be read lists nothing. Null past `max` files: a listing is whole or none.
+   * Step 2.3: every file, link and folder under `dir`, as its path -> its signature (a file: size, both times, file id; a
+   * link: what it names, never followed, and its id; a folder: `d`), by the Sentinel's own skip rules (the default list,
+   * which skips `.git`, the ref stain's (step 2.4); .gitignore), never into a folder of `skip` (one a watch covers;
+   * Fable 10). `unreadable`: each folder that could not be read (Fable 11a). Null past `max`
+   * entries: a listing is whole or none.
    */
-  function stainList(dir, max) {
+  function stainList(s, dir, max, skip) {
     const ignore = effectiveIgnore(dir);
-    const out = new Map();
+    const files = new Map();
+    const unreadable = [];
     const stack = [''];
     while (stack.length) {
       const rel = stack.pop();
+      const at = rel ? path.join(dir, ...rel.split('/')) : dir;
       let entries;
       try {
-        entries = fs.readdirSync(rel ? path.join(dir, ...rel.split('/')) : dir, { withFileTypes: true });
+        entries = fs.readdirSync(at, { withFileTypes: true });
       } catch {
+        unreadable.push(at);
         continue;
       }
       for (const e of entries) {
         const r = rel ? `${rel}/${e.name}` : e.name;
         if (isIgnored(r, ignore)) continue;
-        if (e.isDirectory()) stack.push(r);
-        else if (e.isFile()) {
-          if (out.size >= max) return null;
-          const abs = path.join(dir, ...r.split('/'));
-          try {
-            const st = fs.lstatSync(abs);
-            out.set(abs, `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`);
-          } catch {
-            /* gone between the two reads: not listed */
-          }
+        const abs = path.join(dir, ...r.split('/'));
+        if (e.isDirectory() && skip.has(folded(s, abs))) continue;
+        if (!e.isDirectory() && !e.isFile() && !e.isSymbolicLink()) continue;
+        if (files.size >= max) return null;
+        if (e.isDirectory()) {
+          files.set(abs, 'd');
+          stack.push(r);
+          continue;
+        }
+        try {
+          const st = fs.lstatSync(abs);
+          files.set(abs, st.isSymbolicLink() ? `l:${fs.readlinkSync(abs)}:${st.ino}` : `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`);
+        } catch {
+          /* gone between the two reads */
         }
       }
     }
-    return out;
+    return { files, unreadable };
   }
 
   const stainMark = (id, abs, detail, callId) => {
@@ -692,15 +746,15 @@ function createRouter(o) {
 
   /**
    * Step 2.3 (Protocol, the command stain), at a command's hooks; the marks it returns are written after the command's
-   * own. PreToolUse: the command's folder, when no watch of this session covers it, is listed (stainList) and kept by
-   * call id; one too broad to list (step 1.1's refusals, or a folder that holds the home folder) or past the budget is
-   * named in one gap a session. Its end (PostToolUse, PostToolUseFailure): listed again, and each file made, changed or
-   * removed in between is a `fingerprinted` mark of Orunmila's own, as the stain finds it then, its cause the command's
-   * call id; past `stainMaxMarks`, the rest are named in one gap. A file at the top of a folder followed folder-only is
-   * the Sentinel's, not recorded twice. Not seen: a change that keeps a file's size, both times and id; a write the
-   * command makes outside its folder; one inside a folder skipped by design (owed, the plan's "also seen").
+   * own. PreToolUse: the command's folder, when no watch of this session covers it, is listed (stainList), skipping each
+   * folder a watch covers, and kept by call id; one too broad to list (step 1.1's
+   * refusals, or a folder that holds the home folder) or past the budget is named in one gap a session. A folder that holds
+   * the project is listed, the project skipped where its watch holds it (Fable 10). Its end (PostToolUse,
+   * PostToolUseFailure; a background command's, the session's: Fable 6): listed again (stainClose). Past the most commands
+   * held at once, the oldest is listed again early. Not seen: a write the command makes outside its folder; one inside a
+   * folder skipped by design (owed, the plan's "also seen").
    */
-  function commandStainAt(id, s, ev, callId, command, cwd) {
+  function commandStainAt(id, s, ev, callId, command, cwd, background = false) {
     s.csPre = s.csPre || new Map();
     const max = Number.isInteger(o.stainMaxFiles) ? o.stainMaxFiles : STAIN_FILES;
     if (ev === 'PreToolUse') {
@@ -708,42 +762,115 @@ function createRouter(o) {
       const dir = realNative(commandFolder(s, command, cwd));
       if (!dir || stainCovered(s, dir)) return [];
       const refusal = refusalFor(dir, s.ci);
-      if (refusal || tooBroad(dir, { root: s.root, home: userHome(), caseInsensitive: s.ci })) {
+      if (refusal || tooBroad(dir, { root: null, home: userHome(), caseInsensitive: s.ci })) {
         return stainNamed(id, s, dir, `it is ${refusal ? refusal.words : 'a folder that holds the home folder'}, which Protocol does not list, because that would read every file under it at every command`);
       }
-      const list = stainList(dir, max);
-      if (!list) return stainNamed(id, s, dir, `it holds more than ${max} files, more than Protocol lists for one command`);
-      s.csPre.set(callId, { dir, list });
-      while (s.csPre.size > STAIN_PENDING) s.csPre.delete(s.csPre.keys().next().value);
+      const skip = new Set(stainCoveredRoots(s).map((d) => folded(s, d))); // a folder holding Orunmila's records is refused above
+      const list = stainList(s, dir, max, skip);
+      if (!list) return stainNamed(id, s, dir, `it holds more than ${max} files and folders, more than Protocol lists for one command`);
+      s.csPre.set(callId, { dir, skip, files: list.files, unreadable: list.unreadable, background });
+      const out = [];
+      const most = Number.isInteger(o.stainPending) && o.stainPending > 0 ? o.stainPending : STAIN_PENDING;
+      while (s.csPre.size > most) {
+        const [k, p] = s.csPre.entries().next().value;
+        s.csPre.delete(k);
+        out.push(...stainClose(id, s, k, p, STAIN_EVICTED));
+      }
       // Its rows (D-2.3b): watched_as `command`, from this start to the command's end, read whole by the watch proof.
-      return s.rows ? [rowMark(id, 'started', { root: dir, watched_as: 'command', watchers: 1, beat_ms: beatMs })] : [];
+      if (s.rows) out.push(rowMark(id, 'started', { root: dir, watched_as: 'command', watchers: 1, beat_ms: beatMs }));
+      return out;
     }
     if (ev !== 'PostToolUse' && ev !== 'PostToolUseFailure') return [];
     const pre = s.csPre.get(callId);
+    if (!pre || (pre.background && ev === 'PostToolUse')) return []; // a background command runs on: listed at the session's end
     s.csPre.delete(callId);
-    if (!pre) return [];
-    const after = stainList(pre.dir, max);
-    const ended = (watchers) => (s.rows ? [rowMark(id, 'exited', { root: pre.dir, exit_status: watchers ? 'pass' : 'fail', reason: STAIN_ENDED, watchers })] : []);
-    if (!after) return [...stainNamed(id, s, pre.dir, `it held more than ${max} files when the command ended, more than Protocol lists for one command`), ...ended(0)];
-    const shallow = new Set([...(s.follows || new Map())].filter(([, a]) => a === 'followed').map(([d]) => folded(s, d)));
-    const changed = [...after].filter(([k, sig]) => pre.list.get(k) !== sig).map(([k]) => k);
-    for (const k of pre.list.keys()) if (!after.has(k)) changed.push(k);
-    const mine = changed.filter((k) => !shallow.has(folded(s, path.dirname(k)))).sort();
+    return stainClose(id, s, callId, pre, STAIN_ENDED);
+  }
+
+  /**
+   * Step 2.3: a command's folder listed again, at its end or when its end will not come (`reason`, its exited row's): each
+   * file, link or empty folder made, changed or removed since its start is a `fingerprinted` mark of Orunmila's own, as
+   * the stain finds it then (a link never read through), its cause the command's call id; past `stainMaxMarks`, the rest
+   * are named in one gap. Never a change under a folder that could not be read at either listing: one gap says whether
+   * those changed is not known (Fable 11a). A file at the top of a folder followed folder-only is the Sentinel's, not
+   * recorded twice. Each other command waiting takes this listing as its start for what it covers, so a change is
+   * recorded once, by the command that ended first (Fable 11b).
+   */
+  function stainClose(id, s, callId, pre, reason) {
+    const max = Number.isInteger(o.stainMaxFiles) ? o.stainMaxFiles : STAIN_FILES;
+    const after = stainList(s, pre.dir, max, pre.skip);
+    const ended = (watchers) => (s.rows ? [rowMark(id, 'exited', { root: pre.dir, exit_status: watchers ? 'pass' : 'fail', reason, watchers })] : []);
+    if (!after) return [...stainNamed(id, s, pre.dir, `it held more than ${max} files and folders when the command ended, more than Protocol lists for one command`), ...ended(0)];
+    const shallow = new Set([...(s.follows || new Map())].filter(([d, a]) => a === 'followed' && holding(d)).map(([d]) => folded(s, d)));
+    const blind = [...pre.unreadable, ...after.unreadable].map((u) => folded(s, u));
+    const unknown = (k) => blind.some((u) => folded(s, k) === u || inside(folded(s, k), u));
+    const sigOf = (k) => (after.files.has(k) ? after.files.get(k) : pre.files.get(k));
+    const changed = [...after.files].filter(([k, sig]) => pre.files.get(k) !== sig).map(([k]) => k);
+    for (const k of pre.files.keys()) if (!after.files.has(k)) changed.push(k);
+    for (const [, other] of s.csPre) {
+      for (const k of changed) {
+        if (!inside(folded(s, k), folded(s, other.dir))) continue;
+        if (after.files.has(k)) other.files.set(k, after.files.get(k));
+        else other.files.delete(k);
+      }
+    }
+    const blindN = changed.filter(unknown).length;
+    const kept = changed.filter((k) => !unknown(k) && !shallow.has(folded(s, path.dirname(k))));
+    const mine = kept.filter((k) => sigOf(k) !== 'd' || !kept.some((x) => x !== k && inside(x, k))).sort(); // a folder made or removed empty
     const most = Number.isInteger(o.stainMaxMarks) ? o.stainMaxMarks : STAIN_MARKS;
+    const linkNow = (abs) => {
+      try {
+        return fs.lstatSync(abs).isSymbolicLink();
+      } catch {
+        return false;
+      }
+    };
     const out = mine.slice(0, most).map((abs) => {
-      const n = after.has(abs) ? snap(abs, o.installKey, s.limit) : { exists: false };
+      if (!after.files.has(abs)) return normalise(s, stainMark(id, abs, { exists: false }, callId));
+      // An entry that is not a regular file has no fingerprint, and says what it is (detail.entry, as the rescan's): an empty
+      // folder, `other`; a link, `link`, named for itself, never read through (Fable 11c).
+      if (sigOf(abs) === 'd') return normalise(s, stainMark(id, abs, { exists: true, size: null, fingerprint: null, entry: 'other' }, callId));
+      if (after.files.get(abs).startsWith('l:') || linkNow(abs)) return normaliseLink(s, stainMark(id, abs, { exists: true, size: null, fingerprint: null, entry: 'link' }, callId));
+      const n = snap(abs, o.installKey, s.limit);
       const detail = n.exists ? { exists: true, size: n.regular ? n.size : null, fingerprint: n.regular ? n.fingerprint : null } : { exists: false };
       return normalise(s, stainMark(id, abs, detail, callId));
     });
     const rest = mine.length - out.length;
     if (rest > 0) out.push(normalise(s, { ...gapMark(id, { lost: `${rest} more file${rest === 1 ? '' : 's'} changed under ${pre.dir} by this command: past the ${most} Protocol records for one command, ${rest === 1 ? 'it was' : 'they were'} not fingerprinted`, root: pre.dir }), cause_hint: callId || null }));
+    if (blindN) out.push(normalise(s, { ...gapMark(id, { lost: `${blindN} path${blindN === 1 ? '' : 's'} under ${pre.dir} ${blindN === 1 ? 'sits' : 'sit'} in a folder that could not be read when the command began or ended: whether ${blindN === 1 ? 'it' : 'they'} changed is not known`, root: pre.dir }), cause_hint: callId || null }));
     out.push(...ended(1));
+    return out;
+  }
+
+  /** Step 2.3: a link's mark names the link, its folder normalised and its own name kept: never the file it names (paths.js resolves). */
+  function normaliseLink(s, m) {
+    const abs = m.target.path;
+    const d = normalisePath(path.dirname(abs), { root: s.root, caseInsensitive: s.ci });
+    const name = path.basename(abs);
+    const own = d.outside || !s.ci ? name : name.toLowerCase();
+    const target = { kind: 'file', path: d.path === '.' ? own : `${d.path}/${own}` };
+    if (d.outside) target.outside = true;
+    const written = d.outside ? null : d.path === '.' ? name : `${d.as_written || d.path}/${name}`;
+    if (written && written !== target.path && written.toLowerCase() === target.path) target.as_written = written; // CASE16
+    return { ...m, target };
+  }
+
+  /** Step 2.3 (Fable 6): each command still waiting for its end listed again now, `reason` saying why (`all`: a background one too). */
+  function stainPendingEnd(id, s, reason, all) {
+    const out = [];
+    for (const [k, p] of [...(s.csPre || new Map())]) {
+      if (p.background && !all) continue;
+      s.csPre.delete(k);
+      out.push(...stainClose(id, s, k, p, reason));
+    }
     return out;
   }
 
   /**
    * Step 2.4: a checkout's git folders, from its `.git`: a folder is both; a file (a linked worktree) is one `gitdir:`
-   * line (at most 4 KiB), its common folder named by that admin folder's `commondir`. Null when there is none to read.
+   * line, its common folder named by that admin folder's `commondir`. Each is read only as a regular file of at most
+   * 4 KiB, opened first and judged on that descriptor (readRegular): a FIFO or a device there never holds the intake
+   * (Fable's cold check, 18 Dec, finding 1). Null when there is none to read.
    */
   function gitDirs(top) {
     const dotgit = path.join(top, '.git');
@@ -754,123 +881,244 @@ function createRouter(o) {
       return null;
     }
     if (st.isDirectory()) return { gitdir: dotgit, common: dotgit };
-    if (!st.isFile() || st.size > 4096) return null;
-    try {
-      const m = /^gitdir: (.+)$/m.exec(fs.readFileSync(dotgit, 'utf8'));
-      if (!m) return null;
-      const gitdir = path.resolve(top, m[1].trim());
-      let common = gitdir;
-      try {
-        const c = fs.readFileSync(path.join(gitdir, 'commondir'), 'utf8').trim();
-        if (c && c.length < 4096) common = path.resolve(gitdir, c);
-      } catch {
-        /* no commondir: the admin folder is its own */
-      }
-      return { gitdir, common };
-    } catch {
-      return null;
-    }
+    const text = readRegular(dotgit, 4096);
+    const m = text && /^gitdir: (.+)$/m.exec(text.toString('utf8'));
+    if (!m) return null;
+    const gitdir = path.resolve(top, m[1].trim());
+    const c = readRegular(path.join(gitdir, 'commondir'), 4096); // none: the admin folder is its own
+    const named = c ? c.toString('utf8').trim() : '';
+    return { gitdir, common: named ? path.resolve(gitdir, named) : gitdir };
   }
+  /** Step 2.4: the branch a checkout's HEAD points at, as its ref's path in the common folder; null when HEAD is detached. */
+  function headTarget(g) {
+    const t = readRegular(path.join(g.gitdir, 'HEAD'), 4096);
+    const m = t && /^ref: refs\/heads\/(\S.*)$/m.exec(t.toString('utf8'));
+    return m ? path.join(g.common, 'refs', 'heads', ...m[1].trim().split('/')) : null;
+  }
+  const refRead = () => (Number.isInteger(o.refReadBytes) && o.refReadBytes > 0 ? o.refReadBytes : REF_READ);
+  const refMax = () => (Number.isInteger(o.refMaxLogs) && o.refMaxLogs > 0 ? o.refMaxLogs : REF_LOGS);
 
   /**
-   * Step 2.4: the reflog files the ref stain reads for session `s`, each with the ref it names: HEAD's of the project's
-   * checkout and of each worktree it follows, and, once a common folder, every log under logs/refs/heads and
-   * logs/refs/remotes (at most REF_LOGS in all; a link is never followed).
+   * Step 2.4: the reflog files the ref stain reads for session `s`, each with the ref it names and the group it is read
+   * in (a checkout's HEAD, by its folder; a repository's refs, by its common folder): HEAD's of the project's checkout
+   * and of each worktree it follows, and, once a common folder, every log under logs/refs, by name: branches,
+   * remote-tracking refs, tags, the stash, any other (Fable's check, below its cut). At most the most logs in all, `full`
+   * when there were more; a link is never followed. `onHead`: the branches a HEAD read here points at.
    */
   function refLogs(s) {
-    const out = [];
+    const logs = [];
+    const groups = new Set();
+    const onHead = new Set();
+    const max = refMax();
+    let full = false;
     const tops = [];
     const c = commonDirOf(s.root, { home: userHome() });
     if (c) tops.push(c.top);
     for (const [d, a] of s.follows || new Map()) if (a === 'worktree') tops.push(d);
     const commons = new Set();
-    const walk = (logDir, refDir, branch) => {
+    const walk = (logDir, refDir, branch, group, atTop) => {
       let entries;
       try {
         entries = fs.readdirSync(logDir, { withFileTypes: true });
       } catch {
         return;
       }
-      for (const e of entries) {
-        if (out.length >= REF_LOGS) return;
-        if (e.isDirectory()) walk(path.join(logDir, e.name), path.join(refDir, e.name), branch);
-        else if (e.isFile()) out.push({ file: path.join(logDir, e.name), ref: path.join(refDir, e.name), head: false, branch });
+      for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+        if (logs.length >= max) {
+          full = true;
+          return;
+        }
+        const b = atTop ? e.name === 'heads' : branch; // logs/refs/heads/...: a branch
+        if (e.isDirectory()) walk(path.join(logDir, e.name), path.join(refDir, e.name), b, group, false);
+        else if (e.isFile()) logs.push({ file: path.join(logDir, e.name), ref: path.join(refDir, e.name), head: false, branch: b, group });
       }
     };
     for (const top of tops) {
       const g = gitDirs(top);
       if (!g) continue;
-      out.push({ file: path.join(g.gitdir, 'logs', 'HEAD'), ref: path.join(g.gitdir, 'HEAD'), head: true, branch: false });
+      const group = `head ${top}`;
+      groups.add(group);
+      const target = headTarget(g);
+      if (target) onHead.add(target);
+      if (logs.length >= max) full = true;
+      else logs.push({ file: path.join(g.gitdir, 'logs', 'HEAD'), ref: path.join(g.gitdir, 'HEAD'), head: true, branch: false, group, target });
       if (commons.has(g.common)) continue;
       commons.add(g.common);
-      for (const kind of ['heads', 'remotes']) walk(path.join(g.common, 'logs', 'refs', kind), path.join(g.common, 'refs', kind), kind === 'heads');
+      groups.add(`refs ${g.common}`);
+      walk(path.join(g.common, 'logs', 'refs'), path.join(g.common, 'refs'), false, `refs ${g.common}`, true);
     }
-    return out;
+    return { logs, groups, onHead, full };
   }
+
+  /** Step 2.4: the last bytes before `at` of a reflog, held to see it rewritten there (finding 3). */
+  function refTail(file, at) {
+    const n = Math.min(at, REF_TAIL);
+    const r = readRange(file, at - n, n);
+    return r ? Buffer.from(r.buf) : Buffer.alloc(0);
+  }
+  /** Step 2.4: a reflog held from its end now: its id, its size, its last bytes. */
+  function refHold(s, file, ref, group) {
+    const r = readRange(file, 0, 0);
+    if (r) s.rsAt.set(file, { at: r.size, ino: r.ino, dev: r.dev, tail: refTail(file, r.size), ref, group, seen: new Set() });
+  }
+  /** Step 2.4 (finding 5): a worktree followed because a command entered it, not made now: its HEAD log is read from its end. */
+  function refHoldTop(s, top) {
+    if (o.refStain !== true || !s.rsReady || !s.rsAt) return;
+    const g = gitDirs(top);
+    const file = g && path.join(g.gitdir, 'logs', 'HEAD');
+    if (file && !s.rsAt.has(file)) refHold(s, file, path.join(g.gitdir, 'HEAD'), `head ${top}`);
+  }
+  const fileThere = (f) => {
+    try {
+      fs.lstatSync(f);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   /**
    * Step 2.4 (Protocol, the ref stain): git's own reflogs read from the files git keeps, with no git program started; each
-   * read as untrusted (a regular file, at most REF_READ bytes a time, whole lines of git's shape only). `init`: each
-   * file's end is noted, so only this session's moves are read; a file first met later is read from its start. Each line
-   * appended since is a `git` mark, `modified`, naming the ref, with `detail.reflog` (D-2.4a): the commit before and
-   * after and git's own words (redacted, cut to REF_MESSAGE; git's name and email for the line are never kept). A
-   * branch's line (logs/refs/heads) that repeats a move HEAD's log gave in the same read is not recorded twice; a
-   * remote-tracking ref's is its own move (a push), always recorded. A log made shorter than it
-   * was is named in one gap, and read on from its new end.
+   * read as untrusted: a regular file, opened first and judged on that descriptor (readRange), read a part at a time,
+   * whole lines of git's shape only, counted in bytes. `init`: each file is held from its end, so only this session's
+   * moves are read. Each line appended since is a `git` mark, `modified`, naming the ref, with `detail.reflog` (D-2.4a):
+   * the commit before and after and git's own words, empty when git gave none (redacted, cut to REF_MESSAGE; git's name and
+   * email are never kept). Fable's cold check (18 Dec) made each of these a record, never silence:
+   *   - a log first met later is read from its start (made in the session: a branch, a tag, the stash, a worktree a command
+   *     made); a log git renamed (same file id: git branch -m) is read on where it was; a worktree a command entered is held
+   *     from its end when it is followed (refHoldTop); past the most logs read, a log first met later is read by git's own
+   *     time, from the session's start;
+   *   - a log rewritten (shorter, another file, or its last bytes read changed) is named in a gap and read again from its
+   *     start, this session's moves only (by git's own time, none twice);
+   *   - a log removed (a branch deleted, its log removed) is named in a gap; one gone with the worktree it was read for
+   *     (its follow ended) is not;
+   *   - a line not in git's shape is counted in a gap; a line longer than the read limit is named and skipped; half a
+   *     line waits for its end.
+   * A branch's line that gives the move its HEAD's log gave, in this read or the last, for the branch that HEAD points at,
+   * is not recorded twice (git writes the two one after the other); another branch's, a remote-tracking ref's, a tag's
+   * and the stash's are their own moves.
    */
   function refStainRead(id, s, init = false) {
     s.rsAt = s.rsAt || new Map();
+    const { logs, groups, onHead, full } = refLogs(s);
+    const gaps = [];
+    const named = (ref) => (path.basename(ref) === 'HEAD' ? 'HEAD' : ref);
+    const gap = (lost) => gaps.push(normalise(s, gapMark(id, { lost, root: s.root })));
+    if (full && !s.rsFull) {
+      s.rsFull = true;
+      gap(`git's own records of how refs moved: more than ${refMax()} reflogs, so only the first ${refMax()} are read, and a move recorded in another is not seen`);
+    }
+    if (init) {
+      s.rsSince = Math.floor(Date.parse(clock().wall) / 1000);
+      for (const l of logs) refHold(s, l.file, l.ref, l.group);
+      return gaps;
+    }
+    const listed = new Set(logs.map((l) => l.file));
+    const byId = new Map(); // a held log no longer listed, by its file id: a rename finds it
+    for (const [f, h] of s.rsAt) if (!listed.has(f) && h.ino) byId.set(`${h.dev}:${h.ino}`, f);
+    const removed = (f, ref) => {
+      s.rsAt.delete(f);
+      gap(`git's own record of how ${named(ref)} moved was removed (the ref deleted, or its log removed): a move after the last read is not seen`);
+    };
     const heads = [];
     const branches = [];
-    const gaps = [];
-    for (const { file, ref, head, branch } of refLogs(s)) {
-      let st;
-      try {
-        st = fs.lstatSync(file);
-      } catch {
+    const limit = refRead();
+    for (const l of logs) {
+      const st = readRange(l.file, 0, 0);
+      if (!st) {
+        if (s.rsAt.has(l.file) && !fileThere(l.file)) removed(l.file, l.ref);
         continue;
       }
-      if (!st.isFile()) continue;
-      const had = s.rsAt.get(file);
-      if (init) {
-        s.rsAt.set(file, st.size);
-        continue;
-      }
-      let from = had === undefined ? 0 : had;
-      if (st.size < from) {
-        gaps.push(normalise(s, gapMark(id, { lost: `git's own record of how ${path.basename(ref) === 'HEAD' ? 'HEAD' : ref} moved was made shorter than it was (${from} bytes, then ${st.size}): a move it held before is not read again, and one it lost is not seen`, root: s.root })));
-        from = st.size;
-      }
-      const n = Math.min(st.size - from, REF_READ);
-      if (n <= 0) {
-        s.rsAt.set(file, from);
-        continue;
-      }
-      const buf = Buffer.alloc(n);
-      let got;
-      try {
-        const fd = fs.openSync(file, 'r');
-        try {
-          got = fs.readSync(fd, buf, 0, n, from);
-        } finally {
-          fs.closeSync(fd);
+      let h = s.rsAt.get(l.file);
+      let since = null; // read by git's own time: lines from the session's start only
+      if (!h) {
+        const was = st.ino ? byId.get(`${st.dev}:${st.ino}`) : undefined;
+        if (was !== undefined) {
+          h = s.rsAt.get(was); // renamed: read on where it was
+          s.rsAt.delete(was);
+          byId.delete(`${st.dev}:${st.ino}`);
+        } else {
+          h = { at: 0, tail: Buffer.alloc(0), seen: new Set() };
+          if (s.rsFull) since = s.rsSince;
         }
-      } catch {
-        continue;
       }
-      const text = buf.subarray(0, got).toString('utf8');
-      const whole = text.lastIndexOf('\n') + 1; // whole lines only; the rest is read next time
-      s.rsAt.set(file, from + Buffer.byteLength(text.slice(0, whole)));
-      for (const line of text.slice(0, whole).split('\n')) {
-        const m = REFLOG_LINE.exec(line);
-        if (!m) continue;
-        (head ? heads : branches).push({ ref, branch, from: m[1], to: m[2], message: redactText(m[3]).text.slice(0, REF_MESSAGE) });
+      if (h.at > 0 && (h.ino !== st.ino || h.dev !== st.dev || st.size < h.at || !refTail(l.file, h.at).equals(h.tail))) {
+        gap(`git's own record of how ${named(l.ref)} moved was rewritten (made shorter, replaced, or changed where it was read to): it is read again from its start, this session's moves only, and a move it lost is not seen`);
+        h = { at: 0, tail: Buffer.alloc(0), seen: h.seen || new Set() };
+        since = s.rsSince;
       }
+      let at = h.at;
+      let tail = h.tail;
+      const seen = h.seen || new Set();
+      let bad = 0;
+      let skipping = false; // inside a line past the read limit: dropped to its end
+      for (let part = 0; part < 64; part++) {
+        const r = readRange(l.file, at, limit);
+        if (!r || r.buf.length === 0) break;
+        const nl = r.buf.lastIndexOf(0x0a);
+        if (nl < 0) {
+          if (r.buf.length < limit) break; // half a line, git still writing it: read when it ends
+          if (!skipping) gap(`a line of git's own record of how ${named(l.ref)} moved is longer than ${limit} bytes: it was skipped, not read`);
+          skipping = true;
+          at += r.buf.length;
+          tail = Buffer.from(Buffer.concat([tail, r.buf]).subarray(-REF_TAIL));
+          continue;
+        }
+        const whole = r.buf.subarray(0, nl + 1);
+        const from = skipping ? whole.indexOf(0x0a) + 1 : 0;
+        skipping = false;
+        for (const one of whole.subarray(from).toString('utf8').split('\n').slice(0, -1)) {
+          const m = REFLOG_LINE.exec(one);
+          if (!m) {
+            bad++;
+            continue;
+          }
+          const key = `${m[1]} ${m[2]} ${m[3]}`;
+          if ((since !== null && Number(m[3]) < since) || seen.has(key)) continue;
+          seen.add(key);
+          (l.head ? heads : branches).push({ ...l, from: m[1], to: m[2], time: m[3], message: redactText(m[4] || '').text.slice(0, REF_MESSAGE) });
+        }
+        at += nl + 1;
+        tail = Buffer.from(Buffer.concat([tail, whole]).subarray(-REF_TAIL));
+        if (r.buf.length < limit) break;
+      }
+      if (bad) gap(`${bad} line${bad === 1 ? '' : 's'} of git's own record of how ${named(l.ref)} moved ${bad === 1 ? 'was' : 'were'} not in git's shape, so not read`);
+      while (seen.size > 4096) seen.delete(seen.values().next().value);
+      s.rsAt.set(l.file, { at, ino: st.ino, dev: st.dev, tail, ref: l.ref, group: l.group, seen });
     }
-    const moved = new Set(heads.map((x) => `${x.from} ${x.to}`));
+    for (const [f, h] of [...s.rsAt]) {
+      if (listed.has(f)) continue;
+      const there = fileThere(f);
+      if (there && groups.has(h.group)) continue; // past the most logs read: still there, still held
+      if (!there && groups.has(h.group)) removed(f, h.ref);
+      else s.rsAt.delete(f); // its worktree is no longer followed: its rows said so
+    }
+    const prev = s.rsPrev || { head: new Set(), branch: new Set() };
+    const cur = { head: new Set(), branch: new Set() };
     const now = clock();
     const mark = (x) => normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message } }, cause_hint: null });
-    return [...gaps, ...heads.map(mark), ...branches.filter((x) => !(x.branch && moved.has(`${x.from} ${x.to}`))).map(mark)];
+    const out = [];
+    for (const x of heads) {
+      const k = x.target ? `${x.target} ${x.from} ${x.to} ${x.time}` : null;
+      if (k && prev.branch.has(k)) continue; // its branch's line came in the last read
+      if (k) cur.head.add(k);
+      out.push(mark(x));
+    }
+    for (const x of branches) {
+      const k = `${x.ref} ${x.from} ${x.to} ${x.time}`;
+      if (x.branch && onHead.has(x.ref) && (cur.head.has(k) || prev.head.has(k))) continue; // the move HEAD's log gave
+      if (x.branch) cur.branch.add(k);
+      out.push(mark(x));
+    }
+    s.rsPrev = cur;
+    return [...gaps, ...out];
+  }
+
+  /** Step 2.4 (Fable 8): a session's last read, at its end, its release or the intake's stop; none after it until it returns. */
+  function refEnd(id, s) {
+    if (o.refStain !== true || !s.rsReady) return;
+    for (const m of refStainRead(id, s)) engine.receive(m, {});
+    s.rsReady = false;
   }
 
   /** Step 2.4, at each poll: once a watch beat, each session's reflogs read, so a move outside any command is seen too. */
@@ -1393,10 +1641,6 @@ function createRouter(o) {
     if (typeof tp === 'string' && tp) s.transcriptPath = tp; // CF5: the transcript the closeout reads
     watchFor(s);
     if (o.followWorktrees === true && sentinels && s.wtKeep && s.wtKeep.size) restoreWorktrees(id, s); // step 2.2: a return
-    if (o.refStain === true && !s.rsReady) {
-      refStainRead(id, s, true); // step 2.4: each reflog's end as the session begins: only its own moves are read
-      s.rsReady = true;
-    }
     nameRefusal(id, s); // WB1
     nameJoinedBlind(id, s); // F5
     nameBaselineOver(id, s); // WB6
@@ -1406,6 +1650,12 @@ function createRouter(o) {
     const ev = p.hook_event_name;
     if (ev === 'UserPromptSubmit') s.ended = false; // LD249: a prompt after the end resumes the session
     if (ev === 'UserPromptSubmit') s.prompts++; // step 1.7 (item 2): a prompt reached the intake
+    // Step 2.4: each reflog held from its end as the session begins, or returns after its end or release (a prompt): only
+    // its own moves are read. Not for an ended session's late payload (Fable 8).
+    if (o.refStain === true && !s.rsReady && !s.ended) {
+      for (const m of refStainRead(id, s, true)) engine.receive(m, {});
+      s.rsReady = true;
+    }
     if (ev !== 'SessionEnd') rowsStart(id, s); // W1: the watch's started row, before this payload's marks
     if (ev === 'SessionStart') {
       writeHeld();
@@ -1435,9 +1685,13 @@ function createRouter(o) {
     const filePath = kind === 'write' || kind === 'read' ? CC.fields.filePath(input) : null;
     const abs = filePath ? path.resolve(s.root, String(filePath)) : null;
     // Step 2.2 (the worktree stain): a worktree the command enters is followed before its marks; one it made, at its end.
+    // A write of a file tool into one (Fable, below its cut) follows it before the write, as a command entering it would.
+    if (o.followWorktrees === true && sentinels && s.watched && abs && kind === 'write' && ev === 'PreToolUse') writeWorktree(id, s, abs);
     if (o.followWorktrees === true && sentinels && s.watched && kind === 'command') worktreesAt(id, s, ev, callId, CC.fields.command(input), p.cwd);
     // Step 2.3 (the command stain): an unwatched folder listed at the command's start; what changed, after its marks.
-    const stained = o.commandStain === true && kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd) : [];
+    // Fable 6: at a turn's end, each command whose end never came (not one run in the background) is listed again then.
+    const turnEnds = ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt';
+    const stained = o.commandStain !== true ? [] : kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd, input.run_in_background === true) : turnEnds ? stainPendingEnd(id, s, STAIN_TURN, false) : [];
     // Step 2.4 (the ref stain): git's own reflogs read at each command's end; each move, after the command's marks.
     const refMoves = o.refStain === true && s.rsReady && kind === 'command' && (ev === 'PostToolUse' || ev === 'PostToolUseFailure') ? refStainRead(id, s) : [];
     let file;
@@ -1539,6 +1793,8 @@ function createRouter(o) {
   /** The session's end (LD55, W1, K5): its watch rows end, it is not ticked, and its closeout comes after a lag grace. */
   function endSession(id, s) {
     if (!s.prompts && !s.silenceNamed) nameSilence(id, s); // step 1.7 (item 2)
+    refEnd(id, s); // step 2.4
+    for (const m of stainPendingEnd(id, s, STAIN_SESSION, true)) engine.receive(m, {}); // step 2.3 (Fable 6)
     rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
     s.ended = true;
     if (s.lv && s.closeoutAt === null) s.closeoutAt = BigInt(clock().mono) + s.graceNs; // K5: a lag grace after the end
@@ -1566,7 +1822,8 @@ function createRouter(o) {
     const ticks = engine.poll();
     const now = BigInt(clock().mono);
     for (const [id, s] of states) if (!s.sweeping && s.watched && s.follows && s.follows.size) worktreeBeat(id, s, now); // step 2.2
-  if (o.refStain === true) for (const [id, s] of states) if (!s.sweeping && s.rsReady) refBeat(id, s, now); // step 2.4
+    // Step 2.4: a session whose reflogs are read (Fable 8: refEnd stops that at its end, its release and the intake's stop).
+    if (o.refStain === true) for (const [id, s] of states) if (!s.sweeping && s.rsReady) refBeat(id, s, now);
     for (const [id, s] of states) if (!s.sweeping) rowsBeat(id, s, now); // W1: each watch's heartbeat (SN2: never inside a sweep's marks)
     for (const [id, s] of states) {
       if (s.closeoutAt !== null && s.closeoutAt !== true && now >= s.closeoutAt) {
@@ -1594,6 +1851,8 @@ function createRouter(o) {
             if (s.sweeping) continue;
           } else sweep(id, s);
         }
+        refEnd(id, s); // step 2.4
+        for (const m of stainPendingEnd(id, s, STAIN_RELEASED, true)) engine.receive(m, {}); // step 2.3 (Fable 6)
         rowsEnd(id, s, 'released: the intake let the session go'); // W1: before the release note
         engine.release(id, `released: no payload for ${quiet}`);
       }
@@ -1647,7 +1906,12 @@ function createRouter(o) {
   function stop(reason, { signal, socket } = {}) {
     const held = new Set(engine.held());
     if (sentinels) sentinels.flush(); // SG1: a change still in its debounce is recorded before the watch rows end
-    for (const [id, s] of states) if (held.has(id)) rowsEnd(id, s, 'the intake stopped'); // W1: before the closing note
+    for (const [id, s] of states) {
+      if (!held.has(id)) continue;
+      refEnd(id, s); // step 2.4
+      for (const m of stainPendingEnd(id, s, STAIN_STOPPED, true)) engine.receive(m, {}); // step 2.3 (Fable 6)
+      rowsEnd(id, s, 'the intake stopped'); // W1: before the closing note
+    }
     if (sentinels) sentinels.stop();
     const detail = signal ? { what: 'intake_stop', signal } : socket ? { what: 'intake_stop', asked: 'socket' } : null;
     const first = detail

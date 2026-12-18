@@ -566,6 +566,76 @@ it('WT14, WT22 (removed): git worktree remove succeeds while the worktree is fol
   }
 });
 
+it("WT25 (Fable 7: removed, then made again at the same place before the removal is acted on): the removal is recorded, and the new worktree followed afresh", async () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt25');
+    wtCommand(t, 'ses_wt25', 'git worktree add --detach ../wt', () => t.git('worktree', 'add', '-q', '--detach', wt));
+    const real = fs.realpathSync.native(wt);
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt25')), 'followed');
+    wtCommand(t, 'ses_wt25', 'git worktree remove --force ../wt', () => t.git('worktree', 'remove', '--force', wt));
+    wtCommand(t, 'ses_wt25', 'git worktree add --detach ../wt', () => t.git('worktree', 'add', '-q', '--detach', wt));
+    for (let i = 0; i < 30; i++) {
+      await sleep(100);
+      t.router.poll();
+    }
+    same(t.rows('ses_wt25').filter((m) => m.says === 'exited' && m.detail.root === real).map((m) => m.detail.reason), ['the worktree was removed']);
+    same(t.started('ses_wt25').filter(([, as]) => as === 'worktree').length, 2, 'followed afresh');
+    same(t.router.watching().includes(real), true, 'watched');
+  } finally {
+    t.done();
+  }
+});
+
+it("WT26 (Fable 7: removed and made again inside one command): its .git file is another, so the removal is found, a file the old one held and the new lacks is recorded as deleted, and the new one is followed", async () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt26');
+    wtCommand(t, 'ses_wt26', 'git worktree add --detach ../wt', () => t.git('worktree', 'add', '-q', '--detach', wt));
+    const real = fs.realpathSync.native(wt);
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt26')), 'followed');
+    fs.writeFileSync(path.join(wt, 'first.txt'), 'first\n');
+    assert.ok(await awaitWatching(wt, t.outsideSeen('ses_wt26')), 'first.txt seen');
+    wtCommand(t, 'ses_wt26', 'remove and add again', () => {
+      t.git('worktree', 'remove', '--force', wt);
+      t.git('worktree', 'add', '-q', '--detach', wt);
+    });
+    for (let i = 0; i < 30; i++) {
+      await sleep(100);
+      t.router.poll();
+    }
+    const first = slash(path.join(real, 'first.txt'));
+    assert.ok(t.marks('ses_wt26').some((m) => m.source === 'sentinel' && m.says === 'deleted' && m.target && m.target.path === first), 'first.txt deleted');
+    same(t.started('ses_wt26').filter(([, as]) => as === 'worktree').length, 2, 'followed afresh');
+  } finally {
+    t.done();
+  }
+});
+
+it("WT27 (Fable, below its cut: entered by a write): a worktree an Edit or Write of the session writes into is followed before the write, as a command entering it would be", () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt27');
+    t.git('worktree', 'add', '-q', '--detach', wt); // no command of this session made it
+    wtWrite(t, 'ses_wt27', path.join(wt, 'sub', 'w.js'), 'w\n');
+    same(t.started('ses_wt27'), [[t.root, 'project'], [fs.realpathSync.native(wt), 'worktree']]);
+    const ms = t.marks('ses_wt27');
+    const row = ms.findIndex((m) => m.target && m.target.name === 'sentinel' && m.says === 'started' && m.detail.watched_as === 'worktree');
+    const write = ms.findIndex((m) => m.source === 'hook' && m.target && m.target.kind === 'file');
+    assert.ok(row >= 0 && write >= 0 && row < write, `followed at the write's PreToolUse, before its marks (row ${row}, write ${write})`);
+    const other = path.join(t.base, 'other');
+    fs.mkdirSync(other);
+    gitIn(other)('init', '-q');
+    wtWrite(t, 'ses_wt27', path.join(other, 'o.js'), 'o\n'); // another repository's own checkout: no linked worktree
+    same(t.started('ses_wt27').length, 2, 'not followed as a worktree');
+  } finally {
+    t.done();
+  }
+});
+
 it('WT14b (removed outside any command): a followed worktree removed between commands is found at a watch beat, and its watch ends the same way', async () => {
   const t = wtSetup({ watchBeatMs: 200 });
   const wt = path.join(t.base, 'wt');
@@ -698,15 +768,20 @@ it('WT15 (the budget): a worktree past the watch budget is named in a gap and a 
   }
 });
 
-it('WT16 (no double watch): inside a followed worktree, an agent\'s write starts no folder-only watch; a folder-only watch made before the worktree was followed ends when it is; one change is one mark', async () => {
+it('WT16 (no double watch): inside a followed worktree, an agent\'s write starts no folder-only watch; a folder-only watch made before the worktree was live ends when it is followed; one change is one mark', async () => {
   const t = wtSetup({ followOutside: true });
   const wt = path.join(t.base, 'wt');
   try {
     wtPrompt(t, 'ses_wt16');
     t.git('worktree', 'add', '-q', wt); // made outside any command window: not followed yet
-    wtWrite(t, 'ses_wt16', path.join(wt, 'sub', 'n.js'), 'n'); // followOutside: sub/ followed folder-only
+    // Its .git file broken, so it is no live worktree (the two-way check): a write follows only its folder (followOutside).
+    const gitFile = path.join(wt, '.git');
+    const good = fs.readFileSync(gitFile, 'utf8');
+    fs.writeFileSync(gitFile, 'gitdir: /made/up/nowhere\n');
+    wtWrite(t, 'ses_wt16', path.join(wt, 'sub', 'n.js'), 'n');
     const real = fs.realpathSync.native(wt);
     same(t.started('ses_wt16'), [[t.root, 'project'], [path.join(real, 'sub'), 'followed']]);
+    fs.writeFileSync(gitFile, good); // repaired: a live worktree again
     wtCommand(t, 'ses_wt16', `cd ${quoted(wt)} && ls`, null); // entered: the whole tree, and sub/'s own watch ends
     same(t.started('ses_wt16').slice(2), [[real, 'worktree']]);
     const subEnd = t.rows('ses_wt16').filter((m) => m.says === 'exited' && m.detail.root === path.join(real, 'sub'));

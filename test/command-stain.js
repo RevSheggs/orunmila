@@ -285,4 +285,254 @@ it("CS11 (the intake's words, install): the start line names the stain's state a
   }
 });
 
+// CS14-CS25: Fable's cold check of steps 2.2-2.4 (18 Dec), findings 6 and 9-12, each seen red first.
+const send = (t, sid, ev, id, text, cwd, extra = {}) => t.router.payload({ session_id: sid, transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd, tool_name: 'Bash', tool_input: { command: text, ...extra }, tool_use_id: id, hook_event_name: ev, ...(ev === 'PostToolUse' ? { tool_response: { stdout: '', stderr: '', interrupted: false } } : {}) }, { channel: 'command' });
+const turnEnd = (t, sid, ev = 'Stop') => t.router.payload({ session_id: sid, transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, hook_event_name: ev }, { channel: 'command' });
+const exitedRows = (t, sid) => t.marks(sid).filter((m) => m.says === 'exited' && m.target && m.target.name === 'sentinel' && m.detail.root !== t.root);
+
+it("CS14 (Fable 6: a command whose end never came): at the turn's end, the session's end, past the most held and at the intake's stop, its folder is listed again and each change recorded, its row ended", () => {
+  const t = setup({ stainPending: 1 });
+  try {
+    prompt(t, 'ses_cs14');
+    send(t, 'ses_cs14', 'PreToolUse', 'c_int', 'node build.js', t.scratch);
+    fs.writeFileSync(path.join(t.scratch, 'lib', 'new.js'), 'new\n');
+    turnEnd(t, 'ses_cs14');
+    same(t.stained('ses_cs14').map((m) => [path.basename(m.target.path), m.cause_hint]), [['new.js', 'c_int']], 'at the turn end');
+    same(exitedRows(t, 'ses_cs14').map((m) => m.detail.reason), ["the turn ended before the command's end came: listed again then"]);
+    prompt(t, 'ses_cs14');
+    send(t, 'ses_cs14', 'PreToolUse', 'c_one', 'node one.js', t.scratch);
+    fs.writeFileSync(path.join(t.scratch, 'one.txt'), '1\n');
+    send(t, 'ses_cs14', 'PreToolUse', 'c_two', 'node two.js', path.join(t.scratch, 'lib')); // past the most held: c_one is listed again now
+    same(t.stained('ses_cs14').filter((m) => m.cause_hint === 'c_one').map((m) => path.basename(m.target.path)), ['one.txt'], 'evicted');
+    fs.writeFileSync(path.join(t.scratch, 'lib', 'two.js'), '2\n');
+    t.router.payload({ session_id: 'ses_cs14', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, hook_event_name: 'SessionEnd' }, { channel: 'command' });
+    same(t.stained('ses_cs14').filter((m) => m.cause_hint === 'c_two').map((m) => path.basename(m.target.path)), ['two.js'], 'at the session end');
+    same(exitedRows(t, 'ses_cs14').map((m) => m.detail.reason).slice(1), ['more commands waited for their end at once than Protocol holds: listed again early', 'the session ended while the command ran: listed again then']);
+  } finally {
+    t.done();
+  }
+  const u = setup();
+  try {
+    prompt(u, 'ses_cs14b');
+    send(u, 'ses_cs14b', 'PreToolUse', 'c_stop', 'node build.js', u.scratch);
+    fs.writeFileSync(path.join(u.scratch, 'stopped.txt'), 's\n');
+    u.router.stop('test');
+    same(u.stained('ses_cs14b').map((m) => [path.basename(m.target.path), m.cause_hint]), [['stopped.txt', 'c_stop']], "at the intake's stop");
+  } finally {
+    rmrf(u.base);
+  }
+});
+
+it('CS15 (Fable 6: a background command): its end hook comes at once, so its folder is listed again at the session\'s end, not at the turn\'s', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs15');
+    send(t, 'ses_cs15', 'PreToolUse', 'c_bg', 'npm run watch', t.scratch, { run_in_background: true });
+    send(t, 'ses_cs15', 'PostToolUse', 'c_bg', 'npm run watch', t.scratch, { run_in_background: true });
+    fs.writeFileSync(path.join(t.scratch, 'later.js'), 'later\n');
+    turnEnd(t, 'ses_cs15');
+    same(t.stained('ses_cs15'), [], 'still running');
+    t.router.payload({ session_id: 'ses_cs15', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, hook_event_name: 'SessionEnd' }, { channel: 'command' });
+    same(t.stained('ses_cs15').map((m) => [path.basename(m.target.path), m.cause_hint]), [['later.js', 'c_bg']]);
+  } finally {
+    t.done();
+  }
+});
+
+it("CS16 (Fable 9: a watch that holds nothing covers nothing): a session in the home folder, whose project watch is refused, has a command in a folder under it fingerprinted; so does one with the Sentinel off, in the project", () => {
+  const t = setup();
+  try {
+    const home = t.opts.outsideHome;
+    const proj = path.join(home, 'proj');
+    fs.mkdirSync(proj);
+    t.router.payload({ session_id: 'ses_cs16', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: home, hook_event_name: 'UserPromptSubmit', prompt: 'go' }, { channel: 'command' });
+    send(t, 'ses_cs16', 'PreToolUse', 'c_h', 'node a.js', proj);
+    fs.writeFileSync(path.join(proj, 'made.js'), 'm\n');
+    send(t, 'ses_cs16', 'PostToolUse', 'c_h', 'node a.js', proj);
+    same(t.stained('ses_cs16').map((m) => path.basename(m.target.path)), ['made.js']);
+  } finally {
+    t.done();
+  }
+  const u = setup({ sentinel: false });
+  try {
+    prompt(u, 'ses_cs16b');
+    command(u, 'ses_cs16b', 'node build.js', () => fs.writeFileSync(path.join(u.root, 'sub', 'b.js'), 'b\n'));
+    same(u.stained('ses_cs16b').map((m) => path.basename(m.target.path)), ['b.js']);
+    same(u.gaps('ses_cs16b'), [], 'no false reason');
+  } finally {
+    u.done();
+  }
+});
+
+it('CS16c (Fable 9: a project watch past its budget holds nothing): a command in the project is fingerprinted', () => {
+  const t = setup({ sentinelBudget: { folders: 1, intakeFolders: 2 } });
+  try {
+    prompt(t, 'ses_cs16c');
+    same(t.router.watchHealth ? typeof t.router.watchHealth : 'function', 'function');
+    command(t, 'ses_cs16c', 'node build.js', () => fs.writeFileSync(path.join(t.root, 'b.js'), 'b\n'));
+    same(t.stained('ses_cs16c').map((m) => path.basename(m.target.path)), ['b.js']);
+  } finally {
+    t.done();
+  }
+});
+
+it("CS17 (Fable 10: a folder that holds the project): a command run above the project is fingerprinted there, the watched project skipped, and no gap gives a false reason", () => {
+  const t = setup();
+  try {
+    const app = path.join(t.scratch, 'app');
+    fs.mkdirSync(app);
+    t.router.payload({ session_id: 'ses_cs17', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: app, hook_event_name: 'UserPromptSubmit', prompt: 'go' }, { channel: 'command' });
+    send(t, 'ses_cs17', 'PreToolUse', 'c_up', 'cd .. && node build.js', app);
+    threeChanges(t)();
+    fs.writeFileSync(path.join(app, 'inside.js'), 'i\n'); // the Sentinel's, not the stain's
+    send(t, 'ses_cs17', 'PostToolUse', 'c_up', 'cd .. && node build.js', app);
+    same(t.stained('ses_cs17').map((m) => path.relative(t.scratch, m.target.path).split(path.sep).join('/')), ['lib/edit.js', 'lib/gone.js', 'lib/new.js']);
+    same(t.gaps('ses_cs17'), []);
+  } finally {
+    t.done();
+  }
+});
+
+// Windows: chmod does not take a folder's reading away, so CS18 runs on Linux and macOS only.
+(process.platform === 'win32' ? () => {} : it)('CS18 (Fable 11a: a folder that cannot be read at the end): its files are never recorded as gone; one gap says whether they changed is not known', () => {
+  const t = setup();
+  const lib = path.join(t.scratch, 'lib');
+  try {
+    prompt(t, 'ses_cs18');
+    command(t, 'ses_cs18', 'chmod 000 lib', () => fs.chmodSync(lib, 0o000), t.scratch);
+    fs.chmodSync(lib, 0o755);
+    same(t.stained('ses_cs18').filter((m) => m.detail.exists === false), [], 'nothing gone');
+    same(t.marks('ses_cs18').filter((m) => m.says === 'gap' && /could not be read/.test(m.detail.lost)).length, 1);
+  } finally {
+    try {
+      fs.chmodSync(lib, 0o755);
+    } catch {
+      /* removed */
+    }
+    t.done();
+  }
+});
+
+it('CS19 (Fable 11b: two commands at once in one folder): a change is recorded once, by the command that ended first', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs19');
+    send(t, 'ses_cs19', 'PreToolUse', 'c_a', 'node a.js', t.scratch);
+    send(t, 'ses_cs19', 'PreToolUse', 'c_b', 'node b.js', t.scratch);
+    fs.writeFileSync(path.join(t.scratch, 'one.txt'), '1\n');
+    send(t, 'ses_cs19', 'PostToolUse', 'c_a', 'node a.js', t.scratch);
+    send(t, 'ses_cs19', 'PostToolUse', 'c_b', 'node b.js', t.scratch);
+    same(t.stained('ses_cs19').map((m) => [path.basename(m.target.path), m.cause_hint]), [['one.txt', 'c_a']]);
+  } finally {
+    t.done();
+  }
+});
+
+it('CS20 (Fable 11c: a link and an empty folder): each made is recorded, saying what it is; a link is named for itself and never read through', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs20');
+    const links = process.platform !== 'win32'; // Windows makes a link only with a privilege a test does not hold
+    command(t, 'ses_cs20', 'mkdir empty; ln -s', () => {
+      fs.mkdirSync(path.join(t.scratch, 'empty'));
+      fs.mkdirSync(path.join(t.scratch, 'full'));
+      fs.writeFileSync(path.join(t.scratch, 'full', 'inner.js'), 'i\n'); // a folder made with a file in it: the file is recorded, not the folder
+      if (links) fs.symlinkSync(path.join(t.scratch, 'keep.txt'), path.join(t.scratch, 'ln'));
+    }, t.scratch);
+    const got = t.stained('ses_cs20').map((m) => [path.basename(m.target.path), m.detail.exists, m.detail.fingerprint === null ? null : typeof m.detail.fingerprint, m.detail.entry]);
+    same(got, [['empty', true, null, 'other'], ['inner.js', true, 'string', undefined], ...(links ? [['ln', true, null, 'link']] : [])]);
+    const { compile } = require('../src/verify/schema');
+    const check = compile(require('../spec/mark.schema.json'));
+    same(t.stained('ses_cs20').flatMap((m) => check(m).map((e) => `${e.path} ${e.keyword}`)).filter((e) => !/^\/(seq|prev_hash|hash) /.test(e)), [], 'valid marks');
+  } finally {
+    t.done();
+  }
+});
+
+it("CS21 (Fable 12: a change that keeps a file's size): recorded; so is one whose time was put back after (its change time moves)", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs21');
+    const edit = path.join(t.scratch, 'lib', 'edit.js');
+    command(t, 'ses_cs21', 'same size', () => fs.writeFileSync(edit, 'two\n'), t.scratch);
+    fs.utimesSync(edit, 1000000, 1000000); // a whole second, so putting it back is exact: only the change time moves
+    command(t, 'ses_cs21', 'same size, time put back', () => {
+      fs.writeFileSync(edit, 'six\n');
+      fs.utimesSync(edit, 1000000, 1000000);
+    }, t.scratch);
+    same(t.stained('ses_cs21').map((m) => path.basename(m.target.path)), ['edit.js', 'edit.js']);
+  } finally {
+    t.done();
+  }
+});
+
+it('CS22 (the top of a folder followed folder-only): its files are the Sentinel\'s, not recorded twice; a file below it is the stain\'s', () => {
+  const t = setup({ followOutside: true });
+  try {
+    prompt(t, 'ses_cs22');
+    const w = { session_id: 'ses_cs22', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, tool_name: 'Write', tool_input: { file_path: path.join(t.scratch, 'lib', 'w.js'), content: 'w\n' }, tool_use_id: 'w_1' };
+    t.router.payload({ ...w, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+    fs.writeFileSync(path.join(t.scratch, 'lib', 'w.js'), 'w\n');
+    t.router.payload({ ...w, hook_event_name: 'PostToolUse', tool_response: {} }, { channel: 'command' });
+    command(t, 'ses_cs22', 'node build.js', () => {
+      fs.writeFileSync(path.join(t.scratch, 'lib', 'top.js'), 't\n');
+      fs.mkdirSync(path.join(t.scratch, 'lib', 'deep'));
+      fs.writeFileSync(path.join(t.scratch, 'lib', 'deep', 'below.js'), 'b\n');
+    }, t.scratch);
+    same(t.stained('ses_cs22').map((m) => path.basename(m.target.path)), ['below.js']);
+  } finally {
+    t.done();
+  }
+});
+
+it('CS23 (over the budget at the end): a folder that grew past the most listed while the command ran is named in a gap, its row ended holding nothing', () => {
+  const t = setup({ stainMaxFiles: 6 });
+  try {
+    prompt(t, 'ses_cs23');
+    command(t, 'ses_cs23', 'node build.js', () => {
+      for (const n of ['a', 'b', 'c']) fs.writeFileSync(path.join(t.scratch, `${n}.txt`), n);
+    }, t.scratch);
+    same(t.stained('ses_cs23'), []);
+    assert.ok(t.gaps('ses_cs23').some((m) => /when the command ended/.test(m.detail.lost)), JSON.stringify(t.gaps('ses_cs23')));
+    same(exitedRows(t, 'ses_cs23').map((m) => [m.detail.exit_status, m.detail.watchers]), [['fail', 0]]);
+  } finally {
+    t.done();
+  }
+});
+
+it('CS24 (an extra folder the Sentinel watches covers it): a command there is not fingerprinted', () => {
+  const base = fs.realpathSync.native(tmpDir());
+  const scratch = path.join(base, 'scratch');
+  fs.mkdirSync(scratch, { recursive: true });
+  const t = setup({ watchExtra: [scratch] });
+  try {
+    prompt(t, 'ses_cs24');
+    command(t, 'ses_cs24', 'node build.js', () => fs.writeFileSync(path.join(scratch, 'x.js'), 'x\n'), scratch);
+    same(t.stained('ses_cs24'), []);
+    same(t.gaps('ses_cs24'), []);
+  } finally {
+    t.done();
+    rmrf(base);
+  }
+});
+
+it("CS25 (Orunmila's own record folder): a folder that holds it is refused, named in a gap, so the intake's own writes are never the command's", () => {
+  const t = setup();
+  const own = path.join(t.scratch, 'orunmila-home');
+  const r = createRouter({ ...t.opts, home: own });
+  try {
+    r.payload({ session_id: 'ses_cs25', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, hook_event_name: 'UserPromptSubmit', prompt: 'go' }, { channel: 'command' });
+    const b = { session_id: 'ses_cs25', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.scratch, tool_name: 'Bash', tool_input: { command: 'node x.js' }, tool_use_id: 'c_own' };
+    r.payload({ ...b, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+    fs.writeFileSync(path.join(t.scratch, 'x.js'), 'x\n');
+    r.payload({ ...b, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } }, { channel: 'command' });
+    const all = checkLog(path.join(own, 'sessions', 'ses_cs25'), 'raw').records.map((x) => x.rec);
+    same(all.filter((m) => m.source === 'process' && m.says === 'fingerprinted'), [], 'nothing listed');
+    same(all.filter((m) => m.says === 'gap' && typeof m.detail.lost === 'string' && m.detail.lost.startsWith(`changes on disk under ${t.scratch}: a command of this session ran there`)).length, 1, 'named');
+  } finally {
+    r.stop('test');
+    t.done();
+  }
+});
+
 runAll('command-stain');

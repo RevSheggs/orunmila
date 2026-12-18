@@ -28,6 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
+const { readRegular } = require('./regular-file');
 
 const MAX_FILE = 4096;
 const MAX_ENTRIES = 1000;
@@ -36,14 +37,11 @@ const isWin = (p) => typeof p === 'string' && (/^[A-Za-z]:[\\/]/.test(p) || p.st
 const lib = (p) => (isWin(p) ? path.win32 : path.posix);
 
 const fileIo = {
+  // Opened first and judged on that descriptor (regular-file.js): a file swapped for a FIFO after a check never holds the
+  // intake (Fable's cold check, 18 Dec, finding 1).
   read(p, max) {
-    try {
-      const st = fs.statSync(p);
-      if (!st.isFile() || st.size > max) return null;
-      return fs.readFileSync(p, 'utf8');
-    } catch {
-      return null;
-    }
+    const b = readRegular(p, max);
+    return b === null ? null : b.toString('utf8');
   },
   list(p) {
     try {

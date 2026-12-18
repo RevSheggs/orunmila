@@ -841,8 +841,8 @@
           "type": "boolean"
         },
         "entry": {
-          "description": "On a rescan's fingerprinted mark whose fingerprint is unknown: what the closeout's walk found at the path, which it could not fingerprint: a symbolic link (never followed), another kind of entry that is not a regular file, or one it could not read.",
-          "$comment": "agent's proposal for F9, approved by O as Q26 (2026-11-23), LD234",
+          "description": "On a fingerprinted mark whose fingerprint is unknown: what the closeout's rescan, or the command stain's listing (Protocol step 2.3), found at the path, which it could not fingerprint: a symbolic link (never followed), another kind of entry that is not a regular file (an empty folder, for the stain), or one it could not read.",
+          "$comment": "agent's proposal for F9, approved by O as Q26 (2026-11-23), LD234; the command stain's use (an empty folder, a link) is the agent's choice, 18 Dec (Fable's cold check, finding 11c): an existing field, no new one",
           "enum": ["link", "other", "unreadable"]
         },
         "session": {

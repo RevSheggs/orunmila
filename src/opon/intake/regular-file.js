@@ -43,6 +43,28 @@ function readRegular(p, maxBytes = Infinity) {
   }
 }
 
+/**
+ * readRange(p, from, maxBytes) -> { buf, size, ino, dev } or null as readRegular: at most maxBytes from byte `from`
+ * (none past the end), with the file's size and id as fstat gave them on the same descriptor. Protocol step 2.4 reads
+ * git's reflogs with it, a part at a time (Fable's cold check, 18 Dec, finding 1).
+ */
+function readRange(p, from, maxBytes) {
+  let fd;
+  try {
+    fd = fs.openSync(p, FLAGS);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return null;
+    const n = Math.max(0, Math.min(st.size - from, maxBytes));
+    const buf = Buffer.alloc(n);
+    const got = n > 0 ? fs.readSync(fd, buf, 0, n, from) : 0;
+    return { buf: buf.subarray(0, got), size: st.size, ino: st.ino, dev: st.dev };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 function streamRegular(p, onChunk, chunkBytes = 1024 * 1024) {
   let fd;
   try {
@@ -63,4 +85,4 @@ function streamRegular(p, onChunk, chunkBytes = 1024 * 1024) {
   }
 }
 
-module.exports = { readRegular, streamRegular };
+module.exports = { readRegular, readRange, streamRegular };

@@ -4,7 +4,8 @@
 
 /**
  * test/ref-stain.js: Protocol 1.3.0, step 2.4, "ref stain" (research/protocol-plan-2026-12-16/PLAN.md, Phase 2, step
- * 2.4; slice-2.4-plan.md). Written before the code (18 Dec) and seen red first.
+ * 2.4; slice-2.4-plan.md). RS1-RS6 were written with the code (18 Dec) and first run after it, not seen red first (the
+ * slice plan says so); RS7 onward were each seen red first.
  *
  * Git's own reflogs, read from the files git keeps, with no git program started: each move of HEAD or of a
  * remote-tracking ref during the session (a commit, a reset, a checkout, a push) is a `git` mark naming the ref, its
@@ -230,6 +231,264 @@ it("RS8 (the beat's pace): between two beats a poll reads no reflog; the command
     same(t.moves('ses_rs8'), [], 'not read between beats');
     command(t, 'ses_rs8', 'git status', null);
     same(t.moves('ses_rs8').filter((m) => t.ref(m) === '.git/HEAD').length, 1, 'read at the command\'s end');
+  } finally {
+    t.done();
+  }
+});
+
+// RS9-RS20: Fable's cold check of steps 2.2-2.4 (18 Dec), findings 1-5, 8 and two below its cut, each seen red first.
+const gaps = (t, sid) => t.marks(sid).filter((m) => m.says === 'gap' && typeof m.detail.lost === 'string' && m.detail.lost.includes("git's own record"));
+const commit = (t, msg) => () => {
+  fs.appendFileSync(path.join(t.root, 'a.js'), `${msg}\n`);
+  t.git('commit', '-q', '--no-verify', '-am', msg);
+};
+/** A reflog line in git's shape, written by hand (the made-up shas and name are never a real repository's). */
+const line = (from, to, msg, time = Math.floor(Date.now() / 1000)) => `${from} ${to} t <t@example.invalid> ${time} +0000${msg === null ? '' : `\t${msg}`}\n`;
+const sha = (c) => c.repeat(40);
+
+it('RS9 (Fable 2: a move with no message): a ref moved with no words from git (update-ref) is recorded, its message empty', () => {
+  const t = setup();
+  try {
+    const first = t.git('rev-parse', 'HEAD');
+    commit(t, 'second')();
+    const second = t.git('rev-parse', 'HEAD');
+    prompt(t, 'ses_rs9');
+    command(t, 'ses_rs9', 'git update-ref refs/heads/main HEAD~1', () => t.git('update-ref', 'refs/heads/main', first));
+    const got = t.moves('ses_rs9').map((m) => [m.detail.reflog.from, m.detail.reflog.to, m.detail.reflog.message]);
+    assert.ok(got.length >= 1 && got.every((g) => g[0] === second && g[1] === first && g[2] === ''), JSON.stringify(got));
+  } finally {
+    t.done();
+  }
+});
+
+it("RS10 (Fable 3: a log removed): a branch deleted (its reflog gone) is named in a gap; a reflog removed then a move with logging off, too", () => {
+  const t = setup();
+  try {
+    t.git('branch', 'feature');
+    prompt(t, 'ses_rs10');
+    command(t, 'ses_rs10', 'git branch -D feature', () => t.git('branch', '-D', 'feature'));
+    assert.ok(gaps(t, 'ses_rs10').some((m) => /refs[/\\]heads[/\\]feature moved was removed/.test(m.detail.lost)), JSON.stringify(gaps(t, 'ses_rs10')));
+    command(t, 'ses_rs10', 'rm .git/logs/HEAD', () => fs.rmSync(path.join(t.root, '.git', 'logs', 'HEAD')));
+    assert.ok(gaps(t, 'ses_rs10').some((m) => /^git's own record of how HEAD moved was removed/.test(m.detail.lost)), JSON.stringify(gaps(t, 'ses_rs10')));
+  } finally {
+    t.done();
+  }
+});
+
+it('RS11 (Fable 3: a log rewritten, then grown past its old size): named in a gap, and each move made after it is recorded, once', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs11');
+    command(t, 'ses_rs11', 'git commit', commit(t, 'one'));
+    command(t, 'ses_rs11', 'git reflog expire; four commits', () => {
+      t.git('reflog', 'expire', '--expire=now', '--all');
+      for (const m of ['two', 'three', 'four', 'five']) commit(t, m)();
+    });
+    const head = t.moves('ses_rs11').filter((m) => t.ref(m) === '.git/HEAD').map((m) => m.detail.reflog.message);
+    same(head, ['commit: one', 'commit: two', 'commit: three', 'commit: four', 'commit: five']);
+    same(gaps(t, 'ses_rs11').filter((m) => /^git's own record of how HEAD moved was rewritten/.test(m.detail.lost)).length, 1, 'one gap');
+  } finally {
+    t.done();
+  }
+});
+
+it('RS11b (Fable 3: a log rewritten in place, its file id kept, longer than before): its last bytes read are not what they were, so it is named and read again', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs11b');
+    command(t, 'ses_rs11b', 'git commit', commit(t, 'one'));
+    const head = path.join(t.root, '.git', 'logs', 'HEAD');
+    const ino = fs.statSync(head).ino;
+    command(t, 'ses_rs11b', 'rewrite the log in place', () => fs.writeFileSync(head, line(sha('c'), sha('d'), 'commit: replaced').repeat(3) + line(sha('d'), sha('e'), 'commit: new')));
+    same(fs.statSync(head).ino, ino, 'the same file');
+    same(gaps(t, 'ses_rs11b').filter((m) => /^git's own record of how HEAD moved was rewritten/.test(m.detail.lost)).length, 1);
+    same(t.moves('ses_rs11b').filter((m) => t.ref(m) === '.git/HEAD').map((m) => m.detail.reflog.message), ['commit: one', 'commit: replaced', 'commit: new']);
+  } finally {
+    t.done();
+  }
+});
+
+it('RS12 (Fable 4: a byte that is not UTF-8): a reflog line with one does not make the next move vanish', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs12');
+    const head = path.join(t.root, '.git', 'logs', 'HEAD');
+    command(t, 'ses_rs12', 'a name in Latin-1', () => fs.appendFileSync(head, Buffer.concat([Buffer.from(`${sha('a')} ${sha('b')} Jos`), Buffer.from([0xe9]), Buffer.from(` <j@example.invalid> ${Math.floor(Date.now() / 1000)} +0000\tcommit: latin1\n`)])));
+    command(t, 'ses_rs12', 'git commit', commit(t, 'after-latin1'));
+    same(t.moves('ses_rs12').filter((m) => t.ref(m) === '.git/HEAD').map((m) => m.detail.reflog.message), ['commit: latin1', 'commit: after-latin1']);
+    same(gaps(t, 'ses_rs12'), [], 'no false gap');
+  } finally {
+    t.done();
+  }
+});
+
+it("RS13 (Fable 5: history before the session): a worktree entered, and a branch renamed, are not read back as this session's moves; a commit in the worktree then is", () => {
+  const t = setup({ followWorktrees: true });
+  try {
+    t.git('branch', 'feature');
+    const wt = path.join(t.base, 'wt');
+    t.git('worktree', 'add', '-q', '-b', 'side', wt);
+    for (const m of ['before-1', 'before-2']) {
+      fs.appendFileSync(path.join(wt, 'a.js'), `${m}\n`);
+      gitIn(wt)('commit', '-q', '--no-verify', '-am', m);
+    }
+    prompt(t, 'ses_rs13');
+    const b = { session_id: 'ses_rs13', transcript_path: path.join(t.base, 'none.jsonl'), cwd: wt, tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 'r_wt_ls' };
+    t.router.payload({ ...b, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+    t.router.payload({ ...b, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } }, { channel: 'command' });
+    command(t, 'ses_rs13', 'git branch -m feature renamed', () => t.git('branch', '-m', 'feature', 'renamed'));
+    const msgs = t.moves('ses_rs13').map((m) => m.detail.reflog.message);
+    same(msgs.filter((m) => /before-|Created from/.test(m)), [], 'no history: ' + JSON.stringify(msgs));
+    same(gaps(t, 'ses_rs13'), [], 'a rename is no removal');
+    const c = { ...b, tool_input: { command: 'git commit' }, tool_use_id: 'r_wt_commit' };
+    t.router.payload({ ...c, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+    fs.appendFileSync(path.join(wt, 'a.js'), 'in-session\n');
+    gitIn(wt)('commit', '-q', '--no-verify', '-am', 'in-session');
+    t.router.payload({ ...c, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } }, { channel: 'command' });
+    const linked = t.moves('ses_rs13').filter((m) => /worktrees[/\\]wt[/\\]head$/i.test(t.ref(m)));
+    same(linked.map((m) => m.detail.reflog.message), ['commit: in-session'], "the linked worktree's own HEAD log");
+  } finally {
+    t.done();
+  }
+});
+
+it('RS14 (Fable 8: after its end): a session that ended, or was released, gets no more moves; its last read is at its end', () => {
+  const t = setup({ watchBeatMs: 0 });
+  try {
+    prompt(t, 'ses_rs14');
+    command(t, 'ses_rs14', 'ls', null);
+    commit(t, 'before-end')(); // no command around it: read at the end
+    t.router.payload({ session_id: 'ses_rs14', transcript_path: path.join(t.base, 'none.jsonl'), cwd: t.root, hook_event_name: 'SessionEnd' }, { channel: 'command' });
+    commit(t, 'after-end')();
+    t.router.poll();
+    command(t, 'ses_rs14', 'a late command after the end', null); // a late payload does not start reading again
+    commit(t, 'after-late')();
+    t.router.poll();
+    same(t.moves('ses_rs14').map((m) => m.detail.reflog.message).filter((m) => m.startsWith('commit')), ['commit: before-end']);
+  } finally {
+    t.done();
+  }
+  const u = setup({ watchBeatMs: 0, releaseMs: 1 });
+  try {
+    prompt(u, 'ses_rs14b');
+    command(u, 'ses_rs14b', 'ls', null);
+    const until = Date.now() + 20;
+    while (Date.now() < until); // past the release
+    u.router.poll();
+    same(u.router.held().includes('ses_rs14b'), false, 'released');
+    commit(u, 'after-release')();
+    u.router.poll();
+    same(u.moves('ses_rs14b'), []);
+  } finally {
+    u.done();
+  }
+});
+
+// Windows has no FIFO a project folder can hold (regular-file.js), so RS15 runs on Linux and macOS only.
+(process.platform === 'win32' ? () => {} : it)('RS15 (Fable 1: a FIFO where git keeps a file): a followed worktree whose .git names a folder holding a FIFO for commondir does not hold the intake', () => {
+  const t = setup({ followWorktrees: true });
+  let writer = null;
+  try {
+    const wt = path.join(t.base, 'wt');
+    t.git('worktree', 'add', '-q', '-b', 'side', wt);
+    prompt(t, 'ses_rs15');
+    const b = { session_id: 'ses_rs15', transcript_path: path.join(t.base, 'none.jsonl'), cwd: wt, tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 'r_fifo_ls' };
+    t.router.payload({ ...b, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+    t.router.payload({ ...b, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } }, { channel: 'command' });
+    const admin = path.join(t.base, 'admin');
+    fs.mkdirSync(admin);
+    const fifo = path.join(admin, 'commondir');
+    assert.strictEqual(spawnSync('mkfifo', [fifo]).status, 0, 'mkfifo');
+    writer = require('child_process').spawn('sh', ['-c', `sleep 3; printf x > "${fifo}"`], { stdio: 'ignore' });
+    const c = { ...b, tool_input: { command: 'rewrite .git' }, tool_use_id: 'r_fifo_cmd' };
+    t.router.payload({ ...c, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+    fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${admin}\n`);
+    const at = Date.now();
+    t.router.payload({ ...c, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } }, { channel: 'command' });
+    assert.ok(Date.now() - at < 2000, `the command's end took ${Date.now() - at} ms`);
+  } finally {
+    if (writer) writer.kill('SIGKILL');
+    t.done();
+  }
+});
+
+it("RS16 (below Fable's cut: the pairing): another branch moved between the same two commits as HEAD's commit is its own move, not a repeat", () => {
+  const t = setup();
+  try {
+    t.git('branch', 'other');
+    prompt(t, 'ses_rs16');
+    const before = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs16', 'git commit; git branch -f other HEAD', () => {
+      commit(t, 'paired')();
+      t.git('branch', '-f', 'other', 'HEAD');
+    });
+    const other = t.moves('ses_rs16').filter((m) => /refs[/\\]heads[/\\]other$/.test(t.ref(m)));
+    same(other.map((m) => [m.detail.reflog.from, m.detail.reflog.to]), [[before, t.git('rev-parse', 'HEAD')]]);
+    same(t.moves('ses_rs16').filter((m) => /refs[/\\]heads[/\\]main$/.test(t.ref(m))).length, 0, "main's line repeats HEAD's");
+  } finally {
+    t.done();
+  }
+});
+
+it("RS17 (below Fable's cut: every log under logs/refs): a stash and a tag's reflog are read", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs17');
+    command(t, 'ses_rs17', 'git stash; git tag', () => {
+      fs.appendFileSync(path.join(t.root, 'a.js'), 'stashed\n');
+      t.git('stash', '-q');
+      t.git('-c', 'core.logAllRefUpdates=always', 'tag', 'v1');
+    });
+    const refs = t.moves('ses_rs17').map((m) => t.ref(m).replace(/\\/g, '/'));
+    assert.ok(refs.includes('.git/refs/stash'), JSON.stringify(refs));
+    assert.ok(refs.includes('.git/refs/tags/v1'), JSON.stringify(refs));
+  } finally {
+    t.done();
+  }
+});
+
+it("RS18 (Fable 2: a line not in git's shape): named in a gap, never dropped with nothing said", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs18');
+    command(t, 'ses_rs18', 'echo >> .git/logs/HEAD', () => fs.appendFileSync(path.join(t.root, '.git', 'logs', 'HEAD'), 'not a reflog line\n'));
+    same(gaps(t, 'ses_rs18').filter((m) => /^1 line of git's own record of how HEAD moved was not in git's shape/.test(m.detail.lost)).length, 1, JSON.stringify(gaps(t, 'ses_rs18')));
+  } finally {
+    t.done();
+  }
+});
+
+it('RS19 (a line git is still writing, and the read limit): half a line waits for its end; a line past the limit is named and skipped, and reading goes on', () => {
+  const t = setup({ refReadBytes: 200 });
+  try {
+    prompt(t, 'ses_rs19');
+    const head = path.join(t.root, '.git', 'logs', 'HEAD');
+    const whole = line(sha('1'), sha('2'), 'commit: halves');
+    command(t, 'ses_rs19', 'half a line', () => fs.appendFileSync(head, whole.slice(0, 50)));
+    same(t.moves('ses_rs19'), [], 'not yet');
+    command(t, 'ses_rs19', 'the rest', () => fs.appendFileSync(head, whole.slice(50)));
+    command(t, 'ses_rs19', 'a long line, then a short one', () => fs.appendFileSync(head, line(sha('3'), sha('4'), `commit: ${'x'.repeat(400)}`) + line(sha('5'), sha('6'), 'commit: short')));
+    same(t.moves('ses_rs19').map((m) => m.detail.reflog.message), ['commit: halves', 'commit: short']);
+    same(gaps(t, 'ses_rs19').filter((m) => /longer than 200 bytes/.test(m.detail.lost)).length, 1);
+  } finally {
+    t.done();
+  }
+});
+
+it('RS20 (the record of a move): its words redacted and cut to 200 characters; past the most logs read, one gap says so', () => {
+  const t = setup({ refMaxLogs: 2 });
+  try {
+    const { redactText } = require('../src/opon/intake/redact');
+    const secret = `token ghp_${'A1b2C3d4E5'.repeat(4).slice(0, 36)}`;
+    assert.notStrictEqual(redactText(secret).text, secret, 'the redactor knows this shape');
+    t.git('branch', 'b1');
+    t.git('branch', 'b2');
+    prompt(t, 'ses_rs20');
+    same(gaps(t, 'ses_rs20').filter((m) => /more than 2 reflogs/.test(m.detail.lost)).length, 1, 'past the most read');
+    const head = path.join(t.root, '.git', 'logs', 'HEAD');
+    command(t, 'ses_rs20', 'two moves', () => fs.appendFileSync(head, line(sha('7'), sha('8'), `commit: ${secret}`) + line(sha('8'), sha('9'), `commit: ${'y'.repeat(300)}`)));
+    const msgs = t.moves('ses_rs20').map((m) => m.detail.reflog.message);
+    same(msgs, [redactText(`commit: ${secret}`).text.slice(0, 200), `commit: ${'y'.repeat(300)}`.slice(0, 200)]);
   } finally {
     t.done();
   }

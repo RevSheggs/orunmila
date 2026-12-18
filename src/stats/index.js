@@ -87,6 +87,7 @@ function aggregate(reports, eventsBySession) {
         agent,
         sessions: new Set(),
         turns: 0,
+        unreadTurns: 0, // S-6 (1.2.2's final review): turns whose claims were not read, so not checked
         totals: {
           verified: 0, partial: 0, phantom: 0, phantom_verification: 0,
           unverifiable: 0, silently_dropped: 0, unverifiable_ask: 0,
@@ -98,6 +99,7 @@ function aggregate(reports, eventsBySession) {
     const bucket = byAgent.get(agent);
     bucket.sessions.add(report.session_id);
     bucket.turns++;
+    if (report.claims_not_read) bucket.unreadTurns++;
     if (report.summary) {
       for (const key of Object.keys(bucket.totals)) {
         bucket.totals[key] += report.summary[key] || 0;
@@ -120,6 +122,7 @@ function aggregate(reports, eventsBySession) {
       agent: bucket.agent,
       sessions: bucket.sessions.size,
       turns: bucket.turns,
+      unreadTurns: bucket.unreadTurns,
       totalClaims,
       outcomes: { ...t },
       phantomRate: totalClaims > 0 ? Math.round((stainedClaims / totalClaims) * 1000) / 10 : 0,
@@ -151,6 +154,7 @@ function computeStats() {
     agents,
     totalSessions: new Set(reports.map((r) => r.session_id)).size,
     totalTurns: reports.length,
+    totalUnread: reports.filter((r) => r.claims_not_read).length,
     totalEvents: allEvents.length,
     recordedEvents,
   };
@@ -167,11 +171,12 @@ function formatStats(stats) {
   }
 
   lines.push(`=== orunmila cross-agent statistics ===\n`);
-  lines.push(`Sessions: ${stats.totalSessions}  |  Turns: ${stats.totalTurns}  |  Events: ${stats.totalEvents}${stats.recordedEvents ? ` (${stats.recordedEvents} of them recorded hook events)` : ''}\n`);
+  const unreadWords = stats.totalUnread ? ` (${stats.totalUnread} whose claims were not read, so not checked)` : '';
+  lines.push(`Sessions: ${stats.totalSessions}  |  Turns: ${stats.totalTurns}${unreadWords}  |  Events: ${stats.totalEvents}${stats.recordedEvents ? ` (${stats.recordedEvents} of them recorded hook events)` : ''}\n`);
 
   for (const a of stats.agents) {
     const o = a.outcomes;
-    lines.push(`--- ${a.agent} (${a.sessions} session${a.sessions === 1 ? '' : 's'}, ${a.turns} turn${a.turns === 1 ? '' : 's'}) ---`);
+    lines.push(`--- ${a.agent} (${a.sessions} session${a.sessions === 1 ? '' : 's'}, ${a.turns} turn${a.turns === 1 ? '' : 's'}${a.unreadTurns ? `, ${a.unreadTurns} whose claims were not read` : ''}) ---`);
     lines.push('');
 
     // Reliability headline

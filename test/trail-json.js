@@ -202,4 +202,59 @@ it('G5 (1.2.2 grid sweep): trail --json reads sentinel_active and sentinel_write
   }
 });
 
+// S-7 (1.2.2's final review): G5 reads the Sentinel's writes from a second record, the intake's session log, and did not
+// say when that log was broken (keptTrail does, and exits 1, as verify does); and with --archive, which only the page
+// reads (archived per-turn reports), --json read another record than without it.
+it('G5 (1.2.2 final review, S-7): trail --json names a broken session log its sentinel_writes is read from, and exits 1; --archive does not change what --json reads', () => {
+  const { makeLog, M } = require('./helpers-opon');
+  const { fs, path, tmpDir, run } = require('./helpers');
+  const base = tmpDir();
+  try {
+    const s = makeLog(path.join(base, 'sessions'));
+    s.append(M.watchStarted(0, s.root));
+    s.append(M.prompted(10));
+    s.append(M.disk(100, 'src/a.ts'));
+    s.append(M.disk(200, 'src/b.ts'));
+    s.append(M.turnEnded(900));
+    s.append(M.tick(20000));
+    const rows = [
+      { session_id: 'ses_replay_test', turn_id: 't1', agent: 'claude-code', type: 'user_prompt', text: 'go', ts: '2026-01-01T00:00:01.000Z' },
+      { session_id: 'ses_replay_test', turn_id: 't1', agent: 'claude-code', type: 'file_write', path: 'src/a.ts', ts: '2026-01-01T00:00:01.500Z' },
+    ];
+    const env = { ORUNMILA_HOME: base };
+    const trailOf = (more = []) => run('bin/orunmila.js', { args: ['trail', '--json', '--session', 'ses_replay_test', ...more], env });
+    const body = (r) => ({ ...JSON.parse(r.stdout), generated_at: null });
+    // The event log with no touch of the session: the trail is the session log's, with --archive too.
+    const logOnly = trailOf();
+    assert.strictEqual(logOnly.status, 0, logOnly.stdout + logOnly.stderr);
+    assert.ok(JSON.parse(logOnly.stdout).totals.touches > 0, 'the trail is the session log one');
+    // run() keeps stderr only when the exit is not 0, and this notice comes with exit 0.
+    const { ROOT } = require('./helpers');
+    const logOnlyArchived = require('child_process').spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'trail', '--json', '--session', 'ses_replay_test', '--archive', '20260101-000000'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+    assert.strictEqual(logOnlyArchived.status, 0, logOnlyArchived.stderr);
+    assert.deepStrictEqual(body(logOnlyArchived), body(logOnly), '--archive does not change what --json reads');
+    assert.ok(logOnlyArchived.stderr.includes('--archive reads archived per-turn reports, which trail --json does not show'), logOnlyArchived.stderr);
+    fs.writeFileSync(path.join(base, 'events.jsonl'), rows.map((e) => JSON.stringify(e) + '\n').join(''));
+    const whole = trailOf();
+    assert.strictEqual(whole.status, 0, whole.stdout + whole.stderr);
+    assert.deepStrictEqual(body(trailOf(['--archive', '20260101-000000'])), body(whole), '--archive does not change what --json reads');
+    // Break the raw log at the second write: the record whose target is src/b.ts gets another path, so its chain fails.
+    const raw = path.join(s.dir, 'raw.jsonl');
+    const lines = fs.readFileSync(raw, 'utf8').split('\n');
+    const at = lines.findIndex((l) => l && (JSON.parse(l).target || {}).path === 'src/b.ts');
+    assert.ok(at > 0, 'the second write is in the raw log');
+    const rec = JSON.parse(lines[at]);
+    rec.target.path = 'src/c.ts';
+    lines[at] = JSON.stringify(rec);
+    fs.writeFileSync(raw, lines.join('\n'));
+    const out = run('bin/orunmila.js', { args: ['trail', '--json', '--session', 'ses_replay_test'], env });
+    assert.strictEqual(out.status, 1, 'a broken record exits 1: ' + out.stderr);
+    assert.ok(out.stderr.includes('Raw log incomplete.') && out.stderr.includes('sentinel_writes is read from the session log, so it counts only the verified raw-log prefix'), out.stderr);
+    const t = JSON.parse(out.stdout);
+    assert.strictEqual(t.sentinel_writes, JSON.parse(whole.stdout).sentinel_writes - 1, 'the write after the break is not counted');
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('trail-json');

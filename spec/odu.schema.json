@@ -141,6 +141,22 @@
           "$comment": "agent's choice: CASE16 (2026-12-09)",
           "type": "string",
           "minLength": 1
+        },
+        "id": {
+          "description": "A turn's id, for a turn (`kind` `turn`), as its marks name the turn.",
+          "$comment": "N-10 (1.2.2's final review): written, and not described here before; described with no type, so no record that carries it is refused"
+        },
+        "text": {
+          "description": "The words of the thing, where it is words: a claim's text (`kind` `claim`), or a command's (`kind` `command`).",
+          "$comment": "N-10 (1.2.2's final review)"
+        },
+        "turn": {
+          "description": "The turn a claim was made in (`kind` `claim`).",
+          "$comment": "N-10 (1.2.2's final review)"
+        },
+        "name": {
+          "description": "A tool's name, for a tool (`kind` `tool`), as its marks name it.",
+          "$comment": "N-10 (1.2.2's final review)"
         }
       }
     },

@@ -115,11 +115,17 @@ orunmila is designed to minimise its own attack surface:
   to a third); whether a settings file can itself set `CLAUDE_PROJECT_DIR` for
   the hooks is not checked.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.
-  It does not modify your source files. It writes only to its own data dir, to
-  report files you explicitly ask for, and, when you run `orunmila install`, to
-  the agent's hook settings (Claude Code's `.claude/settings.json`, or the file
-  your agent reads its hooks from); `orunmila install --dry-run` shows each one
-  first and writes nothing.
+  It writes to its own data dir and to report files you explicitly ask for.
+  Anywhere else, it writes only when you run the command that does, and only
+  there: `orunmila install` and `orunmila uninstall`, the agent's hook settings
+  (Claude Code's `.claude/settings.json`, or the file your agent reads its hooks
+  from; `orunmila install --dry-run` shows each one first and writes nothing);
+  `orunmila laws --init --project`, the project's `.orunmila/laws.json`;
+  `orunmila feedback`, its drop folder (`.orunmila-feedback/` in the folder it
+  runs in, or `--dir`); `orunmila feedback-import`, `test/cases/precision/` in
+  the folder it runs in; `orunmila trailer --append FILE`, that file; and
+  `orunmila intake agent install` (and `uninstall`), the launch agent on macOS or
+  the Startup folder's script on Windows that keeps the intake running.
 
 The main thing to be aware of: the event log (`~/.orunmila/events.jsonl`) and the
 command-output sidecars (`~/.orunmila/output/`) contain the content of your

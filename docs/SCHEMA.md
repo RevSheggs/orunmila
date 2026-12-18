@@ -162,10 +162,25 @@ default whenever the old event log has the session).
   session's turns. Up to 1.2.1 it was `true` only when the Sentinel recorded a
   write, so one that watched and saw no write read `false` (a change in what it
   means, named in the 1.2.2 upgrading notes). `orunmila trail --marks --json`
-  reads it the same way.
+  reads it the same way. `true` with no write means it watched and saw none, or
+  its rows say the watch held no folder for part or all of the session; the
+  report's Watcher line says which.
 - **`sentinel_writes`** (added in 1.2.2) — how many writes the Sentinel
-  recorded in the session's turns: the old meaning of `sentinel_active`, as a
-  count.
+  recorded in the session's turns.
+
+Both are read from one record: where the intake keeps a session log for the
+session, its Sentinel's watch rows and writes, as `--marks` reads them, even
+when the trail itself is the event log's; otherwise the event log's. A session
+log that is broken is named on stderr, and the command exits 1, as for any
+broken record; `sentinel_writes` then counts only its verified part.
+
+## `orunmila laws --check --json`: the live gate's skips
+
+`live_gate` counts the turns the gate skipped, with each kind of skip as its own
+field, present only when a turn had one: `skipped_writing` (capture was still
+writing the turn), and, added in 1.2.2, `skipped_no_law` (no law was active)
+and `skipped_failed` (the gate failed on the turn). Each is one of the turns
+counted in `skipped`.
 
 ## `orunmila feedback` — per-session drop file
 

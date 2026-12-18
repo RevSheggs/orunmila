@@ -318,6 +318,10 @@ The reconciled record of one real event, with both witnesses' accounts. The Ọp
 | `target.path` | string | no | The file or folder, as its marks name it (the mark's `target.path`): repo-relative with `/` between names, folded to lower case where the file system ignores case, and absolute for a path outside the project. The key the odù is grouped by. | GS3 (the grid sweep of 1.2.0): written since slice O1, described here as correlating.md asks joiners to use it |
 | `target.outside` | boolean | no | true for a path outside the project root, as on its marks (`target.outside`). | GS3 (the grid sweep of 1.2.0) |
 | `target.as_written` | string | no | The path as its first mark wrote it, where case was folded (the mark's `target.as_written`), for showing it. `path` stays the key. | agent's choice: CASE16 (2026-12-09) |
+| `target.id` | any | no | A turn's id, for a turn (`kind` `turn`), as its marks name the turn. | N-10 (1.2.2's final review): written, and not described here before; described with no type, so no record that carries it is refused |
+| `target.text` | any | no | The words of the thing, where it is words: a claim's text (`kind` `claim`), or a command's (`kind` `command`). | N-10 (1.2.2's final review) |
+| `target.turn` | any | no | The turn a claim was made in (`kind` `claim`). | N-10 (1.2.2's final review) |
+| `target.name` | any | no | A tool's name, for a tool (`kind` `tool`), as its marks name it. | N-10 (1.2.2's final review) |
 | `action` | one of `"created"`, `"modified"`, `"deleted"`, `"renamed"`, `"started"`, `"exited"`, `"ended"`, `"prompted"`, `"read"`, `"contacted"`, `"called"`, `"claimed"`, `"checked"`, `"fingerprinted"`, `"gap"`, `"tampered"`, `"overlapped"` | yes | What happened to the target. `action` takes the mark verbs, every one but tick (a heartbeat is never an event). | brief v4 lines 299, 377; overlapped, the mark verb of Q11 (2) (a) (LD184, LD202), added by O's approval of Q39 (2026-11-24, LD265, LD281) |
 | `window` | object | yes | The first and last seq of the marks behind the event. | brief v4 line 300 |
 | `window.first_seq` | integer | yes |  |  |

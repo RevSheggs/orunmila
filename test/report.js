@@ -142,7 +142,8 @@ it('line 686: a skip rate over 2% is its own Look at this finding; under it, a c
     s.append(M.tick(10000));
   });
   assert.strictEqual(rep.law_gate.skip_rate, 100);
-  assert.ok(rep.findings.some((f) => f.kind === 'law_gate_skips' && /100% of the turns it checked/.test(f.sentence)), JSON.stringify(rep.findings));
+  // S-3 (1.2.2's final review): a gate that skipped every turn it was given checked none, so the finding never says it did.
+  assert.ok(rep.findings.some((f) => f.kind === 'law_gate_skips' && /skipped every turn it was given \(1 of 1\), so no law judged them: a skip rate of 100%, over the 2% ceiling/.test(f.sentence)), JSON.stringify(rep.findings));
   assert.strictEqual(rep.verdict, 'look_at_this', "the report's verdict counts it, beside the session verdict's (LD267)");
 });
 
@@ -422,6 +423,21 @@ it('G8 (1.2.2 grid sweep): a law gate that skipped every turn it was given says 
   assert.ok(!text.includes('Law gate: 1 turn checked'), text);
   assert.ok(text.includes('Law gate: 1 turn skipped and none judged, so no law judged this session; skip rate 100%.'), text);
   assert.ok(renderHtml(rep).includes('Law gate: 1 turn skipped and none judged, so no law judged this session; skip rate 100%.'), 'the HTML report says the same');
+  // S-3 (1.2.2's final review): the skip finding beside that line said "100% of the turns it checked".
+  assert.ok(!text.includes('of the turns it checked'), text);
+});
+
+it('G8 (1.2.2 final review, S-3): a gate that skipped some turns, not all, still gives the share of the turns it checked', () => {
+  const rep = reportOf((s) => {
+    s.append(M.prompted(0));
+    closedTurn(s, 100, 'skipped');
+    s.append(M.prompted(200, 't2'));
+    s.append({ ...M.claimed(300, 't2'), detail: { text: 'done' } });
+    s.append(check(301, 'passed', 't2'));
+    s.append(M.turnEnded(302, 't2'));
+    s.append(M.tick(10000));
+  });
+  assert.ok(rep.findings.some((f) => f.kind === 'law_gate_skips' && f.sentence === 'The law gate skipped 1 of 2 turns, 50% of the turns it checked, over the 2% ceiling.'), JSON.stringify(rep.findings));
 });
 
 it('D12 B6 (LD523): the report counts the rows from a sender the intake could not name, by why, as unverified, never as another process; with none, no line', () => {

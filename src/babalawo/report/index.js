@@ -400,7 +400,11 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     }
     if (law_gate.checked) law_gate.skip_rate = Math.round((law_gate.skipped * 100) / law_gate.checked);
   }
-  if (law_gate.skip_rate > 2) findings.push({ kind: 'law_gate_skips', verdict: 'look_at_this', rule: session && session.law_gate ? 'R22' : undefined, target: 'the law gate', sentence: `The law gate skipped ${law_gate.skipped} of ${law_gate.checked} turns, ${law_gate.skip_rate}% of the turns it checked, over the 2% ceiling.` });
+  // S-3 (1.2.2's final review): a gate that skipped every turn it was given checked none, as the law gate line says (G8).
+  const skipWords = law_gate.skipped === law_gate.checked
+    ? `The law gate skipped every turn it was given (${law_gate.skipped} of ${law_gate.checked}), so no law judged them: a skip rate of 100%, over the 2% ceiling.`
+    : `The law gate skipped ${law_gate.skipped} of ${law_gate.checked} turns, ${law_gate.skip_rate}% of the turns it checked, over the 2% ceiling.`;
+  if (law_gate.skip_rate > 2) findings.push({ kind: 'law_gate_skips', verdict: 'look_at_this', rule: session && session.law_gate ? 'R22' : undefined, target: 'the law gate', sentence: skipWords });
 
   findings.sort((a, b) => RANK[b.verdict] - RANK[a.verdict]);
   const base = session ? session.verdict : 'clean';

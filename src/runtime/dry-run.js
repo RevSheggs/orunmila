@@ -21,7 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const HELD = ['writeFileSync', 'mkdirSync', 'renameSync', 'copyFileSync', 'chmodSync', 'rmSync', 'unlinkSync', 'readFileSync', 'existsSync', 'openSync'];
+const HELD = ['writeFileSync', 'mkdirSync', 'renameSync', 'copyFileSync', 'chmodSync', 'rmSync', 'unlinkSync', 'readFileSync', 'existsSync', 'openSync', 'open'];
 const WRITERS = ['appendFile', 'appendFileSync', 'chown', 'chownSync', 'chmod', 'copyFile', 'cp', 'cpSync', 'createWriteStream', 'fchown', 'fchownSync', 'fchmod', 'fchmodSync', 'ftruncate', 'ftruncateSync', 'futimes', 'futimesSync', 'lchown', 'lchownSync', 'lchmod', 'lchmodSync', 'link', 'linkSync', 'lutimes', 'lutimesSync', 'mkdir', 'mkdtemp', 'mkdtempSync', 'mkdtempDisposableSync', 'rename', 'rm', 'rmdir', 'rmdirSync', 'symlink', 'symlinkSync', 'truncate', 'truncateSync', 'unlink', 'utimes', 'utimesSync', 'writeFile', 'write', 'writeSync', 'writev', 'writevSync'];
 const PROMISE_WRITERS = ['appendFile', 'chmod', 'chown', 'copyFile', 'cp', 'lchown', 'link', 'lutimes', 'mkdir', 'mkdtemp', 'open', 'rename', 'rm', 'rmdir', 'symlink', 'truncate', 'unlink', 'utimes', 'writeFile'];
 
@@ -123,6 +123,12 @@ function plan(fn) {
     openSync(p, flags, mode) {
       if (flags === undefined || flags === 'r' || flags === fs.constants.O_RDONLY) return real.openSync(p, flags, mode);
       throw new Refused(`fs.openSync(${JSON.stringify(String(flags))})`);
+    },
+    // N-8 (1.2.2's final review): the callback form, as openSync: a read goes through, a write is refused.
+    open(p, ...rest) {
+      const flags = typeof rest[0] === 'function' ? undefined : rest[0];
+      if (flags === undefined || flags === 'r' || flags === fs.constants.O_RDONLY) return real.open(p, ...rest);
+      throw new Refused(`fs.open(${JSON.stringify(String(flags))})`);
     },
   };
 

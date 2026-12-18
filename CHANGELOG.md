@@ -34,9 +34,12 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   them, even when the trail itself is the event log's.
 - **A turn whose final message never reached Orunmila** carries `claims_not_read`, the reason, in its report and in
   `orunmila json`: such a turn says "claims not read", never "no checkable claims found", and the trail page's header
-  and the dashboard's card say "Claims not read", never "Nothing to check". It is never counted among the turns
-  checked, and a session with one never reads Clean, though every other turn's claims were verified. With no
-  finding, the trail page names such turns as not checked, with no ✓.
+  and the dashboard's card say "Claims not read", never "Nothing to check". On the trail page and the dashboard it is
+  never counted among the turns checked, and a session with one never reads Clean, though every other turn's claims
+  were verified; where no turn's claims were read, the page's list of files worth a look and its "What orunmila found"
+  card say not checked. With no finding, the trail page names such turns as not checked, with no ✓. `orunmila stats`
+  names them in its turn counts. The judge's own verdict, with the judge on, comes from its own record, and this does
+  not change it.
 - **The law gate with no law active** (every law switched off in the law files, or none could be loaded) records each
   turn as skipped, with the reason, as `ORUNMILA_LAWS=off` does; it recorded them as passed. With the judge on, these
   turns count in the session's skip rate. `orunmila laws --check` counts them as skipped ("with no law active"), as
@@ -46,7 +49,8 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 - **`orunmila status`, with the judge off** (the default), says once that the install records sessions and judges
   none, and how to turn the judge on, where hooks here record sessions. Where the intake's hooks are here, it names
   them as the route this folder's sessions are recorded by, while the intake runs: with the intake's hooks alone, the
-  lens rows read every lens off.
+  lens rows read every lens off. Where a red line says Claude Code or Codex runs none of Orunmila's hooks here, or
+  drops the intake's, neither is said for those hooks.
 - **`orunmila install` refuses a flag it does not take,** with exit 2, before it writes anything. It read only the
   flags it knew and ignored the rest, so a typo (`--with-gates`) installed without the gate, said only by the closing
   lines, and `--dry-run` made a real install. A flag written with its value after `=` (`--agent=codex`), which 1.2.1
@@ -85,9 +89,11 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   install's own words. `--dry-run --json` gives each file's text before and after, for a script. Every route install
   has takes it (the intake, the gate, the switches, each agent). It runs install's own code with every write it makes
   through Node's file-system functions held back, and any other such write stops the run and is named. A program
-  install starts is not held back: the plain route asks `claude --version` (pass `--claude-version` to skip it).
+  install starts is not held back. A Claude Code install, except `--gate-only`, asks `claude --version` (pass
+  `--claude-version` to skip it).
 - **`orunmila dashboard`** starts the dashboard that has shipped in the package (`bin/dashboard.js`) with no command
-  to start it: a page of the sessions in Orunmila's event log with a turn report, each opening its report, at
+  to start it: a page of the sessions in Orunmila's event log whose turn reports hold a claim, or a turn whose claims
+  were not read, each opening its report, at
   `http://127.0.0.1:3773` (`PORT` for another port), on this machine only. The intake's session logs it does not list
   are counted on the page, with the command that reads each.
 
@@ -98,8 +104,11 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no
   mark in any record, and that the record does not tell such a call from a lost mark.
 - **The report's law gate line,** when no turn was checked, says no law judged the session, never "skip rate 0%";
-  when the gate skipped every turn it checked, it says so and that no law judged the session, never "N turns
-  checked".
+  when the gate skipped every turn it was given, it says so and that no law judged the session, never "N turns
+  checked", and so does its finding on the skip rate.
+- **`orunmila trail --json` reads the same record with `--archive` as without.** `--archive` picks the archived
+  per-turn reports the trail page shows, and `--json` shows none; with it, a session the event log does not hold
+  read as empty.
 - **A command Claude Code's sandbox blocked** while it ran, with its exit masked, read as a passing command and backed
   a "tests pass" claim. It is never a pass now (above). Only Claude Code's sandbox is read: another agent's blocked
   command reads by its exit code, as before. The block's shape was read on macOS; on Linux it is not yet checked.

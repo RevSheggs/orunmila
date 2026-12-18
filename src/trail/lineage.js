@@ -96,6 +96,11 @@ function lineageForTurn(turnEvents) {
   const sourcesSoFar = []; // [{ key, path, hash, type, ts }] seen earlier this turn
   const edges = [];        // { from (source key), to (sink key), kind, inferred:true }
   const trail = [];        // chronological, one entry per event — the "everything documented" stream
+  // B-1 (1.2.2's final review): the two "seen already" checks below are keyed sets, not scans of every edge or source
+  // made so far, which cost seconds to minutes on a turn of a few hundred reads and writes. Same edges, same order.
+  const edgeSeen = new Set();
+  const sourceSeen = new Set();
+  const seenKey = (...parts) => JSON.stringify(parts);
 
   for (const e of ordered) {
     const key = artifactKey(e);
@@ -144,7 +149,9 @@ function lineageForTurn(turnEvents) {
         if (src.key === key) continue; // a command reading its own prior write isn't a meaningful edge
         // G3, G4, G5 (1.2.2's grid sweep): one edge per source state, sink and kind in a turn. One write is two rows when
         // both witnesses recorded it (the Glove's and the Sentinel's), and each row gave the same edge again.
-        if (edges.some((x) => x.from === src.key && x.to === key && x.from_hash === (src.hash || null) && x.kind === `${src.type}->${e.type}`)) continue;
+        const edgeKey = seenKey(src.key, key, src.hash || null, `${src.type}->${e.type}`);
+        if (edgeSeen.has(edgeKey)) continue;
+        edgeSeen.add(edgeKey);
         edges.push({
           from: src.key,
           to: key,
@@ -159,7 +166,9 @@ function lineageForTurn(turnEvents) {
     // After processing, a read (or a command run) becomes a source for later sinks. Step 1.10 (the 1.2.0 grid sweep's
     // note 6): once per thing in one state, so a file read twice unchanged gives each later sink one edge, not two
     // alike; read again after it changed (another hash), it is a source again.
-    if (SOURCE_TYPES.has(e.type) && !sourcesSoFar.some((s) => s.key === key && s.type === e.type && s.hash === (e.hash || null))) {
+    const sourceKey = seenKey(key, e.type, e.hash || null);
+    if (SOURCE_TYPES.has(e.type) && !sourceSeen.has(sourceKey)) {
+      sourceSeen.add(sourceKey);
       sourcesSoFar.push({ key, path: e.path || null, hash: e.hash || null, type: e.type, ts: e.ts || null });
     }
   }

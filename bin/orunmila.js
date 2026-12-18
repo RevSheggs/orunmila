@@ -1802,6 +1802,7 @@ function cmdStatus() {
   // says capture ran at some point; it does not say the gate is on, and those
   // are the two separate things a person checking status actually wants.
   const shown = lensStatesShown(); // F24: every agent with Orunmila's hooks in this folder, or the one --agent names
+  const recording = new Set(); // S-1: the lenses whose hooks here run and record (the judge line's "records sessions")
   for (const ls of shown) {
     const mk = (on) => (on ? '\x1b[32mon\x1b[0m' : '\x1b[2moff\x1b[0m');
     const gateCell = ls.adapter.id === 'claude-code' || ls.adapter.id === 'cursor'
@@ -1838,26 +1839,42 @@ function cmdStatus() {
     // S4c (D-STAT): the Claude Code version against the events Orunmila hooks in this file. S5b: for the intake's hooks
     // too, so a file with the intake alone is read.
     if (ls.adapter.id === 'claude-code' && ls.exists) sayClaudeEvents(readJson(ls.configPath, {}));
-    // G4 (1.2.2's grid sweep): the lens row reads every lens off after `install --intake` alone; the route is named.
-    if (ls.adapter.id === 'claude-code' && intakeHooksHere(ls)) console.log("  The intake's hooks are here: sessions in this folder are recorded by the intake, while it runs (orunmila intake status says whether it does).");
     // Slice d (step 1.7, LD529): settings that switch Orunmila's hooks off here, for Claude Code and for Codex.
+    let hooksOff = false;
     if (ls.adapter.id === 'claude-code' && ls.exists && holdsOurHook(readJson(ls.configPath, {}))) {
       const off = claudeHooksOff(ls.configPath);
       for (const line of off) console.log(line);
       if (off.length) process.exitCode = 1;
+      hooksOff = off.length > 0;
     }
-    if (ls.adapter.id === 'codex' && ls.exists && ls.stainMap.length && sayCodexHooksOff(ls.configPath)) process.exitCode = 1;
+    if (ls.adapter.id === 'codex' && ls.exists && ls.stainMap.length && sayCodexHooksOff(ls.configPath)) {
+      process.exitCode = 1;
+      hooksOff = true;
+    }
     // Item 2 (step 1.7, LD528): the intake's HTTP hooks where Claude Code's sandbox drops them; slice d: or where an
     // allowedHttpHookUrls list lets them through to no pattern.
-    if (ls.adapter.id === 'claude-code' && ls.exists && saySandboxDrop(ls)) process.exitCode = 1;
-    if (ls.adapter.id === 'claude-code' && ls.exists && sayHttpUrlDrop(ls)) process.exitCode = 1;
+    let intakeDropped = false;
+    if (ls.adapter.id === 'claude-code' && ls.exists && saySandboxDrop(ls)) {
+      process.exitCode = 1;
+      intakeDropped = true;
+    }
+    if (ls.adapter.id === 'claude-code' && ls.exists && sayHttpUrlDrop(ls)) {
+      process.exitCode = 1;
+      intakeDropped = true;
+    }
+    // G4 (1.2.2's grid sweep): the lens row reads every lens off after `install --intake` alone; the route is named.
+    // S-1 (1.2.2's final review): never where a red line above says Claude Code runs none of the hooks here or drops the
+    // intake's, and a lens counts toward "this install records sessions" below only where its hooks run.
+    const intakeRoute = ls.adapter.id === 'claude-code' && intakeHooksHere(ls) && !hooksOff && !intakeDropped;
+    if (intakeRoute) console.log("  The intake's hooks are here: sessions in this folder are recorded by the intake, while it runs (orunmila intake status says whether it does).");
+    if (!hooksOff && (ls.stainMap.length || ls.gate.length || intakeRoute)) recording.add(ls);
     // Item 6 (step 1.7): when this folder was last recorded, and Claude Code's sessions here that Orunmila has no record of.
     if (ls.adapter.id === 'claude-code' && ls.exists && holdsOurHook(readJson(ls.configPath, {})) && sayFolderRecord(ls, sessions)) process.exitCode = 1;
     if (ls === shown[shown.length - 1]) {
       // 1.4g (T21, Z-L3; LD300 (4) keeps the judge off by default): what "Babaláwo off" means, said plainly once.
       const judging = require('../src/opon/intake/switches').judgeOn(process.env, orunmilaHome()).on; // the switch, or ORUNMILA_JUDGE_LIVE here
       // G4 (1.2.2's grid sweep): said only where hooks here record sessions, never in a folder with nothing installed.
-      const records = shown.some((x) => x.stainMap.length || x.gate.length || intakeHooksHere(x));
+      const records = recording.size > 0;
       if (!judging && records) console.log('  The Babaláwo, the judge, is off, as it is by default: this install records sessions and judges none, so no session verdict is written for them. To judge each session as it closes: orunmila install --with-judge.');
       console.log('  detail: orunmila lenses\n');
     }
@@ -2221,7 +2238,9 @@ function sessionFactsOf(sessionId) {
  */
 function keptTrail(sessionId, say) {
   const old = trailForSession(sessionId);
-  if (old.totals.touches > 0 || flag('archive', null)) return old;
+  // S-7 (1.2.2's final review): --archive pairs the page with archived per-turn reports of the event log's turns;
+  // --json shows no report, so it reads the same record with --archive as without.
+  if (old.totals.touches > 0 || (flag('archive', null) && !args.includes('--json'))) return old;
   const dir = sessionLogDir(sessionId);
   if (!dir) return old;
   say(fromLogNote(dir));
@@ -2238,10 +2257,17 @@ const FROM_SESSION_LOG = new WeakSet(); // the trails keptTrail built from the i
  * event log's, the Sentinel's writes are counted from that log too, as `orunmila trail --marks --json` counts them. The
  * pair read "watched, and saw no write" for a session whose intake Sentinel recorded hundreds.
  */
-function writesFromWatchRecord(sessionId, trail) {
+function writesFromWatchRecord(sessionId, trail, say) {
   const dir = FROM_SESSION_LOG.has(trail) ? null : sessionLogDir(sessionId);
   if (!dir) return trail;
-  return { ...trail, sentinel_writes: require('../src/trail/from-marks').trailFromSessionFolder(dir).sentinel_writes };
+  const fromLog = require('../src/trail/from-marks').trailFromSessionFolder(dir);
+  // S-7 (1.2.2's final review): a broken session log is named, and exits 1, here too, as keptTrail names it.
+  const integrity = fromLog.raw_integrity;
+  if (integrity) {
+    process.exitCode = 1;
+    say(`Raw log incomplete. ${integrity.message} sentinel_writes is read from the session log, so it counts only the verified raw-log prefix. Later readable events (unverified): ${integrity.unverified_events.length}.`);
+  }
+  return { ...trail, sentinel_writes: fromLog.sentinel_writes };
 }
 
 /**
@@ -2274,8 +2300,9 @@ function cmdTrail() {
   if (args.includes('--json')) {
     const factsOnly = args.includes('--facts-only');
     const home = !args.includes('--no-redact-home');
+    if (flag('archive', null)) process.stderr.write('--archive reads archived per-turn reports, which trail --json does not show: the trail is read as without it.\n');
     // 1.4f: sentinel_active from the session's watch rows too, so a Sentinel that watched and saw no write is not read as off.
-    const watched = require('../src/trail').withWatch(writesFromWatchRecord(sessionId, rawTrail), sessionFactsOf(sessionId).watch);
+    const watched = require('../src/trail').withWatch(writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\n')), sessionFactsOf(sessionId).watch);
     const { trail, redactList } = redactForRender([], watched, { home, root: process.cwd() });
     if (redactList.length) {
       process.stderr.write(`Redacting ${redactList.length} path pattern(s) from the trail (.orunmila/redact): ${redactList.join(', ')}\n`);
@@ -3925,10 +3952,11 @@ Both lenses
                                                   cannot record; and when a held session's log was removed while the
                                                   intake held it
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
-  orunmila dashboard                              a page of the sessions in the event log with a turn report, each
-                                                  opening its report, at http://127.0.0.1:3773 (PORT=N for another
-                                                  port); this machine only. The intake's session logs it does not
-                                                  list are counted on it
+  orunmila dashboard                              a page of the sessions in the event log whose turn reports hold a
+                                                  claim, or a turn whose claims were not read, each opening its
+                                                  report, at http://127.0.0.1:3773 (PORT=N for another port); this
+                                                  machine only. The intake's session logs it does not list are
+                                                  counted on it
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
   orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole (the log guard's copy
                                                   too) and recorded first

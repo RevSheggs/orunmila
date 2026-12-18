@@ -182,6 +182,49 @@ it('LG6c (1.2.2 grid sweep): one write both witnesses recorded gives one lineage
   assert.strictEqual(trail.length, 3, 'both rows of the write are still in the trail: only the repeated edge goes');
 });
 
+// B-1 (1.2.2's final review): LG6c's dedup scanned every edge made so far for each new one, so a turn of 200 reads and
+// 200 writes both witnesses recorded took about 5 s, and 400 of each about 87 s, every time the trail was built.
+it('LG6d (1.2.2 final review, B-1): a turn of 250 reads and 250 writes both witnesses recorded builds its 62,500 edges in under 3 s', () => {
+  const { lineageForTurn } = require('../src/trail/lineage');
+  const n = 250;
+  const events = [];
+  const t = (i) => new Date(Date.UTC(2026, 0, 1) + i * 10).toISOString();
+  for (let i = 0; i < n; i++) events.push({ ts: t(i), type: 'file_read', path: `src/r${i}.js`, hash: String(i).padStart(64, '0') });
+  for (let j = 0; j < n; j++) {
+    events.push({ ts: t(n + 2 * j), type: 'file_write', path: `out/w${j}.js` });
+    events.push({ ts: t(n + 2 * j + 1), type: 'file_write', path: `out/w${j}.js`, source: 'fs-sentinel' });
+  }
+  const started = Date.now();
+  const { edges, trail } = lineageForTurn(events);
+  const ms = Date.now() - started;
+  assert.strictEqual(edges.length, n * n, 'one edge per read and write: the Sentinel row of a write adds none');
+  assert.deepStrictEqual([edges[0].from, edges[0].to], ['src/r0.js', 'out/w0.js'], 'edges keep the order they were made in');
+  assert.deepStrictEqual([edges[n * n - 1].from, edges[n * n - 1].to], [`src/r${n - 1}.js`, `out/w${n - 1}.js`]);
+  assert.strictEqual(trail.length, 3 * n);
+  assert.ok(ms < 3000, `lineageForTurn took ${ms} ms for ${3 * n} events`);
+});
+
+// B-1, with LG6: since LG6c's edge check, a file read twice unchanged gives one edge whether or not it is one source, so
+// LG6 cannot tell the "once per state" source check is there. What it still does is keep a long turn fast: without it,
+// 3,000 reads of one file before 3,000 writes took 5.4 s on the machine that built 1.2.2, and 10 ms with it.
+it('LG6e (1.2.2 final review, B-1): a file read 4,000 times unchanged, then 4,000 writes both witnesses recorded, builds in under 2 s, one source per state', () => {
+  const { lineageForTurn } = require('../src/trail/lineage');
+  const n = 4000;
+  const h = 'c'.repeat(64);
+  const events = [];
+  const t = (i) => new Date(Date.UTC(2026, 0, 1) + i * 10).toISOString();
+  for (let i = 0; i < n; i++) events.push({ ts: t(i), type: 'file_read', path: 'src/a.js', hash: h });
+  for (let j = 0; j < n; j++) {
+    events.push({ ts: t(n + 2 * j), type: 'file_write', path: `out/w${j}.js` });
+    events.push({ ts: t(n + 2 * j + 1), type: 'file_write', path: `out/w${j}.js`, source: 'fs-sentinel' });
+  }
+  const started = Date.now();
+  const { edges } = lineageForTurn(events);
+  const ms = Date.now() - started;
+  assert.strictEqual(edges.length, n, 'one edge per write, from the one state src/a.js was read in');
+  assert.ok(ms < 2000, `lineageForTurn took ${ms} ms for ${3 * n} events`);
+});
+
 it('LG14 (note 14): orunmila dashboard starts the dashboard that ships (bin/dashboard.js), on this machine only, and --help lists it', async () => {
   const http = require('http');
   const { spawn } = require('child_process');

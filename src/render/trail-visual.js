@@ -991,9 +991,10 @@ ${graph3d.source()}
         + '<div class="k" title="Unique files, commands, or endpoints the agent interacted with"><div class="n" style="color:#40c4ff">'+DATA.totals.artifacts+'</div><div class="l">things</div></div>'
         + '<div class="k" title="Number of conversation turns in this session"><div class="n" style="color:#ffab40">'+DATA.totals.turns+'</div><div class="l">turns</div></div>'
       + '</div></div>'
-      + (DATA.checked
+      // S-6 (1.2.2's final review): the chart only where a turn was checked; a turn whose claims were not read was not.
+      + (DATA.checkedTurns
         ? '<div class="gv-card"><h5>What orunmila found</h5><div class="gv-donut-wrap">'+donutSvg+'<div class="gv-donut-legend">'+donutLegend+'</div></div></div>'
-        : '<div class="gv-card"><h5>What orunmila found</h5><p class="gv-unchecked">Not checked: no turn of this session has a report, so nothing here is called clean.</p></div>')
+        : '<div class="gv-card"><h5>What orunmila found</h5><p class="gv-unchecked">' + (DATA.checked ? 'Not checked: no turn of this session had its claims read, so nothing here is called clean.' : 'Not checked: no turn of this session has a report, so nothing here is called clean.') + '</p></div>')
       + '<div class="gv-card"><h5>Kinds of contact</h5><div class="gv-bars">'+bars(DATA.channelTally,'channel')+'</div></div>'
       + '<div class="gv-card"><h5>Busiest turns</h5><div class="gv-bars">'+turnBars+'</div></div>'
       + '<div class="gv-card"><h5>Most-touched things</h5><div class="gv-bars">'+topBars+'</div></div>'

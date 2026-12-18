@@ -91,6 +91,84 @@ it('1.4g (1.2.2 grid sweep): status says an install records sessions only where 
   }
 });
 
+// S-1 (1.2.2's final review): with the intake's HTTP hook and disableAllHooks true, status said "sessions in this folder
+// are recorded by the intake", then in red that Claude Code runs none of Orunmila's hooks, then "this install records
+// sessions". Where a red line says the hooks here do not run or do not reach the intake, neither line is said.
+it('1.4g (1.2.2 final review, S-1): where a red line says Claude Code runs none of the hooks or drops the intake\'s, status never says the intake records here or that this install records sessions', () => {
+  const project = fs.realpathSync(tmpDir());
+  const home = tmpDir();
+  const config = tmpDir();
+  const managed = tmpDir();
+  const env = { ORUNMILA_HOME: home, CLAUDE_CONFIG_DIR: config, ORUNMILA_CLAUDE_MANAGED_DIR: managed };
+  const RECORDED = "The intake's hooks are here: sessions in this folder are recorded by the intake";
+  const http = { UserPromptSubmit: [{ matcher: '*', hooks: [{ type: 'http', url: 'http://127.0.0.1:47390/hook' }] }] };
+  const settings = (s) => fs.writeFileSync(path.join(project, '.claude', 'settings.json'), JSON.stringify(s));
+  const status = () => run('bin/orunmila.js', { args: ['status'], env, cwd: project });
+  try {
+    fs.mkdirSync(path.join(project, '.claude'));
+    settings({ disableAllHooks: true, hooks: http });
+    const off = status();
+    assert.strictEqual(off.status, 1, off.stdout + off.stderr);
+    assert.ok(off.stdout.includes("Claude Code runs none of Orunmila's hooks in"), off.stdout);
+    assert.ok(!off.stdout.includes(RECORDED) && !off.stdout.includes('records sessions'), 'disableAllHooks: ' + off.stdout);
+    settings({ allowedHttpHookUrls: ['http://example.com/*'], hooks: http });
+    const urls = status();
+    assert.strictEqual(urls.status, 1, urls.stdout + urls.stderr);
+    assert.ok(urls.stdout.includes('allowedHttpHookUrls (in '), urls.stdout);
+    assert.ok(!urls.stdout.includes(RECORDED) && !urls.stdout.includes('records sessions'), 'allowedHttpHookUrls: ' + urls.stdout);
+    // Claude Code's sandbox runs on macOS, Linux and WSL2, never on native Windows (settings-scopes.js sandboxOf).
+    if (process.platform !== 'win32') {
+      settings({ sandbox: { enabled: true }, hooks: http });
+      const box = status();
+      assert.strictEqual(box.status, 1, box.stdout + box.stderr);
+      assert.ok(box.stdout.includes("Claude Code's sandbox is on here"), box.stdout);
+      assert.ok(!box.stdout.includes(RECORDED) && !box.stdout.includes('records sessions'), 'sandbox: ' + box.stdout);
+      // A command hook runs outside the sandbox, so with one here the install still records, by that hook.
+      const here = path.join(project, 'kept', 'src', 'capture', 'claude-code');
+      fs.mkdirSync(here, { recursive: true });
+      fs.writeFileSync(path.join(here, 'stop.js'), '// a script that is there\n');
+      settings({ sandbox: { enabled: true }, hooks: { ...http, Stop: [{ matcher: '*', hooks: [{ type: 'command', command: `node "${path.join(here, 'stop.js')}"` }] }] } });
+      const both = status();
+      assert.ok(!both.stdout.includes(RECORDED), both.stdout);
+      assert.ok(both.stdout.includes('this install records sessions and judges none'), 'the Stop hook still records: ' + both.stdout);
+    }
+    // N-2 (1.2.2's final review): the intake reached by its command sender, not HTTP, is its route too; no red line here.
+    settings({ hooks: { UserPromptSubmit: [{ matcher: '*', hooks: [{ type: 'command', command: `node "${path.join(project, 'kept', 'src', 'capture', 'claude-code', 'intake-send.js')}" UserPromptSubmit` }] }] } });
+    const sender = status();
+    assert.ok(sender.stdout.includes(RECORDED), sender.stdout);
+    assert.ok(sender.stdout.includes('this install records sessions and judges none'), sender.stdout);
+  } finally {
+    rmrf(project);
+    rmrf(home);
+    rmrf(config);
+    rmrf(managed);
+  }
+});
+
+it("1.4g (1.2.2 final review, S-1): where Codex's requirements switch its hooks off, status never says this install records sessions", () => {
+  const home = tmpDir();
+  const work = fs.realpathSync(tmpDir());
+  const reqDir = tmpDir();
+  const req = path.join(reqDir, 'requirements.toml');
+  const env = { ORUNMILA_HOME: home, ORUNMILA_UPDATES: '0', ORUNMILA_CODEX_REQUIREMENTS: req };
+  try {
+    const i = run('bin/orunmila.js', { args: ['install', '--agent', 'codex'], env, cwd: work });
+    assert.strictEqual(i.status, 0, i.stdout + i.stderr);
+    const status = () => run('bin/orunmila.js', { args: ['status', '--agent', 'codex'], env, cwd: work });
+    const on = status();
+    assert.ok(on.stdout.includes('this install records sessions and judges none'), 'no requirements file: the hooks run: ' + on.stdout);
+    fs.writeFileSync(req, 'allow_managed_hooks_only = true\n');
+    const off = status();
+    assert.strictEqual(off.status, 1, off.stdout + off.stderr);
+    assert.ok(off.stdout.includes("Codex runs none of Orunmila's hooks in"), off.stdout);
+    assert.ok(!off.stdout.includes('records sessions'), off.stdout);
+  } finally {
+    rmrf(home);
+    rmrf(work);
+    rmrf(reqDir);
+  }
+});
+
 it("F24: in a Cursor project, status and lenses read Cursor's hooks file: the Stain Map on, for Cursor; a Cursor hook whose script is gone is named; a folder with no agent's hooks reads as before", () => {
   const project = fs.realpathSync(tmpDir());
   const home = tmpDir();

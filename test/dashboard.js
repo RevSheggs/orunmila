@@ -239,7 +239,8 @@ it('G4 (1.2.2 grid sweep): the dashboard names the intake session logs it does n
     assert.strictEqual(page.status, 200);
     assert.ok(page.body.includes(`session ${named}`) && page.body !== index, 'the card opens its own session page, not the index');
     const unsafe = await get(port, '/session/..%2F..%2Fetc');
-    assert.ok(unsafe.status === 404 || unsafe.body === index, 'an id unsafe as a name is never read as a path');
+    // N-3 (1.2.2's final review): the notes say such an id answers 404, so the test holds 404, not "404 or the index".
+    assert.strictEqual(unsafe.status, 404, 'an id unsafe as a name is never read as a path: it answers 404');
   } finally {
     child.kill('SIGKILL');
     rmrf(base);

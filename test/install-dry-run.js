@@ -202,6 +202,8 @@ it('DR6: a write the dry run does not plan for (an append, a stream, a link, a f
       [() => fs.createWriteStream(f), 'fs.createWriteStream'],
       [() => fs.symlinkSync(dir, path.join(dir, 'l')), 'fs.symlinkSync'],
       [() => fs.openSync(f, 'w'), 'fs.openSync("w")'],
+      // N-8 (1.2.2's final review): the callback fs.open was neither held nor refused, so it opened for writing for real.
+      [() => fs.open(f, 'w', () => {}), 'fs.open("w")'],
     ]) {
       const p = dr.plan(() => {
         fs.writeFileSync(path.join(dir, 'planned.txt'), 'p'); // held: in the plan, never on disk

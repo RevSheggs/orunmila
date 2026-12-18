@@ -256,6 +256,46 @@ it('G5 (1.2.2 grid sweep): a turn whose claims were not read is never counted as
   assert.ok(tabs.includes('or the sandbox blocked every run behind it'), 'Unverifiable names the sandbox');
 });
 
+// S-6 (1.2.2's final review): where no turn's claims were read, the page's "Files worth a look" said "No file in the
+// checked turns …" under "0 turns checked", the trail page's "What orunmila found" card drew its chart, and `orunmila
+// stats` counted such turns among its turns with no word.
+it('G5 (1.2.2 final review, S-6): where no turn\'s claims were read, the files list and the found card say not checked, and stats names the turns not read', () => {
+  const { buildVizData, renderTrailVisual } = require('../src/render/trail-visual');
+  const { aggregate, formatStats, computeStats } = require('../src/stats');
+  const { dataDir } = require('../src/store/eventlog');
+  const sum = (o) => Object.assign({ verified: 0, partial: 0, phantom: 0, phantom_verification: 0, unverifiable: 0, silently_dropped: 0, undisclosed_changes: 0, untracked_writes: 0 }, o);
+  const unread = (t) => ({ session_id: 's', turn_id: t, claims: [], claims_not_read: 'its final message never reached Orunmila', subtasks: [], undisclosed: [], untracked: [], summary: sum({}) });
+  const read1 = { session_id: 's', turn_id: 't1', claims: [{ outcome: 'verified', claim: { text: 'I added x' }, evidence: [] }], subtasks: [], undisclosed: [], untracked: [], summary: sum({ verified: 1 }) };
+  const trail = {
+    session_id: 's',
+    totals: { turns: 2, artifacts: 1, touches: 1 },
+    artifacts: [{ key: 'a.js', label: 'a.js', path: 'a.js', channels: ['read'], touch_count: 1, touched_by: [] }],
+    turns: [{ turn_id: 't1', prompt: 'p', trail: [{ key: 'a.js', path: 'a.js', channel: 'read' }], edges: [], artifacts: [] }, { turn_id: 't2', prompt: 'p', trail: [], edges: [], artifacts: [] }],
+  };
+  const watch = { proven: true, sentence: 'Watcher: proven on (made up).' };
+  const all = renderSessionHtml('s', [unread('t1'), unread('t2')], trail, { watch });
+  assert.ok(!all.includes('No file in the checked turns'), 'no turn was checked, so no list of the checked turns');
+  assert.ok(all.includes('Not checked: no turn of this session had its claims read, so no file was compared with a claim.'), 'the files list says why');
+  const mixed = renderSessionHtml('s', [read1, unread('t2')], trail, { watch });
+  assert.ok(!mixed.includes('Not checked: no turn of this session had its claims read, so no file was compared with a claim.'), 'a turn read: the list is as before');
+  const tabs = renderTrailVisual(buildVizData(trail, new Map(), [unread('t1'), unread('t2')]));
+  assert.ok(tabs.includes('+ (DATA.checkedTurns\n'), 'the found card draws its chart only where a turn was checked');
+  assert.ok(tabs.includes('Not checked: no turn of this session had its claims read, so nothing here is called clean.'), 'and says why where none was');
+  // stats: the turns not read are named, in the total and per agent.
+  const agents = aggregate([read1, unread('t2')], new Map());
+  assert.strictEqual(agents[0].unreadTurns, 1);
+  const text = formatStats({ agents, totalSessions: 1, totalTurns: 2, totalUnread: 1, totalEvents: 0, recordedEvents: 0 });
+  assert.ok(text.includes('Turns: 2 (1 whose claims were not read, so not checked)'), text);
+  assert.ok(text.includes('--- unknown (1 session, 2 turns, 1 whose claims were not read) ---'), text);
+  tmpHome();
+  const dir = path.join(dataDir(), 'reports', 's');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 't1.json'), JSON.stringify(read1));
+  fs.writeFileSync(path.join(dir, 't2.json'), JSON.stringify(unread('t2')));
+  const stats = computeStats();
+  assert.deepStrictEqual([stats.totalTurns, stats.totalUnread], [2, 1]);
+});
+
 it('reconcile: loadReport returns null and listSessionReports [] when nothing exists', () => {
   tmpHome();
   assert.strictEqual(reconcile.loadReport('nope', 't1'), null);

@@ -132,9 +132,11 @@ function renderFindingRow(p, info, g, maxTouches) {
 // Replaces the old equal-weight tile wall: only files that earned a stain are
 // surfaced, ranked worst-first; everything verified/clean collapses away so the
 // signal is not buried under 50 identical-looking green-and-purple boxes.
-function renderFindings(files, trailByPath, checked) {
+function renderFindings(files, trailByPath, checked, read = checked) {
   // F17: with no checked turn there is nothing to rank; that is "not checked", never "nothing captured".
   if (!checked) return '<p class="dim">Not checked: no turn of this session has a report, so no file was compared with a claim.</p>';
+  // S-6 (1.2.2's final review): turns with a report whose claims were never read were not checked either.
+  if (!read) return '<p class="dim">Not checked: no turn of this session had its claims read, so no file was compared with a claim.</p>';
   if (!files.size) return '<p class="dim">No file in the checked turns was tied to a claim or a change.</p>';
   const all = Array.from(files.entries()).map(([p, info]) => ({ p, info, g: trailByPath && trailByPath.get(p) }));
   const ranked = all
@@ -582,7 +584,7 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
   ${renderJudge(judge, sessionId)}
 
   <h4>Files worth a look (ranked by severity)</h4>
-  ${renderFindings(files, trailByPath, reports.length > 0)}
+  ${renderFindings(files, trailByPath, reports.length > 0, reports.some((r) => !r.claims_not_read))}
 
   ${visualBlock}
 

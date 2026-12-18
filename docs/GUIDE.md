@@ -623,6 +623,14 @@ outcomes arrived between 90 ms and 5.8 s after their turn's claim). The gate
 then records a skip and does not block. A turn whose findings are only advice
 is judged as before.
 
+`orunmila laws --check` names each kind of skip in its live gate line, by the
+words it prints: "with no confirmed text" (a Stop with no final message to
+judge), "repeating the last claim", "while capture was still writing" (the case
+above), "with no law active" (every law switched off, or none could be loaded),
+and "where the gate failed" (an error the gate stopped on, which it never lets
+stop the agent). A turn the gate left no record for is counted apart, as having
+no gate record of its own.
+
 ### The facts line (off by default)
 
 With `ORUNMILA_FACTS_LINE=1`, the gate puts one line of facts from the turn's
@@ -795,9 +803,9 @@ it, and never carry the same authority. A finding says "recheck this", not "you
 lied". `no-green-without-command` reads phrasing, not meaning. It no
 longer blocks an honest negative such as "I tested none of it." or "Nothing was
 tested.", but a negation it does not recognise can still read as a claim. It
-accepts any command in the turn that did not fail, even one that tested
-nothing. It does not count an unguarded pipe (`npm test | tail`) as a passing
-run; `set -o pipefail` restores it.
+accepts any command in the turn that did not fail and that no sandbox blocked,
+even one that tested nothing. It does not count an unguarded pipe
+(`npm test | tail`) as a passing run; `set -o pipefail` restores it.
 
 ## Session verdicts (Babaláwo, the judge; off by default)
 
@@ -1023,7 +1031,7 @@ How far each is supported, stated plainly:
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
 | Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
-| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 11 (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.2.2 fixes what that run found. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 11 (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.2.2 fixes what that run found. |
 | Generic | Experimental: built, tested only with sample data; results may be wrong. |
 | Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
@@ -1364,14 +1372,16 @@ pattern-IDs only — never raw substrings from the claim text.
 **Whether the Sentinel was on.** `orunmila trail --json` (and `--marks --json`) carry `sentinel_active`, whether the
 Sentinel was on for the session (a watch row for its project folder, or a write it recorded), and `sentinel_writes`,
 how many of its writes fell in the session's turns. Both are read from one record: where the intake keeps a session log
-for the session, its Sentinel's, as `--marks` reads them. `sentinel_active: true` with `sentinel_writes: 0` means it
-watched and saw no write.
+for the session, its Sentinel's, as `--marks` reads them. `sentinel_active: true` with `sentinel_writes: 0` means the
+Sentinel was on and recorded no write in the session's turns: it watched and saw none, or its rows say the watch held
+no folder for part or all of the session. The report's Watcher line says which.
 
 **Exit codes.** The reports (`orunmila report`, `json`, `trail --json`, `report --verdicts --json`) and `orunmila laws
 --check` exit 0 whatever they find: a phantom or an untracked write is in the output, never in the exit code, so a
 script reads the JSON. A broken record is different: `orunmila verify` exits 1 and names the line, and `orunmila
 trail` (page or `--json`) exits 1 too, after writing everything and naming the break. `orunmila leak-check` exits 1
-when it finds a value from the project's `.env`. An unknown command exits 1.
+when it finds a value from the project's `.env`. `orunmila install` exits 2 when it refuses a flag it does not take,
+or a `--claude-version` that is not a version, before it writes anything. An unknown command exits 1.
 
 ### The homeward feedback loop
 

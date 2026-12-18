@@ -46,7 +46,8 @@ it("GS122-2: the help says which sessions the dashboard lists, and the judge wit
   const home = tmpHome();
   try {
     const help = flat(run('bin/orunmila.js', { args: ['--help'], env: { ORUNMILA_HOME: home, ORUNMILA_UPDATES: '0' }, cwd: home }).stdout);
-    assert.ok(help.includes('a page of the sessions in the event log with a turn report'), 'the dashboard: ' + help.slice(0, 200));
+    // N-4 (1.2.2's final review): pin moved; a card needs a claim or a turn not read, not any turn report.
+    assert.ok(help.includes('a page of the sessions in the event log whose turn reports hold a claim, or a turn whose claims were not read'), 'the dashboard: ' + help.slice(0, 200));
     assert.ok(help.includes("The intake's session logs it does not list are counted on it"), 'the dashboard: the logs it leaves out');
     assert.ok(!help.includes('a page of the sessions recorded here'), 'the old dashboard line');
     assert.ok(help.includes('or the judge had no record of the session to judge'), 'report --verdicts');
@@ -65,7 +66,8 @@ it('GS122-3: the documents say what 1.2.2 does: the law gate line, the dashboard
   const guide = flat(read('docs/GUIDE.md'));
   assert.ok(guide.includes('a session the intake alone recorded has none, so the page names how many such session logs it does not list'), 'GUIDE: the dashboard');
   assert.ok(guide.includes('with exit 2, and writes nothing'), 'GUIDE: install refuses a flag');
-  assert.ok(guide.includes('`sentinel_active: true` with `sentinel_writes: 0` means it watched and saw no write'), 'GUIDE: sentinel_writes');
+  // S-2 (1.2.2's final review): pin moved; "watched and saw no write" was false where the rows say the watch held nothing.
+  assert.ok(guide.includes('`sentinel_active: true` with `sentinel_writes: 0` means the Sentinel was on and recorded no write in the session\'s turns'), 'GUIDE: sentinel_writes');
   assert.ok(flat(read('SECURITY.md')).includes('`orunmila install --dry-run` shows each one first and writes nothing'), 'SECURITY: install writes');
   for (const rel of ['SKILL.md', 'skills/orunmila/SKILL.md']) {
     const s = flat(read(rel));
@@ -94,6 +96,47 @@ it("GS122-4: the notes say no more than 1.2.2 does, and 0.2.2's plan says it was
   // Fable's Phase 1 check (claim 5): two refusals step 1.8 made were said only in a commit message.
   assert.ok(s.includes('(`--agent=codex`), which 1.2.1 ignored') && s.includes('`--json` goes with `--dry-run` only'), 'the two refusals');
   assert.ok(flat(changelogSection('0.2.2')).includes('1.0.0 did not separate them'), 'G1: 0.2.2');
+});
+
+// Fable's final review of the 1.2.2 grid sweep (2026-12-17; LD550): the words its should-fixes and notes found.
+it('GS122-5: the documents say no more than 1.2.2 does: Sentinel on with no write, what Orunmila writes, the records, the turns not read, and the notes a user meets', () => {
+  const guide = flat(read('docs/GUIDE.md'));
+  // S-2: on with no write is "watched and saw none", or rows that say the watch held no folder.
+  assert.ok(guide.includes('it watched and saw none, or its rows say the watch held no folder for part or all of the session'), 'S-2');
+  assert.ok(!guide.includes('means it watched and saw no write'), 'S-2: the old words');
+  // S-4: every command that writes outside Orunmila's home, named.
+  const sec = flat(read('SECURITY.md'));
+  for (const w of ['`orunmila uninstall`', '`orunmila laws --init --project`', "the project's `.orunmila/laws.json`", '`orunmila feedback`', '`orunmila feedback-import`', '`orunmila trailer --append FILE`', '`orunmila intake agent install`']) assert.ok(sec.includes(w), 'S-4: ' + w);
+  assert.ok(!sec.includes('It writes only to its own data dir'), 'S-4: the old words');
+  // S-5: SCHEMA names the one record, the watch that held nothing, and laws --check --json's skip counts.
+  const schema = flat(read('docs/SCHEMA.md'));
+  assert.ok(schema.includes('Both are read from one record'), 'S-5: one record');
+  assert.ok(schema.includes('or its rows say the watch held no folder'), 'S-5: held nothing');
+  assert.ok(schema.includes('`skipped_no_law`') && schema.includes('`skipped_failed`'), 'S-5: laws --check --json');
+  assert.ok(!schema.includes('the old meaning of `sentinel_active`, as a count'), 'S-5: the old words');
+  // S-6, S-3, S-7, N-8: the notes say where a turn not read is never counted, and what else 1.2.2 changes.
+  const notes = flat(changelogSection('Unreleased'));
+  assert.ok(notes.includes("The judge's own verdict, with the judge on, comes from its own record"), 'S-6: the judge');
+  assert.ok(notes.includes('`orunmila stats` names them in its turn counts'), 'S-6: stats');
+  assert.ok(notes.includes('and so does its finding on the skip rate'), 'S-3');
+  assert.ok(notes.includes('`orunmila trail --json` reads the same record with `--archive` as without'), 'S-7');
+  assert.ok(notes.includes('A Claude Code install, except `--gate-only`, asks `claude --version`'), 'N-8: claude --version');
+  assert.ok(notes.includes('or drops the intake\'s, neither is said'), 'S-1');
+  // N-1: the skip words laws --check prints, each named in the guide.
+  for (const w of ['"while capture was still writing"', '"with no law active"', '"where the gate failed"', '"with no confirmed text"', '"repeating the last claim"']) assert.ok(guide.includes(w), 'N-1: ' + w);
+  // N-4: which sessions the dashboard shows a card for.
+  assert.ok(notes.includes('whose turn reports hold a claim, or a turn whose claims were not read'), 'N-4: the notes');
+  // N-5: the date Antigravity's docs were read.
+  assert.ok(flat(read('README.md')).includes("Antigravity's read again 2026-12-16"), 'N-5');
+  // N-6: a run the sandbox blocked is not a receipt.
+  const skill = flat(read('skills/closeout-gate-setup/SKILL.md'));
+  assert.ok(skill.includes("that did not fail and that no sandbox blocked"), 'N-6: the skill');
+  assert.ok(guide.includes('It accepts any command in the turn that did not fail and that no sandbox blocked'), 'N-6: the guide');
+  // N-7: install's exit 2 among the exit codes.
+  assert.ok(guide.includes('`orunmila install` exits 2 when it refuses a flag'), 'N-7');
+  // N-10: the odù target's id, text and turn are described.
+  const target = require('../spec/odu.schema.json').properties.target.properties;
+  for (const k of ['id', 'text', 'turn']) assert.ok(target[k] && target[k].description, 'N-10: target.' + k);
 });
 
 runAll('grid-sweep-122');

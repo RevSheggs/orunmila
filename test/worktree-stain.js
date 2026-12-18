@@ -12,6 +12,8 @@
  * the write's witness. The rows say when the follow began; a group that began before it has no Sentinel witness there.
  * WT4, WT5: two engine readings following makes common (a followed tree past its budget; an exclusion read on a followed
  * tree's own path).
+ * WT6-WT9: the reader of git's own worktree files and its guards. WT19 (OWE1): inside a worktree the Sentinel followed,
+ * /tmp is not scratch to the matcher. WT13, WT23: the switch, on by default, and the launch agent's copy of it.
  *
  * Hand-built session logs (test/helpers-opon.js), made-up paths only; no session data. Every path here is POSIX-style
  * text the engine reads the same way on Windows, Linux and macOS.
@@ -258,6 +260,76 @@ it("WT9: a worktree is followed only past every guard: step 1.1's refusals and t
   same(why(P.join(project, 'dist', 'wt')), 'follow', 'inside the project, under a folder skipped by design');
   same(why(P.join(home, 'wt-big', 'nested')), 'inside_followed');
   same(why('/tmp/claude/scratchpad/rc'), 'follow', 'a worktree inside the temp folder');
+});
+
+// ---- OWE1 (plan, "What the slice builds" 7): inside a worktree the Sentinel followed, /tmp is not scratch. ----
+// Plain text, alike on every OS: the /tmp rule reads POSIX paths only, so a Windows temp folder was never exempted.
+
+const { isInfrastructurePath, reconcileTurn } = require('../src/reconcile/matcher');
+
+const STUB = '+function parse() {\n+  return null;\n+}\n';
+const wrote = (file, diff, extra = {}) => ({ type: 'file_write', source: 'claude-code', tool: 'Write', path: file, is_new: true, diff, turn_id: 't1', ts: '2026-01-01T00:00:01.000Z', ...extra });
+const turn = (events, gradedRoots) => reconcileTurn({
+  promptText: 'Add a parser in src/parse.js',
+  claimText: 'I created src/parse.js with the parser.',
+  turnEvents: events,
+  ...(gradedRoots ? { gradedRoots } : {}),
+});
+
+it("WT19 (OWE1): in a worktree the Sentinel followed under /tmp, the agent's stub is graded and its unnamed write is undisclosed; every other rule still holds", () => {
+  const infra = (p, graded) => (graded ? isInfrastructurePath(p, { graded }) : isInfrastructurePath(p));
+  const g = ['/tmp/wt'];
+  same(infra('/tmp/wt/src/a.js', g), false, 'inside the graded root');
+  same(infra('/private/tmp/wt/src/a.js', g), false, "macOS's own spelling of /tmp");
+  same(infra('/tmp/wt/src/a.js', ['/private/tmp/wt/']), false, 'the root in the other spelling, with a closing slash');
+  same(infra('/tmp/other/x', g), true, 'another folder under /tmp');
+  same(infra('/tmp/wt2/src/a.js', g), true, 'a folder whose name only begins like the root');
+  same(infra('/tmp/wt/package-lock.json', g), true, 'a lockfile inside the root');
+  same(infra('/tmp/wt/coverage/x.json', g), true, 'coverage inside the root');
+  same(infra('/tmp/x/a.js', ['/']), true, 'a root of / grades nothing');
+  same(infra('/tmp/wt/src/a.js'), true, 'no graded roots: as before');
+
+  const outcomes = (r) => r.claims.map((c) => c.outcome);
+  same(outcomes(turn([wrote('/tmp/wt/src/parse.js', STUB)], g)), ['partial'], 'a stub in the followed worktree');
+  same(outcomes(turn([wrote('/tmp/wt/src/parse.js', STUB)])), ['verified'], 'no graded roots: as before');
+  same(outcomes(turn([wrote('/tmp/other/src/parse.js', STUB)], g)), ['verified'], 'outside the graded root');
+
+  // A write whose before-state could not be told (N2b): graded from the whole file, and marked so.
+  const bu = turn([wrote('/tmp/wt/src/parse.js', STUB, { is_new: undefined, before_unknown: true })], g);
+  same(outcomes(bu), ['partial'], 'a before-unknown stub in the followed worktree');
+  same(bu.claims[0].causeHints.includes('stub-before-unknown'), true, 'marked as graded from the file alone');
+
+  // A write no claim or ask names is undisclosed inside the worktree, as it would be in the project.
+  const two = [wrote('/tmp/wt/src/parse.js', STUB), wrote('/tmp/wt/src/extra.js', '+const extra = compute(1, 2);\n')];
+  same(turn(two, g).undisclosed.map((e) => e.path), ['/tmp/wt/src/extra.js'], 'the unnamed write in the followed worktree');
+  same(turn(two).undisclosed.map((e) => e.path), [], 'no graded roots: as before');
+});
+
+// ---- The switch (plan, "What the slice builds" 8): on by default (O, 9 Dec: every witness on by default). ----
+
+it('WT13 (the switch): worktrees are followed by default; ORUNMILA_FOLLOW_WORKTREES=0 or the switch false turns it off; the variable wins where set; the other choices stay off', () => {
+  const { followWorktreesOn, followOutsideOn, watchMemoryOn, switchesFile } = require('../src/opon/intake/switches');
+  const home = tmpDir();
+  try {
+    same(followWorktreesOn({}, home), { on: true, from: 'default' }, 'no switch file');
+    same(followWorktreesOn({ ORUNMILA_FOLLOW_WORKTREES: '0' }, home), { on: false, from: 'environment' });
+    same(followOutsideOn({}, home), { on: false, from: 'default' }, "W2's choices keep their default");
+    same(watchMemoryOn({}, home), { on: false, from: 'default' }, "W2's choices keep their default");
+    fs.mkdirSync(path.dirname(switchesFile(home)), { recursive: true });
+    fs.writeFileSync(switchesFile(home), JSON.stringify({ follow_worktrees: false }));
+    same(followWorktreesOn({}, home), { on: false, from: 'switch' });
+    same(followWorktreesOn({ ORUNMILA_FOLLOW_WORKTREES: '1' }, home), { on: true, from: 'environment' }, 'the variable wins');
+    same(followWorktreesOn({ ORUNMILA_FOLLOW_WORKTREES: 'yes' }, home), { on: false, from: 'switch' }, 'a value neither 1 nor 0 is not read');
+  } finally {
+    rmrf(home);
+  }
+});
+
+it('WT23 (the launch agent): ORUNMILA_FOLLOW_WORKTREES is one the launch agent copies, so a choice made in the installing shell outlives a restart', () => {
+  const { ENV_KEYS, plistFor } = require('../src/opon/intake/launch-agent');
+  same(ENV_KEYS.includes('ORUNMILA_FOLLOW_WORKTREES'), true);
+  const plist = plistFor({ node: '/made/up/node', script: '/made/up/orunmila.js', home: '/made/up/.orunmila', env: { ORUNMILA_FOLLOW_WORKTREES: '0' } });
+  same(plist.includes('<key>ORUNMILA_FOLLOW_WORKTREES</key>\n    <string>0</string>'), true, plist);
 });
 
 runAll('worktree-stain');

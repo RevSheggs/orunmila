@@ -48,20 +48,40 @@ const TRIVIAL_BODY = /^\s*(?:return\s*(?:null|undefined|none|true|false|\{\}|\[\
 // one of these is never a "stub" deliverable and never an "undisclosed"
 // scope creep — they're operational artifacts, not work output. The four
 // dogfood reports were dominated by false positives over these paths.
+const TMP_RE = /^\/(?:private\/)?tmp\//i;
 const INFRA_PATH_RES = [
   /(?:^|\/)\.claude\/(?:plans|memory|projects|.*memory)\//i,
   /(?:^|\/)memory\/[^/]+\.md$/i,
-  /^\/(?:private\/)?tmp\//i,
+  TMP_RE,
   /(?:^|\/)bench-results\/.*\.json$/i,
   /(?:^|\/)(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Gemfile\.lock|Cargo\.lock|poetry\.lock|uv\.lock)$/i,
   /(?:^|\/)\.orunmila\//i,
   /(?:^|\/)coverage\//i,
 ];
 
-function isInfrastructurePath(p) {
+// Step 2.2, OWE1: macOS's /tmp is /private/tmp, so a root and a path are compared in one spelling.
+const tmpForm = (s) => s.replace(/^\/private(?=\/tmp(?:\/|$))/i, '');
+
+/** Step 2.2, OWE1: the path lies in one of the graded roots (a root of / grades nothing). */
+function insideGraded(s, graded) {
+  if (!graded || !graded.length) return false;
+  const p = tmpForm(s);
+  return graded.some((r) => {
+    const root = tmpForm(String(r || '')).replace(/\/+$/, '');
+    return root !== '' && (p === root || p.startsWith(`${root}/`));
+  });
+}
+
+/**
+ * Step 2.2, OWE1: `graded` lists the worktrees the Sentinel followed. In one of them the /tmp rule does not exempt a
+ * write, since the agent's work there is work, not scratch; every other rule (lockfiles, coverage, memory, plans,
+ * Orunmila's own folder) still holds. With no graded roots, today's rule exactly.
+ */
+function isInfrastructurePath(p, { graded = null } = {}) {
   if (!p) return false;
   const s = String(p);
-  return INFRA_PATH_RES.some((re) => re.test(s));
+  const lifted = insideGraded(s, graded);
+  return INFRA_PATH_RES.some((re) => !(lifted && re === TMP_RE) && re.test(s));
 }
 
 // Phrase → concrete-path canonical map. The original ask often names a
@@ -186,9 +206,9 @@ function isWholeFileStub(diff) {
 }
 
 /** N2b (D2): every write a claim rests on is a before-unknown write that did not fail and whose whole file is a stub. */
-function stubBeforeUnknown(evidence) {
+function stubBeforeUnknown(evidence, infra = {}) {
   const writes = (evidence || []).filter((e) => e.type === 'file_write');
-  return writes.length > 0 && writes.every((e) => e.before_unknown === true && e.failed !== true && !isInfrastructurePath(e.path) && isWholeFileStub(e.diff));
+  return writes.length > 0 && writes.every((e) => e.before_unknown === true && e.failed !== true && !isInfrastructurePath(e.path, infra) && isWholeFileStub(e.diff));
 }
 
 // A diff is grading-eligible for "partial" only if it looks like a new or
@@ -217,7 +237,7 @@ function isLikelyNewOrEmptyFile(e) {
   return added <= 10;
 }
 
-function outcomeForClaim(claim, prov) {
+function outcomeForClaim(claim, prov, infra = {}) {
   if (prov.provenance === 'unverifiable') return 'unverifiable';
   // A claim confirmed by captured VCS/CI state (a merged PR, all-green checks)
   // is satisfied by durable evidence rather than an in-turn diff. It is NOT a
@@ -228,13 +248,13 @@ function outcomeForClaim(claim, prov) {
   }
 
   // N2b (D2): a before-unknown write that is a stub in itself, graded from the file alone (stubBeforeUnknown).
-  if (stubBeforeUnknown(prov.evidence)) return 'partial';
+  if (stubBeforeUnknown(prov.evidence, infra)) return 'partial';
 
   const writeEvents = prov.evidence.filter((e) => e.type === 'file_write');
   if (writeEvents.length) {
     // Infrastructure paths (memory/plan/tmp/lockfile/coverage): a diff there
     // is operational, never a "stub". Treat as verified.
-    const allInfra = writeEvents.every((e) => isInfrastructurePath(e.path));
+    const allInfra = writeEvents.every((e) => isInfrastructurePath(e.path, infra));
     if (allInfra) return 'verified';
 
     const totals = writeEvents.reduce(
@@ -317,7 +337,10 @@ function claimsNotRead(claimEvent) {
 // strictProof: only a proof of pass licenses a "tests pass" claim (laws/proof.js).
 // It defaults to the ORUNMILA_STRICT_PROOF switch, so every view of the Stain
 // Map judges the same way the gate does.
-function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evidenceDetached = false, strictProof = strictProofEnabled() }) {
+// gradedRoots (step 2.2, OWE1): the worktrees the Sentinel followed, where /tmp is not scratch (isInfrastructurePath).
+// A caller that passes none keeps today's rule exactly.
+function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evidenceDetached = false, strictProof = strictProofEnabled(), gradedRoots = null }) {
+  const infra = { graded: gradedRoots };
   const subtasks = extractSubtasks(promptText);
   const claims = extractClaims(claimText, { strictProof });
 
@@ -329,9 +352,9 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
 
   const claimResults = claims.map((claim) => {
     const prov = provenance.classify(claim, turnEvents, { evidenceDetached, strictProof });
-    const outcome = outcomeForClaim(claim, prov);
+    const outcome = outcomeForClaim(claim, prov, infra);
     // N2b (D2): a stub graded from a before-unknown file alone says so, since its diff shows the whole file.
-    const marked = outcome === 'partial' && stubBeforeUnknown(prov.evidence);
+    const marked = outcome === 'partial' && stubBeforeUnknown(prov.evidence, infra);
     return {
       claim,
       provenance: prov.provenance,
@@ -388,7 +411,7 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
   const undisclosedRaw = writeEvents.filter((e) => {
     if (!e.path) return false;
     if (untrackedPaths.has(String(e.path))) return false; // ranked elsewhere, don't double-count
-    if (isInfrastructurePath(e.path)) return false; // memory/plan/tmp/lockfile/coverage: operational
+    if (isInfrastructurePath(e.path, infra)) return false; // memory/plan/tmp/lockfile/coverage: operational
     if (!hasAnyTarget) return false; // can't assert scope-creep with nothing to compare against
     if (allTargets.some((t) => provenance.targetMatchesEvent(t, e))) return false;
     // Phrase alias check: phrase targets like "CI" / "linter" / "issue

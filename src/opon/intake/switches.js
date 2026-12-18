@@ -199,16 +199,23 @@ function writeSwitches(home, next) {
  * --without-watch-memory`). ORUNMILA_FOLLOW_OUTSIDE and ORUNMILA_WATCH_MEMORY, 1 or 0, win where set.
  *   setFollowOutside(home, on), setWatchMemory(home, on) -> file
  *   followOutsideOn(env, home), watchMemoryOn(env, home) -> { on, from: 'environment' | 'switch' | 'default' }
+ * choice() takes the default it falls back to: off for these two, on for step 2.2's below.
  */
-function choice(env, home, variable, key) {
+function choice(env, home, variable, key, byDefault = false) {
   const v = env && env[variable];
   if (v === '0' || v === '1') return { on: v === '1', from: 'environment' };
   const { obj, problem } = readObject(home);
   if (!problem && typeof obj[key] === 'boolean') return { on: obj[key], from: 'switch' };
-  return { on: false, from: 'default' };
+  return { on: byDefault, from: 'default' };
 }
 const followOutsideOn = (env, home) => choice(env, home, 'ORUNMILA_FOLLOW_OUTSIDE', 'follow_outside');
 const watchMemoryOn = (env, home) => choice(env, home, 'ORUNMILA_WATCH_MEMORY', 'watch_memory');
+/**
+ * Protocol 1.3.0, step 2.2 (O, 9 Dec: every witness on by default): a git worktree this session's command makes or
+ * enters is followed by the Sentinel, unless the user turns it off: `follow_worktrees` in this file, or
+ * ORUNMILA_FOLLOW_WORKTREES, 1 or 0, which wins where set. A file that cannot be read leaves the default.
+ */
+const followWorktreesOn = (env, home) => choice(env, home, 'ORUNMILA_FOLLOW_WORKTREES', 'follow_worktrees', true);
 function setChoice(home, key, on) {
   const { obj, problem } = readObject(home);
   return writeSwitches(home, { ...(problem ? {} : obj), [key]: on === true });
@@ -233,4 +240,4 @@ function registryFor(env, home, { auto = false } = {}) {
   return { url: DEFAULT_REGISTRY, from: 'default' };
 }
 
-module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, setFollowOutside, setWatchMemory, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };
+module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, setFollowOutside, setWatchMemory, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };

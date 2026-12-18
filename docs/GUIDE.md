@@ -61,7 +61,8 @@ it when you want the agent to fix its own story before it hands work back.
 **The Babaláwo** is the judge. At each session's closeout it reads the intake's sealed record and gives every
 event, and the session as a whole, a verdict: **Clean**, **Look at this** or **Violation**, each naming what
 both witnesses recorded (the session **Incomplete** when evidence was lost, and **Unproven** in the report and on
-the pages when its log does not show the Sentinel watching). It never refuses anything, and no AI model is involved: its rules are fixed code over
+the pages when its log does not show the Sentinel watching, or when the agent worked in a folder no watch covered).
+It never refuses anything, and no AI model is involved: its rules are fixed code over
 the record. It needs the intake, a preview in this release:
 `orunmila install --intake`, then `orunmila intake start`. `orunmila install --with-judge` turns it on from the
 intake's next start, and with it the record it reads (a baseline at each session's start and the session's odù
@@ -218,7 +219,9 @@ the session's project folder at the time of every agent edit inside it and of
 every command the agent ran (a command can change files). An edit or a command
 at a time no row covers (the watcher not started yet, stopped, or killed with no
 row for more than twice the heartbeat plus 5 s) makes the session **Unproven**,
-and the trail page names each such edit. The rows show the watch on the
+and the trail page names each such edit. So does a command the agent ran, or a
+file it wrote, while working in a folder no watch covered at the time ("Where the
+agent worked", in Session verdicts, below). The rows show the watch on the
 project folder and how many folders it holds, not that each folder under it was
 held ([Known defects](#known-defects-with-status)). `ORUNMILA_WATCH_ROWS=0` turns the rows
 off (every such session then reads Unproven); `ORUNMILA_WATCH_BEAT_MS` sets the
@@ -301,6 +304,9 @@ in the [changelog](../CHANGELOG.md)):
   that the agent writes in is watched from then on, and folders outside the
   project are watched only if you choose (`orunmila install --with-watch-memory`,
   `--with-follow-outside`).
+- **Where the agent worked.** The report, the trail page and the dashboard name
+  each folder where the agent ran commands or wrote files while no watch covered
+  it, and such a session reads Unproven, never Clean (Session verdicts, below).
 - **The dashboard.** `orunmila dashboard` starts it, on `http://127.0.0.1:3773`
   by default, to this machine only (`PORT=…` for another port): a card for each
   session in the event log with a turn report, and a line naming the intake's
@@ -815,8 +821,9 @@ every event in its record with fixed rules (no model) and writes a third
 hash-chained log, `verdict.jsonl`: each event **Clean**, **Look at this** or
 **Violation**, citing the rule and the marks behind it, and the session as a
 whole, **Incomplete** whenever evidence was lost. The report, the pages and the trailer read a session the
-judge calls Clean as **Unproven** when its log does not show the Sentinel watching (below), and when the judge had
-no record of the session to judge: a verdict that judged nothing is never clean. With the judge off (the default),
+judge calls Clean as **Unproven** when its log does not show the Sentinel watching (below), when the agent worked
+in a folder no watch covered (below), and when the judge had no record of the session to judge: a verdict that
+judged nothing is never clean. With the judge off (the default),
 `orunmila status` says once that the install records sessions and judges none. The rules live in
 `.orunmila/rules`, copied into the session's header at its start; edit them
 between sessions.
@@ -855,6 +862,33 @@ the event log instead. A change inside a folder the Sentinel skips by design
 read, and the report says "skipped by design" with each folder's count, where
 `.git`'s HEAD moved and which branches changed.
 
+**Where the agent worked.** The report also walks the session's events in the
+event log (`~/.orunmila/events.jsonl`) and lists each folder the agent worked
+in. A folder is known from a working folder the hooks recorded (the one each
+prompt was sent from, and, with plain `orunmila install` on Claude Code 2.1.64
+or later, the new folder of each change of folder the recorder notes), or
+inferred from a command whose first part (before any `&&`, `||`, `;` or `|`) is
+a change of folder (`cd`, `pushd`, `Set-Location`, `sl`, cmd's `cd /d`; `~` is
+the home folder). A command counts in the folder it changes to, else in the
+working folder; a file written counts in the working folder the hooks recorded
+with it; a file read counts in the working folder. Each folder is checked
+against the watch rows at the clock time of each command the agent ran and each
+file it wrote there: a watch covers its own folder and every folder in it,
+except a folder followed outside the project, which covers only itself. If the
+agent ran a command or wrote a file in a folder, and at any of those times no
+watch covered it, a session the
+judge calls Clean reads **Unproven: the agent worked in a folder no watch
+covered**, and the report, the trail page and the dashboard name the folders:
+"Worked here, unwatched: the agent ran commands or wrote files in 2 folders no
+watch covered at the time: …". A folder known only from a command's words ends
+"(from a command's words, inferred)". A folder where the agent only read, or
+that a command only names (an absolute path in its words), never lowers Clean.
+A session with no events in the event log has nothing to walk and is read by
+the rule above alone.
+`ORUNMILA_WORKED_IN=0`, set in the shell that runs the report, the trail, the
+trailer, the dashboard or `orunmila json`, turns the walk off. Its limits are
+under [By design](#by-design).
+
 Rule R27, **tests weakened**, is a **Look at this** when the agent deletes a
 test file, adds skip or only markers to one, or removes more assertions from one
 than it adds, read from the diffs kept beside the log; the report says so, and
@@ -870,7 +904,10 @@ echo 'orunmila trailer --session <id> --append "$1"' > .git/hooks/commit-msg   #
 The verdict line follows the report's rule: a session the judge calls clean
 whose watch rows do not prove the Sentinel watching reads `unproven (judge:
 clean, …)`, never `clean`, and so does one the judge had no record of to judge
-(its line ends `the judge had no record of this session to judge)`). A trailer
+(its line ends `the judge had no record of this session to judge)`) and one
+where the agent worked in a folder no watch covered (its line names `the agent
+worked in a folder no watch covered`); when more than one holds, the line names
+each, split by `;`. A trailer
 is a convenience, not evidence: anyone can
 write or remove one. `orunmila verify` over the session's logs is what checks
 the record.
@@ -1185,7 +1222,8 @@ under "Hook events recorded", `orunmila trail --json` as `hook_events`, and
 `orunmila status` and `orunmila stats` say how many there are. They are
 recorded, not judged: no claim is checked against them, and `orunmila report`,
 `orunmila json`, `orunmila laws --check` and `orunmila feedback` leave them
-out. WorktreeCreate and WorktreeRemove are never hooked: a hook there replaces Claude Code's own
+out. One is read: CwdChanged's new folder (its `new_cwd`, else the row's `cwd`)
+moves the walk in "Where the agent worked" (Session verdicts). WorktreeCreate and WorktreeRemove are never hooked: a hook there replaces Claude Code's own
 worktree handling. With the version unknown, install writes only the five.
 
 Five limits of the recorder. FileChanged fires only for a file something
@@ -1267,6 +1305,25 @@ the watch begins after it. So the first later change inside the pairing window,
 by any program, can be credited as the Sentinel's record of that edit, and the
 joint figure can be slightly high for followed folders (found in fix round 3d,
 F9; not fixed yet).
+
+Where the agent worked (Session verdicts, above) is read from the hooks' events
+in the event log, so it knows only what they record. A command's folder is read
+from its words only when its first part (before any `&&`, `||`, `;` or `|`) is a
+change of folder that names one: a change later in the command
+(`make && cd x && npm test`), a `cd` inside a subshell or a script, `git -C` or
+`npm --prefix` is not followed, and an absolute folder such a command names
+counts only as named. A bare `cd`, `cd -`, and a relative `cd` before any
+recorded working folder name no folder. `~` is read as the home folder of the
+machine reading the record. The words are split at each
+space, so a quoted folder name with a space in it is not read whole. A file
+written counts in the working folder the hooks recorded with it, not in the
+folder of the file. A change of folder between commands is followed only when
+the recorder notes it (the recorder comes with a plain `orunmila install` only,
+on Claude Code 2.1.64 or later). A session with no events in the event log
+(one the intake alone recorded) has nothing to walk. The watch rows are read on
+the clock, so a time the machine slept through, with no heartbeat, reads as
+unwatched. Not yet run on Windows or Linux; its tests read Windows and POSIX
+folder names on every system.
 
 A claim naming a PR only as review context still needs its own work receipt.
 An explicit PR landing assertion uses the captured PR state. If one assertion
@@ -1375,6 +1432,19 @@ how many of its writes fell in the session's turns. Both are read from one recor
 for the session, its Sentinel's, as `--marks` reads them. `sentinel_active: true` with `sentinel_writes: 0` means the
 Sentinel was on and recorded no write in the session's turns: it watched and saw none, or its rows say the watch held
 no folder for part or all of the session. The report's Watcher line says which.
+
+**Where the agent worked.** `orunmila trail --json` (and `--marks --json`) carry `worked_in`, one entry per folder the
+agent worked in (Session verdicts, above): `folder`; `known_by`, how it is known (`cwd`, a working folder the hooks
+recorded; `cd` and `path_in_command`, read from a command's words); `inferred`, true when no recorded working folder
+names it; `unresolved`, true for a folder a command changes to that does not exist when the command reading the
+session runs; the counts `commands`, `writes`, `reads` and `mentions`; `first_at` and `last_at`; and `watched`, true
+when a watch covered the folder each time the agent ran a command or wrote a file there (for a folder with neither,
+each time counted there), false when not, null when no watch rows were read. Each `folder` is redacted as the trail's
+other paths are (the home folder as `~` unless `--no-redact-home`, and `.orunmila/redact`). `--facts-only` keeps only
+the entries a recorded working folder names. `orunmila report --verdicts --json` gives the
+list under `watch` as `worked_in`, with `worked_unwatched` (the folders that keep a session from Clean) and
+`worked_unwatched_sentence`, and names `worked_unwatched` in `unproven_why`. With `ORUNMILA_WORKED_IN=0` these fields
+are left out; with no events for the session in the event log the walk finds nothing and the lists are empty.
 
 **Exit codes.** The reports (`orunmila report`, `json`, `trail --json`, `report --verdicts --json`) and `orunmila laws
 --check` exit 0 whatever they find: a phantom or an untracked write is in the output, never in the exit code, so a
@@ -1561,8 +1631,10 @@ local; only the **rendered copy** is sanitised, by two independent passes:
   what's being hidden so it's never a silent gap.
 
 Both passes cover the sentences under the page's header too (the witness gap,
-the judge's line, the Watcher, skipped-by-design and outside-folder sentences),
-the dashboard's cards, its session page and `/api/sessions`, and
+the judge's line, the Watcher, skipped-by-design, outside-folder and "Worked
+here, unwatched" sentences),
+the dashboard's cards, its session page and `/api/sessions`, the `worked_in`
+folders of `orunmila trail --json` and `--marks --json`, and
 `orunmila report --verdicts` in text, HTML and JSON (its notice goes to stderr;
 `--no-redact-home` keeps full paths there too). A Windows home is matched with
 either separator and either case of drive letter.

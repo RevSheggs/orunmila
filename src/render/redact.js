@@ -317,6 +317,8 @@ function redactTrail(trail, R) {
     // E4a (Fable's D2): the recorded hook events hold paths (cwd, file_path, new_cwd) and names; every string in them
     // through the text redactor, as the session facts are, so none rides out unredacted.
     ...(Array.isArray(trail.hook_events) && { hook_events: trail.hook_events.map((h) => redactDeep(h, R)) }),
+    // Slice 2.1 (the docs sweep's finding, 18 Dec): each folder the agent worked in is a path like any other.
+    ...(Array.isArray(trail.worked_in) && { worked_in: trail.worked_in.map((e) => ({ ...e, folder: R.path(e.folder) })) }),
   };
 }
 

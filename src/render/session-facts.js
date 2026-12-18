@@ -25,13 +25,16 @@ function readVerified(file) {
   }
 }
 
-/** W1 (fix round 3): the Sentinel's watch rows read back from the raw log (src/opon/watch/proof.js); null when it is missing or does not verify. */
-function watchOf(dir) {
+/**
+ * W1 (fix round 3): the Sentinel's watch rows read back from the raw log (src/opon/watch/proof.js); null when it is missing
+ * or does not verify. Slice 2.1: `worked` (workedFor below) lets the proof name the folders the agent worked in.
+ */
+function watchOf(dir, { worked = null } = {}) {
   try {
     const raw = require('../verify/session').checkLog(dir, 'raw');
     if (!raw.ok || !raw.records.length) return null;
     const recs = raw.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec);
-    return require('../opon/watch/proof').watchProof({ header: recs[0], marks: recs.slice(1) });
+    return require('../opon/watch/proof').watchProof({ header: recs[0], marks: recs.slice(1) }, { worked });
   } catch {
     return null;
   }
@@ -42,6 +45,20 @@ function watchOfEvents(home, sessionId) {
   try {
     const { watchFromEvents, readEvents } = require('../opon/watch/from-events');
     return watchFromEvents(readEvents(home), sessionId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Slice 2.1: what the watch proof needs to name the folders the agent worked in: the session's events from the event log
+ * in <home> (read once per file size and time, from-events.js readEvents), in log order, and the resolver the hooks'
+ * route uses for a root. Null when the log cannot be read: the proof then keeps today's rule.
+ */
+function workedFor(home, sessionId) {
+  try {
+    const { readEvents, realNative } = require('../opon/watch/from-events');
+    return { events: readEvents(home).filter((e) => e && e.session_id === sessionId), real: realNative };
   } catch {
     return null;
   }
@@ -60,10 +77,10 @@ function sessionFacts(home, sessionId) {
   // W-D4 (2026-12-03): a session the intake never recorded (no raw log at all) is read from the event log, where the
   // hooks and the standalone Sentinel (`orunmila watch`) write, by the same proof. One whose raw log is there but does
   // not verify stays unproven: it is never traded for the event log, which keeps no chain.
-  const watch = fs.existsSync(path.join(dir, 'raw.jsonl')) ? watchOf(dir) : watchOfEvents(home, sessionId);
+  const watch = fs.existsSync(path.join(dir, 'raw.jsonl')) ? watchOf(dir, { worked: workedFor(home, sessionId) }) : watchOfEvents(home, sessionId);
   // R3-6: the joint figure leads, with the watched times the Sentinel's rows give (none read: every inside edit it did not record is unproven).
   // R3d-1 (F1): the judge's line through the same watch proof as the report, so a page never says Clean where it says Unproven.
   return { witnesses: odus ? report.witnessGap(odus, { watch: watch || { proven: false, why: 'no_rows', unproven_edits: [] } }) : null, judge: verdicts ? report.verdictLine(verdicts, { watch }) : null, watch };
 }
 
-module.exports = { sessionFacts, watchOf, watchOfEvents };
+module.exports = { sessionFacts, watchOf, watchOfEvents, workedFor };

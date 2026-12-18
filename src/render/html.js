@@ -19,6 +19,7 @@
 
 const { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
 const { ASYNC_FLOOR } = require('../capture/claude-events'); // HR6 (T6): the recorder's floor, one source
+const { unprovenWhy } = require('../opon/watch/proof'); // slice 2.1: the one rule the report and the trailer apply
 
 // HTML1 (LD305): one palette for the page. The outcomes the tabs also show take the tabs' colours; the ask outcomes
 // only this file shows add theirs. Before, the header and the tabs gave one outcome two colours.
@@ -370,9 +371,11 @@ function headerVerdict(totals, watch = null, unread = 0) {
     ? { txt: 'Claims not read', c: NEUTRAL }
     : totalClaims === 0
     ? { txt: 'Nothing to check', c: NEUTRAL }
-    : watch && watch.proven
+    // W1 (fix round 3): never Clean unless the Sentinel's own rows prove it watched; slice 2.1: nor when the agent worked
+    // in a folder no watch covered then (unprovenWhy, as the report and the trailer read it).
+    : unprovenWhy('clean', watch).length === 0
     ? { txt: 'Clean', c: COLORS.verified }
-    : { txt: 'Unproven', c: NEUTRAL }; // W1 (fix round 3): never Clean unless the Sentinel's own rows prove it watched
+    : { txt: 'Unproven', c: NEUTRAL };
 }
 
 // The headline. Instead of eight equal-weight pills (where "phantom 140" reads
@@ -486,7 +489,7 @@ function renderWatch(watch) {
   if (watch === undefined) return '';
   // R3d-3 (F3): the route to a proven session is named; the verdict stays Unproven (W1: no watcher row never shows clean).
   if (watch === null) return `<p class="gap gap-none">Watcher: unproven: no record of this session to read the Sentinel's watch rows from. ${PROVEN_ROUTE_HTML}</p>`;
-  return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}`;
+  return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}${watch.worked_unwatched_sentence ? `<p class="gap gap-none">${esc(watch.worked_unwatched_sentence)}</p>` : ''}`;
 }
 
 function renderRawIntegrity(integrity) {

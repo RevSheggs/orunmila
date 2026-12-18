@@ -32,6 +32,10 @@
  *                      folder outside the project the agent wrote in (a Glove edit there), or a command's text names
  *                      as a write target (a redirect, tee, touch, mkdir, or cp or mv's last word), in order
  *         outside_sentence  one sentence for them, or null when there is none
+ *     2.1: worked_in   (given `worked`) each folder the agent worked in (src/opon/watch/worked-in.js), `watched` by
+ *                      these rows, on wall time, at each time counted there
+ *         worked_unwatched  the folders with a command or a write no watch covered then; unprovenWhy lowers clean on it
+ *         worked_unwatched_sentence  one sentence for them, or null
  *   }
  *
  * S1b (found after the 1.2.1 final review): `span` ({ from, to }, ns), the session's first and last event, given on the
@@ -44,6 +48,10 @@
  */
 
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
+const { workedIn, workedUnwatched, workedInOn } = require('./worked-in');
+
+/** Slice 2.1: the words every surface gives `worked_unwatched` (the report's top line, verdictLine, the trailer). */
+const WORKED_UNWATCHED_WORDS = 'the agent worked in a folder no watch covered';
 
 const NS_PER_MS = 1000000n;
 const SLACK_MS = 5000;
@@ -99,6 +107,42 @@ function watchedAt(spans, t) {
     }
   }
   return false;
+}
+
+/**
+ * Slice 2.1: whether a folder was watched at a wall-clock time (an ISO `ts` from the event log), from the same watch rows
+ * and the same allowance, read on each row's `observed_at`: the intake's `mono_ns` is time since boot
+ * (src/opon/intake/mono.js), not wall time, so it cannot be set against the event log's times. A root covers itself and
+ * every folder in it, except a `followed` root, which covers only itself (as outsideOf reads it). `real` resolves a root
+ * as the event log's folders were resolved (Windows 8.3 short names: from-events.js realNative). Answers true or false,
+ * or null when `ts` is not a time. A sleep stops the heartbeats but not wall time, so it reads as a gap: unwatched then.
+ */
+function wallWatch(marks, { caseFolds = false, real = (p) => p } = {}) {
+  const wall = [];
+  for (const m of marks || []) {
+    if (!isRow(m)) continue;
+    const ms = Date.parse(m.observed_at);
+    if (Number.isFinite(ms)) wall.push({ ...m, mono_ns: String(BigInt(Math.trunc(ms)) * NS_PER_MS) });
+  }
+  const resolve = (p) => {
+    try {
+      return real(p);
+    } catch {
+      return p;
+    }
+  };
+  const key = (p) => {
+    const s = posix(p).replace(/(.)\/+$/, '$1');
+    return caseFolds ? s.toLowerCase() : s;
+  };
+  const roots = [...spansOf(wall).roots.values()].map((r) => ({ at: key(resolve(r.root)), whole: r.watched_as !== 'followed', spans: r.spans }));
+  return (folder, ts) => {
+    const ms = Date.parse(ts);
+    if (typeof folder !== 'string' || !Number.isFinite(ms)) return null;
+    const t = BigInt(Math.trunc(ms)) * NS_PER_MS;
+    const f = key(folder);
+    return roots.some((r) => (f === r.at || (r.whole && f.startsWith(r.at.endsWith('/') ? r.at : r.at + '/'))) && watchedAt(r.spans, t));
+  };
 }
 
 /** W3: this session's counts in the folders skipped by design, and .git's move, from the project's first and last row. */
@@ -176,7 +220,7 @@ function outsideOf(root, marks, watches) {
  * hooks with the standalone Sentinel (`orunmila watch`; src/opon/watch/from-events.js). The rule is the same; three
  * sentences name that route's own way to a proof: no row, no project folder, and the outside-folder offer (intake only).
  */
-function watchProof({ header, marks }, { route = 'intake', span = null } = {}) {
+function watchProof({ header, marks }, { route = 'intake', span = null, worked = null } = {}) {
   const root = header && typeof header.project_root === 'string' ? header.project_root : null;
   const exclusions = header && header.config && Array.isArray(header.config.exclusions) ? header.config.exclusions : [];
   const { rows, roots } = spansOf(marks || []);
@@ -253,6 +297,17 @@ function watchProof({ header, marks }, { route = 'intake', span = null } = {}) {
   const outsideSentence = outside.length
     ? `Outside the project the agent wrote in ${outside.length} ${outside.length === 1 ? 'folder' : 'folders'}: ${outside.map((o) => `${o.folder} (${word(o)})`).join(', ')}.${outside.some((o) => !o.watched) ? offer : ''}`
     : null;
+  // Slice 2.1 (Protocol, way A; O, 9 Dec: its findings count toward Clean): where the agent worked, from the session's
+  // event-log events, each folder checked against these rows on wall time. A folder with a command or a write no watch
+  // covered then lowers clean (unprovenWhy). On by default; ORUNMILA_WORKED_IN=0, or no events given, leaves it out.
+  const caseFolds = Boolean(header && header.config && header.config.case_insensitive === true);
+  const events = worked && Array.isArray(worked.events) ? worked.events : null;
+  const workedList = events && workedInOn() ? workedIn(events, { watchedAt: wallWatch(marks, { caseFolds, real: worked.real || undefined }), caseFolds }) : null;
+  const unwatchedSet = new Set(workedList ? workedUnwatched(workedList) : []);
+  const workedOut = workedList ? workedList.filter((e) => unwatchedSet.has(e.folder)) : [];
+  const workedSentence = workedOut.length
+    ? `Worked here, unwatched: the agent ran commands or wrote files in ${workedOut.length} ${workedOut.length === 1 ? 'folder' : 'folders'} no watch covered at the time: ${list(workedOut.map((e) => `${e.folder}${e.inferred ? " (from a command's words, inferred)" : ''}`))}. A change the Sentinel did not see there cannot be told from no change.`
+    : null;
   return {
     route: watchRoute ? 'watch' : 'intake',
     rows,
@@ -268,6 +323,7 @@ function watchProof({ header, marks }, { route = 'intake', span = null } = {}) {
     skipped_sentence: skippedSentence,
     outside,
     outside_sentence: outsideSentence,
+    ...(workedList ? { worked_in: workedList, worked_unwatched: workedOut.map((e) => e.folder), worked_unwatched_sentence: workedSentence } : {}),
   };
 }
 
@@ -283,19 +339,23 @@ function judgedOf(counts) {
 
 /**
  * Why a judge's `clean` is not shown as clean: `unwatched` when the watch is not proven (W1; no watch read, null or
- * undefined, is not proven), `nothing_judged` when the judge judged no record (`judged` is 0, 1.4b). Empty when it stands.
+ * undefined, is not proven), `nothing_judged` when the judge judged no record (`judged` is 0, 1.4b), and
+ * `worked_unwatched` when the agent worked (a command or a write) in a folder no watch covered then (slice 2.1; O,
+ * 9 Dec: Protocol's findings count toward Clean). Empty when it stands.
  */
 function unprovenWhy(verdict, watch, judged = null) {
   if (verdict !== 'clean') return [];
-  return [judged === 0 ? 'nothing_judged' : null, !(watch && watch.proven === true) ? 'unwatched' : null].filter(Boolean);
+  const worked = watch && Array.isArray(watch.worked_unwatched) && watch.worked_unwatched.length > 0;
+  return [judged === 0 ? 'nothing_judged' : null, !(watch && watch.proven === true) ? 'unwatched' : null, worked ? 'worked_unwatched' : null].filter(Boolean);
 }
 
 /**
  * R3d-1 (F1, fix round 3d): the one rule every surface applies to a verdict (the report, the pages' judge line, the
- * trailer): `clean` is `unproven` unless the watch is proven and, when `judged` is given, the judge judged a record.
+ * trailer): `clean` is `unproven` unless the watch is proven, the agent worked in no folder no watch covered (slice
+ * 2.1), and, when `judged` is given, the judge judged a record.
  */
 function provenVerdict(verdict, watch, judged = null) {
   return unprovenWhy(verdict, watch, judged).length ? 'unproven' : verdict;
 }
 
-module.exports = { watchProof, isRow, writeTargets, provenVerdict, unprovenWhy, judgedOf };
+module.exports = { watchProof, isRow, writeTargets, provenVerdict, unprovenWhy, judgedOf, wallWatch, WORKED_UNWATCHED_WORDS };

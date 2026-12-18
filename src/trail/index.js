@@ -18,6 +18,7 @@
 
 const { readSession, readSentinelWrites, groupByTurn, TYPES } = require('../store/eventlog');
 const { lineageForTurn } = require('./lineage');
+const { workedIn, workedInOn } = require('../opon/watch/worked-in');
 
 /**
  * Sentinel-observed writes whose ts lands in this turn's hook-event window.
@@ -65,7 +66,7 @@ function trailForSession(sessionId) {
  * time window for the event log, the next turn's start for the intake's logs
  * (src/trail/from-marks.js, NF25).
  */
-function buildTrail(sessionId, events, sentinelFor) {
+function buildTrail(sessionId, events, sentinelFor, { watchedAt = null, caseFolds = false } = {}) {
   const byTurn = groupByTurn(events.filter((e) => e.turn_id)); // sentinel events (turn_id:null) folded per-turn below
 
   const turns = [];
@@ -131,6 +132,9 @@ function buildTrail(sessionId, events, sentinelFor) {
     return h;
   });
 
+  // Slice 2.1 (Protocol, way A): each folder the agent worked in, how it is known, and (given the watch) whether a watch
+  // covered it. On by default (O, 9 Dec); ORUNMILA_WORKED_IN=0 leaves it out (src/opon/watch/worked-in.js).
+  const workedInList = workedInOn() ? workedIn(events, { watchedAt, caseFolds }) : null;
   return {
     session_id: sessionId,
     generated_at: new Date().toISOString(),
@@ -146,6 +150,7 @@ function buildTrail(sessionId, events, sentinelFor) {
     turns,
     artifacts,
     hook_events: hookEvents,
+    ...(workedInList ? { worked_in: workedInList } : {}),
     totals: {
       turns: turns.length,
       artifacts: artifacts.length,
@@ -162,7 +167,8 @@ function buildTrail(sessionId, events, sentinelFor) {
  */
 function withWatch(trail, watch) {
   if (!watch) return trail;
-  return { ...trail, sentinel_active: (trail.sentinel_writes || 0) > 0 || watch.why !== 'no_rows' };
+  // Slice 2.1: the watch's list of folders worked in carries `watched`; the trail's own (no watch) does not.
+  return { ...trail, sentinel_active: (trail.sentinel_writes || 0) > 0 || watch.why !== 'no_rows', ...(Array.isArray(watch.worked_in) ? { worked_in: watch.worked_in } : {}) };
 }
 
 module.exports = { trailForSession, buildTrail, sentinelWritesForTurn, withWatch };

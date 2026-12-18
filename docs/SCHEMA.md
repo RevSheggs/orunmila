@@ -155,6 +155,12 @@ follows (read from real output, 2026-11-28):
 A consumer that reads those claim fields should read the old payload (the
 default whenever the old event log has the session).
 
+From the verdicts, a judge's clean the record does not prove reads `unproven`
+in `session_verdict`, and `top_line` says why, as the report's top line does:
+`Unproven: the record does not show the Sentinel watching`, `Unproven: the agent
+worked in a folder no watch covered` (below) or `Unproven: the judge had no
+record of this session to judge`, the first that holds in that order.
+
 ## `orunmila trail --json`: the Sentinel's two fields
 
 - **`sentinel_active`** — whether the Filesystem Sentinel was on for the
@@ -173,6 +179,59 @@ session, its Sentinel's watch rows and writes, as `--marks` reads them, even
 when the trail itself is the event log's; otherwise the event log's. A session
 log that is broken is named on stderr, and the command exits 1, as for any
 broken record; `sentinel_writes` then counts only its verified part.
+
+## `worked_in`: where the agent worked
+
+`orunmila trail --json` and `orunmila trail --marks --json` carry `worked_in`:
+one entry per folder the agent worked in, in the order each was first met. It
+is worked out when the command runs, from the session's events in the event log
+(`~/.orunmila/events.jsonl`), and is not stored in any log. Each entry has:
+
+- **`folder`** — the folder: as the hooks recorded it, or, for the recorder's
+  `new_cwd` and for one read from a command's words, its real path when it
+  exists. It is redacted as the trail's other paths are (the home folder as `~`
+  unless `--no-redact-home`, and `.orunmila/redact`).
+- **`known_by`** — how it is known, one or more of: `cwd` (a working folder the
+  hooks recorded: a prompt's, the recorder's CwdChanged, whose `new_cwd` is
+  read, else its row's `cwd`, a file write's own), `cd` (the target of a change
+  of folder in a command's first part, before any `&&`, `||`, `;` or `|`: `cd`,
+  `pushd`, `Set-Location`, `sl`, cmd's `cd /d`; `~` is the home folder of the
+  machine reading the record; a bare `cd`, `cd -`, or a relative `cd` before
+  any recorded working folder names none) and `path_in_command` (an absolute
+  path a command names: the path itself when it is a folder that exists, else
+  the folder it is in).
+- **`inferred`** — `true` when no recorded working folder names it: it is known
+  only from a command's words.
+- **`unresolved`** — `true` for a folder known only from a change of folder
+  whose target did not exist when the command reading the session ran; it is
+  kept as resolved against the working folder.
+- **`commands`**, **`writes`**, **`reads`**, **`mentions`** — the commands that
+  ran there, the files written and read with it as the working folder, and the
+  absolute paths in commands' words that name it.
+- **`first_at`**, **`last_at`** — the times of the first and last event that
+  names it.
+- **`watched`** — `true` when the watch rows show a watch covering the folder
+  each time the agent ran a command or wrote a file there; for a folder with
+  neither, at every time counted there (each prompt sent from it, each recorded
+  change of folder into it, each read), or, for a folder only named, at its
+  `first_at`; `false` when not; `null` when no watch rows were read. A watch
+  covers its own folder and every folder in it, except a folder followed
+  outside the project, which covers only itself. The rows are read on
+  their clock time (`observed_at`), with the Watcher line's allowance (twice the
+  heartbeat plus 5 s).
+
+`--facts-only` keeps only the entries with `inferred: false`.
+
+`orunmila report --verdicts --json` gives the same list under `watch`, as
+`watch.worked_in`, with `watch.worked_unwatched` (the folders where the agent
+ran a command or wrote a file and `watched` is `false`) and
+`watch.worked_unwatched_sentence` (the report's "Worked here, unwatched" line,
+or `null`). When `watch.worked_unwatched` is not empty, a judge's clean reads
+`unproven` and the report's `unproven_why` holds `worked_unwatched` (beside
+`unwatched` and `nothing_judged`). The dashboard's `/api/sessions` carries the
+same `watch` fields. With `ORUNMILA_WORKED_IN=0` in the shell that runs the
+command, these fields are left out; with no events for the session in the event
+log, the lists are empty.
 
 ## `orunmila laws --check --json`: the live gate's skips
 

@@ -129,7 +129,8 @@ function watchFromEvents(events, sessionId) {
   // S1b: the session's first and last event, so a row from another time does not decide it (proof.js).
   const times = mine.map((e) => monoOf(e.ts)).filter((x) => x !== null).map((x) => BigInt(x));
   const span = times.length ? { from: times.reduce((a, b) => (b < a ? b : a)), to: times.reduce((a, b) => (b > a ? b : a)) } : null;
-  return watchProof({ header: { project_root: root, config: { exclusions: exclusions || [] } }, marks }, { route: 'watch', span });
+  // Slice 2.1: the session's own events, so the proof names the folders the agent worked in that no watch covered.
+  return watchProof({ header: { project_root: root, config: { exclusions: exclusions || [], case_insensitive: ci } }, marks }, { route: 'watch', span, worked: { events: mine, real: realNative } });
 }
 
-module.exports = { watchFromEvents, readEvents };
+module.exports = { watchFromEvents, readEvents, realNative };

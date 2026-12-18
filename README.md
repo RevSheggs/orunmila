@@ -100,9 +100,9 @@ orunmila report
 ```
 
 Then:
-- `orunmila watch` runs the Sentinel while you work; it has no watch budget yet. Keep it running in the project folder:
-  its watch rows (one at the start, a heartbeat each minute, one at the stop) are what let a session read **Clean**. A
-  session whose record does not show the Sentinel watching every agent edit and command reads **Unproven**, never Clean.
+- `orunmila watch` runs the Sentinel while you work; it has no watch budget yet. Keep it running in the project folder: its watch rows (one at
+  the start, a heartbeat each minute, one at the stop) are what let a session read **Clean**. A session whose record does not show the Sentinel
+  watching every agent edit and command reads **Unproven**, never Clean; so does one where the agent worked in a folder no watch covered.
 - `orunmila trail` makes one offline page for a session; `orunmila dashboard` lists the event log's sessions at 127.0.0.1:3773.
 - For a chained record anyone can verify: `orunmila install --intake`, then `orunmila intake start`.
 
@@ -201,8 +201,8 @@ It narrows where you need to look; it does not replace the look. The edges to kn
   `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). The intake's Sentinel does not
   watch your home folder or one above it, the root, the temporary folder itself, a system folder, Orunmila's own folder
   or a folder past its watch budget: start the agent in a project folder. A session whose record does not show the
-  Sentinel watching reads Unproven, never Clean. The event log `orunmila watch` writes its rows
-  to keeps no chain: anything running as you can add a row there. The intake's record is chained.
+  Sentinel watching, or where the agent ran commands or wrote files in a folder no watch covered, reads Unproven, never Clean. The
+  event log `orunmila watch` writes its rows to keeps no chain: anything running as you can add a row there. The intake's record is chained.
 - With two agent sessions in one folder, the standalone Sentinel cannot tell their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.
 

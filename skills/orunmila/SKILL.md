@@ -103,8 +103,11 @@ added and taken out, and what install would print.
   `.orunmila/redact` file hides any path they list.
 - **A session reads Unproven, never Clean, unless the Sentinel's rows show it
   watching whenever the agent edited a file or ran a command** (or when the
-  judge had no record of the session to judge): keep `npx orunmila watch` running
-  in the project folder while the agent works. Those rows sit in the event log,
+  agent worked in a folder no watch covered, or the judge had no record of the
+  session to judge): keep `npx orunmila watch` running in the project folder
+  while the agent works. If the report says "Worked here, unwatched", the agent
+  ran commands or wrote files in the folders it names while no watch covered
+  them; a change there cannot be told from no change. Those rows sit in the event log,
   which keeps no chain; for a chained record: `npx orunmila install --intake`,
   then `npx orunmila intake start`.
 - **Turning it off:** `npx orunmila uninstall` takes out only Orunmila's own hooks
@@ -130,4 +133,9 @@ added and taken out, and what install would print.
   system folder, or Orunmila's records folder), nor one past its watch budget
   (25,000 folders or 250,000 files unless raised): a gap in the record says so,
   and an edit there reads the Sentinel as down.
+- Where the agent worked is read from the hooks' events: a working folder they
+  record, or a change of folder that starts a command, before any `&&`, `;` or
+  `|` (`cd`, `pushd`, `Set-Location`). A change later in a command, a `cd`
+  inside a script or subshell, `git -C` and `npm --prefix` are not followed.
+  `ORUNMILA_WORKED_IN=0` turns this check off.
 - Known issues, open and closed, with status: [`review/ISSUES.md`](https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md) in the repo (as of 2026-10-28), and `CHANGELOG.md` for findings since.

@@ -50,7 +50,7 @@ it("GS122-2: the help says which sessions the dashboard lists, and the judge wit
     assert.ok(help.includes('a page of the sessions in the event log whose turn reports hold a claim, or a turn whose claims were not read'), 'the dashboard: ' + help.slice(0, 200));
     assert.ok(help.includes("The intake's session logs it does not list are counted on it"), 'the dashboard: the logs it leaves out');
     assert.ok(!help.includes('a page of the sessions recorded here'), 'the old dashboard line');
-    assert.ok(help.includes('or the judge had no record of the session to judge'), 'report --verdicts');
+    assert.ok(help.includes('when the judge had no record of the session to judge'), 'report --verdicts'); // 1.3.0's wording (step 2.1)
   } finally {
     rmrf(home);
   }

@@ -44,7 +44,9 @@ For the second witness, run `orunmila watch` in another terminal, in the project
 folder, while you work. It writes its own rows (one when it starts, a heartbeat
 each minute, one when it stops), and those rows are what let the page read
 **Clean**: an agent edit or command at a time no row shows the Sentinel watching
-makes the session **Unproven**, never Clean. Those rows go to the event log, which keeps no
+makes the session **Unproven**, never Clean. So does a command run, or a file
+written, while the agent worked in a folder no watch covered (another project,
+say): the report names that folder. Those rows go to the event log, which keeps no
 chain; the intake (below) keeps a chained record.
 
 For a record anyone can check, the **intake** (optional; it records Claude Code
@@ -94,7 +96,9 @@ How to read it:
   session's record does not show the Sentinel watching whenever the agent
   edited a file or ran a command, so a quiet record cannot be told from a blind
   one (a session recorded with neither the intake nor `orunmila watch` running
-  reads Unproven), or that the judge had no record of the session to judge.
+  reads Unproven), or that the agent worked in a folder no watch covered (it ran
+  commands or wrote files there), or that the judge had no record of the session
+  to judge.
 - **The second line is the joint figure:** of the agent's edits inside the
   folders the Sentinel watched, the share both witnesses recorded. "Both" is the
   normal case. After it come what caused them, and each change no agent action
@@ -105,7 +109,9 @@ How to read it:
   whenever the agent edited a file. When a folder skipped by design (`.git`,
   `node_modules`, build output) changed, a "Skipped by design" line counts the
   changes there; when the agent wrote outside the project, a line names each
-  folder, watched or not.
+  folder, watched or not; and when the agent ran commands or wrote files in a
+  folder no watch covered at the time, a "Worked here, unwatched" line names each
+  one (a folder known only from a command's words is marked inferred).
 - **Each finding names its rule** (R6, R2, ...) and its records (`odu_0005`), so
   you can check it. **Look at this is a request to look, not a verdict.** Looking
   pays: a `.DS_Store` change is usually macOS's Finder, not the agent; and here
@@ -125,7 +131,7 @@ How to read it:
 | Mark (àmì) | A raw observation | One report from one witness about one thing at one moment |
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |
 | Odù | A reconciled event | One record per real event, naming both witnesses |
-| Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove, or one it had no record of to judge, reads Unproven) |
+| Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove, one where the agent worked in a folder no watch covered, or one it had no record of to judge, reads Unproven) |
 | Claim-reality gap | A mismatch | Where what the agent claimed (or was asked) and what the record shows differ: what differs, never why |
 | Law gate | The turn checker | Reads each turn's closing words; two of its six laws can stop a turn |
 | Ọ̀pẹ̀lẹ̀ | The harness | Output 2, a paid product: not part of this release |
@@ -155,7 +161,9 @@ who", never guessed.
   (`orunmila install --with-watch-memory`) or each folder outside the project
   the agent writes in (`--with-follow-outside`); both work through the intake,
   whose report names every folder outside the project the agent wrote in,
-  watched or not. With the intake, a tripwire checks the files there
+  watched or not. When the hooks' record shows the agent ran commands or wrote
+  files in a folder no watch covered, the report names it, and a session that
+  would read Clean reads Unproven. With the intake, a tripwire checks the files there
   that run code as you (shell start-up files, git and ssh config, start-up
   folders) at the session's start and its closeout, and names any that changed.
   Folders skipped by design, such as `node_modules/` and `.git/`, are on the

@@ -2145,7 +2145,7 @@ function cmdReportVerdicts() {
   const redact = require('../src/render/redact');
   const home2 = !args.includes('--no-redact-home');
   const R = redact.buildRedactor({ home: home2, root: process.cwd() });
-  const rep = redact.redactDeep(buildReport({ header: recs[0], marks: recs.slice(1), odus: parse(oduText), verdicts: parse(vText), quarantined, judgedNow, diffs }), R);
+  const rep = redact.redactDeep(buildReport({ header: recs[0], marks: recs.slice(1), odus: parse(oduText), verdicts: parse(vText), quarantined, judgedNow, diffs, worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }), R);
   if (R.redactList.length) process.stderr.write(`Redacting ${R.redactList.length} path pattern(s) from the report (.orunmila/redact): ${R.redactList.join(', ')}\n`);
   if (home2) process.stderr.write('Home-directory prefix collapsed to ~ in the report (disable with --no-redact-home).\n');
   const html = flag('html', null);
@@ -2366,7 +2366,7 @@ function cmdTrailMarks() {
     return;
   }
   const home2 = !args.includes('--no-redact-home');
-  const marked = require('../src/trail').withWatch(trailFromSessionFolder(dir), require('../src/render/session-facts').watchOf(dir)); // 1.4f
+  const marked = require('../src/trail').withWatch(trailFromSessionFolder(dir), require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) })); // 1.4f; 2.1
   const { trail } = redactForRender([], marked, { home: home2, root: process.cwd() });
   sayRawIntegrity(trail.raw_integrity, (s) => process.stderr.write(s + '\n'));
   const json = renderTrailJson(trail, { factsOnly: args.includes('--facts-only') });
@@ -3002,7 +3002,7 @@ function cmdJson() {
       verdictText = j.text;
     } else verdictText = fs.readFileSync(vFile, 'utf8');
     const generatedAt = recs.reduce((a, r) => (typeof r.observed_at === 'string' && (a === null || r.observed_at > a) ? r.observed_at : a), null);
-    return feedbackFromVerdicts({ sessionId, agent: detectAgent(sessionId, recs[0]), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, generatedAt, turn, include, redactOpts: { home, root: process.cwd() } });
+    return feedbackFromVerdicts({ sessionId, agent: detectAgent(sessionId, recs[0]), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, generatedAt, turn, include, redactOpts: { home, root: process.cwd() }, worked: require('../src/render/session-facts').workedFor(orunmilaHome(), sessionId) });
   };
   let json;
   if (both) {
@@ -3733,7 +3733,7 @@ function cmdTrailer() {
     sessionVerdict = text.split('\n').slice(0, -1).map((l) => JSON.parse(l)).filter((r) => r.record === 'session_verdict').pop() || null;
   }
   // R3d-1 (F1): the watch rows read as the report reads them, so the trailer never says clean where the report says unproven.
-  const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir) : null;
+  const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }) : null;
   const lines = trailerLines({ sessionId: id, footer, sessionVerdict, watch });
   const file = flag('append', null);
   if (!file) return void process.stdout.write(lines.join('\n') + '\n');
@@ -3913,7 +3913,9 @@ The Stain Map — read what the record shows
   orunmila trail [--session ID] [--out path] [--archive STAMP] [--no-redact-home]
                                                   THE REPORT: recorded trail (the glove) + lineage + stains
   orunmila trail --json [--facts-only] [--session ID] [--out path]
-                                                  machine-readable trail; --facts-only drops the inferred lineage layer
+                                                  machine-readable trail, with worked_in (each folder the agent worked
+                                                  in); --facts-only drops the inferred lineage layer and the folders
+                                                  known only from a command's words
   orunmila trail --json --marks [--facts-only] [--session ID]
                                                   the same, from the intake's session log: both witnesses on every row
                                                   (each trail exits 1 when the record is broken, as verify does;
@@ -3991,9 +3993,10 @@ Both lenses
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay
   orunmila report --verdicts --session ID [--html FILE] [--json] [--no-redact-home]
                                                   the session report: top line (Unproven when the log does not show the
-                                                  Sentinel watching, or the judge had no record of the session to
-                                                  judge), the share of the agent's edits inside the watched
-                                                  folders both witnesses recorded, each finding naming both witnesses
+                                                  Sentinel watching, when the agent worked in a folder no watch covered,
+                                                  or when the judge had no record of the session to judge), the share
+                                                  of the agent's edits inside the watched folders both witnesses
+                                                  recorded, each finding naming both witnesses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify checks the record)
 

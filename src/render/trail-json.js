@@ -64,6 +64,8 @@ function toFactsOnly(trail) {
       return out;
     }),
     artifacts: (trail.artifacts || []).map(factsOnlyArtifact),
+    // Slice 2.1: a folder known only from a command's words is an inference; one a payload recorded stays.
+    ...(Array.isArray(trail.worked_in) ? { worked_in: trail.worked_in.filter((e) => e.inferred === false) } : {}),
   };
 }
 

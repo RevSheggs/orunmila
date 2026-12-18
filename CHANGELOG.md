@@ -26,6 +26,15 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   word: `unproven (judge: clean, …; the judge had no record of this session to judge)`). And a session the intake
   recorded where the agent ran a command at a time no Sentinel row covers (before its first row, or in a lapse): the
   rule `orunmila watch`'s sessions already had, now on the intake's route too, with each such command named.
+- **A session can also read Unproven where the agent worked in a folder no watch covered** (step 2.1). The session's
+  events in the event log are walked for the folders the agent worked in: each working folder the hooks recorded, and
+  the folder a command changes to when its first part (before any `&&`, `||`, `;` or `|`) is `cd`, `pushd`,
+  `Set-Location`, `sl` or cmd's `cd /d` naming one. Where the agent ran a command or wrote a file in a folder, and no
+  watch covered that folder when it did, a session that would read Clean reads Unproven, "the agent worked in a
+  folder no watch covered": on `orunmila report --verdicts`, the trail page, the dashboard, the commit trailer (`unproven (judge: clean, …; the agent worked in a
+  folder no watch covered)`) and `orunmila json` from the verdicts. Sessions where the agent works in a folder no watch
+  covers, such as another project, now read Unproven. A folder where the agent only read, or that a command only names,
+  does not count. A session with no events in the event log reads as before.
 - **`orunmila trail --json`: `sentinel_active` now says whether the Sentinel was on** for the session (a watch row
   for its project folder, or a write it recorded), not whether it recorded a write. A Sentinel that watched and saw no
   write read `false`. The count of its writes in the session's turns is the added `sentinel_writes`.
@@ -79,6 +88,10 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 - A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
   as not a pass; one that checks marks against 1.2.1's `spec/mark.schema.json` takes 1.2.2's.
 - A script that matched `orunmila trail --marks --json`'s paths in lower case compares them in any case.
+- A script that reads `orunmila trail --json` or `report --verdicts --json` meets the added `worked_in` (and, in the
+  report's `watch`, `worked_unwatched` and `worked_unwatched_sentence`); the report's `unproven_why` can hold
+  `worked_unwatched`. docs/SCHEMA.md gives each field. To leave the walk and its fields out, set
+  `ORUNMILA_WORKED_IN=0` in the shell that runs the command.
 - Nothing else. A 1.2.1 record reads under 1.2.2 and replays to the verdicts above; 1.2.2's records add only the
   value and the field named above.
 
@@ -96,6 +109,19 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   were not read, each opening its report, at
   `http://127.0.0.1:3773` (`PORT` for another port), on this machine only. The intake's session logs it does not list
   are counted on the page, with the command that reads each.
+- **Where the agent worked** (step 2.1). `orunmila trail --json` and `--marks --json` carry `worked_in`: each folder
+  the agent worked in, how it is known (`cwd`, a working folder the hooks recorded; `cd` and `path_in_command`, read
+  from a command's words), whether it is inferred, its counts of commands, writes, reads and mentions, and whether a
+  watch covered it each time the agent ran a command or wrote a file there. Each folder is redacted as the trail's
+  other paths are. `--facts-only` keeps only the folders a recorded working folder names.
+  The report, the trail page and the dashboard add a line, "Worked here, unwatched", naming each folder where the agent
+  ran commands or wrote files while no watch covered it, a folder known only from a command's words marked inferred.
+  The trail page's glossary defines the line and gives it as a cause of Unproven.
+  It is worked out from the event log when the command runs and writes nothing. A change of folder later in a
+  command, a `cd` inside a script or subshell, `git -C` and `npm --prefix` are not followed; a bare `cd`, `cd -`, or a
+  relative `cd` before any recorded working folder names no folder; and a file written counts in the working folder
+  the hooks recorded with it, not the file's own folder (docs/GUIDE.md, "What it cannot see"). Not yet run on Windows
+  or Linux; its tests read Windows and POSIX folder names on every system.
 
 ### Fixed
 

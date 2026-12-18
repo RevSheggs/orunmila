@@ -35,8 +35,9 @@ Requires a captured session — the `orunmila` skill (free) sets that up.
    copy-paste prompt that sends the agent back to fix every flagged item.
 5. If the session ran through the intake (`orunmila install --intake`), add its
    session report: the verdict on the whole session (Unproven when its log does
-   not show the Sentinel watching at each agent edit and command, or the judge
-   had no record of the session to judge), the share of the agent's edits inside the
+   not show the Sentinel watching at each agent edit and command, when the agent
+   worked in a folder no watch covered, or when the judge had no record of the
+   session to judge), the share of the agent's edits inside the
    watched folders both witnesses recorded (the edits outside them follow, as
    context), and each finding in one sentence:
    ```bash

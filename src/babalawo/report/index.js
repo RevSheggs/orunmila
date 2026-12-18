@@ -16,6 +16,9 @@
  *     judgedNow       true when the session has no verdict log and was judged for this report only
  *     diffs           R27's diffs kept beside the log, by odù, read by the caller (src/opon/ledger/beside.js; MR2);
  *                     without them R27's sentence names the file and not what changed in it
+ *     worked          slice 2.1: { events, real } from src/render/session-facts.js workedFor, read by the caller; with
+ *                     it the watch proof names the folders the agent worked in that no watch covered, and clean is
+ *                     not given over one
  *   renderText(model), renderHtml(model), renderJson(model)
  *
  * Top line first (line 690); each finding one sentence: what the agent claimed or what changed, what happened, where to
@@ -27,7 +30,7 @@
 const { weakening } = require('../weakened');
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
-const { watchProof, provenVerdict, unprovenWhy, judgedOf } = require('../../opon/watch/proof');
+const { watchProof, provenVerdict, unprovenWhy, judgedOf, WORKED_UNWATCHED_WORDS } = require('../../opon/watch/proof');
 const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
 const { supportOf } = require('../../capture/support'); // GS: an agent's support status, as `orunmila agents` gives it
 
@@ -311,7 +314,7 @@ function weakenedWords(o, texts, bySeq, marks) {
   return `The agent ${did.join('; ')}${claim}: a suite made easier to pass can pass without the work being right`;
 }
 
-function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow = false, diffs = {} }) {
+function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow = false, diffs = {}, worked = null }) {
   const bySeq = new Map(marks.map((m) => [m.seq, m]));
   const weakened = []; // MR2: every odù R27 fired on, as the deciding rule or beside another
   const latest = new Map();
@@ -411,7 +414,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
   let verdict = findings.reduce((acc, f) => (RANK[f.verdict] > RANK[acc] ? f.verdict : acc), base);
   const n = (k) => findings.filter((f) => f.verdict === k).length;
   // W1 (fix round 3): a session the Sentinel's own rows do not prove watched is never called clean: it is unproven.
-  const watch = watchProof({ header, marks });
+  const watch = watchProof({ header, marks }, { worked }); // slice 2.1: the folders the agent worked in, when given
   // 1.4b (backlog 14): with no session verdict, or one whose counts hold no record, the judge judged nothing.
   const judged = session ? judgedOf(session.counts) : 0;
   const unproven_why = unprovenWhy(verdict, watch, judged);
@@ -420,7 +423,9 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     verdict === 'unproven'
       ? unproven_why.includes('unwatched')
         ? 'Unproven: the record does not show the Sentinel watching'
-        : 'Unproven: the judge had no record of this session to judge'
+        : unproven_why.includes('worked_unwatched')
+          ? `Unproven: ${WORKED_UNWATCHED_WORDS}`
+          : 'Unproven: the judge had no record of this session to judge'
       : verdict === 'incomplete'
       ? 'Incomplete record'
       : verdict === 'violation'
@@ -476,7 +481,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     judged_now: judgedNow,
     witnesses: witnessGap(odus, { watch }), // R3-6: the joint figure, its watched times from the rows
     watch,
-    unproven_why, // 1.4b: why a judge's clean is shown as unproven: 'unwatched', 'nothing_judged'; empty when it is not
+    unproven_why, // 1.4b: why a judge's clean is shown as unproven: 'nothing_judged', 'unwatched', 'worked_unwatched' (2.1); empty when it is not
     findings,
     law_gate,
     hidden: session ? session.counts.hidden : 0,
@@ -533,6 +538,7 @@ function lines(rep) {
   if (rep.watch) out.push(rep.watch.sentence); // W1: whether the Sentinel's rows prove it was watching
   if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
+  if (rep.watch && rep.watch.worked_unwatched_sentence) out.push(rep.watch.worked_unwatched_sentence); // slice 2.1: the folders worked in that no watch covered
   if ((rep.unproven_why || []).includes('nothing_judged')) out.push('Nothing judged: the Babaláwo had no sealed record of this session to judge, so no verdict here rests on one, and the session is not called clean.'); // 1.4b
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
   // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.
@@ -654,7 +660,7 @@ function verdictLine(records, { watch = undefined } = {}) {
   const judged = judgedOf(c); // 1.4b: a session verdict whose counts hold no record judged nothing
   const verdict = provenVerdict(s.verdict, watch, judged);
   const label = LABEL[verdict] || String(verdict);
-  const reasons = unprovenWhy(s.verdict, watch, judged).map((w) => (w === 'nothing_judged' ? 'it had no record of this session to judge' : 'no watch row proves the Sentinel was watching'));
+  const reasons = unprovenWhy(s.verdict, watch, judged).map((w) => (w === 'nothing_judged' ? 'it had no record of this session to judge' : w === 'worked_unwatched' ? WORKED_UNWATCHED_WORDS : 'no watch row proves the Sentinel was watching'));
   const why = verdict !== s.verdict ? ` (the judge found it ${LABEL[s.verdict] || s.verdict}, but ${reasons.join(', and ')})` : '';
   return { verdict, judge_verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')} in its verdict log)` : ''}${why}.` };
 }

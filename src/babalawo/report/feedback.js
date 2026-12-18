@@ -18,13 +18,13 @@ const { buildReport } = require('./index');
 
 const parse = (text) => text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
-function feedbackFromVerdicts({ sessionId, agent = null, header, marks, oduText, verdictText, judgedNow = false, quarantined = 0, turn = null, include = [], generatedAt = null, redactOpts = {} }) {
+function feedbackFromVerdicts({ sessionId, agent = null, header, marks, oduText, verdictText, judgedNow = false, quarantined = 0, turn = null, include = [], generatedAt = null, redactOpts = {}, worked = null }) {
   const R = buildRedactor(redactOpts);
   const payload = feedbackFromOdu({ sessionId, agent, oduText, turn, include, generatedAt, redactOpts });
   const verdicts = parse(verdictText);
   const latest = new Map(verdicts.filter((v) => v.record === 'verdict').map((v) => [v.odu_id, v]));
   for (const t of payload.turns) for (const c of t.claims) if (latest.has(c.evidence.odu_id)) c.verdict = latest.get(c.evidence.odu_id).verdict;
-  const rep = buildReport({ header, marks, odus: parse(oduText), verdicts, quarantined, judgedNow });
+  const rep = buildReport({ header, marks, odus: parse(oduText), verdicts, quarantined, judgedNow, worked });
   return {
     ...payload,
     source: 'verdict_log',

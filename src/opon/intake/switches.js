@@ -199,7 +199,7 @@ function writeSwitches(home, next) {
  * --without-watch-memory`). ORUNMILA_FOLLOW_OUTSIDE and ORUNMILA_WATCH_MEMORY, 1 or 0, win where set.
  *   setFollowOutside(home, on), setWatchMemory(home, on) -> file
  *   followOutsideOn(env, home), watchMemoryOn(env, home) -> { on, from: 'environment' | 'switch' | 'default' }
- * choice() takes the default it falls back to: off for these two, on for step 2.2's below.
+ * choice() takes the default it falls back to: off for these two, on for Protocol's three below (steps 2.2, 2.3, 2.4).
  */
 function choice(env, home, variable, key, byDefault = false) {
   const v = env && env[variable];

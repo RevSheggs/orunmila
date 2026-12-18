@@ -236,6 +236,17 @@ function followWorktreesWords(sw, file) {
  */
 const commandStainOn = (env, home) => choice(env, home, 'ORUNMILA_COMMAND_STAIN', 'command_stain', true);
 const setCommandStain = (home, on) => setChoice(home, 'command_stain', on);
+/**
+ * Protocol 1.3.0, step 2.4: git's own reflogs read at each command's end and each beat, unless the user turns it off:
+ * `ref_stain` in this file, or ORUNMILA_REF_STAIN, 1 or 0, which wins where set (`orunmila install --with-ref-stain |
+ * --without-ref-stain`).
+ */
+const refStainOn = (env, home) => choice(env, home, 'ORUNMILA_REF_STAIN', 'ref_stain', true);
+const setRefStain = (home, on) => setChoice(home, 'ref_stain', on);
+function refStainWords(sw, file) {
+  const from = sw.from === 'environment' ? `ORUNMILA_REF_STAIN=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-ref-stain turns it off';
+  return `git's own record of how a session's refs moved (its reflogs) is ${sw.on ? 'read, each move recorded' : 'not read'} (${from})`;
+}
 /** Step 2.3: the intake's start line for the command stain: its state, and where that came from (`file`: switchesFile). */
 function commandStainWords(sw, file) {
   const from = sw.from === 'environment' ? `ORUNMILA_COMMAND_STAIN=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-command-stain turns it off';
@@ -259,4 +270,4 @@ function registryFor(env, home, { auto = false } = {}) {
   return { url: DEFAULT_REGISTRY, from: 'default' };
 }
 
-module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, setFollowOutside, setWatchMemory, setFollowWorktrees, followWorktreesWords, commandStainOn, setCommandStain, commandStainWords, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };
+module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, setFollowOutside, setWatchMemory, setFollowWorktrees, followWorktreesWords, commandStainOn, setCommandStain, commandStainWords, refStainOn, setRefStain, refStainWords, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };

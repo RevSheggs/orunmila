@@ -217,6 +217,12 @@ const STAIN_FILES = 20000;
 const STAIN_MARKS = 1000;
 const STAIN_PENDING = 64;
 const STAIN_ENDED = 'the command ended';
+// Step 2.4 (the ref stain): the most reflog files read for a repository, the most bytes read from one a time, and the
+// longest message kept.
+const REF_LOGS = 1000;
+const REF_READ = 1024 * 1024;
+const REF_MESSAGE = 200;
+const REFLOG_LINE = /^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*? \d+ [+-]\d{4}\t(.*)$/;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function defaultHookSettings(root) {
@@ -735,6 +741,145 @@ function createRouter(o) {
     return out;
   }
 
+  /**
+   * Step 2.4: a checkout's git folders, from its `.git`: a folder is both; a file (a linked worktree) is one `gitdir:`
+   * line (at most 4 KiB), its common folder named by that admin folder's `commondir`. Null when there is none to read.
+   */
+  function gitDirs(top) {
+    const dotgit = path.join(top, '.git');
+    let st;
+    try {
+      st = fs.lstatSync(dotgit);
+    } catch {
+      return null;
+    }
+    if (st.isDirectory()) return { gitdir: dotgit, common: dotgit };
+    if (!st.isFile() || st.size > 4096) return null;
+    try {
+      const m = /^gitdir: (.+)$/m.exec(fs.readFileSync(dotgit, 'utf8'));
+      if (!m) return null;
+      const gitdir = path.resolve(top, m[1].trim());
+      let common = gitdir;
+      try {
+        const c = fs.readFileSync(path.join(gitdir, 'commondir'), 'utf8').trim();
+        if (c && c.length < 4096) common = path.resolve(gitdir, c);
+      } catch {
+        /* no commondir: the admin folder is its own */
+      }
+      return { gitdir, common };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Step 2.4: the reflog files the ref stain reads for session `s`, each with the ref it names: HEAD's of the project's
+   * checkout and of each worktree it follows, and, once a common folder, every log under logs/refs/heads and
+   * logs/refs/remotes (at most REF_LOGS in all; a link is never followed).
+   */
+  function refLogs(s) {
+    const out = [];
+    const tops = [];
+    const c = commonDirOf(s.root, { home: userHome() });
+    if (c) tops.push(c.top);
+    for (const [d, a] of s.follows || new Map()) if (a === 'worktree') tops.push(d);
+    const commons = new Set();
+    const walk = (logDir, refDir, branch) => {
+      let entries;
+      try {
+        entries = fs.readdirSync(logDir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (out.length >= REF_LOGS) return;
+        if (e.isDirectory()) walk(path.join(logDir, e.name), path.join(refDir, e.name), branch);
+        else if (e.isFile()) out.push({ file: path.join(logDir, e.name), ref: path.join(refDir, e.name), head: false, branch });
+      }
+    };
+    for (const top of tops) {
+      const g = gitDirs(top);
+      if (!g) continue;
+      out.push({ file: path.join(g.gitdir, 'logs', 'HEAD'), ref: path.join(g.gitdir, 'HEAD'), head: true, branch: false });
+      if (commons.has(g.common)) continue;
+      commons.add(g.common);
+      for (const kind of ['heads', 'remotes']) walk(path.join(g.common, 'logs', 'refs', kind), path.join(g.common, 'refs', kind), kind === 'heads');
+    }
+    return out;
+  }
+
+  /**
+   * Step 2.4 (Protocol, the ref stain): git's own reflogs read from the files git keeps, with no git program started; each
+   * read as untrusted (a regular file, at most REF_READ bytes a time, whole lines of git's shape only). `init`: each
+   * file's end is noted, so only this session's moves are read; a file first met later is read from its start. Each line
+   * appended since is a `git` mark, `modified`, naming the ref, with `detail.reflog` (D-2.4a): the commit before and
+   * after and git's own words (redacted, cut to REF_MESSAGE; git's name and email for the line are never kept). A
+   * branch's line (logs/refs/heads) that repeats a move HEAD's log gave in the same read is not recorded twice; a
+   * remote-tracking ref's is its own move (a push), always recorded. A log made shorter than it
+   * was is named in one gap, and read on from its new end.
+   */
+  function refStainRead(id, s, init = false) {
+    s.rsAt = s.rsAt || new Map();
+    const heads = [];
+    const branches = [];
+    const gaps = [];
+    for (const { file, ref, head, branch } of refLogs(s)) {
+      let st;
+      try {
+        st = fs.lstatSync(file);
+      } catch {
+        continue;
+      }
+      if (!st.isFile()) continue;
+      const had = s.rsAt.get(file);
+      if (init) {
+        s.rsAt.set(file, st.size);
+        continue;
+      }
+      let from = had === undefined ? 0 : had;
+      if (st.size < from) {
+        gaps.push(normalise(s, gapMark(id, { lost: `git's own record of how ${path.basename(ref) === 'HEAD' ? 'HEAD' : ref} moved was made shorter than it was (${from} bytes, then ${st.size}): a move it held before is not read again, and one it lost is not seen`, root: s.root })));
+        from = st.size;
+      }
+      const n = Math.min(st.size - from, REF_READ);
+      if (n <= 0) {
+        s.rsAt.set(file, from);
+        continue;
+      }
+      const buf = Buffer.alloc(n);
+      let got;
+      try {
+        const fd = fs.openSync(file, 'r');
+        try {
+          got = fs.readSync(fd, buf, 0, n, from);
+        } finally {
+          fs.closeSync(fd);
+        }
+      } catch {
+        continue;
+      }
+      const text = buf.subarray(0, got).toString('utf8');
+      const whole = text.lastIndexOf('\n') + 1; // whole lines only; the rest is read next time
+      s.rsAt.set(file, from + Buffer.byteLength(text.slice(0, whole)));
+      for (const line of text.slice(0, whole).split('\n')) {
+        const m = REFLOG_LINE.exec(line);
+        if (!m) continue;
+        (head ? heads : branches).push({ ref, branch, from: m[1], to: m[2], message: redactText(m[3]).text.slice(0, REF_MESSAGE) });
+      }
+    }
+    const moved = new Set(heads.map((x) => `${x.from} ${x.to}`));
+    const now = clock();
+    const mark = (x) => normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message } }, cause_hint: null });
+    return [...gaps, ...heads.map(mark), ...branches.filter((x) => !(x.branch && moved.has(`${x.from} ${x.to}`))).map(mark)];
+  }
+
+  /** Step 2.4, at each poll: once a watch beat, each session's reflogs read, so a move outside any command is seen too. */
+  function refBeat(id, s, now) {
+    if (s.rsBeat !== undefined && now - s.rsBeat < beatNs) return;
+    s.rsBeat = now;
+    for (const m of refStainRead(id, s)) engine.receive(m, {});
+  }
+
   /** Step 2.2: a session that returns (after its release, or the intake's restart) follows again each kept worktree still live. */
   function restoreWorktrees(id, s) {
     for (const d of [...(s.wtKeep || [])]) {
@@ -1248,6 +1393,10 @@ function createRouter(o) {
     if (typeof tp === 'string' && tp) s.transcriptPath = tp; // CF5: the transcript the closeout reads
     watchFor(s);
     if (o.followWorktrees === true && sentinels && s.wtKeep && s.wtKeep.size) restoreWorktrees(id, s); // step 2.2: a return
+    if (o.refStain === true && !s.rsReady) {
+      refStainRead(id, s, true); // step 2.4: each reflog's end as the session begins: only its own moves are read
+      s.rsReady = true;
+    }
     nameRefusal(id, s); // WB1
     nameJoinedBlind(id, s); // F5
     nameBaselineOver(id, s); // WB6
@@ -1289,6 +1438,8 @@ function createRouter(o) {
     if (o.followWorktrees === true && sentinels && s.watched && kind === 'command') worktreesAt(id, s, ev, callId, CC.fields.command(input), p.cwd);
     // Step 2.3 (the command stain): an unwatched folder listed at the command's start; what changed, after its marks.
     const stained = o.commandStain === true && kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd) : [];
+    // Step 2.4 (the ref stain): git's own reflogs read at each command's end; each move, after the command's marks.
+    const refMoves = o.refStain === true && s.rsReady && kind === 'command' && (ev === 'PostToolUse' || ev === 'PostToolUseFailure') ? refStainRead(id, s) : [];
     let file;
     const measured = () => (item ? item.snap : snap(abs, o.installKey, s.limit)); // SN1: a queued payload's file as it was when it arrived; WB4: within the session's limit
     if (abs && kind === 'write') {
@@ -1321,6 +1472,7 @@ function createRouter(o) {
     for (const { mark, keep } of t.marks) results.push(engine.receive(normalise(s, mark), from, keep));
     for (const r of t.rejects) results.push(engine.receive({ session_id: id, adapter_reject: r.reason, payload: p }, from));
     for (const m of stained) results.push(engine.receive(m, {})); // step 2.3
+    for (const m of refMoves) results.push(engine.receive(m, {})); // step 2.4
     if (file && file.diffLost) {
       const gap = {
         schema_version: 1,
@@ -1414,6 +1566,7 @@ function createRouter(o) {
     const ticks = engine.poll();
     const now = BigInt(clock().mono);
     for (const [id, s] of states) if (!s.sweeping && s.watched && s.follows && s.follows.size) worktreeBeat(id, s, now); // step 2.2
+  if (o.refStain === true) for (const [id, s] of states) if (!s.sweeping && s.rsReady) refBeat(id, s, now); // step 2.4
     for (const [id, s] of states) if (!s.sweeping) rowsBeat(id, s, now); // W1: each watch's heartbeat (SN2: never inside a sweep's marks)
     for (const [id, s] of states) {
       if (s.closeoutAt !== null && s.closeoutAt !== true && now >= s.closeoutAt) {

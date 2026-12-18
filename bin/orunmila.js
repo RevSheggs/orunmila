@@ -1027,6 +1027,13 @@ function installVerifyRuntime(on) {
  */
 function installOutside(key, on) {
   const sw = require('../src/opon/intake/switches');
+  if (key === 'refs') {
+    // Step 2.4 (O, 9 Dec: on by default, with a switch to turn it off).
+    const f = sw.setRefStain(orunmilaHome(), on);
+    console.log(on ? `On (${f}): git's own record of how a session's refs moved (its reflogs) is read, and each move is recorded: a commit, a reset, a checkout, a push. It takes effect at the intake's next start.` : `Off (${f}): git's reflogs are not read; a git command is still recorded by the Glove. It takes effect at the intake's next start.`);
+    if (process.env.ORUNMILA_REF_STAIN === '1' || process.env.ORUNMILA_REF_STAIN === '0') console.log(`Note: ORUNMILA_REF_STAIN=${process.env.ORUNMILA_REF_STAIN} is set in this shell, and wins over the switch where it is set.`);
+    return;
+  }
   if (key === 'stain') {
     // Step 2.3 (O, 9 Dec: on by default, with a switch to turn it off).
     const f = sw.setCommandStain(orunmilaHome(), on);
@@ -1050,7 +1057,7 @@ function installOutside(key, on) {
 
 // Step 1.8 (1.2.2; T34): every flag install reads, so one it does not know is refused before anything is written (a typo
 // such as --with-gates installed the Stain Map without the gate), and --dry-run, which shows what install would write.
-const INSTALL_FLAGS = new Set(['--with-watch-memory', '--without-watch-memory', '--with-follow-outside', '--without-follow-outside', '--with-follow-worktrees', '--without-follow-worktrees', '--with-command-stain', '--without-command-stain', '--with-verify-runtime', '--without-verify-runtime', '--with-judge', '--without-judge', '--with-updates', '--without-updates', '--global', '--gate-only', '--intake', '--with-gate', '--with-laws', '--allow-older', '--dry-run', '--json', '--help', '-h']);
+const INSTALL_FLAGS = new Set(['--with-watch-memory', '--without-watch-memory', '--with-follow-outside', '--without-follow-outside', '--with-follow-worktrees', '--without-follow-worktrees', '--with-command-stain', '--without-command-stain', '--with-ref-stain', '--without-ref-stain', '--with-verify-runtime', '--without-verify-runtime', '--with-judge', '--without-judge', '--with-updates', '--without-updates', '--global', '--gate-only', '--intake', '--with-gate', '--with-laws', '--allow-older', '--dry-run', '--json', '--help', '-h']);
 const INSTALL_VALUES = new Set(['--agent', '--registry', '--claude-version']); // each takes the word after it
 function cmdInstall() {
   const rest = args.slice(1);
@@ -1086,6 +1093,7 @@ function cmdInstallRun() {
   if (args.includes('--with-follow-outside') || args.includes('--without-follow-outside')) return installOutside('outside', args.includes('--with-follow-outside'));
   if (args.includes('--with-follow-worktrees') || args.includes('--without-follow-worktrees')) return installOutside('worktrees', args.includes('--with-follow-worktrees'));
   if (args.includes('--with-command-stain') || args.includes('--without-command-stain')) return installOutside('stain', args.includes('--with-command-stain'));
+  if (args.includes('--with-ref-stain') || args.includes('--without-ref-stain')) return installOutside('refs', args.includes('--with-ref-stain'));
   if (args.includes('--with-verify-runtime') || args.includes('--without-verify-runtime')) return installVerifyRuntime(args.includes('--with-verify-runtime'));
   if (args.includes('--with-judge') || args.includes('--without-judge')) return installJudge(args.includes('--with-judge'));
   if (args.includes('--with-updates') || args.includes('--without-updates')) return installUpdates(args.includes('--with-updates'));
@@ -1220,13 +1228,18 @@ function cmdInstallRun() {
       console.log('  orunmila install --without-follow-worktrees    turns it off (--with-follow-worktrees keeps it on; either stops this note)');
     }
     // Step 2.3 (O, 9 Dec): the command stain, on by default, said once while unset, as step 2.2's.
+    const refs = sw.refStainOn({}, orunmilaHome()).from === 'default';
+    if (refs) {
+      console.log("On by default: git's own reflogs are read, each move of a ref recorded (a commit, a reset, a push):");
+      console.log('  orunmila install --without-ref-stain    turns it off (--with-ref-stain keeps it on; either stops this note)');
+    }
     const stain = sw.commandStainOn({}, orunmilaHome()).from === 'default';
     if (stain) {
       console.log("On by default: a command the agent runs in a folder no watch covers is fingerprinted before and after, each file it changed recorded:");
       console.log('  orunmila install --without-command-stain    turns it off (--with-command-stain keeps it on; either stops this note)');
     }
     // R3d-4 (#17): the intake runs the Sentinel these watches belong to; a Stain-Map-only install gets nothing from them.
-    if (follow || worktrees || stain || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
+    if (follow || worktrees || stain || refs || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
       console.log("  Each works only for sessions the intake records, and it records Claude Code sessions only (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch.\n");
     }
   }
@@ -3250,7 +3263,7 @@ async function cmdIntake() {
   if (sub === 'run') {
     const { createRouter } = require('../src/opon/intake/router');
     const { nowMono } = require('../src/opon/intake/mono');
-    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, lawsLockOn, tripwireRuntimeOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, followWorktreesWords, commandStainOn, commandStainWords } = require('../src/opon/intake/switches');
+    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, lawsLockOn, tripwireRuntimeOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, followWorktreesWords, commandStainOn, commandStainWords, refStainOn, refStainWords } = require('../src/opon/intake/switches');
     const judge = judgeOn(process.env, home); // BJ1 (LD326): the install's switch, the environment winning where set
     const livePath = livePathOn(process.env, home); // F38 (LD382): ORUNMILA_OPON_LIVE where set, else the judge's switch
     const logGuard = logGuardOn(process.env); // MR7: on unless ORUNMILA_LOG_GUARD=0
@@ -3265,6 +3278,7 @@ async function cmdIntake() {
     const watchMemory = watchMemoryOn(process.env, home); // W2 (R3-D21): the user's choice, off until made
     const followWorktrees = followWorktreesOn(process.env, home); // step 2.2 (O, 9 Dec): on unless the user turned it off
     const commandStain = commandStainOn(process.env, home); // step 2.3 (O, 9 Dec): on unless the user turned it off
+    const refStain = refStainOn(process.env, home); // step 2.4 (O, 9 Dec): on unless the user turned it off
     const router = createRouter({
       home,
       clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }),
@@ -3279,6 +3293,7 @@ async function cmdIntake() {
       watchMemory: watchMemory.on, // W2 (R3-D21): watch the agent's memory folder
       followWorktrees: followWorktrees.on, // step 2.2: follow a git worktree a command of the session makes or enters
       commandStain: commandStain.on, // step 2.3: fingerprint a command's folder no watch covers, before and after
+      refStain: refStain.on, // step 2.4: git's own reflogs read, each move of a ref recorded
       baseline: livePath.on, // the Ọpọ́n's live path: the baseline at session start (N1b, LD170), stations 2-6 and odu.jsonl (L1c, LD200); ORUNMILA_OPON_LIVE where set, else on with the judge (F38)
       guard: logGuard.on, // TE1 (LD279): every session's logs watched for a change Orunmila did not make, and put back; on by default since MR7
       guardUnrestored: guardUnrestored.on, // SEC3b (LD415): a log whose copy was changed too is still marked; on by default since R3-3
@@ -3368,6 +3383,7 @@ async function cmdIntake() {
     console.log(`orunmila intake: folders outside the project the agent writes in are ${followOutside.on ? '' : 'not '}followed (${chosen(followOutside, 'ORUNMILA_FOLLOW_OUTSIDE', 'follow-outside')}); the agent's memory folder is ${watchMemory.on ? '' : 'not '}watched (${chosen(watchMemory, 'ORUNMILA_WATCH_MEMORY', 'watch-memory')})`); // W2
     console.log(`orunmila intake: ${followWorktreesWords(followWorktrees, switchesFile(home))}`); // step 2.2
     console.log(`orunmila intake: ${commandStainWords(commandStain, switchesFile(home))}`); // step 2.3
+    console.log(`orunmila intake: ${refStainWords(refStain, switchesFile(home))}`); // step 2.4
     console.log(peerBusy.on ? `orunmila intake: each session's log notes when a peer sharing its folder is working (${dflt('ORUNMILA_PEER_BUSY', peerBusy)})` : "orunmila intake: a peer's busy time is not noted (ORUNMILA_PEER_BUSY=0)");
     // DF1 (LD395): the two switches on by default for 1.0.0, each with where its state came from.
     console.log(vcsMarks.on ? `orunmila intake: a git or gh command's mark carries the git, pull-request and CI state its output shows (${dflt('ORUNMILA_VCS_MARKS', vcsMarks)})` : "orunmila intake: git, pull-request and CI state is not put on a command's mark (ORUNMILA_VCS_MARKS=0)");
@@ -3947,6 +3963,8 @@ Install
                                                   follow each git worktree the agent makes or enters, watched whole (on by default)
   orunmila install --with-command-stain | --without-command-stain
                                                   fingerprint a command's folder no watch covers, before and after (on by default)
+  orunmila install --with-ref-stain | --without-ref-stain
+                                                  read git's own reflogs, each move of a ref recorded (on by default)
   orunmila uninstall [--agent ID] [--global]      take Orunmila's own hooks out of every agent's config here (or one agent's),
                                                   saying what it removed; every other hook and all recorded data kept
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now

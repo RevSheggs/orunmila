@@ -1,5 +1,32 @@
 {
   "good": {
+    "git_reflog_moved": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 7,
+      "source": "git",
+      "agent": null,
+      "turn": null,
+      "sub_agent": null,
+      "observed_at": "2026-11-16T09:00:00.123Z",
+      "mono_ns": "5000000000",
+      "target": {
+        "kind": "file",
+        "path": ".git/head",
+        "as_written": ".git/HEAD"
+      },
+      "says": "modified",
+      "detail": {
+        "reflog": {
+          "from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "to": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "message": "reset: moving to HEAD~1"
+        }
+      },
+      "cause_hint": null,
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
     "hook_created_file_folded": {
       "schema_version": 1,
       "session_id": "ses_test_0001",
@@ -4108,6 +4135,16 @@
     {"name": "a refused stop for a reason the intake does not write (D12 c, LD523)", "from": "process_tampered_intake_stop_refused", "set": {"/detail/refused": "wrong_user"}, "unset": [], "error": {"path": "/detail/refused", "keyword": "enum"}},
     {"name": "an intake stop by a signal Windows sends that Orunmila does not catch (D12, LD523)", "from": "process_tampered_intake_stop_sigbreak", "set": {"/detail/signal": "SIGQUIT"}, "unset": [], "error": {"path": "/detail/signal", "keyword": "enum"}},
     {"name": "a re-pin naming the old pin as text (D12 a, LD523)", "from": "hook_started_repinned", "set": {"/detail/pinned_pid": "4100"}, "unset": [], "error": {"path": "/detail/pinned_pid", "keyword": "type"}},
-    {"name": "an unverified Glove mark with a lookup reason the intake does not write (D12 b, LD523)", "from": "hook_started_unverified", "set": {"/detail/sender_lookup": "slow"}, "unset": [], "error": {"path": "/detail/sender_lookup", "keyword": "enum"}}
+    {"name": "an unverified Glove mark with a lookup reason the intake does not write (D12 b, LD523)", "from": "hook_started_unverified", "set": {"/detail/sender_lookup": "slow"}, "unset": [], "error": {"path": "/detail/sender_lookup", "keyword": "enum"}},
+    {"name": "a ref stain move whose reflog is not an object (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog": "x"}, "unset": [], "error": {"path": "/detail/reflog", "keyword": "type"}},
+    {"name": "a ref stain move with no commit before (D-2.4a)", "from": "git_reflog_moved", "set": {}, "unset": ["/detail/reflog/from"], "error": {"path": "/detail/reflog/from", "keyword": "required"}},
+    {"name": "a ref stain move with no commit after (D-2.4a)", "from": "git_reflog_moved", "set": {}, "unset": ["/detail/reflog/to"], "error": {"path": "/detail/reflog/to", "keyword": "required"}},
+    {"name": "a ref stain move without git's words (D-2.4a)", "from": "git_reflog_moved", "set": {}, "unset": ["/detail/reflog/message"], "error": {"path": "/detail/reflog/message", "keyword": "required"}},
+    {"name": "a ref stain move keeping git's name for the line (D-2.4a: never kept)", "from": "git_reflog_moved", "set": {"/detail/reflog/who": "t"}, "unset": [], "error": {"path": "/detail/reflog/who", "keyword": "additionalProperties"}},
+    {"name": "a ref stain move whose commit before is not a commit id (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/from": "xyz"}, "unset": [], "error": {"path": "/detail/reflog/from", "keyword": "pattern"}},
+    {"name": "a ref stain move whose commit before is a number (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/from": 5}, "unset": [], "error": {"path": "/detail/reflog/from", "keyword": "type"}},
+    {"name": "a ref stain move whose commit after is not a commit id (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/to": "xyz"}, "unset": [], "error": {"path": "/detail/reflog/to", "keyword": "pattern"}},
+    {"name": "a ref stain move whose commit after is a number (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/to": 5}, "unset": [], "error": {"path": "/detail/reflog/to", "keyword": "type"}},
+    {"name": "a ref stain move whose git words are a number (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/message": 5}, "unset": [], "error": {"path": "/detail/reflog/message", "keyword": "type"}}
   ]
 }

@@ -89,7 +89,8 @@ function spansOf(marks) {
     const open = r.spans.length && !r.spans[r.spans.length - 1].ended ? r.spans[r.spans.length - 1] : null;
     if (m.says === 'started' || !open) {
       if (open) open.ended = true; // a new start ends the one before it
-      r.spans.push({ beatNs: BigInt(Number.isInteger(d.beat_ms) && d.beat_ms > 0 ? d.beat_ms : 60000) * NS_PER_MS, points: [], ended: false });
+      // Step 2.3 (D-2.3b): a command stain's rows open and close one listing, read whole (no heartbeat runs between them).
+      r.spans.push({ beatNs: BigInt(Number.isInteger(d.beat_ms) && d.beat_ms > 0 ? d.beat_ms : 60000) * NS_PER_MS, points: [], ended: false, stain: m.says === 'started' && d.watched_as === 'command' });
       if (m.says === 'started' && r.watched_as === null && typeof d.watched_as === 'string') r.watched_as = d.watched_as;
     }
     const span = r.spans[r.spans.length - 1];
@@ -102,9 +103,17 @@ function spansOf(marks) {
 
 /** Whether time `t` falls in a watched time of one of `spans`. */
 function watchedAt(spans, t) {
+  const slack = BigInt(SLACK_MS) * NS_PER_MS;
   for (const s of spans) {
-    const allow = 2n * s.beatNs + BigInt(SLACK_MS) * NS_PER_MS;
+    const allow = 2n * s.beatNs + slack;
     const p = s.points;
+    // Step 2.3: a command stain covers its command from its start row to its end row, whatever the time between, when it
+    // ended holding its listing (a listing past the budget at the end holds nothing); the slack is the hook's time beside
+    // the intake's.
+    if (s.stain) {
+      if (s.ended && p.length >= 2 && p.every((x) => x.holds) && t >= p[0].at - slack && t <= p[p.length - 1].at + slack) return true;
+      continue;
+    }
     if (!p.length || t < p[0].at) continue;
     for (let i = 0; i < p.length; i++) {
       const next = p[i + 1];

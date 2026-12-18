@@ -216,6 +216,7 @@ const WORKTREE_PENDING = 64;
 const STAIN_FILES = 20000;
 const STAIN_MARKS = 1000;
 const STAIN_PENDING = 64;
+const STAIN_ENDED = 'the command ended';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function defaultHookSettings(root) {
@@ -708,14 +709,16 @@ function createRouter(o) {
       if (!list) return stainNamed(id, s, dir, `it holds more than ${max} files, more than Protocol lists for one command`);
       s.csPre.set(callId, { dir, list });
       while (s.csPre.size > STAIN_PENDING) s.csPre.delete(s.csPre.keys().next().value);
-      return [];
+      // Its rows (D-2.3b): watched_as `command`, from this start to the command's end, read whole by the watch proof.
+      return s.rows ? [rowMark(id, 'started', { root: dir, watched_as: 'command', watchers: 1, beat_ms: beatMs })] : [];
     }
     if (ev !== 'PostToolUse' && ev !== 'PostToolUseFailure') return [];
     const pre = s.csPre.get(callId);
     s.csPre.delete(callId);
     if (!pre) return [];
     const after = stainList(pre.dir, max);
-    if (!after) return stainNamed(id, s, pre.dir, `it held more than ${max} files when the command ended, more than Protocol lists for one command`);
+    const ended = (watchers) => (s.rows ? [rowMark(id, 'exited', { root: pre.dir, exit_status: watchers ? 'pass' : 'fail', reason: STAIN_ENDED, watchers })] : []);
+    if (!after) return [...stainNamed(id, s, pre.dir, `it held more than ${max} files when the command ended, more than Protocol lists for one command`), ...ended(0)];
     const shallow = new Set([...(s.follows || new Map())].filter(([, a]) => a === 'followed').map(([d]) => folded(s, d)));
     const changed = [...after].filter(([k, sig]) => pre.list.get(k) !== sig).map(([k]) => k);
     for (const k of pre.list.keys()) if (!after.has(k)) changed.push(k);
@@ -728,6 +731,7 @@ function createRouter(o) {
     });
     const rest = mine.length - out.length;
     if (rest > 0) out.push(normalise(s, { ...gapMark(id, { lost: `${rest} more file${rest === 1 ? '' : 's'} changed under ${pre.dir} by this command: past the ${most} Protocol records for one command, ${rest === 1 ? 'it was' : 'they were'} not fingerprinted`, root: pre.dir }), cause_hint: callId || null }));
+    out.push(...ended(1));
     return out;
   }
 

@@ -207,12 +207,52 @@ it('CS10 (the format): a stain mark is a valid mark', () => {
     command(t, 'ses_cs10', 'node build.js', threeChanges(t), t.scratch);
     const { compile } = require('../src/verify/schema');
     const check = compile(require('../spec/mark.schema.json'));
-    const bad = t.stained('ses_cs10').flatMap((m) => check(m).map((e) => `${e.path} ${e.keyword}`)).filter((e) => !/^\/(seq|prev_hash|hash) /.test(e));
+    // Every mark of the session, the stain's rows (watched_as command) and marks among them.
+    const bad = t.marks('ses_cs10').flatMap((m) => check(m).map((e) => `${m.says} ${e.path} ${e.keyword}`)).filter((e) => !/ \/(seq|prev_hash|hash) /.test(e));
     same(t.stained('ses_cs10').length, 3, 'three marks');
+    same(t.marks('ses_cs10').filter((m) => m.detail && m.detail.watched_as === 'command').length, 1, 'its started row');
     same(bad, []);
   } finally {
     t.done();
   }
+});
+
+it('CS12 (its rows): a folder the stain lists has a started row at the command\'s start and an exited row at its end, watched_as command; a covered folder has none', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs12');
+    command(t, 'ses_cs12', 'node build.js', threeChanges(t), t.scratch);
+    command(t, 'ses_cs12', 'node build.js', null);
+    const marks = t.marks('ses_cs12'); // one read, so the marks below are found by place in it
+    const rows = marks.filter((m) => m.target && m.target.name === 'sentinel' && m.detail.root !== t.root);
+    same(rows.map((m) => [m.says, m.detail.root, m.detail.watched_as || m.detail.reason]), [['started', t.scratch, 'command'], ['exited', t.scratch, 'the command ended']]);
+    const at = (m) => marks.indexOf(m);
+    const stained = marks.filter((m) => m.source === 'process' && m.says === 'fingerprinted');
+    same(stained.length, 3, 'three changes');
+    same(stained.every((m) => at(m) > at(rows[0]) && at(m) < at(rows[1])), true, "the stain's marks sit between its rows");
+  } finally {
+    t.done();
+  }
+});
+
+it('CS13 (the proof): a command in a folder the stain listed is not "worked here, unwatched"; the same command with no stain row is', () => {
+  const { watchProof } = require('../src/opon/watch/proof');
+  const header = { project_root: '/made/up/project', config: { exclusions: [] } };
+  const row = (says, ms, root, as, watchers = 1) => ({ source: 'process', says, observed_at: new Date(ms).toISOString(), mono_ns: String(ms * 1e6), target: { kind: 'process', name: 'sentinel' }, detail: { root, watched_as: as, watchers, beat_ms: 60000 } });
+  const t0 = Date.parse('2026-12-18T10:00:00.000Z');
+  const project = [row('started', t0, '/made/up/project', 'project'), row('tick', t0 + 50000, '/made/up/project', 'project'), row('tick', t0 + 100000, '/made/up/project', 'project')];
+  // A command of five minutes, longer than a beat's allowance: the stain's rows cover it from start to end.
+  const stain = [row('started', t0 + 1000, '/made/up/scratch', 'command'), row('exited', t0 + 301000, '/made/up/scratch', 'command')];
+  const events = [
+    { type: 'user_prompt', ts: new Date(t0 + 500).toISOString(), cwd: '/made/up/project' },
+    { type: 'command_run', ts: new Date(t0 + 300900).toISOString(), cwd: '/made/up/project', command: 'cd /made/up/scratch && node build.js' },
+  ];
+  const seen = watchProof({ header, marks: [...project, ...stain] }, { worked: { events } });
+  same(seen.worked_unwatched, [], 'the stain covered it');
+  const unseen = watchProof({ header, marks: project }, { worked: { events } });
+  same(unseen.worked_unwatched, ['/made/up/scratch'], 'no stain row: unwatched');
+  const failed = watchProof({ header, marks: [...project, stain[0], row('exited', t0 + 301000, '/made/up/scratch', 'command', 0)] }, { worked: { events } });
+  same(failed.worked_unwatched, ['/made/up/scratch'], 'a stain that ended holding nothing covers nothing');
 });
 
 it("CS11 (the intake's words, install): the start line names the stain's state and where it came from; install turns it off and on, and says it once while unset", () => {

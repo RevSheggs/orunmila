@@ -527,10 +527,14 @@ function detectContradictions(turnResults) {
   return contradictions;
 }
 
+/** Step 2.2, OWE1: whether a path lies under /tmp (or macOS's /private/tmp), the one rule graded roots lift. */
+const underTmp = (p) => typeof p === 'string' && TMP_RE.test(p);
+
 module.exports = {
   reconcileTurn,
   detectContradictions,
   isInfrastructurePath,
+  underTmp,
   aliasMatchesPath,
   hasCaptureEvidence,
   claimsNotRead,

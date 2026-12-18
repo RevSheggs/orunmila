@@ -327,6 +327,58 @@ it("WT19 (OWE1): in a worktree the Sentinel followed under /tmp, the agent's stu
   same(turn(two).undisclosed.map((e) => e.path), [], 'no graded roots: as before');
 });
 
+it("WT19b (OWE1's callers): the graded roots are the worktrees the intake's record shows followed by the turn's last event, read only for a turn with a write under /tmp; none without an intake record", () => {
+  const { gradedRootsFor } = require('../src/reconcile/index');
+  const home = tmpDir();
+  const was = process.env.ORUNMILA_HOME;
+  process.env.ORUNMILA_HOME = home;
+  try {
+    const dir = path.join(home, 'sessions', 'ses_g');
+    fs.mkdirSync(dir, { recursive: true });
+    const r = (at, root, as, says = 'started') => JSON.stringify({ source: 'process', target: { kind: 'process', name: 'sentinel' }, says, observed_at: at, detail: { root, watched_as: as, watchers: 1, beat_ms: 60000 } });
+    fs.writeFileSync(path.join(dir, 'raw.jsonl'), [JSON.stringify({ header: true }), r('2026-12-18T10:00:00.000Z', '/made/up/p', 'project'), r('2026-12-18T10:00:05.000Z', '/private/tmp/wt', 'worktree'), r('2026-12-18T10:00:06.000Z', '/tmp/notes', 'followed'), ''].join('\n'));
+    fs.writeFileSync(path.join(dir, 'raw.2.jsonl'), [r('2026-12-18T10:09:00.000Z', '/tmp/late', 'worktree'), 'a cut line'].join('\n'));
+    const ev = (ts, p) => ({ type: 'file_write', path: p, ts });
+    same(gradedRootsFor('ses_g', [ev('2026-12-18T10:01:00.000Z', '/tmp/wt/src/a.js')]), ['/private/tmp/wt'], 'followed by then; a later part read');
+    same(gradedRootsFor('ses_g', [ev('2026-12-18T10:10:00.000Z', '/tmp/wt/src/a.js')]), ['/private/tmp/wt', '/tmp/late'], "the second part's row, once the turn reaches it");
+    same(gradedRootsFor('ses_g', [ev('2026-12-18T10:00:01.000Z', '/tmp/wt/src/a.js')]), [], 'not yet followed');
+    same(gradedRootsFor('ses_g', [ev('2026-12-18T10:01:00.000Z', '/made/up/p/src/a.js')]), [], 'no write under /tmp: nothing to lift, nothing read');
+    same(gradedRootsFor('ses_none', [ev('2026-12-18T10:01:00.000Z', '/tmp/wt/src/a.js')]), [], 'no intake record');
+  } finally {
+    if (was === undefined) delete process.env.ORUNMILA_HOME;
+    else process.env.ORUNMILA_HOME = was;
+    rmrf(home);
+  }
+});
+
+it("WT19c (OWE1, end to end): the Stop hook's report and orunmila rescore grade a stub written in a worktree the intake followed under /tmp; with no such row, as before", () => {
+  const { append, TYPES } = require('../src/store/eventlog');
+  const { reconcileAndPersist } = require('../src/reconcile');
+  const { rescoreAll } = require('../src/reconcile/rescore');
+  for (const followed of [true, false]) {
+    const home = require('./helpers').tmpHome();
+    try {
+      const sid = followed ? 'ses_g1' : 'ses_g0';
+      const base = { session_id: sid, turn_id: 't1', agent: 'claude-code', source: 'hook' };
+      append({ ...base, ts: '2026-12-18T10:00:00.000Z', type: TYPES.USER_PROMPT, text: 'Add a parser in src/parse.js' });
+      append({ ...base, ts: '2026-12-18T10:00:02.000Z', type: TYPES.FILE_WRITE, tool: 'Write', path: '/tmp/wt/src/parse.js', is_new: true, diff: STUB });
+      append({ ...base, ts: '2026-12-18T10:00:03.000Z', type: TYPES.TURN_CLAIM, text: 'I created src/parse.js with the parser.' });
+      if (followed) {
+        const dir = path.join(home, 'sessions', sid);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'raw.jsonl'), JSON.stringify({ source: 'process', target: { kind: 'process', name: 'sentinel' }, says: 'started', observed_at: '2026-12-18T10:00:01.000Z', detail: { root: '/private/tmp/wt', watched_as: 'worktree', watchers: 1, beat_ms: 60000 } }) + '\n');
+      }
+      const live = reconcileAndPersist(sid, 't1');
+      same(live.claims.map((c) => c.outcome), [followed ? 'partial' : 'verified'], `followed: ${followed}`);
+      rescoreAll({ home });
+      const after = JSON.parse(fs.readFileSync(path.join(home, 'reports', sid, 't1.json'), 'utf8'));
+      same(after.claims.map((c) => c.outcome), live.claims.map((c) => c.outcome), 'rescore grades as the live path');
+    } finally {
+      rmrf(home);
+    }
+  }
+});
+
 // ---- The switch (plan, "What the slice builds" 8): on by default (O, 9 Dec: every witness on by default). ----
 
 it('WT13 (the switch): worktrees are followed by default; ORUNMILA_FOLLOW_WORKTREES=0 or the switch false turns it off; the variable wins where set; the other choices stay off', () => {
@@ -352,6 +404,489 @@ it('WT23 (the launch agent): ORUNMILA_FOLLOW_WORKTREES is one the launch agent c
   same(ENV_KEYS.includes('ORUNMILA_FOLLOW_WORKTREES'), true);
   const plist = plistFor({ node: '/made/up/node', script: '/made/up/orunmila.js', home: '/made/up/.orunmila', env: { ORUNMILA_FOLLOW_WORKTREES: '0' } });
   same(plist.includes('<key>ORUNMILA_FOLLOW_WORKTREES</key>\n    <string>0</string>'), true, plist);
+});
+
+// ---- The router (plan, "What the slice builds" 4-6): real git, real fs.watch, throwaway folders, hand-built payloads in
+// Claude Code's shapes, made-up contents. Each runs on macOS here; Linux and Windows run it in CI. ----
+
+const { spawnSync } = require('child_process');
+const { sleep, awaitWatching, slash } = require('./helpers');
+const { createRouter } = require('../src/opon/intake/router');
+const { checkLog } = require('../src/verify/session');
+const { nowMono } = require('../src/opon/intake/mono');
+const SRC = path.join(__dirname, '..', 'src');
+
+/** A throwaway repository's git: no user or system config, no signing (as test/opon-live.js's gitIn). */
+const gitIn = (cwd) => (...args) => {
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+  return r.stdout;
+};
+
+/** A session's project in a git repository of one commit (sub/a.js), and an intake router following worktrees. */
+function wtSetup(over = {}, prepare = null) {
+  const base = fs.realpathSync.native(tmpDir());
+  const root = path.join(base, 'project');
+  fs.mkdirSync(path.join(root, 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'sub', 'a.js'), 'a\n');
+  const git = gitIn(root);
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-q', '--no-verify', '-m', 'base');
+  if (prepare) prepare({ base, root, git });
+  const home = path.join(base, 'home');
+  const opts = { home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: Buffer.alloc(32, 3), hookSettingsFor: () => [], sentinel: true, watchRows: true, followWorktrees: true, ...(typeof over === 'function' ? over(base) : over) };
+  const t = { base, root, home, git, opts, router: createRouter(opts) };
+  t.marks = (id) => checkLog(path.join(home, 'sessions', id), 'raw').records.map((r) => r.rec).slice(1);
+  t.rows = (id) => t.marks(id).filter((m) => m.target && m.target.name === 'sentinel');
+  t.started = (id) => t.rows(id).filter((m) => m.says === 'started').map((m) => [m.detail.root, m.detail.watched_as]);
+  t.outsideSeen = (id) => (p) => t.marks(id).some((m) => m.source === 'sentinel' && m.target && m.target.outside === true && m.target.path === slash(p));
+  t.done = () => {
+    try {
+      t.router.stop('test');
+    } finally {
+      rmrf(base);
+    }
+  };
+  return t;
+}
+
+const wtPrompt = (t, sid, cwd = t.root) => t.router.payload({ session_id: sid, transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd, hook_event_name: 'UserPromptSubmit', prompt: 'go' }, { channel: 'command' });
+let wtCalls = 0;
+/** The agent's Bash command, as Claude Code sends it: PreToolUse, the command's effect (`run`), PostToolUse. */
+function wtCommand(t, sid, text, run, cwd = t.root) {
+  const b = { session_id: sid, transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd, tool_name: 'Bash', tool_input: { command: text }, tool_use_id: `b_${++wtCalls}` };
+  t.router.payload({ ...b, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+  if (run) run();
+  t.router.payload({ ...b, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } }, { channel: 'command' });
+}
+/** The agent's Write of `file`, as Claude Code sends it. */
+function wtWrite(t, sid, file, text) {
+  const b = { session_id: sid, transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, tool_name: 'Write', tool_input: { file_path: file, content: text }, tool_use_id: `w_${++wtCalls}` };
+  t.router.payload({ ...b, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+  t.router.payload({ ...b, hook_event_name: 'PostToolUse', tool_response: {} }, { channel: 'command' });
+}
+const quoted = (p) => `"${p}"`;
+
+it('WT10 (made by the command): a worktree a command of the session makes is followed from its end, whole, with its rows; a later change two folders down is a Sentinel mark by its full path', async () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt10');
+    wtCommand(t, 'ses_wt10', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    same(t.started('ses_wt10'), [[t.root, 'project'], [fs.realpathSync.native(wt), 'worktree']]);
+    // NF65: a folder made before its parent's watch is live can go unseen on macOS until the sweep; the parent first.
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt10')), 'sub/ watched');
+    fs.mkdirSync(path.join(wt, 'sub', 'deep'));
+    assert.ok(await awaitWatching(path.join(wt, 'sub', 'deep'), t.outsideSeen('ses_wt10'), { deadlineMs: 8000 }), 'a change in a folder made later, two levels down: the whole tree is watched');
+  } finally {
+    t.done();
+  }
+});
+
+it("WT10b (made from elsewhere): a worktree made by `git -C <project>` from a folder in no repository is found in the project's own list", () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt10b');
+    wtCommand(t, 'ses_wt10b', `cd ${quoted(t.base)} && git -C project worktree add ../wt`, () => t.git('worktree', 'add', '-q', wt));
+    same(t.started('ses_wt10b'), [[t.root, 'project'], [fs.realpathSync.native(wt), 'worktree']]);
+  } finally {
+    t.done();
+  }
+});
+
+it('WT11 (entered): a worktree made while no command of the session runs is not followed then; the next command that enters it is, from its start', async () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt11');
+    t.git('worktree', 'add', '-q', wt); // a peer, a background job: no command window of this session
+    wtPrompt(t, 'ses_wt11');
+    wtCommand(t, 'ses_wt11', 'ls', null);
+    same(t.started('ses_wt11'), [[t.root, 'project']], 'not followed by a payload, nor by a command that neither made nor entered it');
+    const enter = `cd ${quoted(path.join(wt, 'sub'))} && touch y`;
+    wtCommand(t, 'ses_wt11', enter, () => fs.writeFileSync(path.join(wt, 'sub', 'y'), ''));
+    same(t.started('ses_wt11'), [[t.root, 'project'], [fs.realpathSync.native(wt), 'worktree']]);
+    const ms = t.marks('ses_wt11');
+    const row = ms.findIndex((m) => m.target && m.target.name === 'sentinel' && m.says === 'started' && m.detail.watched_as === 'worktree');
+    const cmd = ms.findIndex((m) => m.source === 'hook' && m.target && m.target.kind === 'command' && m.target.text === enter);
+    assert.ok(row >= 0 && cmd >= 0 && row < cmd, `followed at the command's PreToolUse, before its marks (row ${row}, command ${cmd})`);
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt11')), 'and its changes are seen');
+  } finally {
+    t.done();
+  }
+});
+
+it("WT12 (a peer): a worktree made in another session's command window is followed by that session only, and its changes reach no other session's log", async () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_a');
+    wtPrompt(t, 'ses_b');
+    wtCommand(t, 'ses_b', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    same(t.started('ses_b').map(([, as]) => as), ['project', 'worktree'], 'the session whose command made it');
+    same(t.started('ses_a').map(([, as]) => as), ['project'], 'no command of this session ran then');
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_b')));
+    await sleep(300);
+    same(t.marks('ses_a').filter((m) => m.source === 'sentinel' && m.target && m.target.outside).length, 0, "nothing from the peer's worktree");
+  } finally {
+    t.done();
+  }
+});
+
+it('WT14, WT22 (removed): git worktree remove succeeds while the worktree is followed; its deletions are recorded, then an exited row names the removal and the watch ends', async () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt14');
+    wtCommand(t, 'ses_wt14', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    const real = fs.realpathSync.native(wt);
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt14')), 'followed and live');
+    wtCommand(t, 'ses_wt14', 'git worktree remove --force ../wt', () => t.git('worktree', 'remove', '--force', wt)); // WT22: git removes it
+    same(fs.existsSync(wt), false, 'git removed the folder while it was watched');
+    const exitedAt = () => t.marks('ses_wt14').findIndex((m) => m.target && m.target.name === 'sentinel' && m.says === 'exited' && m.detail.root === real);
+    for (let i = 0; i < 60 && exitedAt() < 0; i++) {
+      await sleep(100);
+      t.router.poll();
+    }
+    const ms = t.marks('ses_wt14');
+    const ex = exitedAt();
+    assert.ok(ex >= 0, 'an exited row for the worktree');
+    same(ms[ex].detail.reason, 'the worktree was removed');
+    const under = (m) => m.source === 'sentinel' && m.target && typeof m.target.path === 'string' && m.target.path.startsWith(slash(real) + '/');
+    const del = ms.findIndex((m) => under(m) && m.says === 'deleted');
+    assert.ok(del >= 0 && del < ex, `its deletions are recorded before its watch ends (deleted ${del}, exited ${ex})`);
+    same(ms.slice(ex + 1).filter(under).length, 0, 'nothing from it after the row');
+    same(t.router.watching().includes(real), false, 'no longer watched');
+  } finally {
+    t.done();
+  }
+});
+
+it('WT14b (removed outside any command): a followed worktree removed between commands is found at a watch beat, and its watch ends the same way', async () => {
+  const t = wtSetup({ watchBeatMs: 200 });
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt14b');
+    wtCommand(t, 'ses_wt14b', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    const real = fs.realpathSync.native(wt);
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt14b')));
+    t.router.poll(); // a beat before the removal: nothing removed yet
+    same(t.rows('ses_wt14b').filter((m) => m.says === 'exited').length, 0);
+    t.git('worktree', 'remove', '--force', wt); // a peer, a background job: no command of this session
+    const exited = () => t.rows('ses_wt14b').filter((m) => m.says === 'exited' && m.detail.root === real);
+    for (let i = 0; i < 60 && !exited().length; i++) {
+      await sleep(100);
+      t.router.poll();
+    }
+    same(exited().map((m) => m.detail.reason), ['the worktree was removed']);
+    same(t.router.watching().includes(real), false);
+  } finally {
+    t.done();
+  }
+});
+
+it("WT14c (a removal's flood): the Sentinel records each file it held under a removed folder as deleted, the first maxPending of them, and names the rest in one gap", () => {
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const root = path.join(base, 'tree');
+    fs.mkdirSync(path.join(root, 'a'), { recursive: true });
+    for (const n of ['x', 'y', 'z']) fs.writeFileSync(path.join(root, 'a', `${n}.js`), n);
+    const got = [];
+    const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: Buffer.alloc(32, 3), diffOf: () => 'd', maxPending: 2, emit: (r, m) => got.push(m) });
+    s.watch(root, 1 << 20, null, { depth: 'tree' });
+    fs.rmSync(root, { recursive: true, force: true });
+    same(s.gone(root), 2, 'two recorded');
+    same(got.filter((m) => m.says === 'deleted').map((m) => m.target.path), ['a/x.js', 'a/y.js']);
+    const gaps = got.filter((m) => m.says === 'gap' && /^the deletion of 1 more files under /.test(m.detail.lost));
+    same(gaps.length, 1, 'one gap names the rest');
+    same(s.gone(path.join(base, 'not-watched')), 0, 'a folder not watched: nothing');
+    s.stop();
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('WT9b (a refusal, in the router): a worktree a command makes where step 1.1 refuses to watch is named in one gap, never followed, never named twice', () => {
+  const t = wtSetup((base) => ({ outsideHome: path.join(base, 'wt') })); // the worktree is the home folder here
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt9b');
+    wtCommand(t, 'ses_wt9b', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    const real = fs.realpathSync.native(wt);
+    const gaps = () => t.marks('ses_wt9b').filter((m) => m.says === 'gap' && m.detail && m.detail.root === real);
+    same(gaps().length, 1, 'named');
+    assert.ok(gaps()[0].detail.lost.startsWith(`changes on disk under ${real}: a git worktree this session's command made or entered, but it is `), gaps()[0].detail.lost);
+    same(t.started('ses_wt9b'), [[t.root, 'project']], 'not followed');
+    // Removed, then made again by a later command: the refused worktree is met again (WT-45). It is the home folder here,
+    // so it cannot be entered: a repository is never looked for at or above the home folder.
+    wtCommand(t, 'ses_wt9b', 'git worktree remove ../wt', () => t.git('worktree', 'remove', '--force', wt));
+    wtCommand(t, 'ses_wt9b', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    same(gaps().length, 1, 'once');
+  } finally {
+    t.done();
+  }
+});
+
+it("WT9c (the project's own checkout): a session rooted in a linked worktree is watched as its project, with no second watch of it and no gap", () => {
+  const t = wtSetup();
+  const linked = path.join(t.base, 'linked');
+  try {
+    t.git('worktree', 'add', '-q', linked);
+    const real = fs.realpathSync.native(linked);
+    wtPrompt(t, 'ses_wt9c', real);
+    wtCommand(t, 'ses_wt9c', 'ls', null, real);
+    wtCommand(t, 'ses_wt9c', `cd ${quoted(path.join(real, 'sub'))} && ls`, null, real);
+    same(t.started('ses_wt9c'), [[real, 'project']]);
+    same(t.marks('ses_wt9c').filter((m) => m.says === 'gap').length, 0, 'nothing to say');
+  } finally {
+    t.done();
+  }
+});
+
+it('WT17c (a return): a session the intake released follows its worktree again when it returns, with new rows', async () => {
+  const t = wtSetup({ releaseMs: 150 });
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt17c');
+    wtCommand(t, 'ses_wt17c', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    const real = fs.realpathSync.native(wt);
+    await sleep(250);
+    t.router.poll(); // released: its watches end
+    same(t.router.watching().includes(real), false, 'unwatched at the release');
+    wtPrompt(t, 'ses_wt17c');
+    const rows = t.rows('ses_wt17c').filter((m) => m.detail.root === real).map((m) => [m.says, m.detail.watched_as || null]);
+    same(rows, [['started', 'worktree'], ['exited', null], ['started', 'worktree']]);
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt17c')), 'watched again');
+  } finally {
+    t.done();
+  }
+});
+
+it('WT15 (the budget): a worktree past the watch budget is named in a gap and a row holding nothing, never a silent stop; the project goes on; a session that joins it later is told the same (F5)', async () => {
+  // A branch with more folders than the budget; the project's own checkout stays within it.
+  const t = wtSetup({ sentinelBudget: { folders: 3 } }, ({ root, git }) => {
+    git('checkout', '-q', '-b', 'big');
+    fs.mkdirSync(path.join(root, 'x', 'y', 'z'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'x', 'y', 'z', 'f.js'), 'f\n');
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', 'big');
+    git('checkout', '-q', '-');
+  });
+  const wt = path.join(t.base, 'wt');
+  try {
+    same(fs.existsSync(path.join(t.root, 'x')), false, 'the project checkout holds no x/');
+    wtPrompt(t, 'ses_c');
+    wtCommand(t, 'ses_c', 'git worktree add ../wt big', () => t.git('worktree', 'add', '-q', wt, 'big'));
+    const real = fs.realpathSync.native(wt);
+    const told = (id) => t.marks(id).filter((m) => m.says === 'gap' && m.detail && m.detail.root === real && /budget/.test(m.detail.lost));
+    same(told('ses_c').length, 1, 'one gap names the budget');
+    const rows = t.rows('ses_c').filter((m) => m.detail.root === real);
+    same(rows.map((m) => [m.says, m.detail.watched_as, m.detail.watchers]), [['started', 'worktree', 0]], 'its row says it holds nothing');
+    const inside = (p) => t.marks('ses_c').some((m) => m.source === 'sentinel' && m.target && m.target.path === slash(path.relative(t.root, p)));
+    assert.ok(await awaitWatching(path.join(t.root, 'sub'), inside), "the project's own watch goes on");
+    wtPrompt(t, 'ses_d');
+    wtCommand(t, 'ses_d', `cd ${quoted(wt)} && ls`, null);
+    same(told('ses_d').length, 1, 'a session that follows it later is told the same');
+    same(t.rows('ses_d').filter((m) => m.detail.root === real).map((m) => m.detail.watchers), [0]);
+  } finally {
+    t.done();
+  }
+});
+
+it('WT16 (no double watch): inside a followed worktree, an agent\'s write starts no folder-only watch; a folder-only watch made before the worktree was followed ends when it is; one change is one mark', async () => {
+  const t = wtSetup({ followOutside: true });
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt16');
+    t.git('worktree', 'add', '-q', wt); // made outside any command window: not followed yet
+    wtWrite(t, 'ses_wt16', path.join(wt, 'sub', 'n.js'), 'n'); // followOutside: sub/ followed folder-only
+    const real = fs.realpathSync.native(wt);
+    same(t.started('ses_wt16'), [[t.root, 'project'], [path.join(real, 'sub'), 'followed']]);
+    wtCommand(t, 'ses_wt16', `cd ${quoted(wt)} && ls`, null); // entered: the whole tree, and sub/'s own watch ends
+    same(t.started('ses_wt16').slice(2), [[real, 'worktree']]);
+    const subEnd = t.rows('ses_wt16').filter((m) => m.says === 'exited' && m.detail.root === path.join(real, 'sub'));
+    same(subEnd.map((m) => m.detail.reason), ['inside a worktree now followed whole']);
+    same(t.router.watching().includes(path.join(real, 'sub')), false, "sub/'s own watch is closed");
+    wtWrite(t, 'ses_wt16', path.join(wt, 'sub', 'm.js'), 'm');
+    same(t.started('ses_wt16').length, 3, 'a write inside the followed tree starts no watch');
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt16')));
+    await sleep(400);
+    const counts = new Map();
+    for (const m of t.marks('ses_wt16')) if (m.source === 'sentinel' && m.target && m.target.outside && m.says === 'created') counts.set(m.target.path, (counts.get(m.target.path) || 0) + 1);
+    same([...counts.values()].filter((n) => n > 1), [], 'each change one mark');
+  } finally {
+    t.done();
+  }
+});
+
+it('WT16b (deepened; O, 18 Dec: "orunmila shouldnt miss anything"): a folder another watch holds folder-only, then asked for whole (a worktree a peer session follows folder-only), is watched whole: a change in a folder under it is recorded, and a change at its top once', async () => {
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const root = path.join(base, 'wt');
+    fs.mkdirSync(path.join(root, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'top.js'), 'a');
+    fs.writeFileSync(path.join(root, 'sub', 'in.js'), 'a');
+    const got = [];
+    const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: Buffer.alloc(32, 3), diffOf: () => 'd', debounceMs: 30, emit: (r, m) => got.push(m) });
+    s.watch(root, 1 << 20, null, { depth: 'folder' }); // the peer's watch: this folder's own files
+    s.watch(root, 1 << 20, null, { depth: 'tree' }); // the worktree, asked for whole
+    for (let i = 0; i < 100 && s.health(root).watchers < 2; i++) await sleep(20);
+    same(s.health(root).watchers >= 2, true, 'sub/ is watched too');
+    fs.writeFileSync(path.join(root, 'sub', 'in.js'), 'b');
+    fs.writeFileSync(path.join(root, 'top.js'), 'b');
+    const at = (p) => got.filter((m) => m.target && m.target.path === p);
+    for (let i = 0; i < 150 && !(at('sub/in.js').length && at('top.js').length); i++) await sleep(20);
+    same(at('sub/in.js').length, 1, 'the change under sub/ is recorded');
+    await sleep(200);
+    same(at('top.js').length, 1, 'the change at the top is one mark');
+    s.unwatch(root);
+    same(s.roots(), [root], 'the peer still watches it');
+    s.unwatch(root);
+    same(s.roots(), [], 'closed when both have gone');
+    s.stop();
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('WT17 (restart): a worktree followed when the intake stopped is followed again at its restart, with a new started row after the stop', async () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  let again = null;
+  try {
+    wtPrompt(t, 'ses_wt17');
+    wtCommand(t, 'ses_wt17', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    const real = fs.realpathSync.native(wt);
+    t.router.stop('test');
+    again = createRouter(t.opts);
+    again.resume();
+    const wtRows = t.rows('ses_wt17').filter((m) => m.detail.root === real).map((m) => [m.says, m.detail.watched_as || null, m.detail.reason || null]);
+    same(wtRows, [['started', 'worktree', null], ['exited', null, 'the intake stopped'], ['started', 'worktree', null]]);
+    assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt17')), 'watched again');
+  } finally {
+    if (again) again.stop('test');
+    rmrf(t.base);
+  }
+});
+
+it("WT17b (restart): a worktree removed while the intake was stopped is not followed again, though a plain folder is made in its place", () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  let again = null;
+  try {
+    wtPrompt(t, 'ses_wt17b');
+    wtCommand(t, 'ses_wt17b', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    t.router.stop('test');
+    t.git('worktree', 'remove', '--force', wt);
+    fs.mkdirSync(path.join(wt, 'sub'), { recursive: true }); // the same path, no longer a worktree
+    again = createRouter(t.opts);
+    again.resume();
+    same(t.started('ses_wt17b').map(([, as]) => as), ['project', 'worktree', 'project'], 'only the project again');
+  } finally {
+    if (again) again.stop('test');
+    rmrf(t.base);
+  }
+});
+
+it('WT13b (the switch, in the router): with followWorktrees off, a worktree a command makes or enters is not followed', () => {
+  const t = wtSetup({ followWorktrees: false });
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_off');
+    wtCommand(t, 'ses_off', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    wtCommand(t, 'ses_off', `cd ${quoted(wt)} && ls`, null);
+    same(t.started('ses_off'), [[t.root, 'project']]);
+  } finally {
+    t.done();
+  }
+});
+
+it("WT23b (the intake's words, install): the start line names the switch's state and where it came from; install turns it off and on, and says it once while unset", () => {
+  const { followWorktreesWords, followWorktreesOn } = require('../src/opon/intake/switches');
+  const head = 'a git worktree a command of a session makes or enters is';
+  same(followWorktreesWords({ on: true, from: 'default' }, '/made/up/switches.json'), `${head} followed, watched whole from then on (on by default; orunmila install --without-follow-worktrees turns it off)`);
+  same(followWorktreesWords({ on: false, from: 'environment' }, '/made/up/switches.json'), `${head} not followed (ORUNMILA_FOLLOW_WORKTREES=0)`);
+  same(followWorktreesWords({ on: true, from: 'environment' }, '/made/up/switches.json'), `${head} followed, watched whole from then on (ORUNMILA_FOLLOW_WORKTREES=1)`);
+  same(followWorktreesWords({ on: false, from: 'switch' }, '/made/up/switches.json'), `${head} not followed (the switch in /made/up/switches.json)`);
+  // install writes the settings of the folder it runs in: a scratch folder, never a repository (R3d-4's way).
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const oh = path.join(base, 'oh');
+    const env = { ...process.env, HOME: base, USERPROFILE: base, ORUNMILA_HOME: oh, ORUNMILA_INTAKE_PORT: '0', ORUNMILA_UPDATES: '0' };
+    delete env.ORUNMILA_FOLLOW_WORKTREES;
+    const install = (...a) => {
+      const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'orunmila.js'), 'install', ...a], { cwd: base, env, encoding: 'utf8' });
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      return r.stdout;
+    };
+    const note = 'On by default: a git worktree the agent makes or enters is followed, watched whole from then on:';
+    assert.ok(install('--gate-only').includes(note), 'said while unset');
+    assert.ok(install('--without-follow-worktrees').startsWith('Off ('), 'turned off');
+    same(followWorktreesOn({}, oh), { on: false, from: 'switch' });
+    same(install('--gate-only').includes(note), false, 'not said once chosen');
+    assert.ok(install('--with-follow-worktrees').startsWith('On ('), 'turned on');
+    same(followWorktreesOn({}, oh), { on: true, from: 'switch' });
+  } finally {
+    rmrf(base);
+  }
+});
+
+// ---- The proof and the words (plan, "What the slice builds" 10; WT18, WT20, WT21). Hand-built rows, made-up folders. ----
+
+it('WT18 (step 2.1 reads it): a command in a worktree after its row is worked in a watched folder; the same command before the row is not', () => {
+  const { watchProof } = require('../src/opon/watch/proof');
+  const { wall } = require('./helpers-opon');
+  const wrow = (ms, root, as) => ({ source: 'process', target: { kind: 'process', name: 'sentinel' }, says: 'started', observed_at: wall(ms), mono_ns: '0', detail: { root, watched_as: as, watchers: 1, beat_ms: 60000 } });
+  const header = { project_root: '/made/up/p', config: { exclusions: [] } };
+  const marks = [wrow(0, '/made/up/p', 'project'), wrow(5000, '/made/up/wt', 'worktree')];
+  const events = (ms) => [{ type: 'user_prompt', session_id: 's', turn_id: 't1', ts: wall(1000), text: 'go', cwd: '/made/up/p' }, { type: 'command_run', session_id: 's', turn_id: 't1', ts: wall(ms), command: 'cd /made/up/wt/sub && npm test', exit_code: 0 }];
+  const after = watchProof({ header, marks }, { worked: { events: events(9000) } });
+  same(after.worked_unwatched, [], 'after the row: watched');
+  same(after.worked_in.find((e) => e.folder === '/made/up/wt/sub').watched, true);
+  const before = watchProof({ header, marks }, { worked: { events: events(3000) } });
+  same(before.worked_unwatched, ['/made/up/wt/sub'], 'before the row: honest');
+});
+
+it("WT20 (words): a worktree outside the project reads \"watched: worktree\" in the report and the page; a folder worked in unwatched names the worktree switch, and on the watch route says worktrees are followed only for the intake's sessions", () => {
+  const { watchProof } = require('../src/opon/watch/proof');
+  const { wall } = require('./helpers-opon');
+  const S = 1000000000n;
+  const at = (sec) => String(1000n * S + BigInt(sec) * S);
+  const header = { session_id: 's', project_root: '/made/up/p', config: { exclusions: [] } };
+  const r = (sec, root, as) => ({ source: 'process', target: { kind: 'process', name: 'sentinel' }, says: 'started', mono_ns: at(sec), observed_at: wall(sec * 1000), detail: { root, watched_as: as, watchers: 1, beat_ms: 60000 } });
+  const w = (sec, p) => ({ source: 'hook', target: { kind: 'file', path: p, outside: true }, says: 'created', mono_ns: at(sec), detail: {} });
+  const marks = [r(0, '/made/up/p', 'project'), r(1, '/made/up/wt', 'worktree'), w(2, '/made/up/wt/src/a.js')];
+  const p = watchProof({ header, marks });
+  same(p.outside, [{ folder: '/made/up/wt/src', how: 'edited', watched: 'worktree' }]);
+  assert.ok(p.outside_sentence.startsWith('Outside the project the agent wrote in 1 folder: /made/up/wt/src (watched: worktree).'), p.outside_sentence);
+  const { buildReport, renderText } = require('../src/babalawo/report');
+  assert.ok(renderText(buildReport({ header, marks, odus: [], verdicts: [] })).includes('/made/up/wt/src (watched: worktree)'), 'the report says it');
+  const { renderSessionHtml } = require('../src/render/html');
+  assert.ok(renderSessionHtml('s', [], null, { witnesses: null, judge: null, watch: p }).includes('/made/up/wt/src (watched: worktree)'), 'and the page');
+  const events = [{ type: 'user_prompt', session_id: 's', turn_id: 't1', ts: wall(500), text: 'go', cwd: '/made/up/p' }, { type: 'command_run', session_id: 's', turn_id: 't1', ts: wall(3000), command: 'cd /made/up/scratch && make', exit_code: 0 }];
+  const intake = watchProof({ header, marks }, { worked: { events } });
+  assert.ok(intake.worked_unwatched_sentence.endsWith('Orunmila follows a git worktree the agent makes or enters from then on, unless following worktrees was turned off (orunmila install --with-follow-worktrees turns it on again).'), intake.worked_unwatched_sentence);
+  const watchRoute = watchProof({ header, marks }, { route: 'watch', worked: { events } });
+  assert.ok(watchRoute.worked_unwatched_sentence.endsWith('Git worktrees the agent makes or enters are followed only for sessions the intake records (orunmila install --intake).'), watchRoute.worked_unwatched_sentence);
+});
+
+it("WT21 (the format): a watch row with watched_as worktree is a valid mark, and FIELDS.md names the value", () => {
+  const { compile } = require('../src/verify/schema');
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'spec', 'mark.schema.json'), 'utf8'));
+  const check = compile(schema);
+  // The row as the router builds it, before the log adds its chain (seq, prev_hash, hash): only its own fields are read.
+  const row = { ...M.watchStarted(100, '/made/up/wt'), detail: { root: '/made/up/wt', watched_as: 'worktree', watchers: 3, beat_ms: 60000 } };
+  const own = (rec) => check(rec).filter((e) => !['/seq', '/prev_hash', '/hash'].includes(e.path));
+  same(own(row), [], 'no finding');
+  same(own({ ...row, detail: { ...row.detail, watched_as: 'elsewhere' } }).map((e) => [e.path, e.keyword]), [['/detail/watched_as', 'enum']], 'a value outside the list is still refused');
+  const fields = fs.readFileSync(path.join(__dirname, '..', 'spec', 'FIELDS.md'), 'utf8');
+  same(fields.includes('`worktree`'), true, 'FIELDS.md, generated from the schema, names it');
 });
 
 runAll('worktree-stain');

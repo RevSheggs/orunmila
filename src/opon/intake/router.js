@@ -100,6 +100,23 @@
  *                       session's first payload, or from the agent's first write in it. Each such watch has its own
  *                       rows (watched_as followed or memory), and a change there is a Sentinel mark on its path (an
  *                       outside one absolute, as an extra folder's)
+ *   followWorktrees     Protocol 1.3.0, step 2.2 (the worktree stain; research/protocol-plan-2026-12-16/slice-2.2-plan.md;
+ *                       on unless the user turned it off: ORUNMILA_FOLLOW_WORKTREES=0, orunmila install
+ *                       --without-follow-worktrees; O, 9 Dec): a git worktree a command of the session enters is followed
+ *                       at that command's PreToolUse, and one it made at its PostToolUse (or PostToolUseFailure), read
+ *                       from git's own files (worktrees.js; no git program started): the lists of the command's own
+ *                       repository and the project's, before the command and after it. One made while no command of the
+ *                       session ran is followed when a command enters it. Watched whole (`depth: 'tree'`), resolved to
+ *                       its real path (realpathSync.native), with rows of watched_as worktree, joined as the project's
+ *                       watch is (F5: a watch past its budget is named to each session that joins it), past every guard
+ *                       (followVerdict: step 1.1's refusals and too broad, each named in a gap; not inside the project
+ *                       unless under a folder skipped by design; not inside a tree already followed). A folder-only watch
+ *                       inside it ends as it begins, so a change is one mark. Removed (no longer a live entry of its
+ *                       repository's list, read at each command's end and at each watch beat): its waiting changes are
+ *                       recorded, an exited row says "the worktree was removed", and it is unwatched, at the first poll
+ *                       a second or more after the removal was found (so the deletions reach the watch first). Released,
+ *                       or the intake restarted: followed again when the session returns, from the log after a restart
+ *                       (a started row of watched_as worktree with no removal after it), if it is still a live worktree
  *   router.watching()   the folders the Sentinel watches, sorted (slice
  *                       B4, LD145): with `sentinel: true`, each session's root
  *                       is watched from its first payload until it is released,
@@ -161,7 +178,9 @@ const { installManager, readLock, lockChange } = require('../../capture/package-
 const { tripwirePaths, tripwireFingerprints, tripwireChanges } = require('../../capture/outside-tripwire');
 const { readTranscriptCalls, readTranscriptText, transcriptReplies, completeness, MAX_BYTES: TRANSCRIPT_MAX_BYTES } = require('../../capture/completeness');
 const { turnAssistantTextOf } = require('../../capture/transcript');
-const { isIgnored } = require('../../capture/fs-sentinel/ignore');
+const { isIgnored, effectiveIgnore } = require('../../capture/fs-sentinel/ignore');
+const { commonDirOf, listWorktrees, followVerdict } = require('./worktrees');
+const { leadingTarget, resolveFolder } = require('../watch/worked-in');
 
 /**
  * W2 (fix round 3): a folder too broad for the Sentinel to follow: the file system's root (a drive's on Windows), the
@@ -185,6 +204,18 @@ const RELEASE_MS = 30 * 60 * 1000;
 const NS_PER_MS = 1000000n;
 const TURN = /^t([1-9][0-9]*)$/;
 const ERROR_TEXT = 4000;
+/** Step 2.2: the exited row's reason for a worktree git removed, and for a folder-only watch a followed worktree took in. */
+const WORKTREE_REMOVED = 'the worktree was removed';
+const INSIDE_WORKTREE = 'inside a worktree now followed whole';
+/** Step 2.2: a removal is acted on this long after it is found, so the deletions reach the watch first (the walker's settle). */
+const WORKTREE_SETTLE_MS = 1000;
+/** Step 2.2: the most commands whose worktree lists wait for their end at once (one whose end never came is dropped first). */
+const WORKTREE_PENDING = 64;
+// Step 2.3 (the command stain): the most files it lists in a command's folder (twice a command, on the intake's
+// thread), the most changes it records for one command, and the commands it holds a listing for at once.
+const STAIN_FILES = 20000;
+const STAIN_MARKS = 1000;
+const STAIN_PENDING = 64;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function defaultHookSettings(root) {
@@ -210,7 +241,14 @@ function turnsFrom(dir) {
   const swept = lastOf((r) => r.says === 'exited' && r.source === 'process' && isObject(r.target) && r.target.kind === 'process' && r.target.name === 'closeout') > lastPrompt;
   // Step 1.7 (item 2): the prompts recorded, so a session reopened with one is not named as one whose prompts never came.
   const prompts = recs.filter((r) => r.says === 'prompted' && ['hook', 'agent_claim'].includes(r.source)).length;
-  return { header: recs[0], n, open, tampered, ended, swept, prompts };
+  // Step 2.2: the worktrees the session followed and no row says were removed, to follow again after a restart.
+  const worktrees = new Set();
+  for (const r of recs) {
+    if (r.source !== 'process' || !isObject(r.target) || r.target.kind !== 'process' || r.target.name !== 'sentinel' || !isObject(r.detail) || typeof r.detail.root !== 'string') continue;
+    if (r.says === 'started' && r.detail.watched_as === 'worktree') worktrees.add(r.detail.root);
+    if (r.says === 'exited' && r.detail.reason === WORKTREE_REMOVED) worktrees.delete(r.detail.root);
+  }
+  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees] };
 }
 
 /**
@@ -414,6 +452,7 @@ function createRouter(o) {
   function blinded(root) {
     for (const [id, s] of [...states].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       if (!s.rows || !s.watched) continue;
+      if (s.wtStarting === root) continue; // step 2.2: a worktree's watch stopped as it began: its started row says so
       if (watchedRoots(s).some(([r]) => r === root)) engine.receive(rowMark(id, 'tick', { root, watchers: 0, ...summaryOf(root) }), {});
     }
   }
@@ -424,22 +463,281 @@ function createRouter(o) {
     for (const x of s.extras || []) sentinels.unwatch(x);
     for (const d of (s.follows || new Map()).keys()) sentinels.unwatch(d); // W2: a return starts them again as the agent writes
     s.follows = new Map();
+    s.wtGone = new Map(); // step 2.2: a removal found while watched is read again when the session returns (wtKeep)
+    s.wtPre = new Map();
   }
 
   /** W2: the agent's memory folder for a session: `memory/` beside its transcript (Claude Code's projects folder). */
   const memoryDir = (s) => (typeof s.transcriptPath === 'string' && s.transcriptPath ? path.join(path.dirname(s.transcriptPath), 'memory') : null);
-  /** W2: start watching `dir` for session `s` (once), with its started row when the session's rows have begun. */
+  /**
+   * W2: start watching `dir` for session `s` (once), with its started row when the session's rows have begun. Step 2.2:
+   * never a folder inside a tree this session already follows whole (WT16: a write into a followed worktree's folder
+   * would watch it twice, and one change would be two marks); a worktree (`as` worktree) is resolved with
+   * realpathSync.native (on Windows a folder under %TEMP% can arrive in its 8.3 short form), joined as the project's watch
+   * is (F5), and a folder-only watch inside it ends as it begins.
+   */
   function follow(id, s, dir, as) {
     try {
-      dir = fs.realpathSync(dir);
+      dir = as === 'worktree' ? fs.realpathSync.native(dir) : fs.realpathSync(dir);
     } catch {
       return; // not there: nothing to watch
     }
     s.follows = s.follows || new Map();
     if (dir === s.root || s.follows.has(dir) || (s.extras || []).includes(dir)) return;
-    s.follows.set(dir, as);
-    sentinels.watch(dir, s.limit, null, { depth: as === 'followed' ? 'folder' : 'tree' });
-    if (s.rows) engine.receive(rowMark(id, 'started', { root: dir, watched_as: as, watchers: sentinels.health(dir).watchers, beat_ms: beatMs }), {});
+    if ([...s.follows].some(([d, a]) => a !== 'followed' && inside(dir, d))) return; // step 2.2: watched there already
+    if (as !== 'worktree') {
+      s.follows.set(dir, as);
+      sentinels.watch(dir, s.limit, null, { depth: as === 'followed' ? 'folder' : 'tree' });
+      if (s.rows) engine.receive(rowMark(id, 'started', { root: dir, watched_as: as, watchers: sentinels.health(dir).watchers, beat_ms: beatMs }), {});
+      return;
+    }
+    for (const [d, a] of [...s.follows]) {
+      if (a !== 'followed' || !inside(d, dir)) continue;
+      sentinels.flush([d]); // its waiting changes reach the log before its watch ends (SG1b)
+      if (s.rows) engine.receive(rowMark(id, 'exited', { root: d, exit_status: 'pass', reason: INSIDE_WORKTREE, watchers: sentinels.health(d).watchers }), {});
+      s.follows.delete(d);
+      sentinels.unwatch(d);
+    }
+    s.follows.set(dir, as); // before the watch begins, so a gap it writes as it begins (past the budget) reaches this session
+    s.wtKeep = s.wtKeep || new Set();
+    s.wtKeep.add(dir);
+    const was = sentinels.joinWords(dir); // F5, BW1e: a watch already stopped at its budget, or a part of it it cannot watch
+    s.wtStarting = dir;
+    try {
+      sentinels.watch(dir, s.limit, null, { depth: 'tree' });
+    } finally {
+      s.wtStarting = null;
+    }
+    if (s.rows) engine.receive(rowMark(id, 'started', { root: dir, watched_as: as, watchers: sentinels.health(dir).watchers, beat_ms: beatMs, ...summaryOf(dir) }), {});
+    for (const lost of was) engine.receive(normalise(s, gapMark(id, { lost, root: dir })), {});
+  }
+
+  const gapMark = (id, detail) => {
+    const now = clock();
+    return { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail, cause_hint: null };
+  };
+  const realNative = (p) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return null;
+    }
+  };
+  const folded = (s, p) => (s.ci ? p.toLowerCase() : p);
+  const userHome = () => o.outsideHome || os.homedir();
+
+  /**
+   * Step 2.2: follow the worktree at `folder` for session `s`, past every guard (worktrees.js followVerdict). A refusal
+   * is named in a gap, once a session: step 1.1's (the file system's root, the home folder or one above it, Orunmila's
+   * record folder, the temp folder itself, a system folder), or a folder that holds the home folder. A worktree that is
+   * the project or holds it is the project's own checkout, which its watch covers: nothing is said.
+   */
+  function followWorktree(id, s, folder) {
+    const dir = realNative(folder);
+    if (!dir || (s.follows && s.follows.has(dir))) return;
+    const followed = [...(s.follows || new Map())].filter(([, a]) => a !== 'followed').map(([d]) => d);
+    const v = followVerdict(dir, { project: s.root, followed, exclusions: s.exclusions || [], refused: (d) => refusalFor(d, s.ci), tooBroad: (d) => tooBroad(d, { root: s.root, home: userHome(), caseInsensitive: s.ci }), style: path, caseFolds: s.ci });
+    if (v.follow) return follow(id, s, dir, 'worktree');
+    const project = folded(s, s.root);
+    const own = folded(s, dir) === project || inside(project, folded(s, dir));
+    if (!(v.why === 'refused' || (v.why === 'too_broad' && !own))) return;
+    s.wtNamed = s.wtNamed || new Set();
+    if (s.wtNamed.has(dir)) return;
+    s.wtNamed.add(dir);
+    const what = v.why === 'refused' ? v.refusal.words : 'a folder that holds the home folder';
+    const lost = `changes on disk under ${dir}: a git worktree this session's command made or entered, but it is ${what}, which the Sentinel does not follow, because that would read every file under it and hold them in memory. This session's hooks are still recorded; a change on disk there is not seen live.`;
+    engine.receive(normalise(s, gapMark(id, { lost, root: dir })), {});
+  }
+
+  /** Step 2.2: the live worktrees of repository `common`, by their folders (folded where the session folds). */
+  const liveSet = (s, common) => new Set(listWorktrees(common, { caseFolds: s.ci }).filter((w) => w.state === 'live').map((w) => folded(s, w.folder)));
+
+  /** Step 2.2: whether `dir`, a folder this session follows as a worktree, is still a live entry of its repository's list. */
+  function stillWorktree(s, dir) {
+    const c = commonDirOf(dir, { home: userHome() });
+    return Boolean(c) && liveSet(s, c.common).has(folded(s, dir));
+  }
+
+  /** Step 2.2: each worktree this session follows that is no longer one is acted on a settle after now (worktreeBeat). */
+  function noticeRemovals(s, now) {
+    s.wtGone = s.wtGone || new Map();
+    for (const [d, a] of s.follows || new Map()) if (a === 'worktree' && !s.wtGone.has(d) && !stillWorktree(s, d)) s.wtGone.set(d, now);
+  }
+
+  /**
+   * Step 2.2, at a command's hooks: its folder (its leading change of folder, read as step 2.1 reads it, resolved against
+   * the payload's folder; else that folder) and the repositories whose lists are read: that folder's and the project's.
+   * PreToolUse: a linked worktree the folder lies in is followed (entered), and the lists are kept by call id. Its end:
+   * each worktree live now and not in the list kept is followed (made by this command), and every followed worktree is
+   * checked for removal. No git program is started.
+   */
+  function worktreesAt(id, s, ev, callId, command, cwd) {
+    const home = userHome();
+    s.wtPre = s.wtPre || new Map();
+    if (ev === 'PreToolUse') {
+      const here = commonDirOf(commandFolder(s, command, cwd), { home });
+      const lists = new Map();
+      for (const c of [here && here.common, (commonDirOf(s.root, { home }) || {}).common]) if (c && !lists.has(c)) lists.set(c, liveSet(s, c));
+      const top = here ? realNative(here.top) : null;
+      if (top && lists.get(here.common).has(folded(s, top))) followWorktree(id, s, top); // entered
+      s.wtPre.delete(callId);
+      s.wtPre.set(callId, lists);
+      while (s.wtPre.size > WORKTREE_PENDING) s.wtPre.delete(s.wtPre.keys().next().value);
+      return;
+    }
+    if (ev !== 'PostToolUse' && ev !== 'PostToolUseFailure') return;
+    const lists = s.wtPre.get(callId);
+    s.wtPre.delete(callId);
+    for (const [c, before] of lists || new Map()) {
+      for (const w of listWorktrees(c, { caseFolds: s.ci })) if (w.state === 'live' && !before.has(folded(s, w.folder))) followWorktree(id, s, w.folder); // made
+    }
+    noticeRemovals(s, BigInt(clock().mono));
+  }
+
+  /**
+   * Step 2.2, at each poll: a removal found a settle ago or more is acted on (its waiting changes recorded, an exited row,
+   * unwatched); and, once a watch beat, every followed worktree is checked for removal, so one removed outside any command
+   * of this session is found too.
+   */
+  function worktreeBeat(id, s, now) {
+    for (const [d, at] of [...(s.wtGone || new Map())]) {
+      if (now - at < BigInt(WORKTREE_SETTLE_MS) * NS_PER_MS) continue;
+      s.wtGone.delete(d);
+      if (!s.follows || s.follows.get(d) !== 'worktree') continue;
+      sentinels.gone(d); // what waits, then each file it held that is gone, reach the log before the row (macOS reports neither)
+      if (s.rows) engine.receive(rowMark(id, 'exited', { root: d, exit_status: 'pass', reason: WORKTREE_REMOVED, watchers: sentinels.health(d).watchers }), {});
+      s.follows.delete(d);
+      s.wtKeep.delete(d);
+      sentinels.unwatch(d);
+    }
+    if (s.wtBeat !== undefined && now - s.wtBeat < beatNs) return;
+    s.wtBeat = now;
+    noticeRemovals(s, now);
+  }
+
+  /**
+   * Steps 2.2 and 2.3: the folder a command runs in: its leading change of folder, read as step 2.1 reads it, resolved
+   * against the payload's folder; else that folder (else the project).
+   */
+  function commandFolder(s, command, cwd) {
+    const base = typeof cwd === 'string' && cwd ? cwd : s.root;
+    const target = leadingTarget(command);
+    const named = target ? resolveFolder(base, target) : null;
+    return named && !named.unresolved ? named.folder : base;
+  }
+
+  /** Step 2.3: whether a watch of this session covers all of `dir`: the project's, an extra folder's, or a tree it follows. */
+  function stainCovered(s, dir) {
+    const under = (d) => folded(s, dir) === folded(s, d) || inside(folded(s, dir), folded(s, d));
+    if (s.watched && under(s.root)) return true;
+    if ((s.extras || []).some(under)) return true;
+    return [...(s.follows || new Map())].some(([d, a]) => a !== 'followed' && under(d));
+  }
+
+  /**
+   * Step 2.3: every regular file under `dir`, as its path -> its signature (size, both times, file id), by the Sentinel's
+   * own skip rules (the default list, which skips `.git`, the ref stain's (step 2.4); .gitignore); a link is never
+   * followed, and a folder that cannot be read lists nothing. Null past `max` files: a listing is whole or none.
+   */
+  function stainList(dir, max) {
+    const ignore = effectiveIgnore(dir);
+    const out = new Map();
+    const stack = [''];
+    while (stack.length) {
+      const rel = stack.pop();
+      let entries;
+      try {
+        entries = fs.readdirSync(rel ? path.join(dir, ...rel.split('/')) : dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const e of entries) {
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (isIgnored(r, ignore)) continue;
+        if (e.isDirectory()) stack.push(r);
+        else if (e.isFile()) {
+          if (out.size >= max) return null;
+          const abs = path.join(dir, ...r.split('/'));
+          try {
+            const st = fs.lstatSync(abs);
+            out.set(abs, `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`);
+          } catch {
+            /* gone between the two reads: not listed */
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  const stainMark = (id, abs, detail, callId) => {
+    const now = clock();
+    return { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: abs }, says: 'fingerprinted', detail, cause_hint: callId || null };
+  };
+  /** Step 2.3: a folder the stain does not list, named in one gap a session. */
+  function stainNamed(id, s, dir, why) {
+    s.csNamed = s.csNamed || new Set();
+    if (s.csNamed.has(dir)) return [];
+    s.csNamed.add(dir);
+    const lost = `changes on disk under ${dir}: a command of this session ran there, but ${why}. This session's hooks are still recorded; a change on disk there is not fingerprinted.`;
+    return [normalise(s, gapMark(id, { lost, root: dir }))];
+  }
+
+  /**
+   * Step 2.3 (Protocol, the command stain), at a command's hooks; the marks it returns are written after the command's
+   * own. PreToolUse: the command's folder, when no watch of this session covers it, is listed (stainList) and kept by
+   * call id; one too broad to list (step 1.1's refusals, or a folder that holds the home folder) or past the budget is
+   * named in one gap a session. Its end (PostToolUse, PostToolUseFailure): listed again, and each file made, changed or
+   * removed in between is a `fingerprinted` mark of Orunmila's own, as the stain finds it then, its cause the command's
+   * call id; past `stainMaxMarks`, the rest are named in one gap. A file at the top of a folder followed folder-only is
+   * the Sentinel's, not recorded twice. Not seen: a change that keeps a file's size, both times and id; a write the
+   * command makes outside its folder; one inside a folder skipped by design (owed, the plan's "also seen").
+   */
+  function commandStainAt(id, s, ev, callId, command, cwd) {
+    s.csPre = s.csPre || new Map();
+    const max = Number.isInteger(o.stainMaxFiles) ? o.stainMaxFiles : STAIN_FILES;
+    if (ev === 'PreToolUse') {
+      s.csPre.delete(callId);
+      const dir = realNative(commandFolder(s, command, cwd));
+      if (!dir || stainCovered(s, dir)) return [];
+      const refusal = refusalFor(dir, s.ci);
+      if (refusal || tooBroad(dir, { root: s.root, home: userHome(), caseInsensitive: s.ci })) {
+        return stainNamed(id, s, dir, `it is ${refusal ? refusal.words : 'a folder that holds the home folder'}, which Protocol does not list, because that would read every file under it at every command`);
+      }
+      const list = stainList(dir, max);
+      if (!list) return stainNamed(id, s, dir, `it holds more than ${max} files, more than Protocol lists for one command`);
+      s.csPre.set(callId, { dir, list });
+      while (s.csPre.size > STAIN_PENDING) s.csPre.delete(s.csPre.keys().next().value);
+      return [];
+    }
+    if (ev !== 'PostToolUse' && ev !== 'PostToolUseFailure') return [];
+    const pre = s.csPre.get(callId);
+    s.csPre.delete(callId);
+    if (!pre) return [];
+    const after = stainList(pre.dir, max);
+    if (!after) return stainNamed(id, s, pre.dir, `it held more than ${max} files when the command ended, more than Protocol lists for one command`);
+    const shallow = new Set([...(s.follows || new Map())].filter(([, a]) => a === 'followed').map(([d]) => folded(s, d)));
+    const changed = [...after].filter(([k, sig]) => pre.list.get(k) !== sig).map(([k]) => k);
+    for (const k of pre.list.keys()) if (!after.has(k)) changed.push(k);
+    const mine = changed.filter((k) => !shallow.has(folded(s, path.dirname(k)))).sort();
+    const most = Number.isInteger(o.stainMaxMarks) ? o.stainMaxMarks : STAIN_MARKS;
+    const out = mine.slice(0, most).map((abs) => {
+      const n = after.has(abs) ? snap(abs, o.installKey, s.limit) : { exists: false };
+      const detail = n.exists ? { exists: true, size: n.regular ? n.size : null, fingerprint: n.regular ? n.fingerprint : null } : { exists: false };
+      return normalise(s, stainMark(id, abs, detail, callId));
+    });
+    const rest = mine.length - out.length;
+    if (rest > 0) out.push(normalise(s, { ...gapMark(id, { lost: `${rest} more file${rest === 1 ? '' : 's'} changed under ${pre.dir} by this command: past the ${most} Protocol records for one command, ${rest === 1 ? 'it was' : 'they were'} not fingerprinted`, root: pre.dir }), cause_hint: callId || null }));
+    return out;
+  }
+
+  /** Step 2.2: a session that returns (after its release, or the intake's restart) follows again each kept worktree still live. */
+  function restoreWorktrees(id, s) {
+    for (const d of [...(s.wtKeep || [])]) {
+      if (s.follows && s.follows.has(d)) continue;
+      if (stillWorktree(s, d)) followWorktree(id, s, d);
+      else s.wtKeep.delete(d);
+    }
   }
   /** W2: the agent wrote `abs`: inside the project, a folder skipped by design is followed; outside it, only as chosen. */
   function followWrite(id, s, abs) {
@@ -713,7 +1011,7 @@ function createRouter(o) {
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
     const ci = isCaseInsensitive(root);
-    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
+    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -945,6 +1243,7 @@ function createRouter(o) {
     const tp = CC.fields.transcriptPath(p);
     if (typeof tp === 'string' && tp) s.transcriptPath = tp; // CF5: the transcript the closeout reads
     watchFor(s);
+    if (o.followWorktrees === true && sentinels && s.wtKeep && s.wtKeep.size) restoreWorktrees(id, s); // step 2.2: a return
     nameRefusal(id, s); // WB1
     nameJoinedBlind(id, s); // F5
     nameBaselineOver(id, s); // WB6
@@ -982,6 +1281,10 @@ function createRouter(o) {
     const callId = CC.fields.callId(p);
     const filePath = kind === 'write' || kind === 'read' ? CC.fields.filePath(input) : null;
     const abs = filePath ? path.resolve(s.root, String(filePath)) : null;
+    // Step 2.2 (the worktree stain): a worktree the command enters is followed before its marks; one it made, at its end.
+    if (o.followWorktrees === true && sentinels && s.watched && kind === 'command') worktreesAt(id, s, ev, callId, CC.fields.command(input), p.cwd);
+    // Step 2.3 (the command stain): an unwatched folder listed at the command's start; what changed, after its marks.
+    const stained = o.commandStain === true && kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd) : [];
     let file;
     const measured = () => (item ? item.snap : snap(abs, o.installKey, s.limit)); // SN1: a queued payload's file as it was when it arrived; WB4: within the session's limit
     if (abs && kind === 'write') {
@@ -1013,6 +1316,7 @@ function createRouter(o) {
     const results = [];
     for (const { mark, keep } of t.marks) results.push(engine.receive(normalise(s, mark), from, keep));
     for (const r of t.rejects) results.push(engine.receive({ session_id: id, adapter_reject: r.reason, payload: p }, from));
+    for (const m of stained) results.push(engine.receive(m, {})); // step 2.3
     if (file && file.diffLost) {
       const gap = {
         schema_version: 1,
@@ -1105,6 +1409,7 @@ function createRouter(o) {
     }
     const ticks = engine.poll();
     const now = BigInt(clock().mono);
+    for (const [id, s] of states) if (!s.sweeping && s.watched && s.follows && s.follows.size) worktreeBeat(id, s, now); // step 2.2
     for (const [id, s] of states) if (!s.sweeping) rowsBeat(id, s, now); // W1: each watch's heartbeat (SN2: never inside a sweep's marks)
     for (const [id, s] of states) {
       if (s.closeoutAt !== null && s.closeoutAt !== true && now >= s.closeoutAt) {
@@ -1166,6 +1471,8 @@ function createRouter(o) {
     // again while it held the session (in 1.2.0 for a folder it cannot watch; 1.2.1's budget widened it).
     const out = engine.resume(entries, { also: opts.also });
     for (const e of entries) watchFor(states.get(e.id)); // N1: after the engine holds them
+    // Step 2.2: each worktree the log shows followed and not removed, followed again if it is still one (rows: rowsStart).
+    if (o.followWorktrees === true && sentinels) for (const e of entries) restoreWorktrees(e.id, states.get(e.id));
     for (const e of entries) if (states.get(e.id).lv) live.pair(states.get(e.id).lv); // L2: after the gaps, as the engine resumes first
     for (const e of entries) rowsStart(e.id, states.get(e.id)); // W1: watched again from now, after the restart's gap
     writeHeld();

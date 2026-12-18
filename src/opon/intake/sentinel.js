@@ -52,6 +52,9 @@
  *                           SG1b), each stamped at its last raw event, as its timer would have; one that cannot be
  *                           recorded is named in a gap (SG1b); and a folder the watch was refused again since the last
  *                           sweep is named (N2, W122), as a release and a stop come here first; the watches stay open
+ *     .gone(root)           step 2.2: root was removed (a worktree git removed): what waits is recorded, then each file
+ *                           the watch held that is not there now is recorded as deleted (macOS reports nothing under a
+ *                           watched folder that is itself removed); past maxPending of them, one gap names the rest
  *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
  * Each content change it sees becomes one `sentinel` mark (created, modified or
@@ -305,9 +308,37 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     const have = watched.get(root);
     if (have) {
       have.users++;
+      // Step 2.2 (O, 18 Dec: "orunmila shouldnt miss anything"): a root held folder-only and now asked for whole (a
+      // worktree followed where a peer session follows its top folder only) is watched whole from now on, for all of them.
+      if (have.folderOnly && depth !== 'folder' && !have.blind) deepen(root, have, initial);
       return;
     }
     const folderOnly = depth === 'folder'; // W2: this folder's own files; nothing under it, and no summary
+    const ignore = folderOnly ? [] : ignoreFor(root);
+    const w = { users: 1, folderOnly, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() }, raw: 0, bytes: 0, blind: null, textFull: false };
+    watched.set(root, w);
+    begin(root, w, initial);
+  }
+
+  /**
+   * Step 2.2: a folder-only watch made whole. The whole watch starts before the folder-only one closes, so a change in
+   * between reaches one of them (the debounce makes two sightings one mark); a file already held keeps its state, and one
+   * the whole watch leaves out by design (.gitignore, a skipped folder) is held no more.
+   */
+  function deepen(root, w, initial) {
+    const old = w.walker;
+    w.folderOnly = false;
+    w.ignore = ignoreFor(root);
+    w.skipNames = topSkipped(w.ignore);
+    const listed = new Set(begin(root, w, initial));
+    old.close();
+    if (!w.blind) for (const k of [...w.store.keys()]) if (!listed.has(k)) drop(w, k);
+  }
+
+  /** The walker of w's depth started on root, and the files it lists held (a file already held keeps its state). */
+  function begin(root, w, initial) {
+    const folderOnly = w.folderOnly;
+    const ignore = w.ignore;
     const isDir = (rel) => {
       try {
         return fs.statSync(path.join(root, rel)).isDirectory();
@@ -315,9 +346,6 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
         return false;
       }
     };
-    const ignore = folderOnly ? [] : ignoreFor(root);
-    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() }, raw: 0, bytes: 0, blind: null, textFull: false };
-    watched.set(root, w);
     w.walker = createWalker({
       root,
       isIgnored: folderOnly ? (rel) => rel.includes(path.sep) || isDir(rel) : (rel) => isIgnored(rel, ignore),
@@ -351,10 +379,12 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     });
     const listed = w.walker.start();
     for (const f of w.blind ? [] : listed) {
-      const s = initial && initial.has(f) ? initial.get(f) : snap(f, limit);
+      if (w.store.has(f)) continue; // step 2.2, deepened: held already
+      const s = initial && initial.has(f) ? initial.get(f) : snap(f, w.limit);
       if (s) w.store.set(f, hold(root, w, s)); // WB3
     }
     if (!w.blind) for (const name of w.skipNames) skipWatch(root, w, name); // W3
+    return listed;
   }
 
   /** W3: a change under a skipped folder at the top of root, from root's own watch: counted, and its shallow watch begun. */
@@ -504,11 +534,30 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     for (const [root, w] of [...watched]) if (!only || only.includes(root)) flushRoot(root, w);
   }
 
+  /**
+   * Step 2.2: root itself was removed (a worktree git removed). macOS reports no change under a watched folder that is
+   * itself removed (measured 18 Dec: a file or a folder removed inside the root is reported, the root removed is not), so
+   * what waits is recorded first (SG1), then each file the watch held that is not on disk now is recorded as deleted, as
+   * the Sentinel finds it, stamped now; past maxPending of them, the rest are named in one gap (T32's rule). Where the
+   * deletions were reported (Linux, Windows), the watch holds them no more, and nothing is recorded twice. How many marks.
+   */
+  function gone(root) {
+    const w = watched.get(root);
+    if (!w || w.blind) return 0;
+    flushRoot(root, w);
+    const at = clock();
+    const missing = [...w.store.keys()].filter((k) => !fs.existsSync(k)).sort();
+    const take = missing.slice(0, maxPending);
+    for (const k of take) change(root, w, k, at);
+    if (missing.length > take.length) gap(root, `the deletion of ${missing.length - take.length} more files under ${root}: the folder was removed, and more than ${maxPending} files the Sentinel held there were gone at once, so it recorded the first ${maxPending} and not the rest`, at);
+    return take.length;
+  }
+
   function stop() {
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, flush, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
+  return { watch, unwatch, roots, flush, gone, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

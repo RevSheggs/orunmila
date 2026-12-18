@@ -180,12 +180,14 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
       const claimEvent = events.find((e) => e.type === TYPES.TURN_CLAIM);
       const sentinelEvents = sentinelWritesForTurn(events);
 
+      const turnEvents = events.concat(sentinelEvents);
       const newReport = reconcileTurn({
         promptText: promptEvent ? promptEvent.text : '',
         claimText: claimEvent ? claimEvent.text : '',
-        turnEvents: events.concat(sentinelEvents),
+        turnEvents,
         sessionTargets: priorSessionTargets(sessionId, turnId),
         evidenceDetached,
+        gradedRoots: require('./index').gradedRootsFor(sessionId, turnEvents), // step 2.2 (OWE1): as the live path grades
       });
 
       const merged = {

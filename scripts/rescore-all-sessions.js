@@ -68,11 +68,13 @@ function rescoreTurn(sessionId, turnId) {
   const promptEvent = events.find((e) => e.type === TYPES.USER_PROMPT);
   const claimEvent = events.find((e) => e.type === TYPES.TURN_CLAIM);
   const sentinelEvents = sentinelWritesForTurn(events);
+  const turnEvents = events.concat(sentinelEvents);
   return reconcileTurn({
     promptText: promptEvent ? promptEvent.text : '',
     claimText: claimEvent ? claimEvent.text : '',
-    turnEvents: events.concat(sentinelEvents),
+    turnEvents,
     sessionTargets: priorSessionTargets(sessionId, turnId),
+    gradedRoots: require('../src/reconcile/index').gradedRootsFor(sessionId, turnEvents), // step 2.2 (OWE1): as the live path
   });
 }
 

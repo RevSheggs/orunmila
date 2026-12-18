@@ -222,6 +222,25 @@ function setChoice(home, key, on) {
 }
 const setFollowOutside = (home, on) => setChoice(home, 'follow_outside', on);
 const setWatchMemory = (home, on) => setChoice(home, 'watch_memory', on);
+/** Step 2.2: `orunmila install --with-follow-worktrees | --without-follow-worktrees`. */
+const setFollowWorktrees = (home, on) => setChoice(home, 'follow_worktrees', on);
+/** Step 2.2: the intake's start line for following worktrees: its state, and where that came from (`file`: switchesFile). */
+function followWorktreesWords(sw, file) {
+  const from = sw.from === 'environment' ? `ORUNMILA_FOLLOW_WORKTREES=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-follow-worktrees turns it off';
+  return `a git worktree a command of a session makes or enters is ${sw.on ? 'followed, watched whole from then on' : 'not followed'} (${from})`;
+}
+/**
+ * Protocol 1.3.0, step 2.3 (O, 9 Dec: every witness on by default): a command run in a folder no watch covers is
+ * fingerprinted before and after, unless the user turns it off: `command_stain` in this file, or ORUNMILA_COMMAND_STAIN,
+ * 1 or 0, which wins where set. `orunmila install --with-command-stain | --without-command-stain` writes the file.
+ */
+const commandStainOn = (env, home) => choice(env, home, 'ORUNMILA_COMMAND_STAIN', 'command_stain', true);
+const setCommandStain = (home, on) => setChoice(home, 'command_stain', on);
+/** Step 2.3: the intake's start line for the command stain: its state, and where that came from (`file`: switchesFile). */
+function commandStainWords(sw, file) {
+  const from = sw.from === 'environment' ? `ORUNMILA_COMMAND_STAIN=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-command-stain turns it off';
+  return `a command a session runs in a folder no watch covers is ${sw.on ? 'fingerprinted before and after, each file it changed recorded' : 'not fingerprinted'} (${from})`;
+}
 
 function setRegistry(home, url) {
   const { obj, problem } = readObject(home);
@@ -240,4 +259,4 @@ function registryFor(env, home, { auto = false } = {}) {
   return { url: DEFAULT_REGISTRY, from: 'default' };
 }
 
-module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, setFollowOutside, setWatchMemory, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };
+module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, setFollowOutside, setWatchMemory, setFollowWorktrees, followWorktreesWords, commandStainOn, setCommandStain, commandStainWords, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };

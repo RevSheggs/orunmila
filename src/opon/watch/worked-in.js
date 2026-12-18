@@ -266,4 +266,5 @@ const workedUnwatched = (list) => (list || []).filter((e) => e.watched === false
 /** On by default (O, 9 Dec: every witness on by default); ORUNMILA_WORKED_IN=0 turns it off. */
 const workedInOn = (env = process.env) => env.ORUNMILA_WORKED_IN !== '0';
 
-module.exports = { workedIn, workedUnwatched, workedInOn, leadingTarget, words, realDeep };
+// resolveFolder: step 2.2's router names the folder a command runs in as this walk does (src/opon/intake/router.js).
+module.exports = { workedIn, workedUnwatched, workedInOn, leadingTarget, resolveFolder, words, realDeep };

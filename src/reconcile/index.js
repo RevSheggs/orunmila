@@ -5,8 +5,52 @@
 const fs = require('fs');
 const path = require('path');
 const { readTurn, readBetween, readSession, dataDir, TYPES } = require('../store/eventlog');
-const { reconcileTurn, hasCaptureEvidence, claimsNotRead } = require('./matcher');
+const { reconcileTurn, hasCaptureEvidence, claimsNotRead, underTmp } = require('./matcher');
 const { extractSubtasks } = require('./task-extractor');
+const { sessionFolderName } = require('../opon/intake/paths');
+
+/**
+ * Step 2.2 (OWE1; D-2.2d; PLAN.md 407: "the rule that files under /tmp are not graded must change for followed
+ * worktrees"): the folders the intake's record of this session shows followed as a git worktree by `untilTs` (the turn's
+ * last event), for the matcher's graded roots: a write under /tmp inside one is graded as any other, not scratch. Read
+ * only when one of `events` lies under /tmp (the one case the roots change), from the intake's session log in this home
+ * (<home>/sessions/<id>/raw.jsonl and its parts), each line parsed and only its watch rows kept; none when the intake did
+ * not record the session (nothing was followed there), so a hooks-only install grades as before. The rows' chain is not
+ * checked here (verify does that): a root only ever makes the check stricter.
+ */
+function gradedRootsFor(sessionId, events) {
+  if (!(events || []).some((e) => e && underTmp(e.path))) return [];
+  const stamps = events.map((e) => e && e.ts).filter((t) => typeof t === 'string').sort();
+  const until = stamps.length ? stamps[stamps.length - 1] : null;
+  let dir;
+  try {
+    dir = path.join(dataDir(), 'sessions', sessionFolderName(sessionId));
+  } catch {
+    return []; // an id unsafe as a folder name has no intake record
+  }
+  const roots = new Set();
+  for (let part = 1; ; part++) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(dir, part === 1 ? 'raw.jsonl' : `raw.${part}.jsonl`), 'utf8');
+    } catch {
+      break; // no intake record, or no further part
+    }
+    for (const line of text.split('\n')) {
+      let r;
+      try {
+        r = JSON.parse(line);
+      } catch {
+        continue; // a cut line, or the end
+      }
+      const d = r && r.detail;
+      if (!r || r.source !== 'process' || r.says !== 'started' || !r.target || r.target.kind !== 'process' || r.target.name !== 'sentinel' || !d || d.watched_as !== 'worktree' || typeof d.root !== 'string') continue;
+      if (until && typeof r.observed_at === 'string' && r.observed_at > until) continue;
+      roots.add(d.root.split(path.sep).join('/'));
+    }
+  }
+  return [...roots].sort();
+}
 
 /**
  * Time-window correlation for the Filesystem Sentinel (PRD 6.4 / SENTINEL §5).
@@ -84,6 +128,7 @@ function reconcileAndPersist(sessionId, turnId) {
     turnEvents,
     sessionTargets,
     evidenceDetached,
+    gradedRoots: gradedRootsFor(sessionId, turnEvents), // step 2.2 (OWE1): worktrees the intake followed
   });
 
   const notRead = claimsNotRead(claimEvent); // 1.4d (#38)
@@ -133,4 +178,4 @@ function listSessionReports(sessionId, { onUnreadable } = {}) {
   return out;
 }
 
-module.exports = { byTurnNumber, reconcileAndPersist, loadReport, listSessionReports, reportPath };
+module.exports = { byTurnNumber, reconcileAndPersist, loadReport, listSessionReports, reportPath, gradedRootsFor };

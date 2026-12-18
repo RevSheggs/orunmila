@@ -323,8 +323,13 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
   const notChecked = events && !workedList ? (!workedInOn() ? 'switched_off' : !events.length ? 'no_events' : 'no_folder') : null;
   const unwatchedSet = new Set(workedList ? workedUnwatched(workedList) : []);
   const workedOut = workedList ? workedList.filter((e) => unwatchedSet.has(e.folder)) : [];
+  // Step 2.2 (WT20): what follows the agent into such a folder, by route. The record does not say whether following
+  // worktrees was on, so the words say what is followed and how to turn it on again, true either way.
+  const worktreeWords = watchRoute
+    ? ' Git worktrees the agent makes or enters are followed only for sessions the intake records (orunmila install --intake).'
+    : ' Orunmila follows a git worktree the agent makes or enters from then on, unless following worktrees was turned off (orunmila install --with-follow-worktrees turns it on again).';
   const workedSentence = workedOut.length
-    ? `Worked here, unwatched: the agent ran commands or wrote files in ${workedOut.length} ${workedOut.length === 1 ? 'folder' : 'folders'} no watch covered at the time: ${list(workedOut.map((e) => `${e.folder}${e.inferred ? " (from a command's words, inferred)" : ''}`))}. A change the Sentinel did not see there cannot be told from no change.`
+    ? `Worked here, unwatched: the agent ran commands or wrote files in ${workedOut.length} ${workedOut.length === 1 ? 'folder' : 'folders'} no watch covered at the time: ${list(workedOut.map((e) => `${e.folder}${e.inferred ? " (from a command's words, inferred)" : ''}`))}. A change the Sentinel did not see there cannot be told from no change.${worktreeWords}`
     : null;
   return {
     route: watchRoute ? 'watch' : 'intake',

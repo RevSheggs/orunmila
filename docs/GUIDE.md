@@ -1323,8 +1323,13 @@ tool's write into it: a change there before that is not seen live. A command's
 folder no watch covers is listed when the command starts and again when it ends,
 so a file made and removed in between is not seen; a folder too broad to list, or
 holding more than 20,000 files and folders, is named in a gap and not listed.
-Git's reflogs hold only the moves git logs: by default git keeps none for tags,
-and none at all where `core.logAllRefUpdates` is off, so such a move is not seen.
+Git's reflogs hold only the moves git logs: by default none for tags, none for a
+ref made where `core.logAllRefUpdates` is off, and none for a ref file or HEAD
+written straight. Such a move is found by listing the refs themselves at each
+read (a `git` mark with `unlogged`, no words), so a ref moved and moved back
+between two reads is not seen. Past 20,000 refs, or a `packed-refs` file over
+8 MiB, a gap says the refs are not compared. A repository that keeps its refs in
+reftable form is named in a gap: neither its reflogs nor its refs are read.
 At most 1,000 reflogs are read for a session, and a gap says when there are more.
 A move is stamped when it is read (at a command's end, at a watch beat, or as the
 intake starts again after a stop), not when git made it.

@@ -149,7 +149,9 @@ behind; `orunmila retention` now names such a copy, and removes it with
 `~/.orunmila/intake/spool/` naming its session, event, tool and call, never its
 content. For each session the intake holds, where git's reflogs were read to is kept
 in `~/.orunmila/intake/reflogs.json` (since 1.3.0): each reflog's path, how far it
-was read and a hash of the last bytes read, never its text. With the intake, each session's header also names the
+was read and a hash of the last bytes read, never its text; and each ref's path and
+the commit it names, so a ref git keeps no reflog for (a tag) that moved while the
+intake was stopped is recorded when it starts again. With the intake, each session's header also names the
 files outside the project that its tripwire checks (shell start-up files, ssh
 and git config, `authorized_keys`, `~/.npmrc`, start-up folders, and the user hook settings of every agent Orunmila
 has hooks for) with a fingerprint keyed by your

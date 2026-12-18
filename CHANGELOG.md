@@ -46,10 +46,14 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
     beat, with no git program started. Each move of a ref during the session (a commit, a reset, a checkout, a push)
     is a `git` mark naming the ref, with `reflog`: the commit before and after, and git's own words, redacted and cut
     to 200 characters. Git's name and email are never kept. A commit then a reset leaves HEAD where it was; the
-    reflog shows both moves. A branch deleted, or a reflog rewritten, is named in a gap. A move git made while the
-    intake was stopped is recorded when it starts again, after the restart's gap: where each reflog was read to is
-    kept in `~/.orunmila/intake/reflogs.json`, owner-only, never its text. Where that cannot be read, or was not kept
-    (a session held from before 1.3.0), one gap says so.
+    reflog shows both moves. A ref that moves with no reflog line (a tag, which git keeps no reflog for by default; a
+    ref made with `core.logAllRefUpdates` off; a ref file, or HEAD, written straight) is found by listing the refs at
+    each read: a `git` mark too, with `unlogged`, git's zero id for a ref made or removed, and no words. A branch
+    deleted, or a reflog rewritten, is named in a gap, and so is a repository that keeps its refs in reftable form,
+    which is not read. A move git made while the intake was stopped is recorded when it starts again, after the
+    restart's gap: where each reflog was read to, and each ref's commit, are kept in `~/.orunmila/intake/reflogs.json`,
+    owner-only, never a reflog's words. Where that cannot be read, or was not kept (a session held from before 1.3.0),
+    one gap says so.
 - **A watched folder removed whole has each file it held recorded as deleted.** macOS reports nothing under a watched
   folder that is itself removed. The intake's Sentinel checks each folder it watches at each command's end and each
   watch beat, and `orunmila watch` checks its folder each second; one gap (in `orunmila watch`, one line) says the
@@ -71,7 +75,8 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   the launch agent copies each. Each takes effect at the intake's next start, whose printout names each one's state.
 - A script that reads session records meets the watch rows' `watched_as` values `worktree` and `command`; Orunmila's own
   `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
-  made and `link` for a link; and `detail.reflog` on `git` marks. docs/SCHEMA.md gives each.
+  made and `link` for a link; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
+  spec/FIELDS.md gives each.
 - Nothing else. A 1.2.2 record reads under 1.3.0; the values and the field above are 1.3.0's only additions to a record.
 
 ### Added

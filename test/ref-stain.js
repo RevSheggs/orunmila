@@ -534,7 +534,9 @@ it("RS22 (a restart): a move git made while the intake was stopped is recorded a
     command(t, 'ses_rs22', 'git commit', commit(t, 'before-stop'));
     t.router.stop('test');
     const text = fs.readFileSync(kept(t), 'utf8');
-    assert.ok(!text.includes('before-stop') && !text.includes(t.git('rev-parse', 'HEAD')), `no reflog text kept: ${text}`);
+    // Each ref's object id is kept since owed item 2 (where the refs stood, for a move with no reflog line); the session's
+    // own log holds such ids already. Git's words, name and email for a move are never kept.
+    assert.ok(!text.includes('before-stop') && !text.includes('t@example.invalid'), `no reflog text kept: ${text}`);
     if (process.platform !== 'win32') same(fs.statSync(kept(t)).mode & 0o777, 0o600, 'owner-only');
     commit(t, 'while-stopped')();
     const n0 = t.marks('ses_rs22').length;
@@ -617,6 +619,251 @@ it("RS22d (where the reflogs were read to cannot be kept): the old place is remo
     same(t.moves('ses_rs22d').map((m) => m.detail.reflog.message), ['commit: one', 'commit: two']);
   } finally {
     t.done();
+  }
+});
+
+
+// RS24-RS24k (18 Dec, step 2.4's owed item 2, O: "orunmila shouldnt miss anything"): a ref that moves with no reflog
+// line. Git keeps no reflog for a tag by default (RS17 needed `always`), makes none for a ref where
+// core.logAllRefUpdates is off, and a ref file (or HEAD) written straight leaves none. The refs themselves are listed at
+// each read; each move no reflog line gave is a git mark, `unlogged`, with no words. Seen red first.
+const ZERO = '0'.repeat(40);
+const allGaps = (t, sid) => t.marks(sid).filter((m) => m.says === 'gap' && typeof m.detail.lost === 'string');
+const movesOf = (t, sid, tail) => t.moves(sid).filter((m) => t.ref(m).replace(/\\/g, '/').endsWith(tail)).map((m) => [m.detail.reflog.from, m.detail.reflog.to, m.detail.reflog.message, m.detail.reflog.unlogged === true]);
+const unlogged = (t, sid) => t.moves(sid).filter((m) => m.detail.reflog.unlogged === true);
+const writeRef = (t, rel, text) => () => fs.writeFileSync(path.join(t.root, '.git', ...rel.split('/')), text);
+
+it("RS24 (a tag, which git keeps no reflog for): made, moved and deleted, each is an unlogged git mark, from and to its commits, git's zero id for made and deleted, no words", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs24');
+    const one = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs24', 'git tag v1', () => t.git('tag', 'v1'));
+    command(t, 'ses_rs24', 'git commit', commit(t, 'two'));
+    const two = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs24', 'git tag -f v1', () => t.git('tag', '-f', 'v1'));
+    command(t, 'ses_rs24', 'git tag -d v1', () => t.git('tag', '-d', 'v1'));
+    same(movesOf(t, 'ses_rs24', '.git/refs/tags/v1'), [[ZERO, one, '', true], [one, two, '', true], [two, ZERO, '', true]]);
+    same(unlogged(t, 'ses_rs24').length, 3, 'the commit, which git logged, is not one of them');
+  } finally {
+    t.done();
+  }
+});
+
+it('RS24b (a branch made with its reflog off, a ref file written straight, a lock file): each move is an unlogged git mark; a lock file is no ref', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs24b');
+    const one = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs24b', 'git branch quiet', () => t.git('-c', 'core.logAllRefUpdates=false', 'branch', 'quiet'));
+    command(t, 'ses_rs24b', 'git commit', commit(t, 'two'));
+    const two = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs24b', 'echo > .git/refs/heads/main', writeRef(t, 'refs/heads/main', `${one}\n`));
+    command(t, 'ses_rs24b', 'a lock', writeRef(t, 'refs/heads/held.lock', `${two}\n`));
+    same(movesOf(t, 'ses_rs24b', '.git/refs/heads/quiet'), [[ZERO, one, '', true]]);
+    same(movesOf(t, 'ses_rs24b', '.git/refs/heads/main'), [[two, one, '', true]], "the commit is HEAD's line; the write is the list's");
+    same(movesOf(t, 'ses_rs24b', 'held.lock'), [], 'a lock file');
+    command(t, 'ses_rs24b', 'a symbolic ref', writeRef(t, 'refs/heads/sym', 'ref: refs/heads/main\n'));
+    same(movesOf(t, 'ses_rs24b', '.git/refs/heads/sym'), [], 'a symbolic ref is not compared');
+    const errs = path.join(t.home, 'intake', 'errors.jsonl');
+    same(fs.existsSync(errs) ? fs.readFileSync(errs, 'utf8').trim() : '', '', 'nothing refused on the way to the record');
+    same(movesOf(t, 'ses_rs24b', '.git/HEAD').map((m) => m[3]), [false], 'HEAD on its branch: its moves are the branch\'s');
+  } finally {
+    t.done();
+  }
+});
+
+it('RS24c (packed refs): git pack-refs moves nothing; a tag removed from packed-refs is an unlogged git mark', () => {
+  const t = setup();
+  try {
+    t.git('tag', 'p1');
+    const one = t.git('rev-parse', 'HEAD');
+    prompt(t, 'ses_rs24c');
+    command(t, 'ses_rs24c', 'git pack-refs --all', () => t.git('pack-refs', '--all'));
+    same(t.moves('ses_rs24c'), [], 'packing moves no ref');
+    command(t, 'ses_rs24c', 'git tag -d p1', () => t.git('tag', '-d', 'p1'));
+    same(movesOf(t, 'ses_rs24c', '.git/refs/tags/p1'), [[one, ZERO, '', true]]);
+    const packed = path.join(t.root, '.git', 'packed-refs');
+    command(t, 'ses_rs24c', 'a line no ref can have', () => fs.appendFileSync(packed, `${one} refs/../../evil\n`));
+    same(t.moves('ses_rs24c').filter((m) => /evil$/.test(t.ref(m))), [], 'a name that leaves refs/ is not listed');
+  } finally {
+    t.done();
+  }
+});
+
+it('RS24d (the bound): past the most refs listed, one gap says so and the refs are not compared', () => {
+  const t = setup({ refListMax: 2 });
+  try {
+    t.git('tag', 'b1');
+    prompt(t, 'ses_rs24d');
+    command(t, 'ses_rs24d', 'git tag b2', () => t.git('tag', 'b2'));
+    command(t, 'ses_rs24d', 'git tag b3', () => t.git('tag', 'b3'));
+    same(allGaps(t, 'ses_rs24d').filter((m) => /^git's refs, for a move git keeps no reflog for .*: more than 2 refs, so they are not compared/.test(m.detail.lost)).length, 1, JSON.stringify(allGaps(t, 'ses_rs24d')));
+    same(unlogged(t, 'ses_rs24d'), [], 'not compared');
+  } finally {
+    t.done();
+  }
+});
+
+it('RS24e (a restart): a tag made while the intake was stopped is recorded exactly at the restart, after its gap; a logged move then is recorded once, from its log', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs24e');
+    command(t, 'ses_rs24e', 'ls', null);
+    t.router.stop('test');
+    const one = t.git('rev-parse', 'HEAD');
+    t.git('tag', 'while');
+    commit(t, 'logged')();
+    const two = t.git('rev-parse', 'HEAD');
+    const n0 = t.marks('ses_rs24e').length;
+    restart(t);
+    const after = t.marks('ses_rs24e').slice(n0);
+    const gapAt = after.findIndex((m) => m.says === 'gap' && /while it was not running/.test(m.detail.lost));
+    const tagAt = after.findIndex((m) => m.source === 'git' && m.detail && m.detail.reflog && /tags[/\\]while$/.test(t.ref(m)));
+    assert.ok(gapAt >= 0 && tagAt > gapAt, `the tag after the restart's gap: ${JSON.stringify(after.map((m) => m.says))}`);
+    same(movesOf(t, 'ses_rs24e', '.git/refs/tags/while'), [[ZERO, one, '', true]]);
+    same(movesOf(t, 'ses_rs24e', '.git/HEAD'), [[one, two, 'commit: logged', false]], 'the commit once, from its log');
+    same(unlogged(t, 'ses_rs24e').length, 1, 'the commit is not a second, unlogged move of main');
+    same(allGaps(t, 'ses_rs24e').filter((m) => /was not kept/.test(m.detail.lost)), [], 'where the refs stood was kept');
+  } finally {
+    t.done();
+  }
+});
+
+it("RS24f (git's order: the line, then the ref): a move whose reflog line came a read before its ref is one move, from its log, never also an unlogged one", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs24f');
+    const one = t.git('rev-parse', 'HEAD');
+    const mainLog = path.join(t.root, '.git', 'logs', 'refs', 'heads', 'main');
+    command(t, 'ses_rs24f', 'the line first', () => fs.appendFileSync(mainLog, line(one, sha('e'), 'commit: early')));
+    command(t, 'ses_rs24f', 'ls', null);
+    command(t, 'ses_rs24f', 'then the ref', writeRef(t, 'refs/heads/main', `${sha('e')}\n`));
+    same(movesOf(t, 'ses_rs24f', '.git/refs/heads/main'), [[one, sha('e'), 'commit: early', false]]);
+  } finally {
+    t.done();
+  }
+});
+
+it('RS24g (written back): a ref git logged a move to, then written straight elsewhere and straight back, is two unlogged moves', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs24g');
+    command(t, 'ses_rs24g', 'git commit', commit(t, 'two'));
+    const two = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs24g', 'away', writeRef(t, 'refs/heads/main', `${sha('3')}\n`));
+    command(t, 'ses_rs24g', 'back', writeRef(t, 'refs/heads/main', `${two}\n`));
+    // A line whose ref is then written elsewhere is used up by that move: the ref written to the line's commit later is a
+    // move of its own.
+    command(t, 'ses_rs24g', 'a line only', () => fs.appendFileSync(path.join(t.root, '.git', 'logs', 'refs', 'heads', 'main'), line(two, sha('7'), 'commit: never')));
+    command(t, 'ses_rs24g', 'elsewhere', writeRef(t, 'refs/heads/main', `${sha('8')}\n`));
+    command(t, 'ses_rs24g', 'to the line', writeRef(t, 'refs/heads/main', `${sha('7')}\n`));
+    same(movesOf(t, 'ses_rs24g', '.git/refs/heads/main'), [[two, sha('3'), '', true], [sha('3'), two, '', true], [two, sha('7'), 'commit: never', false], [two, sha('8'), '', true], [sha('8'), sha('7'), '', true]]);
+  } finally {
+    t.done();
+  }
+});
+
+it('RS24h (HEAD): a detached HEAD written straight, and HEAD put back on a branch straight, are unlogged moves; a checkout and a commit git logged are not', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs24h');
+    const one = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs24h', 'git checkout --detach', () => t.git('checkout', '-q', '--detach'));
+    command(t, 'ses_rs24h', 'git commit', commit(t, 'two'));
+    const two = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs24h', 'echo > .git/HEAD', writeRef(t, 'HEAD', `${one}\n`));
+    command(t, 'ses_rs24h', 'echo ref > .git/HEAD', writeRef(t, 'HEAD', 'ref: refs/heads/main\n'));
+    const head = movesOf(t, 'ses_rs24h', '.git/HEAD');
+    same(head.filter((m) => !m[3]).map((m) => [m[0], m[1]]), [[one, one], [one, two]], 'the checkout and the commit, from the log');
+    same(head.filter((m) => m[3]), [[two, one, '', true], [one, one, '', true]]);
+  } finally {
+    t.done();
+  }
+});
+
+it("RS24i (HEAD's log only): a branch made with its reflog off is its own unlogged move; a commit on it, which only HEAD's log gives, is not also one", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs24i');
+    const one = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_rs24i', 'git checkout -b quiet2', () => t.git('-c', 'core.logAllRefUpdates=false', 'checkout', '-q', '-b', 'quiet2'));
+    command(t, 'ses_rs24i', 'git commit', () => {
+      fs.appendFileSync(path.join(t.root, 'a.js'), 'q\n');
+      t.git('-c', 'core.logAllRefUpdates=false', 'commit', '-q', '--no-verify', '-am', 'q');
+    });
+    assert.ok(!fs.existsSync(path.join(t.root, '.git', 'logs', 'refs', 'heads', 'quiet2')), 'quiet2 has no reflog of its own');
+    same(movesOf(t, 'ses_rs24i', '.git/refs/heads/quiet2'), [[ZERO, one, '', true]]);
+    same(movesOf(t, 'ses_rs24i', '.git/HEAD').filter((m) => m[2] === 'commit: q').length, 1, "the commit, from HEAD's log");
+    same(unlogged(t, 'ses_rs24i').length, 1);
+  } finally {
+    t.done();
+  }
+});
+
+it('RS24j (reftable): a repository whose refs are kept in reftable form is named in one gap, never left silent', () => {
+  const t = setup();
+  try {
+    fs.mkdirSync(path.join(t.root, '.git', 'reftable'));
+    prompt(t, 'ses_rs24j');
+    command(t, 'ses_rs24j', 'ls', null);
+    same(allGaps(t, 'ses_rs24j').filter((m) => /^git's refs here are kept in reftable form, which Orunmila does not read/.test(m.detail.lost)).length, 1, JSON.stringify(allGaps(t, 'ses_rs24j')));
+  } finally {
+    t.done();
+  }
+});
+
+it("RS24k (a linked worktree's own refs): one made there is an unlogged move; the worktree removed is not read as its refs removed", () => {
+  const t = setup({ followWorktrees: true });
+  try {
+    const wt = path.join(t.base, 'wt');
+    t.git('worktree', 'add', '-q', '-b', 'side', wt);
+    prompt(t, 'ses_rs24k');
+    const inWt = (text, run) => {
+      const b = { session_id: 'ses_rs24k', transcript_path: path.join(t.base, 'none.jsonl'), cwd: wt, tool_name: 'Bash', tool_input: { command: text }, tool_use_id: `r_${++calls}` };
+      t.router.payload({ ...b, hook_event_name: 'PreToolUse' }, { channel: 'command' });
+      if (run) run();
+      t.router.payload({ ...b, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } }, { channel: 'command' });
+    };
+    inWt('ls', null);
+    const id = gitIn(wt)('rev-parse', 'HEAD');
+    inWt('git update-ref refs/bisect/bad HEAD', () => gitIn(wt)('update-ref', 'refs/bisect/bad', 'HEAD'));
+    command(t, 'ses_rs24k', 'git worktree remove', () => t.git('worktree', 'remove', '--force', wt));
+    command(t, 'ses_rs24k', 'ls', null);
+    same(movesOf(t, 'ses_rs24k', 'refs/bisect/bad'), [[ZERO, id, '', true]], JSON.stringify(t.moves('ses_rs24k').map((m) => t.ref(m))));
+  } finally {
+    t.done();
+  }
+});
+
+
+it("RS24l (a restart, where the refs stood not kept or not in its shape): one gap says so, a tag made while stopped is not recorded, and the refs are compared again from the restart on", () => {
+  const spoils = [
+    (e) => {
+      delete e.refs;
+    },
+    (e) => {
+      const b = Object.keys(e.refs.bases)[0];
+      e.refs.bases[b][Object.keys(e.refs.bases[b])[0]] = 'zz';
+    },
+  ];
+  for (const spoil of spoils) {
+    const t = setup();
+    try {
+      prompt(t, 'ses_rs24l');
+      t.router.stop('test');
+      const v = JSON.parse(fs.readFileSync(kept(t), 'utf8'));
+      spoil(v.ses_rs24l);
+      fs.writeFileSync(kept(t), JSON.stringify(v));
+      t.git('tag', 'unseen');
+      restart(t);
+      same(allGaps(t, 'ses_rs24l').filter((m) => /^git's refs that keep no reflog .*: where they stood before the intake stopped was not kept/.test(m.detail.lost)).length, 1, JSON.stringify(allGaps(t, 'ses_rs24l')));
+      same(unlogged(t, 'ses_rs24l'), [], 'not recorded: the gap says so');
+      command(t, 'ses_rs24l', 'git tag later', () => t.git('tag', 'later'));
+      same(movesOf(t, 'ses_rs24l', '.git/refs/tags/later').length, 1, 'compared again from the restart on');
+    } finally {
+      t.done();
+    }
   }
 });
 

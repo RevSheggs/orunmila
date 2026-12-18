@@ -234,6 +234,11 @@ const REF_MESSAGE = 200;
 // it rewritten where it was read to (finding 3).
 const REFLOG_LINE = /^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*? (\d+) [+-]\d{4}(?:\t(.*))?$/;
 const REF_TAIL = 64;
+// Step 2.4 (owed item 2): the refs themselves, for a move git keeps no reflog line for. At most REF_LIST refs a read;
+// packed-refs read up to PACKED_MAX bytes.
+const REF_LIST = 20000;
+const PACKED_MAX = 8 * 1024 * 1024;
+const OBJECT_ID = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 function defaultHookSettings(root) {
@@ -936,6 +941,211 @@ function createRouter(o) {
   }
   const refRead = () => (Number.isInteger(o.refReadBytes) && o.refReadBytes > 0 ? o.refReadBytes : REF_READ);
   const refMax = () => (Number.isInteger(o.refMaxLogs) && o.refMaxLogs > 0 ? o.refMaxLogs : REF_LOGS);
+  const refListMax = () => (Number.isInteger(o.refListMax) && o.refListMax > 0 ? o.refListMax : REF_LIST);
+  const byKey = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  /** Step 2.4: the checkouts whose git folders the ref stain reads: the project's, and each worktree it follows. */
+  function refTops(s) {
+    const tops = [];
+    const c = commonDirOf(s.root, { home: userHome() });
+    if (c) tops.push(c.top);
+    for (const [d, a] of s.follows || new Map()) if (a === 'worktree') tops.push(d);
+    return tops;
+  }
+  /**
+   * Step 2.4 (owed item 2, 18 Dec, O: "orunmila shouldnt miss anything"): the refs themselves, read from git's files with
+   * no git program, for a move that leaves no reflog line: a tag (git keeps no reflog for tags by default), a ref made
+   * where core.logAllRefUpdates is off, a ref file or HEAD written straight. Of each common folder its `packed-refs` (up
+   * to PACKED_MAX bytes; parsed again only when its size, time or file id changed) and each loose ref under `refs/` over
+   * it; of a linked worktree its own `refs/` (bisect, worktree); of each checkout its HEAD (the branch it names, or its
+   * commit when detached). A loose ref is a regular file's first line, read bounded, no link followed, a `.lock` file
+   * skipped; object ids only (a symbolic ref is not compared). `of`: the folder each ref was listed under, and `bases`
+   * the folders listed, so a folder no longer read (a worktree no longer followed, or removed) is never taken for its refs
+   * removed. `over` names a bound met (the list is then not compared). `reftable`: a repository whose refs git keeps in
+   * reftable form, which neither this nor the reflogs' reader reads.
+   */
+  function refList(s) {
+    const refs = new Map();
+    const of = new Map();
+    const heads = new Map();
+    const bases = new Set();
+    let over = null;
+    let reftable = false;
+    const max = refListMax();
+    s.rsPacked = s.rsPacked || new Map();
+    const walk = (dir, base) => {
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (refs.size > max) return;
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p, base);
+        else if (e.isFile() && !e.name.endsWith('.lock')) {
+          const r = readRange(p, 0, 160);
+          const line = r ? r.buf.toString('utf8').trim() : '';
+          if (OBJECT_ID.test(line)) {
+            refs.set(p, line);
+            of.set(p, base);
+          } else {
+            refs.delete(p); // a symbolic ref, or one being written: not compared
+            of.delete(p);
+          }
+        }
+      }
+    };
+    for (const top of refTops(s)) {
+      const g = gitDirs(top);
+      if (!g) continue;
+      const ht = readRegular(path.join(g.gitdir, 'HEAD'), 4096);
+      const hs = ht ? ht.toString('utf8').trim() : '';
+      const hm = /^ref: (refs\/\S.*)$/.exec(hs);
+      if (hm) heads.set(path.join(g.gitdir, 'HEAD'), { target: path.join(g.common, ...hm[1].split('/')) });
+      else if (OBJECT_ID.test(hs)) heads.set(path.join(g.gitdir, 'HEAD'), { id: hs });
+      if (g.gitdir !== g.common && !bases.has(g.gitdir)) {
+        bases.add(g.gitdir);
+        walk(path.join(g.gitdir, 'refs'), g.gitdir);
+      }
+      if (bases.has(g.common)) continue;
+      bases.add(g.common);
+      try {
+        if (fs.lstatSync(path.join(g.common, 'reftable')).isDirectory()) reftable = true;
+      } catch {
+        /* the files form */
+      }
+      const packedFile = path.join(g.common, 'packed-refs');
+      let st = null;
+      try {
+        st = fs.lstatSync(packedFile);
+      } catch {
+        /* none packed */
+      }
+      if (st && st.isFile() && st.size > PACKED_MAX) over = over || `its packed-refs file is over ${PACKED_MAX} bytes`;
+      else if (st && st.isFile()) {
+        const key = `${st.size}:${st.mtimeMs}:${st.ino}`;
+        let hit = s.rsPacked.get(packedFile);
+        if (!hit || hit.key !== key) {
+          const r = readRange(packedFile, 0, PACKED_MAX);
+          const got = new Map();
+          for (const line of r ? r.buf.toString('utf8').split('\n') : []) {
+            const m = /^(\S+) (refs\/\S+)$/.exec(line.trimEnd());
+            if (!m || !OBJECT_ID.test(m[1]) || m[2].split('/').some((x) => x === '' || x === '.' || x === '..')) continue;
+            got.set(path.join(g.common, ...m[2].split('/')), m[1]);
+          }
+          hit = { key, refs: got };
+          s.rsPacked.set(packedFile, hit);
+        }
+        for (const [k, v] of hit.refs) {
+          refs.set(k, v);
+          of.set(k, g.common);
+        }
+      }
+      walk(path.join(g.common, 'refs'), g.common);
+    }
+    if (refs.size > max) over = over || `more than ${max} refs`;
+    return { refs, of, heads, bases, over, reftable };
+  }
+  /**
+   * Step 2.4 (owed item 2): the refs listed again (refList) and compared with the last list. Each ref, or a checkout's
+   * HEAD, that moved with no reflog line giving the move is a move: from and to its object ids (git's zero id for a ref
+   * made or removed), no words, `unlogged`. `logged`: this read's moves the reflogs gave, as [ref, to, by HEAD's line];
+   * each waits until its ref is there (git writes the line, then the ref) and is used once. A HEAD on one branch at both
+   * lists moves with that branch, so it is not compared; one put on another branch, or detached, is. A ref under a
+   * folder listed in only one of the two lists is not compared. At `init` the list is only held; past its bound it is
+   * named in one gap and not compared.
+   */
+  function refsNow(s, gap, init, logged) {
+    const list = refList(s);
+    if (list.reftable && !s.rsReftable) {
+      s.rsReftable = true;
+      gap("git's refs here are kept in reftable form, which Orunmila does not read: a move of a ref is not seen, from its reflog or from the refs themselves");
+    }
+    const prev = s.rsRefs;
+    const pend = s.rsPend instanceof Map ? s.rsPend : new Map();
+    s.rsPend = pend;
+    if (list.over) {
+      if (!s.rsRefsOver) {
+        s.rsRefsOver = true;
+        gap(`git's refs, for a move git keeps no reflog for (a tag, by default, or a ref file written straight): ${list.over}, so they are not compared, and such a move is not seen`);
+      }
+      s.rsRefs = null;
+      pend.clear();
+      return [];
+    }
+    s.rsRefs = list;
+    if (init || !prev) {
+      pend.clear();
+      return [];
+    }
+    for (const [k, to, byHead] of logged) {
+      if (byHead && !prev.refs.has(k)) continue; // HEAD's line for a branch not listed before: that branch made is its own move
+      pend.delete(k);
+      pend.set(k, to);
+    }
+    while (pend.size > 4096) pend.delete(pend.keys().next().value);
+    const moves = [];
+    const move = (k, a, b) => {
+      pend.delete(k);
+      const any = a || b;
+      if (any) moves.push({ ref: k, from: a || '0'.repeat(any.length), to: b || '0'.repeat(any.length), message: '', unlogged: true });
+    };
+    const given = (k, b) => {
+      if (b === undefined || pend.get(k) !== b) return false;
+      pend.delete(k); // a reflog line gave it
+      return true;
+    };
+    const both = (base) => base !== undefined && prev.bases.has(base) && list.bases.has(base);
+    for (const k of [...new Set([...prev.refs.keys(), ...list.refs.keys()])].sort()) {
+      if (!both(list.of.get(k) || prev.of.get(k))) continue;
+      const a = prev.refs.get(k);
+      const b = list.refs.get(k);
+      if (given(k, b) || a === b) continue;
+      move(k, a, b);
+    }
+    const val = (h, l) => (h.id !== undefined ? h.id : l.refs.get(h.target));
+    for (const [k, hb] of [...list.heads].sort(byKey)) {
+      const ha = prev.heads.get(k);
+      if (!ha) continue; // a checkout first listed now: held from now
+      const b = val(hb, list);
+      if (given(k, b) || (ha.target === hb.target && ha.id === hb.id)) continue;
+      move(k, val(ha, prev), b);
+    }
+    return moves;
+  }
+  /** Step 2.4: the last list (refList) as kept for a restart (writeRefAt): each folder's refs and object ids, each HEAD, the lines waiting. */
+  function refsOut(s) {
+    const l = s.rsRefs;
+    if (!l) return null;
+    const bases = {};
+    for (const b of [...l.bases].sort()) bases[b] = {};
+    for (const [k, v] of [...l.refs].sort(byKey)) bases[l.of.get(k)][k] = v;
+    return { bases, heads: Object.fromEntries([...l.heads].sort(byKey)), pend: Object.fromEntries([...(s.rsPend || new Map())].sort(byKey)) };
+  }
+  /** Step 2.4: a kept list read back at a restart (refResume): null when it is not there or not in its shape. */
+  function refsIn(v) {
+    const plain = (x) => x && typeof x === 'object' && !Array.isArray(x);
+    if (!plain(v) || !plain(v.bases) || !plain(v.heads) || (v.pend !== undefined && !plain(v.pend))) return null;
+    const list = { refs: new Map(), of: new Map(), heads: new Map(), bases: new Set(), over: null, reftable: false };
+    for (const [b, refs] of Object.entries(v.bases)) {
+      if (!plain(refs)) return null;
+      list.bases.add(b);
+      for (const [k, id] of Object.entries(refs)) {
+        if (typeof id !== 'string' || !OBJECT_ID.test(id)) return null;
+        list.refs.set(k, id);
+        list.of.set(k, b);
+      }
+    }
+    for (const [k, h] of Object.entries(v.heads)) {
+      if (plain(h) && typeof h.target === 'string' && h.id === undefined) list.heads.set(k, { target: h.target });
+      else if (plain(h) && typeof h.id === 'string' && OBJECT_ID.test(h.id) && h.target === undefined) list.heads.set(k, { id: h.id });
+      else return null;
+    }
+    const pend = new Map();
+    for (const [k, to] of Object.entries(v.pend || {})) if (typeof to === 'string' && OBJECT_ID.test(to)) pend.set(k, to);
+    return { list, pend };
+  }
 
   /**
    * Step 2.4: the reflog files the ref stain reads for session `s`, each with the ref it names and the group it is read
@@ -950,10 +1160,7 @@ function createRouter(o) {
     const onHead = new Set();
     const max = refMax();
     let full = false;
-    const tops = [];
-    const c = commonDirOf(s.root, { home: userHome() });
-    if (c) tops.push(c.top);
-    for (const [d, a] of s.follows || new Map()) if (a === 'worktree') tops.push(d);
+    const tops = refTops(s);
     const commons = new Set();
     const walk = (logDir, refDir, branch, group, atTop) => {
       let entries;
@@ -1014,7 +1221,8 @@ function createRouter(o) {
    * Step 2.4: where each held session's reflogs were read to, kept in <home>/intake/reflogs.json, owner-only, at each
    * held-list write (each payload's end, each poll) and at the stop: of each reflog its path, its file id, how far it was
    * read and a hash of the last bytes read, never its text; of the session the second of its first read and of its last
-   * read that moved. A restart reads on from there (refResume). A save that cannot be written removes the last one and the
+   * read that moved; and its refs as last listed (refsOut: each ref's commit, each HEAD). A restart reads on from there
+   * (refResume). A save that cannot be written removes the last one and the
    * error log says so, so a restart names a gap and never reads on from an old place (a move recorded twice). A stop with
    * no save after its last read (the intake killed between a payload's marks and its end) reads that payload's moves again.
    */
@@ -1027,7 +1235,7 @@ function createRouter(o) {
       if (!held.has(id) || s.ended || !s.rsAt || !Number.isInteger(s.rsSince)) continue;
       const logs = {};
       for (const [f, h] of s.rsAt) logs[f] = { at: h.at, ino: h.ino, dev: h.dev, tail_sha256: h.tail ? tailHash(h.tail) : h.tailHash, ref: h.ref, group: h.group };
-      out[id] = { since: s.rsSince, read: Number.isInteger(s.rsRead) ? s.rsRead : s.rsSince, full: s.rsFull === true, logs };
+      out[id] = { since: s.rsSince, read: Number.isInteger(s.rsRead) ? s.rsRead : s.rsSince, full: s.rsFull === true, logs, refs: refsOut(s) };
     }
     const text = JSON.stringify(out);
     if (text === refAtText) return;
@@ -1082,6 +1290,12 @@ function createRouter(o) {
       s.rsSince = r.since;
       s.rsRead = read;
       s.rsFull = r.full === true;
+      // Owed item 2: the refs as they stood at the last read before the stop, so a ref git keeps no reflog for that moved
+      // while the intake was stopped is recorded at once, from and to; not kept (or not in its shape), a gap says so.
+      const kept = refsIn(r.refs);
+      s.rsRefs = kept ? kept.list : null;
+      s.rsPend = kept ? kept.pend : new Map();
+      if (!kept) engine.receive(normalise(s, gapMark(id, { lost: "git's refs that keep no reflog (a tag, by default, or a ref file written straight): where they stood before the intake stopped was not kept, so such a move made while it was not running is not seen", root: s.root })), {});
       s.rsReady = true;
       for (const m of refStainRead(id, s)) engine.receive(m, {});
     }
@@ -1138,6 +1352,7 @@ function createRouter(o) {
     if (init) {
       s.rsSince = Math.floor(Date.parse(clock().wall) / 1000);
       for (const l of logs) refHold(s, l.file, l.ref, l.group);
+      refsNow(s, gap, true, []); // owed item 2: the refs themselves, held as they are now
       return gaps;
     }
     const listed = new Set(logs.map((l) => l.file));
@@ -1228,7 +1443,7 @@ function createRouter(o) {
     const cur = { head: new Set(), branch: new Set() };
     const now = clock();
     if (moved) s.rsRead = Math.floor(Date.parse(now.wall) / 1000);
-    const mark = (x) => normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message } }, cause_hint: null });
+    const mark = (x) => normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message, ...(x.unlogged ? { unlogged: true } : {}) } }, cause_hint: null });
     const out = [];
     for (const x of heads) {
       const k = x.target ? `${x.target} ${x.from} ${x.to} ${x.time}` : null;
@@ -1242,6 +1457,15 @@ function createRouter(o) {
       if (x.branch) cur.branch.add(k);
       out.push(mark(x));
     }
+    // Owed item 2: each ref, or HEAD, that moved with no reflog line giving the move (refsNow), after the moves the
+    // reflogs gave. HEAD's line for the branch it points at counts for that branch too (a branch with no log of its own).
+    const logged = [];
+    for (const x of heads) {
+      logged.push([x.ref, x.to, false]);
+      if (x.target) logged.push([x.target, x.to, true]);
+    }
+    for (const x of branches) logged.push([x.ref, x.to, false]);
+    for (const x of refsNow(s, gap, false, logged)) out.push(mark(x));
     s.rsPrev = cur;
     return [...gaps, ...out];
   }

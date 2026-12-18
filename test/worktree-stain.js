@@ -229,6 +229,28 @@ it('WT8: Windows forms (a drive letter, either slash, another case) are read as 
   same(listWorktrees('C:\\Users\\me\\repo\\.git', { io, caseFolds: false }), [], 'the back-pointer differs in case: not the same entry where case counts');
 });
 
+// N7 (Fable's check of the 2.1 fix round): the reader's cap on entries was held by no test.
+it('WT24: a repository with more than 1,000 worktree entries is read for its first 1,000 by name, no more', () => {
+  const { listWorktrees, MAX_ENTRIES } = require('../src/opon/intake/worktrees');
+  const P = path.posix;
+  const common = '/made/up/repo/.git';
+  const names = Array.from({ length: MAX_ENTRIES + 1 }, (_, i) => `e${String(i).padStart(4, '0')}`);
+  const folder = (n) => P.join('/made/up/wt', n);
+  const io = {
+    read: (p) => {
+      const n = P.basename(P.dirname(p));
+      if (p.endsWith('/gitdir')) return `${folder(n)}/.git\n`;
+      if (p.endsWith('/.git')) return `gitdir: ${P.join(common, 'worktrees', P.basename(P.dirname(p)))}\n`;
+      return null;
+    },
+    list: (p) => (p === P.join(common, 'worktrees') ? [...names].reverse() : null),
+    kind: (p) => (p.startsWith('/made/up/wt/') && !p.endsWith('.git') ? 'dir' : null),
+    real: () => null,
+  };
+  const got = listWorktrees(common, { io });
+  same([got.length, got[0].name, got[got.length - 1].name], [MAX_ENTRIES, 'e0000', 'e0999'], 'sorted by name, the first 1,000');
+});
+
 it("WT9: a worktree is followed only past every guard: step 1.1's refusals and the router's too broad, named; not inside the project (unless skipped by design) nor inside a followed tree", () => {
   const { followVerdict } = require('../src/opon/intake/worktrees');
   const { refusedRoot } = require('../src/opon/intake/root-guard');

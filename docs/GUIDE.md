@@ -867,8 +867,8 @@ event log (`~/.orunmila/events.jsonl`) and lists each folder the agent worked
 in. A folder is known from a working folder the hooks recorded (the one each
 prompt was sent from, and, with plain `orunmila install` on Claude Code 2.1.64
 or later, the new folder of each change of folder the recorder notes), or
-inferred from a command whose first part (before any `&&`, `||`, `;` or `|`) is
-a change of folder (`cd`, `pushd`, `Set-Location`, `sl`, cmd's `cd /d`; `~` is
+inferred from a command whose first part (before any `&&`, `||`, `;`, `|`, `&`
+or new line) is a change of folder (`cd`, `pushd`, `Set-Location`, `sl`, cmd's `cd /d`; `~` is
 the home folder). A command counts in the folder it changes to, else in the
 working folder; a file written counts in the working folder the hooks recorded
 with it; a file read counts in the working folder. Each folder is checked
@@ -883,10 +883,11 @@ covered**, and the report, the trail page and the dashboard name the folders:
 watch covered at the time: …". A folder known only from a command's words ends
 "(from a command's words, inferred)". A folder where the agent only read, or
 that a command only names (an absolute path in its words), never lowers Clean.
-A session with no events in the event log has nothing to walk, and
+A session with no events in the event log has nothing to walk, one whose events
+name no folder the agent worked in gives the walk nothing to find, and
 `ORUNMILA_WORKED_IN=0`, set in the shell that runs the report, the trail, the
 trailer, the dashboard, `orunmila judge` or `orunmila json`, turns the walk off.
-Either way the report, the session page and the dashboard card say "Where the
+Each way the report, the session page and the dashboard card say "Where the
 agent worked: not checked", with why, and the session is read by the rule above
 alone. Its limits are under [By design](#by-design).
 
@@ -1306,28 +1307,31 @@ payload names none (or a session recorded before this) reads Unproven.
 
 In a folder the Sentinel follows (a skipped folder the agent wrote in, or one
 outside the project you chose), it cannot see the agent's first write there:
-the watch begins after it. So the first later change inside the pairing window,
-by any program, can be credited as the Sentinel's record of that edit, and the
-joint figure can be slightly high for followed folders (found in fix round 3d,
-F9; not fixed yet).
+the watch begins after it. Since 1.3.0 a later change it sees there, within the
+pairing window, is not credited as its record of that write: where the rows say
+the follow began after the write, the Sentinel reads out of scope for it. So the
+joint figure can be slightly low for followed folders (a real later sighting not
+counted), never high.
 
 Where the agent worked (Session verdicts, above) is read from the hooks' events
 in the event log, so it knows only what they record. A command's folder is read
-from its words only when its first part (before any `&&`, `||`, `;` or `|`) is a
-change of folder that names one: a change later in the command
+from its words only when its first part (before any `&&`, `||`, `;`, `|`, `&` or
+new line) is a change of folder that names one: a change later in the command
 (`make && cd x && npm test`), a `cd` inside a subshell or a script, `git -C` or
 `npm --prefix` is not followed, and an absolute folder such a command names
 counts only as named. A bare `cd`, `cd -`, and a relative `cd` before any
 recorded working folder name no folder. `~` is read as the home folder of the
-machine reading the record. The words are split as a shell splits them, so a
-quoted folder name, or one with a backslash before a space, is one word; where
-the working folder is a Windows one, a cmd switch such as `/s` is not a path. A
-file written counts in the working folder the hooks recorded with it, not in the
+machine reading the record. A quoted folder name is one word, and so is one
+with a backslash before a space, except in a Windows path, where a backslash is
+a separator; other shell quoting (a quote escaped inside quotes, `$'…'`,
+expansions) is not read. Where the working folder is a Windows one, a cmd switch
+such as `/s` is not a path, and Git Bash's `/c/x` is `C:\x`. A file written counts in the working folder the hooks recorded with it, not in the
 folder of the file. A change of folder between commands is followed only when
 the recorder notes it (the recorder comes with a plain `orunmila install` only,
 on Claude Code 2.1.64 or later). A session with no events in the event log
-(one the intake alone recorded) has nothing to walk, and with
-`ORUNMILA_WORKED_IN=0` nothing is walked: the report, the session page and the
+(one the intake alone recorded) has nothing to walk, one whose events name no
+working folder and no change of folder (an agent whose hooks give none) gives
+it nothing to find, and with `ORUNMILA_WORKED_IN=0` nothing is walked: the report, the session page and the
 dashboard card then say where the agent worked was not checked, and that does
 not lower the verdict. A folder the Sentinel skips by design inside a watched
 folder (`node_modules`, `.git`) reads as watched, though the Sentinel only

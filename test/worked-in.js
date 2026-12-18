@@ -82,8 +82,10 @@ it('WI5: PowerShell and cmd forms, read with Windows paths on every OS', () => {
   for (const f of [W, 'C:\\made\\up\\ps', 'C:\\made\\up\\sl2', 'D:\\made\\cmd', 'C:\\made\\up\\pd']) assert.ok(folders.includes(f), `${f} in ${JSON.stringify(folders)}`);
 });
 
-it('WI6: a cd to a folder that exists is resolved to its real path; one that does not is kept as written, unresolved', () => {
-  const real = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wi6-')));
+// B1 (Fable's check of the 2.1 fix round): the folder is made through the native real path, as the walk reads a folder
+// that is not there (through its nearest real folder): on Windows CI the temp folder's short name (RUNNER~1) is read long.
+it('WI6: a cd to a folder that exists is resolved to its real path; one that does not is read through its nearest folder that is there, unresolved', () => {
+  const real = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wi6-')));
   fs.mkdirSync(path.join(real, 'sub'));
   try {
     const list = workedIn([prompt(1, real), cmd(2, 'cd sub && make'), cmd(3, 'cd ./gone && make'), moved(4, path.join(real, 'sub')), cmd(5, 'cd ./later && make')], {});
@@ -156,7 +158,7 @@ const workedEvents = [
   { type: 'command_run', session_id: 's', turn_id: 't1', ts: wall(2000), command: 'cd /made/up/scratch && make', exit_code: 0 },
 ];
 
-it("WI14: the watch proof, given the session's events, names each folder worked in that no watch covered, in one sentence; the switch off or no events: no fields", () => {
+it("WI14: the watch proof, given the session's events, names each folder worked in that no watch covered, in one sentence; no walk asked for, or the switch off: no worked_unwatched (WI33: said not checked)", () => {
   const { watchProof, provenVerdict } = require('../src/opon/watch/proof');
   const header = { project_root: A, config: { exclusions: [] } };
   const marks = [M.watchStarted(0, A)];
@@ -289,6 +291,10 @@ it('WI17: through the commands: report --verdicts, the trailer and trail --marks
     assert.deepStrictEqual([JSON.parse(fb.stdout).session_verdict, JSON.parse(fb.stdout).top_line], ['unproven', 'Unproven: the agent worked in a folder no watch covered']);
     // N4 (Fable's check of 2.1): and why, with the folders, as the report's JSON gives them.
     assert.deepStrictEqual([JSON.parse(fb.stdout).unproven_why, JSON.parse(fb.stdout).worked_unwatched], [['worked_unwatched'], ['/made/up/scratch']], fb.stdout.slice(0, 600));
+    // N2 (Fable's check of the fix round): a walk that did not run gives null, never an empty list ("none found").
+    const off = run('bin/orunmila.js', { args: ['json', '--session', 'ses_replay_test'], env: { ...env, ORUNMILA_FEEDBACK_FROM_VERDICTS: '1', ORUNMILA_WORKED_IN: '0' } });
+    assert.strictEqual(off.status, 0, off.stdout + off.stderr);
+    assert.strictEqual(JSON.parse(off.stdout).worked_unwatched, null, off.stdout.slice(0, 600));
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -628,6 +634,58 @@ it('WI34: the session page says where the agent worked was not checked for a ses
     if (child) child.kill('SIGKILL');
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+// ---- Fable's check of the 2.1 fix round (18 Dec, research/protocol-plan-2026-12-16/fable-confirm-2.1b.md). ----
+
+// S1: in a Windows path a backslash is a separator, never an escape: `cd C:\…\p\ && npm test` read `C:\…\p ` (with the
+// space), a folder that does not exist, and the session Unproven. A closing separator names the same folder.
+it("WI36: a Windows folder written with a closing backslash, before a space or an operator, is that folder; cmd's lone & separates; a closing / names the same POSIX folder", () => {
+  const P = 'C:\\made\\up\\p';
+  for (const c of [`cd ${P}\\ && npm test`, `cd /d ${P}\\ & dir`, `cd ${P}\\`, `cd /d ${P} & dir`]) {
+    const list = workedIn([prompt(1, P), cmd(2, c)], {});
+    assert.deepStrictEqual(list.map((e) => [e.folder, e.commands]), [[P, 1]], `${c}: ${JSON.stringify(list)}`);
+  }
+  const posix = workedIn([prompt(1, A), cmd(2, `cd ${A}/ && make`)], {});
+  assert.deepStrictEqual(posix.map((e) => [e.folder, e.commands]), [[A, 1]], JSON.stringify(posix));
+  const lone = workedIn([prompt(1, A), cmd(2, 'cd & make')], {});
+  assert.deepStrictEqual(lone.map((e) => e.folder), [A], `a lone & ends the first part, as && does: ${JSON.stringify(lone)}`);
+  const escaped = workedIn([prompt(1, '/made/up/My Project'), cmd(2, 'cd /made/up/My\\ Project && make')], {});
+  assert.deepStrictEqual(escaped.map((e) => e.folder), ['/made/up/My Project'], 'a POSIX escaped space, as before (WI27)');
+});
+
+// S2: a walk that met no folder (no recorded working folder, no change of folder) read "checked, none found".
+const NOT_CHECKED_FOLDER = "Where the agent worked: not checked: no event of this session names a folder the agent worked in (a recorded working folder, or a command's change of folder), so a folder no watch covered would not show here.";
+
+it('WI37: events that name no folder the agent worked in read not checked (no_folder), never checked with none found', () => {
+  const { watchProof } = require('../src/opon/watch/proof');
+  const header = { project_root: A, config: { exclusions: [] } };
+  const marks = [M.watchStarted(0, A)];
+  const bare = [{ type: 'user_prompt', session_id: 's', turn_id: 't1', ts: wall(1000), text: 'go' }, { type: 'command_run', session_id: 's', turn_id: 't1', ts: wall(2000), command: 'npm test', exit_code: 0 }];
+  const p = watchProof({ header, marks }, { worked: { events: bare } });
+  assert.deepStrictEqual([p.worked_checked, p.worked_in, p.worked_not_checked, p.worked_not_checked_sentence, p.worked_unwatched], [false, null, 'no_folder', NOT_CHECKED_FOLDER, undefined], JSON.stringify(p));
+  const ran = watchProof({ header, marks }, { worked: { events: workedEvents } });
+  assert.strictEqual(ran.worked_checked, true, 'a walk that met a folder: checked, as before');
+});
+
+// S3: Git Bash, the shell Claude Code runs commands in on Windows, writes C:\x as /c/x.
+it("WI38: where the current folder is a Windows one, Git Bash's /c/… is the drive's folder: cd /c/made/up/p reads C:\\made\\up\\p, and a path named so is mentioned there", () => {
+  const P = 'C:\\made\\up\\p';
+  const list = workedIn([prompt(1, P), cmd(2, 'cd /c/made/up/p && npm test'), cmd(3, 'cat /c/made/up/q/notes.md')], {});
+  assert.deepStrictEqual(list.map((e) => [e.folder, e.commands, e.mentions]), [[P, 2, 0], ['C:\\made\\up\\q', 0, 1]], JSON.stringify(list));
+  const posix = workedIn([prompt(1, A), cmd(2, 'cd /c/made && make')], {});
+  assert.ok(posix.some((e) => e.folder === '/c/made'), `a POSIX current folder: /c is a folder like any other: ${JSON.stringify(posix)}`);
+});
+
+// A newline separates commands as ; does (the same class as WI22): `cd` then `make` on the next line read make as a folder.
+it('WI39: a new line separates commands: cd, then make on the next line, names no folder; cd /x, then make, names /x; a line continued with \\ is one line', () => {
+  for (const c of ['cd\nmake', 'cd\r\nmake']) {
+    const list = workedIn([prompt(1, A), cmd(2, c)], {});
+    assert.deepStrictEqual(list.map((e) => e.folder), [A], `${JSON.stringify(c)}: ${JSON.stringify(list)}`);
+  }
+  const { leadingTarget } = require('../src/opon/watch/worked-in');
+  assert.strictEqual(leadingTarget('cd /made/up/x\nmake'), '/made/up/x');
+  assert.strictEqual(leadingTarget('cd \\\n/made/up/x && make'), '/made/up/x', 'a continued line');
 });
 
 runAll('worked-in');

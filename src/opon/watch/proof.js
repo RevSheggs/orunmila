@@ -35,8 +35,9 @@
  *     2.1: worked_in   (given `worked`) each folder the agent worked in (src/opon/watch/worked-in.js), `watched` by
  *                      these rows, on wall time, at each time the agent ran a command or wrote there (a folder with
  *                      neither: at each time counted there); null when the walk did not run
- *         worked_checked  (given `worked`) true when the walk ran; false when it did not: no event of the session
- *                      (`worked_not_checked` 'no_events') or ORUNMILA_WORKED_IN=0 ('switched_off'), with
+ *         worked_checked  (given `worked`) true when the walk ran and met a folder; false when it did not: no event of
+ *                      the session (`worked_not_checked` 'no_events'), events naming no folder ('no_folder'), or
+ *                      ORUNMILA_WORKED_IN=0 ('switched_off'), with
  *                      `worked_not_checked_sentence` (S2, Fable's check of 2.1); the verdict rule is unchanged by it
  *         worked_unwatched  the folders with a command or a write no watch covered then; unprovenWhy lowers clean on it
  *         worked_unwatched_sentence  one sentence for them, or null
@@ -61,6 +62,8 @@ const WORKED_UNWATCHED_WORDS = 'the agent worked in a folder no watch covered';
 const WORKED_NOT_CHECKED = {
   no_events: 'Where the agent worked: not checked: the event log holds no event of this session, and the check reads the folders the agent worked in from there, so a folder no watch covered would not show here.',
   switched_off: 'Where the agent worked: not checked: ORUNMILA_WORKED_IN=0 turned the check off, so a folder the agent worked in that no watch covered would not show here.',
+  // S2 of the fix round's check: events, but none naming a folder, is a walk that could find nothing.
+  no_folder: "Where the agent worked: not checked: no event of this session names a folder the agent worked in (a recorded working folder, or a command's change of folder), so a folder no watch covered would not show here.",
 };
 
 const NS_PER_MS = 1000000n;
@@ -313,9 +316,11 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
   // said not checked where the caller asked for the walk (gave `worked`); no `worked` given: the fields as before.
   const caseFolds = Boolean(header && header.config && header.config.case_insensitive === true);
   const events = worked && Array.isArray(worked.events) ? worked.events : null;
-  const workedList = events && events.length && workedInOn() ? workedIn(events, { watchedAt: wallWatch(marks, { caseFolds, real: worked.real || undefined }), caseFolds }) : null;
-  // S2 (Fable's check of 2.1): a walk asked for that did not run is said not checked, never an empty list ("none found").
-  const notChecked = events && !workedList ? (workedInOn() ? 'no_events' : 'switched_off') : null;
+  const walked = events && workedInOn() ? workedIn(events, { watchedAt: wallWatch(marks, { caseFolds, real: worked.real || undefined }), caseFolds }) : null;
+  // S2 (Fable's check of 2.1, and of its fix round): a walk asked for that did not run, or met no folder, is said not
+  // checked, never an empty list ("none found").
+  const workedList = walked && walked.length ? walked : null;
+  const notChecked = events && !workedList ? (!workedInOn() ? 'switched_off' : !events.length ? 'no_events' : 'no_folder') : null;
   const unwatchedSet = new Set(workedList ? workedUnwatched(workedList) : []);
   const workedOut = workedList ? workedList.filter((e) => unwatchedSet.has(e.folder)) : [];
   const workedSentence = workedOut.length

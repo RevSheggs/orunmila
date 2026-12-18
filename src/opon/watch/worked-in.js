@@ -23,11 +23,12 @@
  *     `mentions` only: naming a path is not working there. Where the current folder is a Windows one, a cmd switch
  *     (`/s`, `/A:D`) is not a path.
  * `known_by` lists how a folder is known (`cwd` recorded; `cd` and `path_in_command` inferred from text); `inferred` is
- * true when no recording names it. A command's words are split as a shell splits them: a quoted run or a
- * backslash-escaped space stays in its word. A target that exists is resolved to its real path; one that does not is
- * resolved against the current folder, read through its nearest folder that exists (its real path, the rest kept), and
- * marked `unresolved`. The path style (Windows or POSIX) is read from the
- * folder itself, never from the machine. `watched`: with `watchedAt(folder, ts)`, true when it holds at every time the
+ * true when no recording names it. A command's words are split on whitespace and the separators (&&, ||, ;, |, &, a new
+ * line) outside quotes; a quoted run, and a backslash before a space outside a Windows path, stay in their word; other
+ * shell quoting is not read (`tokens`). Where the current folder is a Windows one, Git Bash's `/c/x` is `C:\x`. A target
+ * that exists is resolved to its real path; one that does not is resolved against the current folder, read through its
+ * nearest folder that exists (its real path, the rest kept), and marked `unresolved`; a closing separator is dropped.
+ * The path style (Windows or POSIX) is read from the folder itself, never from the machine. `watched`: with `watchedAt(folder, ts)`, true when it holds at every time the
  * agent ran a command or wrote there (a folder with neither: at every time counted there); null when no watch was read.
  */
 
@@ -39,10 +40,15 @@ const isWin = (p) => typeof p === 'string' && (/^[A-Za-z]:[\\/]/.test(p) || p.st
 const isAbs = (p) => typeof p === 'string' && (isWin(p) || p.startsWith('/'));
 const lib = (p) => (isWin(p) ? path.win32 : path.posix);
 
+/** A word that has begun as a Windows path (a drive, or a share): its backslashes are separators, never escapes. */
+const winWord = (w) => /^[A-Za-z]:([\\/]|$)/.test(w) || w.startsWith('\\\\');
+
 /**
- * A command's words and list operators (&&, ||, ;, |), split as a shell splits them: on whitespace and operators outside
- * quotes. A quoted run ('…' or "…") and a backslash-escaped space stay in their word, and the quotes are dropped (S1,
- * Fable's check of 2.1: `cd "/x/My Project"` read as /x/My). A backslash before anything else is kept (Windows paths).
+ * A command's words and list operators (&&, ||, ;, |, a lone &, a new line), on whitespace and operators outside quotes.
+ * Read: a quoted run ('…' or "…") stays in its word, its quotes dropped (S1, Fable's check of 2.1: `cd "/x/My Project"`
+ * read as /x/My); a backslash before a space stays in its word as that space, except in a word begun as a Windows path,
+ * where it is a separator (S1 of the fix round's check: `cd C:\x\ && y` read `C:\x ` with the space); a backslash at a
+ * line's end continues the line. Not read: other shell quoting (a quote escaped inside quotes, $'…', expansions).
  */
 function tokens(command) {
   const s = String(command || '');
@@ -62,18 +68,23 @@ function tokens(command) {
       else cur += c;
       continue;
     }
-    if (c === '"' || c === "'") {
+    if (c === '\\' && (s[i + 1] === '\n' || (s[i + 1] === '\r' && s[i + 2] === '\n'))) {
+      i += s[i + 1] === '\n' ? 1 : 2; // a continued line is one line
+    } else if (c === '"' || c === "'") {
       quote = c;
       has = true;
-    } else if (c === '\\' && /\s/.test(s[i + 1] || '')) {
+    } else if (c === '\\' && /\s/.test(s[i + 1] || '') && !winWord(cur)) {
       cur += s[++i];
       has = true;
+    } else if (c === '\n') {
+      end();
+      out.push({ op: '\n' });
     } else if (/\s/.test(c)) end();
     else if (s.startsWith('&&', i) || s.startsWith('||', i)) {
       end();
       out.push({ op: s.slice(i, i + 2) });
       i++;
-    } else if (c === ';' || c === '|') {
+    } else if (c === ';' || c === '|' || c === '&') {
       end();
       out.push({ op: c });
     } else {
@@ -88,7 +99,7 @@ function tokens(command) {
 /** A command's words, as `tokens` splits them, operators left out. */
 const words = (command) => tokens(command).filter((t) => 'word' in t).map((t) => t.word);
 
-/** A command's first part: its words before the first list operator (&&, ||, ;, |) outside quotes. */
+/** A command's first part: its words before the first list operator (&&, ||, ;, |, &, a new line) outside quotes. */
 function firstPart(command) {
   const t = tokens(command);
   const at = t.findIndex((x) => 'op' in x);
@@ -116,15 +127,34 @@ function realOf(p) {
 }
 
 /**
+ * S3 (Fable's check of the 2.1 fix round): where the current folder is a Windows one, Git Bash's `/c/x` (the shell
+ * Claude Code runs commands in on Windows) is `C:\x`, and `/c` the drive's root. Elsewhere a path is kept as it is.
+ */
+function gitBash(base, p) {
+  if (!isWin(base) || typeof p !== 'string') return p;
+  const m = /^\/([A-Za-z])(\/.*)?$/.exec(p);
+  return m ? `${m[1].toUpperCase()}:\\${(m[2] || '').slice(1).replace(/\//g, '\\')}` : p;
+}
+
+/** A path without its closing separators (not its root's): `C:\x\` and `/x/` name C:\x and /x. */
+function trimEnd(L, p) {
+  const top = L.parse(p).root;
+  const sep = L === path.win32 ? /[\\/]$/ : /\/$/;
+  let r = p;
+  while (r.length > top.length && sep.test(r)) r = r.slice(0, -1);
+  return r;
+}
+
+/**
  * A folder named in words, resolved against `base`: its real path when it exists, else as resolved, unresolved. `~` is
  * the home folder of the machine reading the record (Orunmila reads the record where it was written). A relative name
  * with no recorded folder to resolve it against names no folder: null (the docs sweep, 18 Dec: it gave one under /).
  */
 function resolveFolder(base, given) {
-  const target = /^~([\\/]|$)/.test(given) ? path.join(os.homedir(), given.slice(1)) : given;
+  const target = gitBash(base, /^~([\\/]|$)/.test(given) ? path.join(os.homedir(), given.slice(1)) : given);
   if (!isAbs(target) && !isAbs(base)) return null;
   const L = isAbs(target) ? lib(target) : lib(base || '/');
-  const abs = isAbs(target) ? L.normalize(target) : L.resolve(base || L.sep, target);
+  const abs = trimEnd(L, isAbs(target) ? L.normalize(target) : L.resolve(base || L.sep, target));
   const real = realOf(abs);
   return real ? { folder: real, unresolved: false } : { folder: realDeep(L, abs), unresolved: true };
 }
@@ -216,7 +246,7 @@ function workedIn(events, { watchedAt = null, caseFolds = false } = {}) {
     for (const w of words(ev.command)) {
       if (w === target || !isAbs(w)) continue;
       if (isWin(current) && SWITCH.test(w)) continue; // cmd's `dir /s /b`: switches, not paths (N2, WI30)
-      touch(folderOfMention(w), 'path_in_command', ev.ts).mentions += 1;
+      touch(folderOfMention(gitBash(current, w)), 'path_in_command', ev.ts).mentions += 1; // S3: /c/x is C:\x there
     }
   }
 

@@ -19,15 +19,15 @@ folders it follows outside the project is corrected. It holds 1.2.2's changes to
 
 - **A session can read Unproven where the agent worked in a folder no watch covered.** The session's events in the
   event log are walked for the folders the agent worked in: each working folder the hooks recorded, and the folder a
-  command changes to when its first part (before any `&&`, `||`, `;` or `|`) is `cd`, `pushd`, `Set-Location`, `sl`
-  or cmd's `cd /d` naming one. Where the agent ran a command or wrote a file in a folder, and no watch covered that
+  command changes to when its first part (before any `&&`, `||`, `;`, `|`, `&` or new line) is `cd`, `pushd`,
+  `Set-Location`, `sl` or cmd's `cd /d` naming one. Where the agent ran a command or wrote a file in a folder, and no watch covered that
   folder when it did, a session that would read Clean reads Unproven, "the agent worked in a folder no watch
   covered": on `orunmila report --verdicts`, the trail page, the dashboard, the commit trailer (`unproven (judge:
   clean, …; the agent worked in a folder no watch covered)`), `orunmila judge` and `orunmila json` from the verdicts.
   Sessions where the agent works in a folder no watch covers, such as another project, now read Unproven. A folder
   where the agent only read, or that a command only names, does not count. A session with no events in the event
-  log, or read with `ORUNMILA_WORKED_IN=0`, reads as before, and the report, the session page and the dashboard card
-  say where the agent worked was not checked.
+  log, or whose events name no folder the agent worked in, or read with `ORUNMILA_WORKED_IN=0`, reads as before, and
+  the report, the session page and the dashboard card say where the agent worked was not checked.
 - **`orunmila judge` gives the session's verdict by the report's rule.** Where the watch lowers the judge's clean, its
   line says "the judge's verdict: clean (…); the session reads unproven: …", with why; it said "the session's
   verdict: clean" whatever the watch showed.
@@ -48,7 +48,8 @@ folders it follows outside the project is corrected. It holds 1.2.2's changes to
 
 - **Where the agent worked.** `orunmila trail --json` and `--marks --json` carry `worked_in`: each folder the agent
   worked in, how it is known (`cwd`, a working folder the hooks recorded; `cd` and `path_in_command`, read from a
-  command's words, split as a shell splits them), whether it is inferred, its counts of commands, writes, reads and
+  command's words: quotes, and a backslash before a space outside a Windows path, are read, other shell quoting is not;
+  on Windows, Git Bash's `/c/x` is `C:\x`), whether it is inferred, its counts of commands, writes, reads and
   mentions, and whether a watch covered it each time the agent ran a command or wrote a file there. Each folder is
   redacted as the trail's other paths are. `--facts-only` keeps only the folders a recorded working folder names.
   The report, the trail page and the dashboard add a line, "Worked here, unwatched", naming each folder where the agent

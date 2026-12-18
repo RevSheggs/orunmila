@@ -197,15 +197,18 @@ is worked out when the command runs, from the session's events in the event log
 - **`known_by`** — how it is known, one or more of: `cwd` (a working folder the
   hooks recorded: a prompt's, the recorder's CwdChanged, whose `new_cwd` is
   read, else its row's `cwd`, a file write's own), `cd` (the target of a change
-  of folder in a command's first part, before any `&&`, `||`, `;` or `|`: `cd`,
-  `pushd`, `Set-Location`, `sl`, cmd's `cd /d`; `~` is the home folder of the
-  machine reading the record; a bare `cd`, `cd -`, or a relative `cd` before
-  any recorded working folder names none) and `path_in_command` (an absolute
-  path a command names: the path itself when it is a folder that exists, else
-  the folder it is in; where the working folder is a Windows one, a cmd switch
-  such as `/s` or `/A:D` is not a path). A command's words are split as a shell
-  splits them: a quoted folder name, or one with a backslash before a space, is
-  one word.
+  of folder in a command's first part, before any `&&`, `||`, `;`, `|`, `&` or
+  new line: `cd`, `pushd`, `Set-Location`, `sl`, cmd's `cd /d`; `~` is the home
+  folder of the machine reading the record; a bare `cd`, `cd -`, or a relative
+  `cd` before any recorded working folder names none) and `path_in_command` (an
+  absolute path a command names: the path itself when it is a folder that
+  exists, else the folder it is in; where the working folder is a Windows one, a
+  cmd switch such as `/s` or `/A:D` is not a path). A command's words are split
+  on whitespace and those separators outside quotes: a quoted folder name is one
+  word, and so is one with a backslash before a space, except in a Windows path,
+  where a backslash is a separator; other shell quoting is not read. Where the
+  working folder is a Windows one, Git Bash's `/c/x` is `C:\x`. A closing `/` or
+  `\` names the same folder.
 - **`inferred`** — `true` when no recorded working folder names it: it is known
   only from a command's words.
 - **`unresolved`** — `true` for a folder no recorded working folder names that
@@ -235,17 +238,20 @@ is worked out when the command runs, from the session's events in the event log
 out when where the agent worked was not checked (below).
 
 `orunmila report --verdicts --json` gives the same list under `watch`, as
-`watch.worked_in`, with `watch.worked_unwatched` (the folders where the agent
-ran a command or wrote a file and `watched` is `false`) and
+`watch.worked_in`, with `watch.worked_checked` (`true` when the check ran and
+met a folder), `watch.worked_unwatched` (the folders where the agent ran a
+command or wrote a file and `watched` is `false`) and
 `watch.worked_unwatched_sentence` (the report's "Worked here, unwatched" line,
 or `null`). When `watch.worked_unwatched` is not empty, a judge's clean reads
 `unproven` and the report's `unproven_why` holds `worked_unwatched` (beside
 `unwatched` and `nothing_judged`). The dashboard's `/api/sessions` carries the
-same `watch` fields, with `watch.worked_checked`: `true` when the check ran.
-When it did not, `watch.worked_checked` is `false`, `watch.worked_in` is `null`,
+same `watch` fields. When the check did not run, or met no folder,
+`watch.worked_checked` is `false`, `watch.worked_in` is `null`,
 `watch.worked_unwatched` is left out, `watch.worked_not_checked` says why
-(`no_events`: the event log holds no event of the session; `switched_off`:
-`ORUNMILA_WORKED_IN=0` in the shell that runs the command), and
+(`no_events`: the event log holds no event of the session; `no_folder`: none of
+its events names a folder the agent worked in, neither a recorded working
+folder nor a command's change of folder; `switched_off`: `ORUNMILA_WORKED_IN=0`
+in the shell that runs the command), and
 `watch.worked_not_checked_sentence` is the line the report, the session page
 and the dashboard card show for it. A check that did not run does not lower a
 judge's clean.

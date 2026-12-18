@@ -542,7 +542,7 @@ const MUTANTS = [
     fails: ['LD58, D12 A4 (LD523): pin() is the sender_pid of the last HTTP Glove mark'] },
   { id: "L22 a command-channel mark's sender_pid taken as the pin (LD58)", file: 'src/opon/ledger/session-log.js', test: 'test/session-log.js',
     from: "rec.detail.channel === 'http' && Number.isInteger", to: 'Number.isInteger',
-    fails: ['LD58: pin() is the sender_pid of the first HTTP Glove mark'] },
+    fails: ["LD58, D12 A4 (LD523): pin() is the sender_pid of the last HTTP Glove mark"] },
   // Slice C1c: a crash-cut log continued in a new part on reopen (LD57).
   { id: 'L23 a cut log refused rather than continued', file: 'src/opon/ledger/session-log.js', test: 'test/session-log.js',
     from: 'const chainsOk = (rawLog.ok || rawLog.tail) && (qLog.ok || qLog.tail);', to: 'const chainsOk = rawLog.ok && qLog.ok;',
@@ -9133,9 +9133,7 @@ MUTANTS.push({
   "test": "test/intake-server.js",
   "from": "...(who.pid === null && who.why ? { lookup: who.why } : {})",
   "to": "...{}",
-  "fails": [
-    "FV1: for a pinned session, a payload whose sender the lookup could not name"
-  ]
+  "fails": ["D12 B1, B2 over HTTP (LD523; FV1 before): for a pinned session"]
 });
 
 MUTANTS.push({
@@ -9144,9 +9142,7 @@ MUTANTS.push({
   "test": "test/intake-server.js",
   "from": "    if (why) detail.sender_lookup = why;\n",
   "to": "",
-  "fails": [
-    "FV1: for a pinned session, a payload whose sender the lookup could not name"
-  ]
+  "fails": ["D12 B1, B2 over HTTP (LD523; FV1 before): for a pinned session"]
 });
 
 MUTANTS.push({
@@ -9155,9 +9151,7 @@ MUTANTS.push({
   "test": "test/intake-server.js",
   "from": "pid === null && Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, lookup) ? lookup : null;",
   "to": "pid === null && lookup ? lookup : null;",
-  "fails": [
-    "FV1: for a pinned session, a payload whose sender the lookup could not name"
-  ]
+  "fails": ["D12 B1, B2 over HTTP (LD523; FV1 before): for a pinned session"]
 });
 
 MUTANTS.push({
@@ -9166,9 +9160,7 @@ MUTANTS.push({
   "test": "test/intake-server.js",
   "from": "        s.pin !== null && pid === null\n",
   "to": "        false\n",
-  "fails": [
-    "FV1: for a pinned session, a payload whose sender the lookup could not name"
-  ]
+  "fails": ["D12 B1, B2 over HTTP (LD523; FV1 before): for a pinned session"]
 });
 
 MUTANTS.push({

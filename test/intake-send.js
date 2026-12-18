@@ -303,6 +303,10 @@ it(
     const r = await send(home, 'this is not json');
     assert.strictEqual(r.code, 0);
     assert.ok(await until(() => lines(p.errors).length === 1), 'one error row');
+    // B2-2 (1.2.2's full mutation run, 18 Dec): a sender that dropped the text still left one error row (its spool note's),
+    // so the row must hold the text itself: it reached the intake.
+    const row = lines(p.errors)[0];
+    assert.ok(String(row.payload).includes('this is not json'), 'the text itself reached the intake: ' + JSON.stringify(row));
   }),
 );
 

@@ -731,6 +731,11 @@ it(
     const bare = intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: null, lookup: 'made up' });
     assert.strictEqual(bare.reason, "a payload for session s came from a process the intake could not name (the session is pinned to pid 100): recorded as tampered, not as the session's mark");
     assert.ok(written[2].says === 'tampered' && !('sender_lookup' in written[2].detail), 'a reason the intake does not know is not written');
+    // FV1-5 (1.2.2's full mutation run, 18 Dec): a sender seen not to come from 127.0.0.1 is still tampered on a pinned
+    // session, and the tampered row keeps why; no case above wrote a reason on a tampered row.
+    const far = intake.receive({ session_id: 's', source: 'hook', says: 'prompted', detail: {} }, { channel: 'http', pid: null, lookup: 'not_loopback' });
+    assert.strictEqual(far.reason, "a payload for session s came from a process the intake could not name (it did not come from 127.0.0.1; the session is pinned to pid 100): recorded as tampered, not as the session's mark");
+    assert.deepStrictEqual([written[3].says, written[3].detail.sender_lookup, 'sender_pid' in written[3].detail], ['tampered', 'not_loopback', false]);
   }),
 );
 

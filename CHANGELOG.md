@@ -14,7 +14,8 @@ never reached Orunmila, a law gate with no law to apply, a command run before th
 that watched and saw no write each now say so, never clean and never off. A command Claude Code's sandbox blocked
 while it ran is never read as a pass, and a call still waiting when its turn ended on a refusal is named as refused.
 It also adds `orunmila install --dry-run`, which shows what install would write and writes nothing, and
-`orunmila dashboard`, which starts the dashboard that has shipped with no command to start it.
+`orunmila dashboard`, which starts the dashboard that has shipped with no command to start it. And it closes a hole
+every release from 1.0.0 had: the closeout's `git status` ran a program the repository's own config named.
 
 ### Upgrading from 1.2.1
 
@@ -99,6 +100,15 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 
 ### Fixed
 
+- **Security: the closeout's `git status` no longer runs a program the repository names.** At a session's closeout
+  the intake runs `git status` in the project, the one git program Orunmila starts, to back the rescan. Git honours
+  the repository's own config, which the agent can write, so a filter driver named there (`filter.<name>.clean` or
+  `process`, used through `.gitattributes`) ran as you, outside any sandbox the agent ran in (measured on 18 Dec,
+  with each release from 1.0.0 on carrying the same call). Each filter driver of the repository's own config, its
+  includes too, is now turned off for that call; submodules are not entered; and no `GIT_` variable of the intake's
+  environment is passed. A filter of your own global or system config (git-lfs installs one) still runs. A repository
+  whose filter has a name git cannot be told to turn off is not read by git at the closeout, and the intake's error
+  log says so.
 - **Completeness.** A session whose transcript shows no tool call read "each of the 0 tool calls … has a mark in this
   record". It now reads "Completeness: not checked", with why. Where calls have no mark, the line also says that a call
   the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no

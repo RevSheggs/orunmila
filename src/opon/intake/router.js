@@ -214,16 +214,47 @@ function turnsFrom(dir) {
 }
 
 /**
+ * Step 2.4, T25 (PLAN.md row 2.4, backlog 17): the filter drivers the repository's own config names (local or worktree
+ * scope, its includes too), as git `-c` arguments that turn each off. A filter of the user's own config (system or
+ * global: git-lfs) is kept. A name git's `-c` cannot carry refuses the call: it is never run with that filter on.
+ */
+function repoFiltersOff(run) {
+  const r = run(['config', '--show-scope', '-z', '--get-regexp', '^filter\\.']);
+  if (r.error || (r.status !== 0 && r.status !== 1)) throw new Error(`git config could not list the repository's filters (${r.error ? r.error.message : `exited ${r.status}`})`);
+  const names = new Set();
+  const parts = r.stdout.split('\0');
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    if (parts[i] === 'system' || parts[i] === 'global') continue;
+    const key = parts[i + 1].split('\n')[0];
+    const last = key.lastIndexOf('.');
+    if (last > 7) names.add(key.slice(7, last));
+  }
+  const off = [];
+  for (const n of [...names].sort()) {
+    if (/[=\n\r\0]/.test(n)) throw new Error(`a filter of the repository's own whose name cannot be turned off (${JSON.stringify(n.slice(0, 80))}): git was not run`);
+    for (const v of ['clean=', 'smudge=', 'process=', 'required=false']) off.push('-c', `filter.${n}.${v}`);
+  }
+  return off;
+}
+
+/**
  * K3 (LD217): what git lists as changed under `root`, as path (relative to the root) -> verb, or null when the
  * root is not in a git work tree. fsmonitor off and GIT_OPTIONAL_LOCKS=0, so status writes no index lock. F2
  * (LD224): with `ci` (the root's file system ignores case) each path is lower-cased, as the snapshot names its own.
+ * Step 2.4, T25 (18 Dec): the one git program Orunmila starts, in a folder the agent can write, so a program the
+ * repository names never runs under it (measured that day: a filter's clean command the repository's config named ran
+ * under this call, as the user, outside any sandbox of the agent's). Every filter driver of the repository's own is
+ * turned off (repoFiltersOff), submodules are not entered (each has config of its own), and no GIT_ variable of the
+ * intake's environment is passed (GIT_DIR and the like would point git elsewhere).
  */
 function gitChanged(root, ci = false) {
-  const run = (args) => spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...args], { encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, timeout: 10000, maxBuffer: 64 * 1024 * 1024 });
+  const env = { GIT_OPTIONAL_LOCKS: '0' };
+  for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
+  const run = (args, off = []) => spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...off, ...args], { encoding: 'utf8', env, timeout: 10000, maxBuffer: 64 * 1024 * 1024 });
   const top = run(['rev-parse', '--show-prefix']);
   if (top.error || top.status !== 0) return null;
   const prefix = top.stdout.trim();
-  const st = run(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--', '.']);
+  const st = run(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--ignore-submodules=all', '--', '.'], repoFiltersOff(run));
   if (st.error || st.status !== 0) throw new Error(`git status ${st.error ? st.error.message : `exited ${st.status}`}`);
   const out = new Map();
   for (const rec of st.stdout.split('\0')) {

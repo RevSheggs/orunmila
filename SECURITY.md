@@ -114,6 +114,14 @@ orunmila is designed to minimise its own attack surface:
   Code started in one folder, the hook run in a second, `CLAUDE_PROJECT_DIR` set
   to a third); whether a settings file can itself set `CLAUDE_PROJECT_DIR` for
   the hooks is not checked.
+- **One program in your project, and none it names** — at a session's closeout the
+  intake runs `git status` in the project to back its rescan; it is the only git
+  program Orunmila starts. Since 1.2.2 that call turns off every filter driver the
+  repository's own config names (with its includes), does not enter submodules,
+  keeps fsmonitor off and passes no `GIT_` variable of the intake's environment, so
+  a program the agent writes into the repository's config is not run as you.
+  Before 1.2.2 a filter the repository named ran under it. A filter of your own
+  global or system config (git-lfs) still runs.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.
   It writes to its own data dir and to report files you explicitly ask for.
   Anywhere else, it writes only when you run the command that does, and only

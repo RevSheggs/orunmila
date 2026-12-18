@@ -239,7 +239,8 @@ function trailFromSessionFolder(dir) {
     return sentinel.filter((e) => e.ts >= from && (to === null || e.ts < to));
   };
   // The outside flag rides on each row so the witnesses can be named, then is removed.
-  const trail = buildTrail(sessionId || path.basename(dir), hook, sentinelFor);
+  // B1 (Fable's check of 2.1): the marks carry no working folder, so no walk here; withWatch adds the proof's own list.
+  const trail = buildTrail(sessionId || path.basename(dir), hook, sentinelFor, { walk: false });
   const byTs = new Map(events.map((e) => [`${e.ts}|${e.path || e.command || ''}`, e]));
   for (const turn of trail.turns) {
     for (const r of turn.trail) {

@@ -530,6 +530,26 @@ it("MG-T: every real mutant's predictions start a title its suite has today, so 
     for (const f of m.fails) if (!titles.get(s).some((t) => t.startsWith(f))) stale.push(`${m.id.split(' ')[0]}: "${f}" (${s})`);
   }
   assert.deepStrictEqual(stale, [], 'a prediction that starts no title of its suite (a test renamed, its mutants not moved with it)');
+  // N8 (Fable's check of step 2.1): a prediction that starts more than one title holds less than it says: rename one of
+  // those tests and the prediction still starts another. Each starts exactly one.
+  const loose = [];
+  for (const m of here) {
+    const s = m.test || DEFAULT_SUITE;
+    if (OWN_RUNNER.includes(s)) continue;
+    for (const f of m.fails) {
+      const n = titles.get(s).filter((t) => t.startsWith(f)).length;
+      if (n > 1) loose.push(`${m.id.split(' ')[0]}: "${f}" starts ${n} titles (${s})`);
+    }
+  }
+  assert.deepStrictEqual(loose, [], 'a prediction that starts more than one title of its suite');
+});
+
+// S5 (Fable's check of step 2.1): with ORUNMILA_TEST_TITLES=1 left in a shell, every suite listed its titles and exited 0,
+// and test/all.js counts exits only, so `npm test` read green with no test run.
+it('MG-T3: npm test refuses to run while ORUNMILA_TEST_TITLES is set, so a shell that kept it never reads green with no test run', () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'test', 'all.js')], { cwd: ROOT, env: { ...process.env, ORUNMILA_TEST_TITLES: '1' }, encoding: 'utf8', timeout: 120000 });
+  assert.strictEqual(r.status, 1, `exit ${r.status}; ${String(r.stdout).slice(-200)}`);
+  assert.ok(String(r.stderr).includes('ORUNMILA_TEST_TITLES is set'), String(r.stderr).slice(0, 300));
 });
 
 runAll('mutation-gate');

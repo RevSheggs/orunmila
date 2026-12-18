@@ -33,7 +33,11 @@
  *                      as a write target (a redirect, tee, touch, mkdir, or cp or mv's last word), in order
  *         outside_sentence  one sentence for them, or null when there is none
  *     2.1: worked_in   (given `worked`) each folder the agent worked in (src/opon/watch/worked-in.js), `watched` by
- *                      these rows, on wall time, at each time counted there
+ *                      these rows, on wall time, at each time the agent ran a command or wrote there (a folder with
+ *                      neither: at each time counted there); null when the walk did not run
+ *         worked_checked  (given `worked`) true when the walk ran; false when it did not: no event of the session
+ *                      (`worked_not_checked` 'no_events') or ORUNMILA_WORKED_IN=0 ('switched_off'), with
+ *                      `worked_not_checked_sentence` (S2, Fable's check of 2.1); the verdict rule is unchanged by it
  *         worked_unwatched  the folders with a command or a write no watch covered then; unprovenWhy lowers clean on it
  *         worked_unwatched_sentence  one sentence for them, or null
  *   }
@@ -52,6 +56,12 @@ const { workedIn, workedUnwatched, workedInOn } = require('./worked-in');
 
 /** Slice 2.1: the words every surface gives `worked_unwatched` (the report's top line, verdictLine, the trailer). */
 const WORKED_UNWATCHED_WORDS = 'the agent worked in a folder no watch covered';
+
+/** S2 (Fable's check of 2.1): the sentence for a walk asked for that did not run, by why (`worked_not_checked`). */
+const WORKED_NOT_CHECKED = {
+  no_events: 'Where the agent worked: not checked: the event log holds no event of this session, and the check reads the folders the agent worked in from there, so a folder no watch covered would not show here.',
+  switched_off: 'Where the agent worked: not checked: ORUNMILA_WORKED_IN=0 turned the check off, so a folder the agent worked in that no watch covered would not show here.',
+};
 
 const NS_PER_MS = 1000000n;
 const SLACK_MS = 5000;
@@ -299,10 +309,13 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
     : null;
   // Slice 2.1 (Protocol, way A; O, 9 Dec: its findings count toward Clean): where the agent worked, from the session's
   // event-log events, each folder checked against these rows on wall time. A folder with a command or a write no watch
-  // covered then lowers clean (unprovenWhy). On by default; ORUNMILA_WORKED_IN=0, or no events given, leaves it out.
+  // covered then lowers clean (unprovenWhy). On by default; ORUNMILA_WORKED_IN=0, or no event to walk, leaves it out,
+  // said not checked where the caller asked for the walk (gave `worked`); no `worked` given: the fields as before.
   const caseFolds = Boolean(header && header.config && header.config.case_insensitive === true);
   const events = worked && Array.isArray(worked.events) ? worked.events : null;
-  const workedList = events && workedInOn() ? workedIn(events, { watchedAt: wallWatch(marks, { caseFolds, real: worked.real || undefined }), caseFolds }) : null;
+  const workedList = events && events.length && workedInOn() ? workedIn(events, { watchedAt: wallWatch(marks, { caseFolds, real: worked.real || undefined }), caseFolds }) : null;
+  // S2 (Fable's check of 2.1): a walk asked for that did not run is said not checked, never an empty list ("none found").
+  const notChecked = events && !workedList ? (workedInOn() ? 'no_events' : 'switched_off') : null;
   const unwatchedSet = new Set(workedList ? workedUnwatched(workedList) : []);
   const workedOut = workedList ? workedList.filter((e) => unwatchedSet.has(e.folder)) : [];
   const workedSentence = workedOut.length
@@ -323,7 +336,8 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
     skipped_sentence: skippedSentence,
     outside,
     outside_sentence: outsideSentence,
-    ...(workedList ? { worked_in: workedList, worked_unwatched: workedOut.map((e) => e.folder), worked_unwatched_sentence: workedSentence } : {}),
+    ...(workedList ? { worked_in: workedList, worked_checked: true, worked_unwatched: workedOut.map((e) => e.folder), worked_unwatched_sentence: workedSentence } : {}),
+    ...(notChecked ? { worked_in: null, worked_checked: false, worked_not_checked: notChecked, worked_not_checked_sentence: WORKED_NOT_CHECKED[notChecked] } : {}),
   };
 }
 

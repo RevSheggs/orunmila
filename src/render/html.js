@@ -489,7 +489,7 @@ function renderWatch(watch) {
   if (watch === undefined) return '';
   // R3d-3 (F3): the route to a proven session is named; the verdict stays Unproven (W1: no watcher row never shows clean).
   if (watch === null) return `<p class="gap gap-none">Watcher: unproven: no record of this session to read the Sentinel's watch rows from. ${PROVEN_ROUTE_HTML}</p>`;
-  return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}${watch.worked_unwatched_sentence ? `<p class="gap gap-none">${esc(watch.worked_unwatched_sentence)}</p>` : ''}`;
+  return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}${watch.worked_unwatched_sentence ? `<p class="gap gap-none">${esc(watch.worked_unwatched_sentence)}</p>` : ''}${watch.worked_not_checked_sentence ? `<p class="gap gap-none">${esc(watch.worked_not_checked_sentence)}</p>` : ''}`;
 }
 
 function renderRawIntegrity(integrity) {

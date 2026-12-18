@@ -7,7 +7,8 @@
  * LD273). The agent's loop reads `orunmila json` in its 1.0 shape (skills/agent-review-workflow, step 2); this keeps
  * that shape, built from the odù log as K6 built it (src/opon/feedback/from-odu.js), and adds what the judge decided:
  *   source "verdict_log"; on each phantom claim its `verdict` (the latest verdict on its odù); `session_verdict` and
- *   `top_line` as the report gives them; `judged_now` when the session has no verdict log; the law gate's counts; and
+ *   `top_line` as the report gives them, with `unproven_why` and `worked_unwatched` (slice 2.1); `judged_now` when the
+ *   session has no verdict log; the law gate's counts; and
  *   `verdicts`, the report's findings, each with its verdict, rule, odù and one sentence naming both witnesses.
  * Paths and sentences go through the same redactor as the rest of the payload. Plain code, no file system.
  */
@@ -30,6 +31,10 @@ function feedbackFromVerdicts({ sessionId, agent = null, header, marks, oduText,
     source: 'verdict_log',
     session_verdict: rep.verdict,
     top_line: rep.top_line,
+    // N4 (Fable's check of 2.1): why a judge's clean reads unproven, and the folders worked in that no watch covered, as
+    // the report's JSON gives them; null when the walk did not run (not checked, never "none").
+    unproven_why: rep.unproven_why,
+    worked_unwatched: rep.watch && Array.isArray(rep.watch.worked_unwatched) ? rep.watch.worked_unwatched.map((f) => R.text(String(f))) : null,
     judged_now: judgedNow,
     law_gate: rep.law_gate,
     verdicts: rep.findings.map((f) => ({ verdict: f.verdict, rule: f.rule || null, kind: f.kind, odu_id: f.odu_id || null, target: R.text(String(f.target)), sentence: R.text(f.sentence) })),

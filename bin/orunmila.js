@@ -3688,7 +3688,16 @@ async function cmdJudge() {
   if (!r.ok) return refuse(r.words);
   if (r.added.length) fs.appendFileSync(file, r.added.map((x) => canonicalize(x) + '\n').join(''), { mode: 0o600 });
   const s = r.records.filter((x) => x.record === 'session_verdict').pop();
-  console.log(`orunmila judge: judged ${id}: ${r.added.length} record(s) added to ${file}; the session's verdict: ${s.verdict} (${s.rules_source} rules, ${babalawo.name} ${babalawo.version})`);
+  // N1 (Fable's check of 2.1): the session's verdict is the judge's through the watch, the one rule the report, the pages
+  // and the trailer apply (proof.js provenVerdict); where the watch lowers it, the judge's own word is named as the judge's.
+  const facts = require('../src/render/session-facts');
+  const { provenVerdict, unprovenWhy, judgedOf } = require('../src/opon/watch/proof');
+  const watch = facts.watchOf(dir, { worked: facts.workedFor(home, id) });
+  const judged = judgedOf(s.counts);
+  const shown = provenVerdict(s.verdict, watch, judged);
+  const by = `${s.rules_source} rules, ${babalawo.name} ${babalawo.version}`;
+  const said = shown === s.verdict ? `the session's verdict: ${s.verdict} (${by})` : `the judge's verdict: ${s.verdict} (${by}); the session reads ${shown}: ${require('../src/render/trailer').whyWords(unprovenWhy(s.verdict, watch, judged)).join('; ')} (orunmila report --verdicts --session ${id})`;
+  console.log(`orunmila judge: judged ${id}: ${r.added.length} record(s) added to ${file}; ${said}`);
 }
 
 /**

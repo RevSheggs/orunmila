@@ -539,6 +539,7 @@ function lines(rep) {
   if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
   if (rep.watch && rep.watch.worked_unwatched_sentence) out.push(rep.watch.worked_unwatched_sentence); // slice 2.1: the folders worked in that no watch covered
+  if (rep.watch && rep.watch.worked_not_checked_sentence) out.push(rep.watch.worked_not_checked_sentence); // S2: the walk did not run
   if ((rep.unproven_why || []).includes('nothing_judged')) out.push('Nothing judged: the Babaláwo had no sealed record of this session to judge, so no verdict here rests on one, and the session is not called clean.'); // 1.4b
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
   // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.

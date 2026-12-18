@@ -287,6 +287,8 @@ it('WI17: through the commands: report --verdicts, the trailer and trail --marks
     const fb = run('bin/orunmila.js', { args: ['json', '--session', 'ses_replay_test'], env: { ...env, ORUNMILA_FEEDBACK_FROM_VERDICTS: '1' } });
     assert.strictEqual(fb.status, 0, fb.stdout + fb.stderr);
     assert.deepStrictEqual([JSON.parse(fb.stdout).session_verdict, JSON.parse(fb.stdout).top_line], ['unproven', 'Unproven: the agent worked in a folder no watch covered']);
+    // N4 (Fable's check of 2.1): and why, with the folders, as the report's JSON gives them.
+    assert.deepStrictEqual([JSON.parse(fb.stdout).unproven_why, JSON.parse(fb.stdout).worked_unwatched], [['worked_unwatched'], ['/made/up/scratch']], fb.stdout.slice(0, 600));
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -421,6 +423,211 @@ it("WI26: the trail page's glossary defines the header's \"Worked here, unwatche
   assert.ok(page.includes('when the agent worked in a folder no watch covered, or when the judge had no record of the session to judge.'), "the Babaláwo entry's Unproven");
   assert.ok(page.includes('or the agent ran commands or wrote files in a folder no watch covered then (Worked here, unwatched), or the judge had no record'), 'the Unproven entry');
   assert.ok(page.includes('a followed folder outside the project counts as watched only for itself'), 'the Followed entry: what a followed root covers');
+});
+
+// S1 (Fable's check of 2.1): a folder with a space in its name, quoted or escaped as a shell reads it, is one folder. It
+// was split at the space, so the project itself read as an unwatched folder that does not exist.
+it('WI27: a quoted or escaped folder name with a space is read whole: cd "…", cd …\\ …, Set-Location -LiteralPath "…"', () => {
+  const P = '/made/up/My Project';
+  for (const c of [`cd "${P}" && npm test`, "cd '/made/up/My Project'; npm test", 'cd /made/up/My\\ Project && npm test']) {
+    const list = workedIn([prompt(1, P), cmd(2, c)], {});
+    assert.deepStrictEqual(list.map((e) => [e.folder, e.commands]), [[P, 1]], `${c}: ${JSON.stringify(list)}`);
+  }
+  const W = 'C:\\Users\\John Smith\\proj';
+  const win = workedIn([prompt(1, W), cmd(2, `Set-Location -LiteralPath "${W}"; npm test`)], {});
+  assert.deepStrictEqual(win.map((e) => [e.folder, e.commands]), [[W, 1]], JSON.stringify(win));
+  const named = workedIn([prompt(1, A), cmd(2, `cat "${P}/notes.md"`)], {});
+  assert.ok(named.some((e) => e.folder === P && e.mentions === 1), `a quoted path named: ${JSON.stringify(named)}`);
+});
+
+// S3 (Fable's check of 2.1): a folder named through a link (macOS's /tmp is /private/tmp) that is gone by the time the
+// record is read kept the link's spelling, so it fell outside the watched root and read unwatched.
+it('WI28: a folder that is gone is resolved through its nearest folder that is there, so a link in its path reads as the real folder', () => {
+  if (process.platform === 'win32') return; // a link needs a privilege there; the reading is the same code
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-wi28-')));
+  const link = path.join(os.tmpdir(), `orunmila-wi28-link-${process.pid}`);
+  try {
+    fs.symlinkSync(base, link);
+    const list = workedIn([prompt(1, base), cmd(2, `cd ${link}/build && make`)], {});
+    const e = list.find((x) => x.commands === 1);
+    assert.strictEqual(e && e.folder, path.join(base, 'build'), JSON.stringify(list));
+    assert.strictEqual(e.unresolved, true, 'still marked as not there');
+  } finally {
+    try {
+      fs.unlinkSync(link); // the link itself, never what it points at
+    } catch {
+      /* not made */
+    }
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// Fable's check of 2.1 (claim 2, item 4): a folder first named in a command, then changed to, kept `unresolved: false`
+// though no recording names it and it is not there.
+it('WI29: a folder named in a command, then changed to, and not there, is unresolved; a recorded folder never is', () => {
+  const X = '/made/up/wi29';
+  const list = workedIn([prompt(1, A), cmd(2, `cat ${X}/notes.md`), cmd(3, `cd ${X} && make`)], {});
+  const e = entry(list, X);
+  assert.deepStrictEqual([e && e.known_by, e && e.unresolved], [['path_in_command', 'cd'], true], JSON.stringify(list));
+  const rec = workedIn([prompt(1, A), cmd(2, `cd ${X} && make`), prompt(3, X)], {});
+  assert.strictEqual(entry(rec, X).unresolved, false, 'a recording names it: it was there');
+});
+
+// N2 (Fable's check of 2.1): cmd's switches were read as paths named: `dir /s /b` gave the folder `/` three mentions.
+it('WI30: where the current folder is a Windows one, a word of / and letters (/s, /b, /A:D) is a switch, not a path named', () => {
+  const W = 'C:\\made\\up\\w';
+  const P = 'C:\\made\\up\\p';
+  const list = workedIn([prompt(1, W), cmd(2, `cd /d ${P} && dir /s /b /A:D`)], {});
+  assert.deepStrictEqual(list.map((e) => [e.folder, e.mentions]), [[W, 0], [P, 0]], JSON.stringify(list));
+});
+
+// N6 (Fable's check of 2.1): WI20 calls the redactor alone. Here the commands: the watch's list (which carries `watched`)
+// is put on the trail first and redacted after, on the hooks' route (trail --json) and the session log's (--marks).
+// Written after the code; its red is the planted faults that swap the order (scripts/mutation-gate.js, WI-54, WI-55).
+it("WI31: trail --json and trail --marks --json redact the watch's worked_in: a folder under home reads ~, with watched", () => {
+  const { makeLog } = require('./helpers-opon');
+  const { run, tmpHome, rmrf } = require('./helpers');
+  const home = tmpHome();
+  const sub = `made-up-wi31-${process.pid}`;
+  try {
+    const s = makeLog(path.join(home, 'sessions'));
+    [M.watchStarted(0, s.root), M.prompted(10), M.turnEnded(902), M.tick(20000)].forEach((m) => s.append(m));
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(home, 'wi31-p-')));
+    const row = (sid, ts, extra) => ({ session_id: sid, turn_id: 't1', agent: 'claude-code', ts, ...extra });
+    const rows = [
+      { type: 'sentinel_watch', source: 'fs-sentinel', says: 'started', root, watched_as: 'project', watchers: 1, beat_ms: 60000, ts: wall(0) },
+      row('wi31-hooks', wall(10), { type: 'user_prompt', text: 'go', cwd: root }),
+      row('wi31-hooks', wall(500), { type: 'command_run', command: `cd ~/${sub} && make`, exit_code: 0 }),
+      row('ses_replay_test', wall(10), { type: 'user_prompt', text: 'go', cwd: s.root }),
+      row('ses_replay_test', wall(500), { type: 'command_run', command: `cd ~/${sub} && make`, exit_code: 0 }),
+    ];
+    fs.writeFileSync(path.join(home, 'events.jsonl'), rows.map((e) => JSON.stringify(e) + '\n').join(''));
+    const env = { ORUNMILA_HOME: home, ORUNMILA_UPDATES: '0' };
+    for (const args of [['trail', '--json', '--session', 'wi31-hooks'], ['trail', '--marks', '--json', '--session', 'ses_replay_test']]) {
+      const r = run('bin/orunmila.js', { args, env });
+      assert.strictEqual(r.status, 0, `${args.join(' ')}: ${r.stdout}${r.stderr}`);
+      const list = JSON.parse(r.stdout).worked_in || [];
+      const e = list.find((x) => String(x.folder).endsWith(sub));
+      assert.ok(e && e.folder.startsWith('~') && e.watched === false, `${args.join(' ')}: ${JSON.stringify(list)}`);
+      assert.ok(list.every((x) => !String(x.folder).startsWith(os.homedir())), `${args.join(' ')}: nothing under home left whole`);
+    }
+  } finally {
+    rmrf(home);
+  }
+});
+
+// N1 (Fable's check of 2.1): `orunmila judge` called the judge's bare word "the session's verdict", where the report
+// read the same session Unproven.
+it("WI32: orunmila judge gives the session's verdict as the report does: the judge's clean, and why the session reads unproven", () => {
+  const { makeLog } = require('./helpers-opon');
+  const { replayFolder } = require('../src/opon/replay');
+  const { run, tmpHome, rmrf } = require('./helpers');
+  const home = tmpHome();
+  try {
+    const s = makeLog(path.join(home, 'sessions'));
+    const check = (ms) => ({ ...M.claimed(ms), source: 'law_gate', says: 'checked', target: { kind: 'turn', id: 't1' }, detail: { result: 'passed', findings: [] } });
+    [M.watchStarted(0, s.root), M.prompted(10), M.claimed(900), check(901), M.turnEnded(902), M.tick(20000)].forEach((m) => s.append(m));
+    fs.writeFileSync(path.join(s.dir, 'odu.jsonl'), replayFolder(s.dir).odu);
+    const judge = () => {
+      fs.rmSync(path.join(s.dir, 'verdict.jsonl'), { force: true });
+      const r = run('bin/orunmila.js', { args: ['judge', '--session', 'ses_replay_test'], env: { ORUNMILA_HOME: home, ORUNMILA_UPDATES: '0' } });
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      return r.stdout;
+    };
+    const plain = judge();
+    assert.ok(plain.includes("the session's verdict: clean ("), `no work outside the watch: as before: ${plain}`);
+    const rows = [
+      { session_id: 'ses_replay_test', turn_id: 't1', agent: 'claude-code', type: 'user_prompt', text: 'go', cwd: s.root, ts: wall(10) },
+      { session_id: 'ses_replay_test', turn_id: 't1', agent: 'claude-code', type: 'command_run', command: 'cd /made/up/scratch && make', exit_code: 0, ts: wall(500) },
+    ];
+    fs.writeFileSync(path.join(home, 'events.jsonl'), rows.map((e) => JSON.stringify(e) + '\n').join(''));
+    const out = judge();
+    assert.ok(!out.includes("the session's verdict: clean"), out);
+    assert.ok(out.includes("the judge's verdict: clean ("), out);
+    assert.ok(out.includes('; the session reads unproven: the agent worked in a folder no watch covered (orunmila report --verdicts --session ses_replay_test)'), out);
+  } finally {
+    rmrf(home);
+  }
+});
+
+// S2 (Fable's check of 2.1): with the switch off, or no event of the session to walk, `worked_in: []` read as "walked,
+// nothing found" and no surface said where the agent worked was not checked. Whether such a session may still read Clean
+// is O's call (9 Dec: Protocol's findings count toward Clean); until then the verdict rule is as it was.
+const NOT_CHECKED_EVENTS = 'Where the agent worked: not checked: the event log holds no event of this session, and the check reads the folders the agent worked in from there, so a folder no watch covered would not show here.';
+const NOT_CHECKED_OFF = 'Where the agent worked: not checked: ORUNMILA_WORKED_IN=0 turned the check off, so a folder the agent worked in that no watch covered would not show here.';
+
+it("WI33: where the walk did not run (no event, or the switch off), the proof says not checked, worked_in null, and the report's text says so; a walk that ran says checked", () => {
+  const { watchProof } = require('../src/opon/watch/proof');
+  const header = { project_root: A, config: { exclusions: [] } };
+  const marks = [M.watchStarted(0, A)];
+  const none = watchProof({ header, marks }, { worked: { events: [] } });
+  assert.deepStrictEqual([none.worked_checked, none.worked_in, none.worked_not_checked, none.worked_unwatched], [false, null, 'no_events', undefined], JSON.stringify(none));
+  assert.strictEqual(none.worked_not_checked_sentence, NOT_CHECKED_EVENTS);
+  const was = process.env.ORUNMILA_WORKED_IN;
+  process.env.ORUNMILA_WORKED_IN = '0';
+  try {
+    const off = watchProof({ header, marks }, { worked: { events: workedEvents } });
+    assert.deepStrictEqual([off.worked_checked, off.worked_in, off.worked_not_checked, off.worked_not_checked_sentence], [false, null, 'switched_off', NOT_CHECKED_OFF], JSON.stringify(off));
+  } finally {
+    if (was === undefined) delete process.env.ORUNMILA_WORKED_IN;
+    else process.env.ORUNMILA_WORKED_IN = was;
+  }
+  const ran = watchProof({ header, marks }, { worked: { events: workedEvents } });
+  assert.deepStrictEqual([ran.worked_checked, ran.worked_not_checked, ran.worked_not_checked_sentence], [true, undefined, undefined]);
+  const asked = watchProof({ header, marks });
+  assert.deepStrictEqual([asked.worked_checked, asked.worked_in], [undefined, undefined], 'no walk asked for: the fields as before');
+  const { renderText } = require('../src/babalawo/report');
+  const text = renderText({ top_line: 'Clean session', watch: none, findings: [], law_gate: { checked: 0 }, overlapped: [], hidden: 0, not_done: [], commands: { elevated: [], hosts: [], test_counts: [], packages: [], outside: null, completeness: null } });
+  assert.ok(text.includes(NOT_CHECKED_EVENTS), text);
+});
+
+// S3's fix on Windows: there `/` resolves to the drive (C:\), so a POSIX folder that is not there read C:\/made/up. Run on
+// every system with the resolver given, since the gate's faults run on macOS and Linux only (F47).
+it('WI35: a folder that is not there is read through a real folder of its own style only: / as C:\\ is never used for /made/up', () => {
+  const { realDeep } = require('../src/opon/watch/worked-in');
+  assert.strictEqual(realDeep(path.posix, '/made/up/x', (p) => (p === '/' ? 'C:\\' : null)), '/made/up/x', 'the drive is not a POSIX folder');
+  assert.strictEqual(realDeep(path.posix, '/made/up/x', (p) => (p === '/made' ? '/private/made' : null)), '/private/made/up/x', 'a link in its path, as before');
+  assert.strictEqual(realDeep(path.win32, 'C:\\made\\up\\x', (p) => (p === 'C:\\made' ? 'C:\\Made' : null)), 'C:\\Made\\up\\x', 'Windows, its own style');
+  assert.strictEqual(realDeep(path.win32, 'C:\\made\\up\\x', (p) => (p === 'C:\\' ? '/' : null)), 'C:\\made\\up\\x', 'nor a POSIX folder for a Windows one');
+});
+
+// A card is built only for a session the event log holds, so its walk always has an event: the card's case is the switch.
+it('WI34: the session page says where the agent worked was not checked for a session with no event to walk; the dashboard card, with the switch off', async () => {
+  const { renderSessionHtml } = require('../src/render/html');
+  const trail = { session_id: 's', totals: { turns: 0, artifacts: 0, touches: 0 }, artifacts: [], turns: [] };
+  const page = renderSessionHtml('s', [], trail, { watch: { proven: true, sentence: 'Watcher: proven on (made up).', worked_checked: false, worked_in: null, worked_not_checked: 'no_events', worked_not_checked_sentence: NOT_CHECKED_EVENTS } });
+  assert.ok(page.includes(NOT_CHECKED_EVENTS), 'the session page');
+  const http = require('http');
+  const { spawn } = require('child_process');
+  const { makeLog, as } = require('./helpers-opon');
+  const { replayFolder } = require('../src/opon/replay');
+  const { ROOT, sleep } = require('./helpers');
+  const SID = 'ab12cd34-0000-4000-8000-0000000000b4';
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wi34-'));
+  let child = null;
+  try {
+    const s = makeLog(path.join(home, 'sessions'), {}, { sessionId: SID });
+    for (const m of [M.watchStarted(0, s.root), M.prompted(10), M.claimed(900), M.turnEnded(902), M.tick(20000)]) s.append(as(SID, m));
+    fs.writeFileSync(path.join(s.dir, 'odu.jsonl'), replayFolder(s.dir).odu);
+    fs.mkdirSync(path.join(home, 'reports', SID), { recursive: true });
+    fs.writeFileSync(path.join(home, 'reports', SID, 't1.json'), JSON.stringify({ summary: { verified: 1 } }));
+    fs.writeFileSync(path.join(home, 'events.jsonl'), JSON.stringify({ session_id: SID, turn_id: 't1', agent: 'claude-code', type: 'user_prompt', text: 'go', cwd: s.root, ts: wall(10) }) + '\n');
+    child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: home, PORT: '0', ORUNMILA_WORKED_IN: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const card = await new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: '/' }, (res) => {
+      let body = '';
+      res.on('data', (d) => (body += d));
+      res.on('end', () => resolve(body));
+    }).on('error', reject));
+    assert.ok(card.includes(NOT_CHECKED_OFF), 'the dashboard card');
+  } finally {
+    if (child) child.kill('SIGKILL');
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 runAll('worked-in');

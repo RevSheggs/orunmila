@@ -883,11 +883,12 @@ covered**, and the report, the trail page and the dashboard name the folders:
 watch covered at the time: …". A folder known only from a command's words ends
 "(from a command's words, inferred)". A folder where the agent only read, or
 that a command only names (an absolute path in its words), never lowers Clean.
-A session with no events in the event log has nothing to walk and is read by
-the rule above alone.
+A session with no events in the event log has nothing to walk, and
 `ORUNMILA_WORKED_IN=0`, set in the shell that runs the report, the trail, the
-trailer, the dashboard or `orunmila json`, turns the walk off. Its limits are
-under [By design](#by-design).
+trailer, the dashboard, `orunmila judge` or `orunmila json`, turns the walk off.
+Either way the report, the session page and the dashboard card say "Where the
+agent worked: not checked", with why, and the session is read by the rule above
+alone. Its limits are under [By design](#by-design).
 
 Rule R27, **tests weakened**, is a **Look at this** when the agent deletes a
 test file, adds skip or only markers to one, or removes more assertions from one
@@ -907,13 +908,17 @@ clean, …)`, never `clean`, and so does one the judge had no record of to judge
 (its line ends `the judge had no record of this session to judge)`) and one
 where the agent worked in a folder no watch covered (its line names `the agent
 worked in a folder no watch covered`); when more than one holds, the line names
-each, split by `;`. A trailer
+each, split by `;`. `orunmila judge` follows the same rule: where it lowers the
+judge's clean, its line gives "the judge's verdict: clean (…); the session reads
+unproven: …", never "the session's verdict: clean". A trailer
 is a convenience, not evidence: anyone can
 write or remove one. `orunmila verify` over the session's logs is what checks
 the record.
 
 `ORUNMILA_FEEDBACK_FROM_VERDICTS=1` gives the agent the same findings through
-`orunmila json`, in its usual shape. If the agent reads Orunmila's own record,
+`orunmila json`, in its usual shape, with why a clean reads unproven
+(`unproven_why`) and the folders worked in that no watch covered
+(`worked_unwatched`; [docs/SCHEMA.md](https://github.com/RevSheggs/orunmila/blob/main/docs/SCHEMA.md)). If the agent reads Orunmila's own record,
 the report says so in one line. The law gate's results are part of the record:
 each turn it blocked is its own **Look at this**, and the session verdict counts
 the turns it checked, passed, warned, blocked and skipped (a skip rate over 2% is
@@ -1314,16 +1319,21 @@ change of folder that names one: a change later in the command
 `npm --prefix` is not followed, and an absolute folder such a command names
 counts only as named. A bare `cd`, `cd -`, and a relative `cd` before any
 recorded working folder name no folder. `~` is read as the home folder of the
-machine reading the record. The words are split at each
-space, so a quoted folder name with a space in it is not read whole. A file
-written counts in the working folder the hooks recorded with it, not in the
+machine reading the record. The words are split as a shell splits them, so a
+quoted folder name, or one with a backslash before a space, is one word; where
+the working folder is a Windows one, a cmd switch such as `/s` is not a path. A
+file written counts in the working folder the hooks recorded with it, not in the
 folder of the file. A change of folder between commands is followed only when
 the recorder notes it (the recorder comes with a plain `orunmila install` only,
 on Claude Code 2.1.64 or later). A session with no events in the event log
-(one the intake alone recorded) has nothing to walk. The watch rows are read on
-the clock, so a time the machine slept through, with no heartbeat, reads as
-unwatched. Not yet run on Windows or Linux; its tests read Windows and POSIX
-folder names on every system.
+(one the intake alone recorded) has nothing to walk, and with
+`ORUNMILA_WORKED_IN=0` nothing is walked: the report, the session page and the
+dashboard card then say where the agent worked was not checked, and that does
+not lower the verdict. A folder the Sentinel skips by design inside a watched
+folder (`node_modules`, `.git`) reads as watched, though the Sentinel only
+counts the changes there. The watch rows are read on the clock, so a time the
+machine slept through, with no heartbeat, reads as unwatched. Not yet run on
+Windows or Linux; its tests read Windows and POSIX folder names on every system.
 
 A claim naming a PR only as review context still needs its own work receipt.
 An explicit PR landing assertion uses the captured PR state. If one assertion

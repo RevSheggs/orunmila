@@ -20,10 +20,13 @@
  *     folder, else on the current folder (a change that names no folder, as `cd`, `cd -` or `cd && make`, or a relative
  *     one before any recorded folder, names none); the words never move the current folder (a recorded change does);
  *   - each other absolute path in a command's words adds its folder as a mention (`path_in_command`), counted in
- *     `mentions` only: naming a path is not working there.
+ *     `mentions` only: naming a path is not working there. Where the current folder is a Windows one, a cmd switch
+ *     (`/s`, `/A:D`) is not a path.
  * `known_by` lists how a folder is known (`cwd` recorded; `cd` and `path_in_command` inferred from text); `inferred` is
- * true when no recording names it. A target that exists is resolved to its real path; one that does not is kept as
- * resolved against the current folder and marked `unresolved`. The path style (Windows or POSIX) is read from the
+ * true when no recording names it. A command's words are split as a shell splits them: a quoted run or a
+ * backslash-escaped space stays in its word. A target that exists is resolved to its real path; one that does not is
+ * resolved against the current folder, read through its nearest folder that exists (its real path, the rest kept), and
+ * marked `unresolved`. The path style (Windows or POSIX) is read from the
  * folder itself, never from the machine. `watched`: with `watchedAt(folder, ts)`, true when it holds at every time the
  * agent ran a command or wrote there (a folder with neither: at every time counted there); null when no watch was read.
  */
@@ -36,19 +39,60 @@ const isWin = (p) => typeof p === 'string' && (/^[A-Za-z]:[\\/]/.test(p) || p.st
 const isAbs = (p) => typeof p === 'string' && (isWin(p) || p.startsWith('/'));
 const lib = (p) => (isWin(p) ? path.win32 : path.posix);
 
-/** A command's words, split on whitespace and the shell's list operators; quotes kept out of the words. */
-function words(command) {
-  return String(command || '')
-    .split(/(\s+|&&|\|\||;|\|)/)
-    .map((w) => w.trim())
-    .filter((w) => w && !/^(&&|\|\||;|\|)$/.test(w))
-    .map((w) => w.replace(/^["']|["']$/g, ''));
+/**
+ * A command's words and list operators (&&, ||, ;, |), split as a shell splits them: on whitespace and operators outside
+ * quotes. A quoted run ('…' or "…") and a backslash-escaped space stay in their word, and the quotes are dropped (S1,
+ * Fable's check of 2.1: `cd "/x/My Project"` read as /x/My). A backslash before anything else is kept (Windows paths).
+ */
+function tokens(command) {
+  const s = String(command || '');
+  const out = [];
+  let cur = '';
+  let has = false;
+  let quote = null;
+  const end = () => {
+    if (has) out.push({ word: cur });
+    cur = '';
+    has = false;
+  };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      else cur += c;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+      has = true;
+    } else if (c === '\\' && /\s/.test(s[i + 1] || '')) {
+      cur += s[++i];
+      has = true;
+    } else if (/\s/.test(c)) end();
+    else if (s.startsWith('&&', i) || s.startsWith('||', i)) {
+      end();
+      out.push({ op: s.slice(i, i + 2) });
+      i++;
+    } else if (c === ';' || c === '|') {
+      end();
+      out.push({ op: c });
+    } else {
+      cur += c;
+      has = true;
+    }
+  }
+  end();
+  return out;
 }
 
-/** A command's first part: its words before the first list operator (&&, ||, ;, |), as `words` splits them. */
+/** A command's words, as `tokens` splits them, operators left out. */
+const words = (command) => tokens(command).filter((t) => 'word' in t).map((t) => t.word);
+
+/** A command's first part: its words before the first list operator (&&, ||, ;, |) outside quotes. */
 function firstPart(command) {
-  const parts = String(command || '').split(/&&|\|\||;|\|/);
-  return words(parts[0]);
+  const t = tokens(command);
+  const at = t.findIndex((x) => 'op' in x);
+  return (at < 0 ? t : t.slice(0, at)).map((x) => x.word);
 }
 
 /**
@@ -82,8 +126,29 @@ function resolveFolder(base, given) {
   const L = isAbs(target) ? lib(target) : lib(base || '/');
   const abs = isAbs(target) ? L.normalize(target) : L.resolve(base || L.sep, target);
   const real = realOf(abs);
-  return real ? { folder: real, unresolved: false } : { folder: abs, unresolved: true };
+  return real ? { folder: real, unresolved: false } : { folder: realDeep(L, abs), unresolved: true };
 }
+
+/**
+ * S3 (Fable's check of 2.1): a folder that is not there, read through its nearest folder that is (its real path), with
+ * the rest kept: a link in its path (macOS's /tmp is /private/tmp) then reads as the folder the watch knows. A real path
+ * of the other style is never used: on Windows, `/` resolves to the drive (C:\), and `/made/up` would read C:\/made/up.
+ * `resolve` is the real-path lookup, given by a test (WI35) so that case runs on every system.
+ */
+function realDeep(L, abs, resolve = realOf) {
+  const tail = [];
+  let at = abs;
+  while (L.dirname(at) !== at) {
+    tail.unshift(L.basename(at));
+    at = L.dirname(at);
+    const real = resolve(at);
+    if (real && isWin(real) === isWin(abs)) return L.join(real, ...tail);
+  }
+  return abs;
+}
+
+/** A cmd switch (`/s`, `/b`, `/A:D`): where the current folder is a Windows one, such a word names no path. */
+const SWITCH = /^\/[A-Za-z?]+(:[A-Za-z-]*)?$/;
 
 /** The folder of an absolute path named in words: itself when it is a folder that exists, else its parent. */
 function folderOfMention(p) {
@@ -110,7 +175,7 @@ function workedIn(events, { watchedAt = null, caseFolds = false } = {}) {
     }
     if (!e.known_by.includes(how)) e.known_by.push(how);
     if (how === 'cwd') e.inferred = false;
-    if (extra.unresolved && e.known_by.length === 1) e.unresolved = true;
+    if (extra.unresolved && !e.known_by.includes('cwd')) e.unresolved = true; // no recording names it (WI29)
     if (how === 'cwd' && e.unresolved) e.unresolved = false; // a recording names it: it was there
     if (ts && (!e.first_at || ts < e.first_at)) e.first_at = ts;
     if (ts && (!e.last_at || ts > e.last_at)) e.last_at = ts;
@@ -150,6 +215,7 @@ function workedIn(events, { watchedAt = null, caseFolds = false } = {}) {
     }
     for (const w of words(ev.command)) {
       if (w === target || !isAbs(w)) continue;
+      if (isWin(current) && SWITCH.test(w)) continue; // cmd's `dir /s /b`: switches, not paths (N2, WI30)
       touch(folderOfMention(w), 'path_in_command', ev.ts).mentions += 1;
     }
   }
@@ -170,4 +236,4 @@ const workedUnwatched = (list) => (list || []).filter((e) => e.watched === false
 /** On by default (O, 9 Dec: every witness on by default); ORUNMILA_WORKED_IN=0 turns it off. */
 const workedInOn = (env = process.env) => env.ORUNMILA_WORKED_IN !== '0';
 
-module.exports = { workedIn, workedUnwatched, workedInOn, leadingTarget, words };
+module.exports = { workedIn, workedUnwatched, workedInOn, leadingTarget, words, realDeep };

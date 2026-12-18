@@ -24,14 +24,20 @@
 
 const KEYS = ['Orunmila-Session', 'Orunmila-Verdict', 'Orunmila-Seal'];
 
+/** The words for each reason a judge's `clean` is not shown as clean (proof.js unprovenWhy): the trailer's and `orunmila judge`'s. */
+function whyWords(why) {
+  const { WORKED_UNWATCHED_WORDS } = require('../opon/watch/proof');
+  return why.map((w) => (w === 'nothing_judged' ? 'the judge had no record of this session to judge' : w === 'worked_unwatched' ? WORKED_UNWATCHED_WORDS : 'the watch rows do not prove the Sentinel watched'));
+}
+
 function trailerLines({ sessionId, footer, sessionVerdict, watch = undefined }) {
-  const { provenVerdict, unprovenWhy, judgedOf, WORKED_UNWATCHED_WORDS } = require('../opon/watch/proof');
+  const { provenVerdict, unprovenWhy, judgedOf } = require('../opon/watch/proof');
   const out = [`Orunmila-Session: ${sessionId}`];
   if (sessionVerdict) {
     const judge = `${sessionVerdict.judge.name} ${sessionVerdict.judge.version}`;
     const judged = judgedOf(sessionVerdict.counts); // 1.4b: counts that hold no record: the judge judged nothing
     const v = provenVerdict(sessionVerdict.verdict, watch, judged);
-    const why = unprovenWhy(sessionVerdict.verdict, watch, judged).map((w) => (w === 'nothing_judged' ? 'the judge had no record of this session to judge' : w === 'worked_unwatched' ? WORKED_UNWATCHED_WORDS : 'the watch rows do not prove the Sentinel watched'));
+    const why = whyWords(unprovenWhy(sessionVerdict.verdict, watch, judged));
     out.push(v === sessionVerdict.verdict ? `Orunmila-Verdict: ${v} (${judge})` : `Orunmila-Verdict: ${v} (judge: ${sessionVerdict.verdict}, ${judge}; ${why.join('; ')})`);
   }
   else if (footer) out.push('Orunmila-Verdict: not judged (no verdict log)');
@@ -51,4 +57,4 @@ function appendTrailers(message, lines) {
   return (body ? body + (isTrailers ? '\n' : '\n\n') : '') + lines.join('\n') + '\n';
 }
 
-module.exports = { trailerLines, appendTrailers, KEYS };
+module.exports = { trailerLines, appendTrailers, whyWords, KEYS };

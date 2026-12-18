@@ -9,6 +9,77 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+A minor release, 1.3.0: Orunmila checks where the agent worked, not only the project folder. A session where the agent
+ran commands or wrote files in a folder no watch covered no longer reads Clean, and the Sentinel's reading of the
+folders it follows outside the project is corrected. It holds 1.2.2's changes too, given after its own.
+
+### Upgrading from 1.2.2
+
+**What changes**
+
+- **A session can read Unproven where the agent worked in a folder no watch covered.** The session's events in the
+  event log are walked for the folders the agent worked in: each working folder the hooks recorded, and the folder a
+  command changes to when its first part (before any `&&`, `||`, `;` or `|`) is `cd`, `pushd`, `Set-Location`, `sl`
+  or cmd's `cd /d` naming one. Where the agent ran a command or wrote a file in a folder, and no watch covered that
+  folder when it did, a session that would read Clean reads Unproven, "the agent worked in a folder no watch
+  covered": on `orunmila report --verdicts`, the trail page, the dashboard, the commit trailer (`unproven (judge:
+  clean, …; the agent worked in a folder no watch covered)`), `orunmila judge` and `orunmila json` from the verdicts.
+  Sessions where the agent works in a folder no watch covers, such as another project, now read Unproven. A folder
+  where the agent only read, or that a command only names, does not count. A session with no events in the event
+  log, or read with `ORUNMILA_WORKED_IN=0`, reads as before, and the report, the session page and the dashboard card
+  say where the agent worked was not checked.
+- **`orunmila judge` gives the session's verdict by the report's rule.** Where the watch lowers the judge's clean, its
+  line says "the judge's verdict: clean (…); the session reads unproven: …", with why; it said "the session's
+  verdict: clean" whatever the watch showed.
+
+**What to do**
+
+- A script that reads `orunmila trail --json` or `report --verdicts --json` meets the added `worked_in` (and, in the
+  report's `watch`, `worked_checked`, `worked_unwatched` and `worked_unwatched_sentence`, or, where the check did not
+  run, `worked_not_checked` and `worked_not_checked_sentence`); the report's `unproven_why` can hold
+  `worked_unwatched`. `orunmila json` from the verdicts adds `unproven_why` and `worked_unwatched`. docs/SCHEMA.md
+  gives each field. With `ORUNMILA_WORKED_IN=0` in the shell that runs the command, the check does not run, and the
+  output says so.
+- A script that reads `orunmila judge`'s line for "the session's verdict:" finds, where the session reads unproven,
+  "the judge's verdict:", then the session's.
+- Nothing else. A 1.2.2 record reads under 1.3.0, and 1.3.0 adds no field or value to any record.
+
+### Added
+
+- **Where the agent worked.** `orunmila trail --json` and `--marks --json` carry `worked_in`: each folder the agent
+  worked in, how it is known (`cwd`, a working folder the hooks recorded; `cd` and `path_in_command`, read from a
+  command's words, split as a shell splits them), whether it is inferred, its counts of commands, writes, reads and
+  mentions, and whether a watch covered it each time the agent ran a command or wrote a file there. Each folder is
+  redacted as the trail's other paths are. `--facts-only` keeps only the folders a recorded working folder names.
+  The report, the trail page and the dashboard add a line, "Worked here, unwatched", naming each folder where the agent
+  ran commands or wrote files while no watch covered it, a folder known only from a command's words marked inferred;
+  where the check did not run, a line says so. The trail page's glossary defines the line and gives it as a cause of
+  Unproven. It is worked out from the event log when the command runs and writes nothing. A change of folder later in
+  a command, a `cd` inside a script or subshell, `git -C` and `npm --prefix` are not followed; a bare `cd`, `cd -`, or
+  a relative `cd` before any recorded working folder names no folder; and a file written counts in the working folder
+  the hooks recorded with it, not the file's own folder (docs/GUIDE.md, "What it cannot see"). Not yet run on Windows
+  or Linux; its tests read Windows and POSIX folder names on every system.
+
+### Fixed
+
+- **A folder the Sentinel followed** (read in the record's odù; the intake's route):
+  - **A change it saw after the follow began is no longer credited as the agent's earlier write's witness.** The follow
+    starts after the agent's write to a folder, and its first look takes the file as the write left it, so a later
+    change of the same file that joined the write's group was counted as the Sentinel seeing the write. Where the rows
+    say the follow began after the write, the Sentinel is now out of scope for it, so the share both witnesses saw can
+    read slightly lower there, never higher. A folder no row names reads as before.
+  - **A followed folder past the watch budget** (its rows say the watch held no folder) reads the Sentinel down there,
+    as the project folder already did; it read "saw nothing".
+  - **A followed folder under a folder named like a skipped one** (`build`, `out`, `dist` and the others) was read as
+    skipped whole, because the skip list was matched on the whole path. A path is now judged by its place inside the
+    folder that watched it, with the project's list.
+
+  A record's sealed odù are not changed; `orunmila replay` of an earlier record with such a folder gives the new reading.
+
+---
+
+**1.2.2** (not yet released; 1.3.0 holds it too).
+
 A patch release: nothing Orunmila did not check reads as checked. A judge that judged nothing, a turn whose claims
 never reached Orunmila, a law gate with no law to apply, a command run before the Sentinel's first row, and a Sentinel
 that watched and saw no write each now say so, never clean and never off. A command Claude Code's sandbox blocked
@@ -26,15 +97,6 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   word: `unproven (judge: clean, …; the judge had no record of this session to judge)`). And a session the intake
   recorded where the agent ran a command at a time no Sentinel row covers (before its first row, or in a lapse): the
   rule `orunmila watch`'s sessions already had, now on the intake's route too, with each such command named.
-- **A session can also read Unproven where the agent worked in a folder no watch covered** (step 2.1). The session's
-  events in the event log are walked for the folders the agent worked in: each working folder the hooks recorded, and
-  the folder a command changes to when its first part (before any `&&`, `||`, `;` or `|`) is `cd`, `pushd`,
-  `Set-Location`, `sl` or cmd's `cd /d` naming one. Where the agent ran a command or wrote a file in a folder, and no
-  watch covered that folder when it did, a session that would read Clean reads Unproven, "the agent worked in a
-  folder no watch covered": on `orunmila report --verdicts`, the trail page, the dashboard, the commit trailer (`unproven (judge: clean, …; the agent worked in a
-  folder no watch covered)`) and `orunmila json` from the verdicts. Sessions where the agent works in a folder no watch
-  covers, such as another project, now read Unproven. A folder where the agent only read, or that a command only names,
-  does not count. A session with no events in the event log reads as before.
 - **`orunmila trail --json`: `sentinel_active` now says whether the Sentinel was on** for the session (a watch row
   for its project folder, or a write it recorded), not whether it recorded a write. A Sentinel that watched and saw no
   write read `false`. The count of its writes in the session's turns is the added `sentinel_writes`.
@@ -88,10 +150,6 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 - A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
   as not a pass; one that checks marks against 1.2.1's `spec/mark.schema.json` takes 1.2.2's.
 - A script that matched `orunmila trail --marks --json`'s paths in lower case compares them in any case.
-- A script that reads `orunmila trail --json` or `report --verdicts --json` meets the added `worked_in` (and, in the
-  report's `watch`, `worked_unwatched` and `worked_unwatched_sentence`); the report's `unproven_why` can hold
-  `worked_unwatched`. docs/SCHEMA.md gives each field. To leave the walk and its fields out, set
-  `ORUNMILA_WORKED_IN=0` in the shell that runs the command.
 - Nothing else. A 1.2.1 record reads under 1.2.2 and replays to the verdicts above; 1.2.2's records add only the
   value and the field named above.
 
@@ -109,19 +167,6 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   were not read, each opening its report, at
   `http://127.0.0.1:3773` (`PORT` for another port), on this machine only. The intake's session logs it does not list
   are counted on the page, with the command that reads each.
-- **Where the agent worked** (step 2.1). `orunmila trail --json` and `--marks --json` carry `worked_in`: each folder
-  the agent worked in, how it is known (`cwd`, a working folder the hooks recorded; `cd` and `path_in_command`, read
-  from a command's words), whether it is inferred, its counts of commands, writes, reads and mentions, and whether a
-  watch covered it each time the agent ran a command or wrote a file there. Each folder is redacted as the trail's
-  other paths are. `--facts-only` keeps only the folders a recorded working folder names.
-  The report, the trail page and the dashboard add a line, "Worked here, unwatched", naming each folder where the agent
-  ran commands or wrote files while no watch covered it, a folder known only from a command's words marked inferred.
-  The trail page's glossary defines the line and gives it as a cause of Unproven.
-  It is worked out from the event log when the command runs and writes nothing. A change of folder later in a
-  command, a `cd` inside a script or subshell, `git -C` and `npm --prefix` are not followed; a bare `cd`, `cd -`, or a
-  relative `cd` before any recorded working folder names no folder; and a file written counts in the working folder
-  the hooks recorded with it, not the file's own folder (docs/GUIDE.md, "What it cannot see"). Not yet run on Windows
-  or Linux; its tests read Windows and POSIX folder names on every system.
 
 ### Fixed
 
@@ -190,20 +235,6 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
     in any case, so nothing changes.
 
   Thank you, Christian.
-
-- **A folder the Sentinel followed** (step 2.2, read in the record's odù; the intake's route):
-  - **A change it saw after the follow began is no longer credited as the agent's earlier write's witness.** The follow
-    starts after the agent's write to a folder, and its first look takes the file as the write left it, so a later
-    change of the same file that joined the write's group was counted as the Sentinel seeing the write. Where the rows
-    say the follow began after the write, the Sentinel is now out of scope for it, so the share both witnesses saw can
-    read slightly lower there, never higher. A folder no row names reads as before.
-  - **A followed folder past the watch budget** (its rows say the watch held no folder) reads the Sentinel down there,
-    as the project folder already did; it read "saw nothing".
-  - **A followed folder under a folder named like a skipped one** (`build`, `out`, `dist` and the others) was read as
-    skipped whole, because the skip list was matched on the whole path. A path is now judged by its place inside the
-    folder that watched it, with the project's list.
-
-  A record's sealed odù are not changed; `orunmila replay` of an earlier record with such a folder gives the new reading.
 
 ## [1.2.1] — 2026-12-16
 

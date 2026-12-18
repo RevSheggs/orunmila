@@ -66,7 +66,7 @@ function trailForSession(sessionId) {
  * time window for the event log, the next turn's start for the intake's logs
  * (src/trail/from-marks.js, NF25).
  */
-function buildTrail(sessionId, events, sentinelFor, { watchedAt = null, caseFolds = false } = {}) {
+function buildTrail(sessionId, events, sentinelFor, { watchedAt = null, caseFolds = false, walk = true } = {}) {
   const byTurn = groupByTurn(events.filter((e) => e.turn_id)); // sentinel events (turn_id:null) folded per-turn below
 
   const turns = [];
@@ -133,8 +133,9 @@ function buildTrail(sessionId, events, sentinelFor, { watchedAt = null, caseFold
   });
 
   // Slice 2.1 (Protocol, way A): each folder the agent worked in, how it is known, and (given the watch) whether a watch
-  // covered it. On by default (O, 9 Dec); ORUNMILA_WORKED_IN=0 leaves it out (src/opon/watch/worked-in.js).
-  const workedInList = workedInOn() ? workedIn(events, { watchedAt, caseFolds }) : null;
+  // covered it. On by default (O, 9 Dec); ORUNMILA_WORKED_IN=0 leaves it out (src/opon/watch/worked-in.js). `walk: false`
+  // (B1, Fable's check of 2.1): events that carry no working folder (the intake's marks) give no list, never an empty one.
+  const workedInList = walk && workedInOn() ? workedIn(events, { watchedAt, caseFolds }) : null;
   return {
     session_id: sessionId,
     generated_at: new Date().toISOString(),

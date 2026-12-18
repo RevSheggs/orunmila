@@ -2113,16 +2113,16 @@ const MUTANTS = [
   // Slice K5: the live intake runs the closeout (LD208; provisional, Q17).
   { id: 'K5-1 the intake never runs the closeout', file: 'src/opon/intake/router.js', test: 'test/opon-live.js',
     from: '        s.closeoutAt = true; // once per session\n        (o.asyncStart ? sweepOffThread : sweep)(id, s);', to: '        s.closeoutAt = true; // once per session\n        void 0;', // LD286, SN2: the closeout's call names both paths
-    fails: ['K5'] },
+    fails: ["K5 lines 445-452"] },
   { id: 'K5-2 an unchanged file is rescanned', file: 'src/opon/intake/router.js', test: 'test/opon-live.js',
     from: "          if (s.baseMap.get(e.path) === e.fingerprint && last(e.path) === e.fingerprint) continue;\n", to: '',
-    fails: ['K5'] },
+    fails: ["K5 lines 445-452"] },
   { id: 'K5-3 a baseline file now gone is not rescanned', file: 'src/opon/intake/router.js', test: 'test/opon-live.js',
     from: "for (const p of gone) {", to: "for (const p of []) {",
-    fails: ['K5'] },
+    fails: ["K5 lines 445-452"] },
   { id: 'K5-4 the sweep never ends', file: 'src/opon/intake/router.js', test: 'test/opon-live.js',
     from: "    engine.receive(mark(who, 'exited', end), {});\n", to: '',
-    fails: ['K5'] },
+    fails: ["K5 lines 445-452"] },
   // Slice K4: the session footer (LD209; provisional, Q17).
   { id: 'K4-1 no footer is written', file: 'src/opon/intake/live.js', test: 'test/opon-live.js',
     from: 'writeFooter(st, rec); // K4', to: 'void 0; // K4',
@@ -2146,7 +2146,7 @@ const MUTANTS = [
   // Slice K2r: a missed change reads its latest rescan (LD210 (6), which names it K2b).
   { id: "K2r-1 a missed change keeps its first rescan", file: 'src/opon/settle/engine.js', test: 'test/closeout.js',
     from: 'const after = g.fp ? g.fp.state : g.missed.after;', to: 'const after = g.missed.after;',
-    fails: ['K2r'] },
+    fails: ["K2r (LD210 (6)"] },
   // Slice K4b: the footer pinned, the odù log chain-checked (LD210 (5)).
   { id: "K4b-1 a footer of another session verifies", file: 'src/verify/session.js', test: 'test/opon-live.js',
     from: 'if (recs[0] && f.session_id !== recs[0].session_id) return', to: 'if (false) return',
@@ -2191,7 +2191,7 @@ const MUTANTS = [
   // Slice C3d3: a mention read in any sentence (LD203).
   { id: 'C3d3-1 only a sentence the reader takes as a claim mentions a path', file: 'src/opon/corroborate/claims.js', test: 'test/conflicts.js',
     from: 'const pathsIn = (t) => extractTargets(t).filter(', to: 'const pathsIn = (t) => extractClaims(t).flatMap((c) => c.targets).filter(',
-    fails: ['C3d3'] },
+    fails: ["C3d3 line 434"] },
   // Slice K7: a phantom file claim waits for the closeout's rescan (Q21 (a), LD216).
   { id: 'K7-1 a waiting claim is never rated high', file: 'src/opon/settle/engine.js', test: 'test/closeout.js',
     from: "a.make(walkedUnchanged(a.path) ? 'high' : 'low')", to: "a.make('low')",
@@ -6961,9 +6961,7 @@ MUTANTS.push({
   "test": "test/unit.js",
   "from": " || keptDisk(e)",
   "to": "",
-  "fails": [
-    "RN-F02:"
-  ]
+  "fails": ["RN-F02: prune preserves disk writes","RN-F02: prune without a retained timestamp"]
 });
 
 MUTANTS.push({
@@ -6972,9 +6970,7 @@ MUTANTS.push({
   "test": "test/unit.js",
   "from": "const separator = size && tail[0] !== 0x0a ? '\\n' : '';",
   "to": "const separator = '';",
-  "fails": [
-    "RN-F09:"
-  ]
+  "fails": ["RN-F09: append after a torn tail","RN-F09: concurrent processes"]
 });
 
 MUTANTS.push({
@@ -6983,9 +6979,7 @@ MUTANTS.push({
   "test": "test/vcs-evidence.js",
   "from": "prEvents = prEvents.filter((e) => refs.has(prReference(e.pr_url)));",
   "to": "void refs;",
-  "fails": [
-    "RN-F05:"
-  ]
+  "fails": ["RN-F05: qualified PR claims","RN-F05: a canonical URL works without"]
 });
 
 MUTANTS.push({
@@ -10158,8 +10152,8 @@ MUTANTS.push(
   {"id":"NC-29 sentinel_writes counts nothing","file":"src/trail/index.js","test":"test/trail-json.js","from":"sentinel_writes: sentinelWriteCount,","to":"sentinel_writes: 0,","fails":["1.4f"]},
   {"id":"NC-30 trail --json reads no watch","file":"bin/orunmila.js","test":"test/trail-json.js","from":"const watched = require('../src/trail').withWatch(writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\\n')), sessionFactsOf(sessionId).watch);","to":"const watched = writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\\n'));","fails":["1.4f"]},
   {"id":"NC-31 trail --marks --json reads no watch","file":"bin/orunmila.js","test":"test/trail-json.js","from":"const marked = require('../src/trail').withWatch(trailFromSessionFolder(dir), require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) })); // 1.4f; 2.1","to":"const marked = trailFromSessionFolder(dir); // 1.4f; 2.1","fails":["1.4f"]},
-  {"id":"NC-32 status no longer says the judge is off by default","file":"bin/orunmila.js","test":"test/status-hooks.js","from":"if (!judging && records) console.log('  The Babaláwo, the judge, is off","to":"if (false) console.log('  The Babaláwo, the judge, is off","fails":["1.4g"]},
-  {"id":"NC-33 status ignores ORUNMILA_JUDGE_LIVE in this shell","file":"bin/orunmila.js","test":"test/status-hooks.js","from":".judgeOn(process.env, orunmilaHome()).on;","to":".judgeOn({}, orunmilaHome()).on;","fails":["1.4g"]},
+  {"id":"NC-32 status no longer says the judge is off by default","file":"bin/orunmila.js","test":"test/status-hooks.js","from":"if (!judging && records) console.log('  The Babaláwo, the judge, is off","to":"if (false) console.log('  The Babaláwo, the judge, is off","fails":["1.4g (T21, Z-L3)"]},
+  {"id":"NC-33 status ignores ORUNMILA_JUDGE_LIVE in this shell","file":"bin/orunmila.js","test":"test/status-hooks.js","from":".judgeOn(process.env, orunmilaHome()).on;","to":".judgeOn({}, orunmilaHome()).on;","fails":["1.4g (T21, Z-L3)"]},
   {"id":"NC-34 the trailer reads nothing judged as clean","file":"src/render/trailer.js","test":"test/trailer.js","from":"const v = provenVerdict(sessionVerdict.verdict, watch, judged);","to":"const v = provenVerdict(sessionVerdict.verdict, watch);","fails":["R3d-1 (F1): a judge's clean verdict"]},
   {"id":"NC-35 the trailer gives the watch's reason for nothing judged","file":"src/render/trailer.js","test":"test/trailer.js","from":"'the judge had no record of this session to judge'","to":"'the watch rows do not prove the Sentinel watched'","fails":["R3d-1 (F1): a judge's clean verdict"]},
 );
@@ -10188,7 +10182,7 @@ MUTANTS.push(
   {"id":"SB-19 the page shows a blocked run as plain","file":"src/render/html.js","test":"test/sandbox-blocked.js","from":"  if (t.sandbox_blocked) meta.push('blocked by the sandbox: no pass'); // 1.5 (D2b, LD513)","to":"","fails":["1.5 the trail"]},
   {"id":"SB-20 the intake reads a blocked run as its outcome","file":"src/opon/intake/adapters/claude-code.js","test":"test/adapter-claude-code.js","from":"    if (f.sandboxViolations(payload).length) detail.exit_status = 'blocked';","to":"","fails":["1.5 (D2b"]},
   {"id":"SB-21 a refused call is not named denied","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":" : covered ? 'gap' : t.denied ? 'denied' : null;","to":" : covered ? 'gap' : null;","fails":["1.5 (D2a, LD513)"]},
-  {"id":"SB-22 every interrupt reads as a refusal","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":"i.reason === 'permission_denied';","to":"Boolean(i.reason);","fails":["1.5 (D2a"]},
+  {"id":"SB-22 every interrupt reads as a refusal","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":"i.reason === 'permission_denied';","to":"Boolean(i.reason);","fails":["1.5 (D2a, LD513)"]},
   {"id":"SB-23 a refusal wins over a gap that covers the call","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":" : covered ? 'gap' : t.denied ? 'denied' : null;","to":" : t.denied ? 'denied' : covered ? 'gap' : null;","fails":["1.5 (D2a): a call of a refused turn"]},
 );
 
@@ -10362,7 +10356,7 @@ MUTANTS.push(
   {"id":"WI-6 no folder is ever unwatched","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"const workedUnwatched = (list) => (list || []).filter((e) => e.watched === false && e.commands + e.writes > 0).map((e) => e.folder);","to":"const workedUnwatched = () => [];","fails":["WI14:","WI16:","WI11:"]},
   {"id":"WI-7 naming a path counts as working there","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"      touch(folderOfMention(w), 'path_in_command', ev.ts).mentions += 1;","to":"      touch(folderOfMention(w), 'path_in_command', ev.ts).commands += 1;","fails":["WI3:"]},
   {"id":"WI-8 --facts-only keeps the inferred folders","file":"src/render/trail-json.js","test":"test/worked-in.js","from":"{ worked_in: trail.worked_in.filter((e) => e.inferred === false) }","to":"{ worked_in: trail.worked_in }","fails":["WI2:"]},
-  {"id":"WI-9 the trail ignores the switch","file":"src/trail/index.js","test":"test/worked-in.js","from":"  const workedInList = workedInOn() ? workedIn(events, { watchedAt, caseFolds }) : null;","to":"  const workedInList = workedIn(events, { watchedAt, caseFolds });","fails":["WI8:"]},
+  {"id":"WI-9 the trail ignores the switch","file":"src/trail/index.js","test":"test/worked-in.js","from":"  const workedInList = walk && workedInOn() ? workedIn(events, { watchedAt, caseFolds }) : null;","to":"  const workedInList = walk ? workedIn(events, { watchedAt, caseFolds }) : null;","fails":["WI8:"]},
   {"id":"WI-10 a folder worked in and unwatched never lowers clean","file":"src/opon/watch/proof.js","test":"test/worked-in.js","from":", worked ? 'worked_unwatched' : null].filter(Boolean);","to":"].filter(Boolean);","fails":["WI9:","WI14:","WI11:","WI12:","WI13:"]},
   {"id":"WI-11 a followed root covers the folders in it","file":"src/opon/watch/proof.js","test":"test/worked-in.js","from":"(f === r.at || (r.whole && f.startsWith(","to":"(f === r.at || (f.startsWith(","fails":["WI10:"]},
   {"id":"WI-12 watched-then read on mono_ns, time since boot","file":"src/opon/watch/proof.js","test":"test/worked-in.js","from":"    const ms = Date.parse(m.observed_at);","to":"    const ms = Number(m.mono_ns) / 1e6;","fails":["WI10:"]},
@@ -10418,6 +10412,24 @@ MUTANTS.push(
   {"id":"WT-29 the walk up reads a repository at or above home","file":"src/opon/intake/worktrees.js","test":"test/worktree-stain.js","from":"  while (!(home && same(d, home)) && L.parse(d).root !== d) {","to":"  while (L.parse(d).root !== d) {","fails":["WT7:"]},
   {"id":"WT-30 a worktree inside a tree already followed followed again","file":"src/opon/intake/worktrees.js","test":"test/worktree-stain.js","from":"  if ((followed || []).some((t) => holds(f(t), f(folder)))) return { follow: false, why: 'inside_followed' };\n","to":"","fails":["WT9:"]},
   {"id":"WT-31 a worktree under a folder skipped by design inside the project left to the project","file":"src/opon/intake/worktrees.js","test":"test/worktree-stain.js","from":" && !isIgnored(L.relative(f(project), f(folder)), exclusions)) return","to":") return","fails":["WT9:"]},
+  {"id":"WI-46 the trail from marks walks events that carry no working folder (an empty worked_in)","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":"buildTrail(sessionId || path.basename(dir), hook, sentinelFor, { walk: false });","to":"buildTrail(sessionId || path.basename(dir), hook, sentinelFor);","fails":["test 47:"]},
+  {"id":"MG-T-3 npm test runs with ORUNMILA_TEST_TITLES set","file":"test/all.js","test":"test/mutation-gate.js","from":"if (process.env.ORUNMILA_TEST_TITLES) {","to":"if (false) {","fails":["MG-T3:"]},
+  {"id":"WI-47 a quoted folder name is split at its space (cd \"/x/My Project\" read as /x/My)","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"    if (c === '\"' || c === \"'\") {","to":"    if (false) {","fails":["WI27:"]},
+  {"id":"WI-48 a backslash-escaped space ends the word","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"    } else if (c === '\\\\' && /\\s/.test(s[i + 1] || '')) {","to":"    } else if (false) {","fails":["WI27:"]},
+  {"id":"WI-49 a folder that is not there is not read through its nearest real folder (a link in its path kept)","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"{ folder: realDeep(L, abs), unresolved: true }","to":"{ folder: abs, unresolved: true }","fails":["WI28:"],"platforms":["darwin","linux"]},
+  {"id":"WI-50 a folder named in a command, then changed to, and not there, is not marked unresolved","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"if (extra.unresolved && !e.known_by.includes('cwd')) e.unresolved = true;","to":"if (extra.unresolved && e.known_by.length === 1) e.unresolved = true;","fails":["WI29:"]},
+  {"id":"WI-51 a real path of the other style is used (on Windows, / is C:\\, so /made/up reads C:\\/made/up)","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"if (real && isWin(real) === isWin(abs)) return L.join(real, ...tail);","to":"if (real) return L.join(real, ...tail);","fails":["WI35:"]},
+  {"id":"WI-52 cmd's switches (dir /s /b) are read as paths named where the current folder is a Windows one","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"      if (isWin(current) && SWITCH.test(w)) continue;","to":"      if (false) continue;","fails":["WI30:"]},
+  {"id":"WI-53 the pages' session facts read the watch without the session's events (no worked_in)","file":"src/render/session-facts.js","test":"test/worked-in.js","from":"watchOf(dir, { worked: workedFor(home, sessionId) })","to":"watchOf(dir)","fails":["WI19:"]},
+  {"id":"WI-54 trail --json redacts the trail before the watch's worked_in is put on it","file":"bin/orunmila.js","test":"test/worked-in.js","from":"    const watched = require('../src/trail').withWatch(writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\\n')), sessionFactsOf(sessionId).watch);\n    const { trail, redactList } = redactForRender([], watched, { home, root: process.cwd() });","to":"    const unred = redactForRender([], writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\\n')), { home, root: process.cwd() });\n    const { redactList } = unred;\n    const trail = require('../src/trail').withWatch(unred.trail, sessionFactsOf(sessionId).watch);","fails":["WI31:"]},
+  {"id":"WI-55 trail --marks --json redacts the trail before the watch's worked_in is put on it","file":"bin/orunmila.js","test":"test/worked-in.js","from":"  const marked = require('../src/trail').withWatch(trailFromSessionFolder(dir), require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) })); // 1.4f; 2.1\n  const { trail } = redactForRender([], marked, { home: home2, root: process.cwd() });","to":"  const { trail: unred } = redactForRender([], trailFromSessionFolder(dir), { home: home2, root: process.cwd() });\n  const trail = require('../src/trail').withWatch(unred, require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }));","fails":["WI31:"]},
+  {"id":"WI-56 orunmila judge gives the judge's bare word as the session's verdict, where the report reads it unproven","file":"bin/orunmila.js","test":"test/worked-in.js","from":"  const shown = provenVerdict(s.verdict, watch, judged);","to":"  const shown = s.verdict;","fails":["WI32:"]},
+  {"id":"WI-57 orunmila json's verdicts' feedback gives no reason a clean reads unproven","file":"src/babalawo/report/feedback.js","test":"test/worked-in.js","from":"    unproven_why: rep.unproven_why,","to":"    unproven_why: [],","fails":["WI17:"]},
+  {"id":"WI-58 a walk asked for that did not run is not said not checked","file":"src/opon/watch/proof.js","test":"test/worked-in.js","from":"  const notChecked = events && !workedList ? (workedInOn() ? 'no_events' : 'switched_off') : null;","to":"  const notChecked = null;","fails":["WI33:","WI34:"]},
+  {"id":"WI-59 no event to walk reads as a walk that ran and found nothing (worked_in: [])","file":"src/opon/watch/proof.js","test":"test/worked-in.js","from":"const workedList = events && events.length && workedInOn() ?","to":"const workedList = events && workedInOn() ?","fails":["WI33:"]},
+  {"id":"WI-60 the report's text leaves out that where the agent worked was not checked","file":"src/babalawo/report/index.js","test":"test/worked-in.js","from":"  if (rep.watch && rep.watch.worked_not_checked_sentence) out.push(rep.watch.worked_not_checked_sentence); // S2: the walk did not run","to":"","fails":["WI33:"]},
+  {"id":"WI-61 the session page leaves out that where the agent worked was not checked","file":"src/render/html.js","test":"test/worked-in.js","from":"${watch.worked_not_checked_sentence ? `<p class=\"gap gap-none\">${esc(watch.worked_not_checked_sentence)}</p>` : ''}","to":"","fails":["WI34:"]},
+  {"id":"WI-62 the dashboard card leaves out that where the agent worked was not checked","file":"bin/dashboard.js","test":"test/worked-in.js","from":"        ${s.watch && s.watch.worked_not_checked_sentence ? `<div class=\"s-narrative\">${esc(s.watch.worked_not_checked_sentence)}</div>` : ''}","to":"","fails":["WI34:"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

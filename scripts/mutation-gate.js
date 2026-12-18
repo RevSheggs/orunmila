@@ -10383,6 +10383,8 @@ MUTANTS.push(
   {"id":"WI-27 the walk is never given its events","file":"src/render/session-facts.js","test":"test/worked-in.js","from":"    return { events: readEvents(home).filter((e) => e && e.session_id === sessionId), real: realNative };","to":"    return null;","fails":["WI17:"]},
   {"id":"WI-28 the feedback does not pass the walk's events on","file":"src/babalawo/report/feedback.js","test":"test/worked-in.js","from":"  const rep = buildReport({ header, marks, odus: parse(oduText), verdicts, quarantined, judgedNow, worked });","to":"  const rep = buildReport({ header, marks, odus: parse(oduText), verdicts, quarantined, judgedNow });","fails":["WI17:"]},
   {"id":"WI-29 the pages' header reads Clean on a proven watch alone again","file":"src/render/html.js","test":"test/worked-in.js","from":"    : unprovenWhy('clean', watch).length === 0\n","to":"    : watch && watch.proven\n","fails":["WI18:","WI19:"]},
+  {"id":"MG-T-1 a prediction must be a whole title, not its start","file":"test/mutation-gate.js","test":"test/mutation-gate.js","from":"    for (const f of m.fails) if (!titles.get(s).some((t) => t.startsWith(f))) stale.push(","to":"    for (const f of m.fails) if (!titles.get(s).some((t) => t === f)) stale.push(","fails":["MG-T:"]},
+  {"id":"MG-T-2 the suites' lists are not read (written under another key)","file":"test/helpers.js","test":"test/mutation-gate.js","from":"    for (const t of tests) console.log(JSON.stringify({ test_title: t.name }));","to":"    for (const t of tests) console.log(JSON.stringify({ title: t.name }));","fails":["MG-T:"]},
   {"id":"WI-30 the dashboard card drops the worked-here-unwatched sentence","file":"bin/dashboard.js","test":"test/worked-in.js","from":"        ${s.watch && s.watch.worked_unwatched_sentence ? `<div class=\"s-narrative\">${esc(s.watch.worked_unwatched_sentence)}</div>` : ''}\n","to":"","fails":["WI19:"]},
   {"id":"WI-31 trail --json leaves the worked_in folders unredacted","file":"src/render/redact.js","test":"test/worked-in.js","from":"    ...(Array.isArray(trail.worked_in) && { worked_in: trail.worked_in.map((e) => ({ ...e, folder: R.path(e.folder) })) }),\n","to":"","fails":["WI20:"]},
   {"id":"WI-32 watched judged at every counted time again (a prompt lowers it)","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"    const at = work.length ? work : times.length ? times : [out.first_at];","to":"    const at = times.length ? times : [out.first_at];","fails":["WI21:"]},
@@ -10401,7 +10403,7 @@ MUTANTS.push(
   {"id":"WI-45 the glossary's Followed entry does not say a followed folder covers only itself","file":"src/render/trail-visual.js","test":"test/worked-in.js","from":" Where the agent worked, a followed folder outside the project counts as watched only for itself, not for the folders inside it.","to":"","fails":["WI26:"]},
 );
 
-module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
+module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {
   // F47 (LD404): --platform-bound runs only the mutants that name platforms: CI's per-platform step (ci.yml, mutation-gate-self).

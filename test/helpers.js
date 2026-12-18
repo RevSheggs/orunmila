@@ -148,6 +148,13 @@ async function runAll(suiteName) {
   let pass = 0;
   let fail = 0;
   started = true;
+  // MG-T (1.3.0, LD550): with ORUNMILA_TEST_TITLES=1 the suite lists its tests' titles, one JSON line each, and runs
+  // none, so the mutation gate's predictions are checked against the titles that exist (test/mutation-gate.js MG-T):
+  // a test renamed without its faults is caught by `npm test`, not only by a full mutation run.
+  if (process.env.ORUNMILA_TEST_TITLES === '1') {
+    for (const t of tests) console.log(JSON.stringify({ test_title: t.name }));
+    process.exit(0);
+  }
   if (suiteName) console.log(`\n# ${suiteName}`);
   for (const t of tests) {
     try {

@@ -498,4 +498,38 @@ it("every real mutant's snippet occurs exactly once in its file today, so an edi
   assert.deepStrictEqual(bad, []);
 });
 
+// MG-T (1.3.0, LD550): 1.2.2's first full run after D12 (16 Dec) found five mutants whose predictions named tests D12 had
+// renamed (L22, FV1-4..7); only a full run saw it. Each suite a mutant names lists its titles (ORUNMILA_TEST_TITLES=1,
+// test/helpers.js runAll) and runs none; each prediction must start one of them. A suite with a runner of its own names
+// its tests only as it runs them, so it cannot list them: it is named here, and a suite that lists none fails the test,
+// so a new one is seen. Its mutants' predictions are checked by the full run only.
+const OWN_RUNNER = ['test/watch-blind.js'];
+
+it("MG-T: every real mutant's predictions start a title its suite has today, so a renamed test fails npm test, not only the full gate", () => {
+  const { MUTANTS, DEFAULT_SUITE } = node(`const g = require(${JSON.stringify(GATE)}); process.stdout.write(JSON.stringify({ MUTANTS: g.MUTANTS.map((m) => ({ id: m.id, test: m.test, fails: m.fails, platforms: m.platforms })), DEFAULT_SUITE: g.DEFAULT_SUITE }))`);
+  const here = MUTANTS.filter((m) => !Array.isArray(m.platforms) || m.platforms.includes(process.platform));
+  const suites = [...new Set(here.map((m) => m.test || DEFAULT_SUITE))].filter((s) => !OWN_RUNNER.includes(s)).sort();
+  const home = tmpDir();
+  const titles = new Map();
+  const unlisted = [];
+  try {
+    for (const s of suites) {
+      const r = spawnGroupSync('node', [path.join(ROOT, s)], { cwd: ROOT, env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_TEST_TITLES: '1' }, timeoutMs: 30000, layers: ['group'] });
+      const listed = (r.stdout || '').split('\n').filter((l) => l.startsWith('{"test_title":')).map((l) => JSON.parse(l).test_title);
+      if (r.status !== 0 || !listed.length) unlisted.push(`${s} (exit ${r.status}${r.timedOut ? ', timed out' : ''}, ${listed.length} titles)`);
+      titles.set(s, listed);
+    }
+  } finally {
+    rmrf(home);
+  }
+  assert.deepStrictEqual(unlisted, [], 'each suite a mutant names lists its titles (one with a runner of its own goes in OWN_RUNNER)');
+  const stale = [];
+  for (const m of here) {
+    const s = m.test || DEFAULT_SUITE;
+    if (OWN_RUNNER.includes(s)) continue;
+    for (const f of m.fails) if (!titles.get(s).some((t) => t.startsWith(f))) stale.push(`${m.id.split(' ')[0]}: "${f}" (${s})`);
+  }
+  assert.deepStrictEqual(stale, [], 'a prediction that starts no title of its suite (a test renamed, its mutants not moved with it)');
+});
+
 runAll('mutation-gate');

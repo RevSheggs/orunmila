@@ -964,10 +964,97 @@ function createRouter(o) {
     const r = readRange(file, at - n, n);
     return r ? Buffer.from(r.buf) : Buffer.alloc(0);
   }
+  const tailHash = (b) => crypto.createHash('sha256').update(b).digest('hex');
+  /** Step 2.4: whether the bytes before h.at are the ones held (a log restored after a restart holds their hash only). */
+  const tailSame = (file, h) => (h.tail ? refTail(file, h.at).equals(h.tail) : tailHash(refTail(file, h.at)) === h.tailHash);
   /** Step 2.4: a reflog held from its end now: its id, its size, its last bytes. */
   function refHold(s, file, ref, group) {
     const r = readRange(file, 0, 0);
     if (r) s.rsAt.set(file, { at: r.size, ino: r.ino, dev: r.dev, tail: refTail(file, r.size), ref, group, seen: new Set() });
+    refAtDirty = true;
+  }
+
+  // Step 2.4 at a restart (18 Dec, O: "orunmila shouldnt miss anything"): where each held session's reflogs were read to.
+  const refAtFile = () => path.join(intakeDir, 'reflogs.json');
+  let refAtDirty = false; // a read since the last save
+  let refAtText = null;
+  let refAtFailed = false;
+  /**
+   * Step 2.4: where each held session's reflogs were read to, kept in <home>/intake/reflogs.json, owner-only, at each
+   * held-list write (each payload's end, each poll) and at the stop: of each reflog its path, its file id, how far it was
+   * read and a hash of the last bytes read, never its text; of the session the second of its first read and of its last
+   * read that moved. A restart reads on from there (refResume). A save that cannot be written removes the last one and the
+   * error log says so, so a restart names a gap and never reads on from an old place (a move recorded twice). A stop with
+   * no save after its last read (the intake killed between a payload's marks and its end) reads that payload's moves again.
+   */
+  function writeRefAt() {
+    if (o.refStain !== true || !refAtDirty) return;
+    refAtDirty = false;
+    const held = new Set(engine.held());
+    const out = {};
+    for (const [id, s] of [...states].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
+      if (!held.has(id) || s.ended || !s.rsAt || !Number.isInteger(s.rsSince)) continue;
+      const logs = {};
+      for (const [f, h] of s.rsAt) logs[f] = { at: h.at, ino: h.ino, dev: h.dev, tail_sha256: h.tail ? tailHash(h.tail) : h.tailHash, ref: h.ref, group: h.group };
+      out[id] = { since: s.rsSince, read: Number.isInteger(s.rsRead) ? s.rsRead : s.rsSince, full: s.rsFull === true, logs };
+    }
+    const text = JSON.stringify(out);
+    if (text === refAtText) return;
+    try {
+      ensureDir(intakeDir);
+      const tmp = path.join(intakeDir, `reflogs.json.${process.pid}.tmp`);
+      fs.writeFileSync(tmp, text, { mode: 0o600 });
+      fs.renameSync(tmp, refAtFile());
+      refAtText = text;
+      refAtFailed = false;
+    } catch (e) {
+      refAtText = null;
+      refAtDirty = true; // tried again at the next save
+      try {
+        fs.unlinkSync(refAtFile());
+      } catch {
+        /* none kept */
+      }
+      if (!refAtFailed) error(`where git's reflogs were read to could not be kept (${e.code || e.message}): after a restart, a move git made while the intake was stopped is named in a gap, not recorded`, null);
+      refAtFailed = true;
+    }
+  }
+  /**
+   * Step 2.4 at a restart: each resumed session not ended reads on from where its reflogs were read to before the stop, at
+   * once, after the restart's gap and its watch's started row, so a move git made while the intake was stopped is
+   * recorded (stamped now: the restart's gap names the window). Where that was cannot be read, or was not kept (a save
+   * that failed, or a run before 1.3.0), one gap says so, and its reflogs are read from its next payload on.
+   */
+  function refResume(ids) {
+    let saved = null;
+    let why = 'was not kept';
+    try {
+      const v = JSON.parse(fs.readFileSync(refAtFile(), 'utf8'));
+      if (v && typeof v === 'object' && !Array.isArray(v)) saved = v;
+      else why = `could not be read (${refAtFile()}: not a list of sessions)`;
+    } catch (e) {
+      if (e.code !== 'ENOENT') why = `could not be read (${refAtFile()}: ${e.code || 'not JSON'})`;
+    }
+    const ok = (h) => h && typeof h === 'object' && Number.isInteger(h.at) && h.at >= 0 && typeof h.tail_sha256 === 'string' && typeof h.ref === 'string' && typeof h.group === 'string';
+    for (const id of ids) {
+      const s = states.get(id);
+      if (!s || s.ended) continue;
+      const r = saved && Object.prototype.hasOwnProperty.call(saved, id) ? saved[id] : null;
+      const logs = r && typeof r === 'object' && Number.isInteger(r.since) && r.logs && typeof r.logs === 'object' && !Array.isArray(r.logs) ? Object.entries(r.logs) : null;
+      if (!logs || !logs.every(([, h]) => ok(h))) {
+        const words = saved && r !== null ? `could not be read (${refAtFile()}: this session's entry is not in its shape)` : why;
+        engine.receive(normalise(s, gapMark(id, { lost: `git's own records of how refs moved while the intake was not running: where they were read to before it stopped ${words}, so a move git made then is not recorded; they are read from this session's next payload on`, root: s.root })), {});
+        continue;
+      }
+      const read = Number.isInteger(r.read) ? r.read : r.since;
+      s.rsAt = new Map(logs.map(([f, h]) => [f, { at: h.at, ino: h.ino, dev: h.dev, tail: null, tailHash: h.tail_sha256, ref: h.ref, group: h.group, seen: new Set(), after: read }]));
+      s.rsSince = r.since;
+      s.rsRead = read;
+      s.rsFull = r.full === true;
+      s.rsReady = true;
+      for (const m of refStainRead(id, s)) engine.receive(m, {});
+    }
+    refAtDirty = true;
   }
   /** Step 2.4 (finding 5): a worktree followed because a command entered it, not made now: its HEAD log is read from its end. */
   function refHoldTop(s, top) {
@@ -1008,6 +1095,7 @@ function createRouter(o) {
    */
   function refStainRead(id, s, init = false) {
     s.rsAt = s.rsAt || new Map();
+    refAtDirty = true; // its place is kept at the next held-list write
     const { logs, groups, onHead, full } = refLogs(s);
     const gaps = [];
     const named = (ref) => (path.basename(ref) === 'HEAD' ? 'HEAD' : ref);
@@ -1031,6 +1119,7 @@ function createRouter(o) {
     const heads = [];
     const branches = [];
     const limit = refRead();
+    let moved = false; // a log read further: the second of this read is kept (writeRefAt)
     for (const l of logs) {
       const st = readRange(l.file, 0, 0);
       if (!st) {
@@ -1050,13 +1139,15 @@ function createRouter(o) {
           if (s.rsFull) since = s.rsSince;
         }
       }
-      if (h.at > 0 && (h.ino !== st.ino || h.dev !== st.dev || st.size < h.at || !refTail(l.file, h.at).equals(h.tail))) {
+      if (h.at > 0 && (h.ino !== st.ino || h.dev !== st.dev || st.size < h.at || !tailSame(l.file, h))) {
         gap(`git's own record of how ${named(l.ref)} moved was rewritten (made shorter, replaced, or changed where it was read to): it is read again from its start, this session's moves only, and a move it lost is not seen`);
-        h = { at: 0, tail: Buffer.alloc(0), seen: h.seen || new Set() };
-        since = s.rsSince;
+        // Read since a restart, its moves before the stop are not in `seen`: from the second of the last read that moved
+        // before the stop on (a move in that very second may be recorded again; one is never dropped).
+        since = h.after === undefined ? s.rsSince : Math.max(s.rsSince, h.after);
+        h = { at: 0, tail: Buffer.alloc(0), seen: h.seen || new Set(), after: h.after };
       }
       let at = h.at;
-      let tail = h.tail;
+      let tail = h.tail || refTail(l.file, at); // restored after a restart: the bytes its hash was checked against
       const seen = h.seen || new Set();
       let bad = 0;
       let skipping = false; // inside a line past the read limit: dropped to its end
@@ -1092,7 +1183,8 @@ function createRouter(o) {
       }
       if (bad) gap(`${bad} line${bad === 1 ? '' : 's'} of git's own record of how ${named(l.ref)} moved ${bad === 1 ? 'was' : 'were'} not in git's shape, so not read`);
       while (seen.size > 4096) seen.delete(seen.values().next().value);
-      s.rsAt.set(l.file, { at, ino: st.ino, dev: st.dev, tail, ref: l.ref, group: l.group, seen });
+      if (at !== h.at) moved = true;
+      s.rsAt.set(l.file, { at, ino: st.ino, dev: st.dev, tail, ref: l.ref, group: l.group, seen, after: h.after });
     }
     for (const [f, h] of [...s.rsAt]) {
       if (listed.has(f)) continue;
@@ -1104,6 +1196,7 @@ function createRouter(o) {
     const prev = s.rsPrev || { head: new Set(), branch: new Set() };
     const cur = { head: new Set(), branch: new Set() };
     const now = clock();
+    if (moved) s.rsRead = Math.floor(Date.parse(now.wall) / 1000);
     const mark = (x) => normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message } }, cause_hint: null });
     const out = [];
     for (const x of heads) {
@@ -1172,6 +1265,7 @@ function createRouter(o) {
   const guardFor = (id) => (o.guard ? { shadowDir: path.join(intakeDir, 'keep', sessionFolderName(id)), markUnrestored: o.guardUnrestored === true } : null);
 
   function writeHeld() {
+    writeRefAt(); // step 2.4: where each held session's reflogs were read to
     const text = JSON.stringify(engine.held());
     if (text === heldText) return;
     ensureDir(intakeDir);
@@ -1907,6 +2001,7 @@ function createRouter(o) {
     if (o.followWorktrees === true && sentinels) for (const e of entries) restoreWorktrees(e.id, states.get(e.id));
     for (const e of entries) if (states.get(e.id).lv) live.pair(states.get(e.id).lv); // L2: after the gaps, as the engine resumes first
     for (const e of entries) rowsStart(e.id, states.get(e.id)); // W1: watched again from now, after the restart's gap
+    if (o.refStain === true) refResume(entries.map((e) => e.id)); // step 2.4: a move git made while the intake was stopped
     writeHeld();
     return { ...out, failed: [...out.failed, ...failed] };
   }
@@ -1928,6 +2023,7 @@ function createRouter(o) {
       for (const m of stainPendingEnd(id, s, STAIN_STOPPED, true)) engine.receive(m, {}); // step 2.3 (Fable 6)
       rowsEnd(id, s, 'the intake stopped'); // W1: before the closing note
     }
+    writeRefAt(); // step 2.4: the last read's place, for the restart
     if (sentinels) sentinels.stop();
     const detail = signal ? { what: 'intake_stop', signal } : socket ? { what: 'intake_stop', asked: 'socket' } : null;
     const first = detail

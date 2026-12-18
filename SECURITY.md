@@ -138,7 +138,9 @@ its own copy of each session's logs in `~/.orunmila/intake/keep/`, and
 behind; `orunmila retention` now names such a copy, and removes it with
 `--yes`). A hook payload that never reached the intake leaves a note in
 `~/.orunmila/intake/spool/` naming its session, event, tool and call, never its
-content. With the intake, each session's header also names the
+content. For each session the intake holds, where git's reflogs were read to is kept
+in `~/.orunmila/intake/reflogs.json` (since 1.3.0): each reflog's path, how far it
+was read and a hash of the last bytes read, never its text. With the intake, each session's header also names the
 files outside the project that its tripwire checks (shell start-up files, ssh
 and git config, `authorized_keys`, `~/.npmrc`, start-up folders, and the user hook settings of every agent Orunmila
 has hooks for) with a fingerprint keyed by your

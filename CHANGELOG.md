@@ -46,7 +46,10 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
     beat, with no git program started. Each move of a ref during the session (a commit, a reset, a checkout, a push)
     is a `git` mark naming the ref, with `reflog`: the commit before and after, and git's own words, redacted and cut
     to 200 characters. Git's name and email are never kept. A commit then a reset leaves HEAD where it was; the
-    reflog shows both moves. A branch deleted, or a reflog rewritten, is named in a gap.
+    reflog shows both moves. A branch deleted, or a reflog rewritten, is named in a gap. A move git made while the
+    intake was stopped is recorded when it starts again, after the restart's gap: where each reflog was read to is
+    kept in `~/.orunmila/intake/reflogs.json`, owner-only, never its text. Where that cannot be read, or was not kept
+    (a session held from before 1.3.0), one gap says so.
 - **A watched folder removed whole has each file it held recorded as deleted.** macOS reports nothing under a watched
   folder that is itself removed. The intake's Sentinel checks each folder it watches at each command's end and each
   watch beat, and `orunmila watch` checks its folder each second; one gap (in `orunmila watch`, one line) says the

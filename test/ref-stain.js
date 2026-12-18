@@ -520,5 +520,104 @@ it("RS21 (the reflog's reader, readRange): at most maxBytes from a byte on, none
   }
 });
 
+// RS22-RS22d (18 Dec, O: "orunmila shouldnt miss anything"): a move git makes while the intake is stopped. Seen red first.
+const restart = (t) => {
+  t.router = createRouter(t.opts);
+  return t.router.resume();
+};
+const kept = (t) => path.join(t.home, 'intake', 'reflogs.json');
+
+it("RS22 (a restart): a move git made while the intake was stopped is recorded at the restart, after its gap, read on from where the last read ended; where it was read to is kept owner-only, never the reflog's text", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs22');
+    command(t, 'ses_rs22', 'git commit', commit(t, 'before-stop'));
+    t.router.stop('test');
+    const text = fs.readFileSync(kept(t), 'utf8');
+    assert.ok(!text.includes('before-stop') && !text.includes(t.git('rev-parse', 'HEAD')), `no reflog text kept: ${text}`);
+    if (process.platform !== 'win32') same(fs.statSync(kept(t)).mode & 0o777, 0o600, 'owner-only');
+    commit(t, 'while-stopped')();
+    const n0 = t.marks('ses_rs22').length;
+    restart(t);
+    const after = t.marks('ses_rs22').slice(n0);
+    const gapAt = after.findIndex((m) => m.says === 'gap' && /while it was not running/.test(m.detail.lost));
+    const moveAt = after.findIndex((m) => m.source === 'git' && m.detail && m.detail.reflog);
+    assert.ok(gapAt >= 0 && moveAt > gapAt, `the move after the restart's gap: ${JSON.stringify(after.map((m) => m.says))}`);
+    command(t, 'ses_rs22', 'ls', null);
+    same(t.moves('ses_rs22').filter((m) => t.ref(m) === '.git/HEAD').map((m) => m.detail.reflog.message), ['commit: before-stop', 'commit: while-stopped'], 'each once');
+    same(gaps(t, 'ses_rs22'), [], 'nothing named rewritten or lost');
+  } finally {
+    t.done();
+  }
+});
+
+it('RS22b (a restart, where the reflogs were read to unreadable or never kept): a gap names it, and they are read from the next payload on', () => {
+  for (const [text, words] of [
+    ['{not json', /read to before it stopped could not be read \(.*: not JSON\)/],
+    [null, /read to before it stopped was not kept/],
+    ['{"ses_rs22b":{"since":"x"}}', /could not be read \(.*: this session's entry is not in its shape\)/],
+  ]) {
+    const t = setup();
+    try {
+      prompt(t, 'ses_rs22b');
+      t.router.stop('test');
+      if (text === null) fs.unlinkSync(kept(t));
+      else fs.writeFileSync(kept(t), text);
+      commit(t, 'lost')();
+      restart(t);
+      const named = gaps(t, 'ses_rs22b').filter((m) => /^git's own records of how refs moved while the intake was not running/.test(m.detail.lost));
+      same(named.length, 1, JSON.stringify(gaps(t, 'ses_rs22b')));
+      assert.ok(words.test(named[0].detail.lost), named[0].detail.lost);
+      command(t, 'ses_rs22b', 'git commit', commit(t, 'after'));
+      same(t.moves('ses_rs22b').map((m) => m.detail.reflog.message), ['commit: after']);
+    } finally {
+      t.done();
+    }
+  }
+});
+
+it("RS22c (a reflog rewritten while the intake was stopped): read again from its start, its moves since the last read before the stop only, so one recorded before the stop is not recorded twice", () => {
+  let wall = Date.now() + 1000 * 1000; // after every line setup's git wrote, so its own lines are before the session
+  const S = Math.floor(wall / 1000);
+  const t = setup({ clock: () => ({ mono: nowMono(), wall: new Date(wall).toISOString() }) });
+  try {
+    prompt(t, 'ses_rs22c');
+    wall += 100 * 1000;
+    const head = path.join(t.root, '.git', 'logs', 'HEAD');
+    command(t, 'ses_rs22c', 'a move', () => fs.appendFileSync(head, line(sha('1'), sha('2'), 'commit: mid', S + 50)));
+    same(t.moves('ses_rs22c').map((m) => m.detail.reflog.message), ['commit: mid']);
+    t.router.stop('test');
+    const text = fs.readFileSync(head, 'utf8');
+    fs.writeFileSync(head, text.replace('commit: mid', 'commit: MID') + line(sha('2'), sha('3'), 'commit: new', S + 200));
+    wall += 200 * 1000;
+    restart(t);
+    same(gaps(t, 'ses_rs22c').filter((m) => /was rewritten/.test(m.detail.lost)).length, 1, 'the rewrite named');
+    same(t.moves('ses_rs22c').map((m) => m.detail.reflog.message), ['commit: mid', 'commit: new']);
+  } finally {
+    t.done();
+  }
+});
+
+it("RS22d (where the reflogs were read to cannot be kept): the old place is removed and the intake's error log says so, so a restart names a gap and never records a move twice", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_rs22d');
+    command(t, 'ses_rs22d', 'git commit', commit(t, 'one'));
+    assert.ok(fs.existsSync(kept(t)), 'kept after the first move');
+    fs.mkdirSync(path.join(t.home, 'intake', `reflogs.json.${process.pid}.tmp`)); // the next save cannot be written
+    command(t, 'ses_rs22d', 'git commit', commit(t, 'two'));
+    same(fs.existsSync(kept(t)), false, 'the old place removed');
+    command(t, 'ses_rs22d', 'ls', null); // a second save that fails: named once
+    const errs = fs.readFileSync(path.join(t.home, 'intake', 'errors.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).reason);
+    same(errs.filter((r) => /^where git's reflogs were read to could not be kept/.test(r)).length, 1, JSON.stringify(errs));
+    t.router.stop('test');
+    commit(t, 'three')();
+    restart(t);
+    same(gaps(t, 'ses_rs22d').filter((m) => /read to before it stopped was not kept/.test(m.detail.lost)).length, 1, JSON.stringify(gaps(t, 'ses_rs22d')));
+    same(t.moves('ses_rs22d').map((m) => m.detail.reflog.message), ['commit: one', 'commit: two']);
+  } finally {
+    t.done();
+  }
+});
 
 runAll('ref-stain');

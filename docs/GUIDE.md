@@ -1317,6 +1317,18 @@ the follow began after the write, the Sentinel reads out of scope for it. So the
 joint figure can be slightly low for followed folders (a real later sighting not
 counted), never high.
 
+The three places the intake watches since 1.3.0 have their own edges. A git
+worktree is followed from the command that makes or enters it, or the file
+tool's write into it: a change there before that is not seen live. A command's
+folder no watch covers is listed when the command starts and again when it ends,
+so a file made and removed in between is not seen; a folder too broad to list, or
+holding more than 20,000 files and folders, is named in a gap and not listed.
+Git's reflogs hold only the moves git logs: by default git keeps none for tags,
+and none at all where `core.logAllRefUpdates` is off, so such a move is not seen.
+At most 1,000 reflogs are read for a session, and a gap says when there are more.
+A move is stamped when it is read (at a command's end, at a watch beat, or as the
+intake starts again after a stop), not when git made it.
+
 Where the agent worked (Session verdicts, above) is read from the hooks' events
 in the event log, so it knows only what they record. A command's folder is read
 from its words only when its first part (before any `&&`, `||`, `;`, `|`, `&` or

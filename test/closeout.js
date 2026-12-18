@@ -662,4 +662,128 @@ it("F9 (LD234; Q26; Q24 checklist rows W-*-closeout): an entry the rescan found 
   }
 });
 
+// GC1-GC4 (18 Dec; Protocol's plan, step 2.4's row, T25): the closeout's one git call (gitChanged), in a folder the agent
+// can write. Measured first on this machine: a filter the repository's own config named ran under it, as the user. Real
+// git in throwaway folders, made-up contents; HOME is a throwaway folder, so no user's own git config reaches a test but
+// GC4's. Seen red first: in GC1 five planted programs ran, GC2 and GC3 failed.
+const { spawnSync } = require('child_process');
+const { gitChanged } = require('../src/opon/intake/router');
+const gitAt = (cwd) => (...args) => {
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+/** A project in a git repository of one commit (a.js), with HOME set to a throwaway folder until done(). */
+function gitProject() {
+  const base = fs.realpathSync.native(tmpDir());
+  const root = path.join(base, 'project');
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, 'a.js'), 'a\n');
+  const git = gitAt(root);
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('commit', '-q', '--no-verify', '-m', 'base');
+  const home = path.join(base, 'userhome');
+  fs.mkdirSync(home);
+  const had = Object.prototype.hasOwnProperty.call(process.env, 'HOME');
+  const was = process.env.HOME;
+  process.env.HOME = home;
+  const ranAt = (n) => path.join(base, `ran-${n}`);
+  return {
+    base,
+    root,
+    home,
+    git,
+    touching: (n) => `touch '${ranAt(n).split(path.sep).join('/')}'; cat`, // a program that leaves a mark it ran
+    ran: () => fs.readdirSync(base).filter((f) => f.startsWith('ran-')).sort(),
+    done: () => {
+      if (had) process.env.HOME = was;
+      else delete process.env.HOME;
+      rmrf(base);
+    },
+  };
+}
+// Changed at its own size, so git must hash it, which is when it runs a filter (a size change alone reads as a change).
+const sameSize = (p) => fs.writeFileSync(p, fs.readFileSync(p, 'utf8').toUpperCase());
+
+it("GC1 (the closeout's one git call): it runs no program the repository's own config names (a filter's clean, smudge or process, in its config or an include; fsmonitor) and enters no submodule; it still lists what changed", () => {
+  const t = gitProject();
+  try {
+    for (const f of ['b.js', 'c.js', 'd.js']) fs.writeFileSync(path.join(t.root, f), `${f}\n`);
+    const sub = path.join(t.root, 'sub');
+    fs.mkdirSync(sub);
+    fs.writeFileSync(path.join(sub, 's.js'), 's\n');
+    const subGit = gitAt(sub);
+    subGit('init', '-q', '-b', 'main');
+    subGit('add', 's.js');
+    subGit('commit', '-q', '--no-verify', '-m', 'sub');
+    t.git('add', 'b.js', 'c.js', 'd.js', 'sub');
+    t.git('commit', '-q', '--no-verify', '-m', 'files');
+    // Then the agent's plants: programs named in the repository's config, and files that use them.
+    t.git('config', 'filter.evil.clean', t.touching('clean'));
+    t.git('config', 'filter.evil.smudge', t.touching('smudge'));
+    t.git('config', 'filter.dot.ted.clean', t.touching('dotted'));
+    t.git('config', 'filter.proc.process', t.touching('process'));
+    fs.writeFileSync(path.join(t.base, 'inc.config'), `[filter "inc"]\n\tclean = ${t.touching('include')}\n`);
+    t.git('config', 'include.path', path.join(t.base, 'inc.config').split(path.sep).join('/'));
+    t.git('config', 'core.fsmonitor', t.touching('fsmonitor'));
+    fs.writeFileSync(path.join(t.root, '.gitattributes'), 'a.js filter=evil\nb.js filter=dot.ted\nc.js filter=proc\nd.js filter=inc\n');
+    subGit('config', 'filter.subevil.clean', t.touching('submodule'));
+    fs.writeFileSync(path.join(sub, '.gitattributes'), 's.js filter=subevil\n');
+    for (const f of ['a.js', 'b.js', 'c.js', 'd.js', path.join('sub', 's.js')]) sameSize(path.join(t.root, f));
+    let got;
+    try {
+      got = gitChanged(t.root);
+    } catch (e) {
+      got = e;
+    }
+    assert.deepStrictEqual(t.ran(), [], 'no program the repository named ran');
+    assert.deepStrictEqual(got instanceof Map ? [...got].sort() : String(got), [['.gitattributes', 'created'], ['a.js', 'modified'], ['b.js', 'modified'], ['c.js', 'modified'], ['d.js', 'modified']]);
+  } finally {
+    t.done();
+  }
+});
+
+it("GC2 (the closeout's one git call): a filter whose name git's -c cannot carry ('=' in it) refuses the call, and runs nothing", () => {
+  const t = gitProject();
+  try {
+    t.git('config', 'filter.a=b.clean', t.touching('equals'));
+    fs.writeFileSync(path.join(t.root, '.gitattributes'), 'a.js filter=a=b\n');
+    sameSize(path.join(t.root, 'a.js'));
+    assert.throws(() => gitChanged(t.root), /a filter of the repository's own whose name cannot be turned off/);
+    assert.deepStrictEqual(t.ran(), [], 'nothing ran');
+  } finally {
+    t.done();
+  }
+});
+
+it("GC3 (the closeout's one git call): a GIT_ variable in the intake's environment (GIT_DIR naming another repository) does not point git elsewhere", () => {
+  const t = gitProject();
+  const had = Object.prototype.hasOwnProperty.call(process.env, 'GIT_DIR');
+  const was = process.env.GIT_DIR;
+  try {
+    fs.appendFileSync(path.join(t.root, 'a.js'), 'changed\n');
+    gitAt(t.base)('init', '-q', 'other');
+    process.env.GIT_DIR = path.join(t.base, 'other', '.git');
+    assert.deepStrictEqual([...gitChanged(t.root)], [['a.js', 'modified']]);
+  } finally {
+    if (had) process.env.GIT_DIR = was;
+    else delete process.env.GIT_DIR;
+    t.done();
+  }
+});
+
+it("GC4 (the closeout's one git call): a filter of the user's own config (global, as git-lfs installs one) is kept, and runs as before", () => {
+  const t = gitProject();
+  try {
+    fs.writeFileSync(path.join(t.home, '.gitconfig'), `[filter "mine"]\n\tclean = ${t.touching('global')}\n`);
+    fs.writeFileSync(path.join(t.root, '.gitattributes'), 'a.js filter=mine\n');
+    sameSize(path.join(t.root, 'a.js'));
+    assert.deepStrictEqual([...gitChanged(t.root)].sort(), [['.gitattributes', 'created'], ['a.js', 'modified']]);
+    assert.deepStrictEqual(t.ran(), ['ran-global'], "the user's own filter ran");
+  } finally {
+    t.done();
+  }
+});
+
 runAll('closeout');

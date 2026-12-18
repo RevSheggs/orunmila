@@ -93,6 +93,15 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
 
 ### Fixed
 
+- **Security: the closeout's `git status` no longer runs a program the repository names.** At a session's closeout
+  the intake runs `git status` in the project, the one git program Orunmila starts, to back the rescan. Git honours
+  the repository's own config, which the agent can write, so a filter driver named there (`filter.<name>.clean` or
+  `process`, used through `.gitattributes`) ran as you, outside any sandbox the agent ran in (measured on 18 Dec,
+  with each release from 1.0.0 on carrying the same call). Each filter driver of the repository's own config, its
+  includes too, is now turned off for that call; submodules are not entered; and no `GIT_` variable of the intake's
+  environment is passed. A filter of your own global or system config (git-lfs installs one) still runs. A repository
+  whose filter has a name git cannot be told to turn off is not read by git at the closeout, and the intake's error
+  log says so.
 - **A folder the Sentinel followed** (read in the record's odù; the intake's route):
   - **A change it saw after the follow began is no longer credited as the agent's earlier write's witness.** The follow
     starts after the agent's write to a folder, and its first look takes the file as the write left it, so a later

@@ -667,6 +667,9 @@ it('RS24b (a branch made with its reflog off, a ref file written straight, a loc
     same(movesOf(t, 'ses_rs24b', '.git/refs/heads/sym'), [], 'a symbolic ref is not compared');
     const errs = path.join(t.home, 'intake', 'errors.jsonl');
     same(fs.existsSync(errs) ? fs.readFileSync(errs, 'utf8').trim() : '', '', 'nothing refused on the way to the record');
+    // RS-67 (traced 22 Dec): a symbolic ref let into the list makes a mark out of the schema's shape, which the session
+    // log quarantines (never drops). So the quarantine log is read too: its header alone.
+    same(checkLog(path.join(t.home, 'sessions', 'ses_rs24b'), 'quarantine').records.length, 1, 'nothing quarantined: no mark out of its shape');
     same(movesOf(t, 'ses_rs24b', '.git/HEAD').map((m) => m[3]), [false], 'HEAD on its branch: its moves are the branch\'s');
   } finally {
     t.done();

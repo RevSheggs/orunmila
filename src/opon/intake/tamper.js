@@ -12,7 +12,9 @@
  *     lawPacks   { name: path } as the header was built with
  *     prior      the session's earlier tampered marks, and its gaps that name a
  *                frozen file refused at its start (a restart goes on from them)
- *     unread     the frozen files the system refused as the header was built
+ *     unread     the frozen files the system refused as the header was built; one of Orunmila's own code (or a folder of
+ *                it) is a line of its one fingerprint, so once it can be read, the code is as it was when it fingerprints
+ *                as frozen with those lines put back
  *     letGoMs    how long a refusal lasts before it is tampering (2,100 ms)
  *     .check(last?)  every frozen item fingerprinted again: one `tampered` mark per
  *                item whose fingerprint differs from the last one recorded for
@@ -41,6 +43,7 @@
  * reason says which.
  */
 
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { regularBytes } = require('./regular-file');
@@ -58,7 +61,22 @@ const REASON = {
 // GS3 (the grid sweep's G7): a law file is frozen_config too, but its change is used at once.
 const LAW_REASON = "a law file changed during the session; the Closeout Gate reads the law files at each turn's end, so where it is installed, each turn that ends after the change is checked by the changed laws";
 
-function itemsOf(header, codeRoot, lawPacks) {
+/** Where `abs` is in Orunmila's code folder, with `/` separators ('' for the folder itself), or null when it is not in it. */
+function codeRel(codeRoot, abs) {
+  let real = codeRoot;
+  try {
+    real = fs.realpathSync.native(codeRoot); // a gap holds the real path, and an installed copy is often reached by a link
+  } catch {
+    /* gone: as given */
+  }
+  for (const root of [codeRoot, real]) {
+    const rel = path.relative(root, abs);
+    if (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) return rel.split(path.sep).join('/');
+  }
+  return null;
+}
+
+function itemsOf(header, codeRoot, lawPacks, unreadCode) {
   const root = header.project_root;
   const fz = header.frozen || {};
   const items = [];
@@ -67,25 +85,31 @@ function itemsOf(header, codeRoot, lawPacks) {
     if (lawPacks && lawPacks[name]) items.push({ what: 'frozen_config', reason: LAW_REASON, abs: lawPacks[name], frozen: fp, now: plain });
   }
   for (const [p, fp] of Object.entries(fz.hook_settings || {})) items.push({ what: 'hook_settings', abs: p, frozen: fp, now: plain });
-  if (codeRoot && header.orunmila) items.push({ what: 'orunmila_code', abs: codeRoot, dir: true, frozen: header.orunmila.code_fingerprint, now: (p, read) => codeFingerprint(p, { read }), anyway: (p) => codeFingerprint(p, { refusals: true }) });
+  if (codeRoot && header.orunmila) items.push({ what: 'orunmila_code', abs: codeRoot, dir: true, frozen: header.orunmila.code_fingerprint, now: (p, read) => codeFingerprint(p, { read }), anyway: (p) => codeFingerprint(p, { refusals: true, unread: unreadCode }) });
   return items;
 }
 
 function createTamperWatch({ header, codeRoot, lawPacks, prior = [], unread = [], letGoMs = LET_GO_MS, clock }) {
-  const items = itemsOf(header, codeRoot, lawPacks);
+  const unreadCode = new Set(); // UR: the files of Orunmila's own code refused as the session started
+  const items = itemsOf(header, codeRoot, lawPacks, unreadCode);
   const last = new Map(items.map((i) => [i.abs, i.frozen])); // abs path -> the last fingerprint recorded; undefined: never read
   const refusedSince = new Map(); // UR: abs path -> when a read of it was first refused, ns
   const saidUnread = new Set(); // UR: the paths whose refusal is recorded
-  for (const p of unread) last.set(p, undefined);
+  const neverRead = (abs) => {
+    const rel = codeRoot ? codeRel(codeRoot, abs) : null;
+    if (rel !== null) unreadCode.add(rel);
+    last.set(abs, undefined);
+  };
+  for (const p of unread) neverRead(p);
   const whatOf = new Map(items.map((i) => [i.abs, i.what]));
   const reasonOf = new Map(items.map((i) => [i.abs, i.reason || REASON[i.what]]));
   // W3b: a recorded path has `/` separators (an outside one is absolute: C:/x on Windows); path.resolve gives the native
   // spelling the items are keyed by, so after a restart a change already recorded is not recorded again on Windows either.
-  const absOf = (m) => path.resolve(header.project_root, m.target.path);
+  const absOf = (m) => path.resolve(header.project_root, m.says === 'gap' && m.target.as_written ? m.target.as_written : m.target.path);
   for (const m of prior) {
     if (!m || !m.target || typeof m.target.path !== 'string' || !m.detail) continue;
     const abs = absOf(m);
-    if (m.says === 'gap') last.set(abs, undefined);
+    if (m.says === 'gap') neverRead(abs);
     else if (m.detail.entry === 'unreadable') saidUnread.add(abs); // what it held before stands: read again the same, nothing changed
     else last.set(abs, m.detail.fingerprint);
   }
@@ -134,6 +158,7 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], unread = []
       refusedSince.delete(i.abs);
       saidUnread.delete(i.abs);
       if (was === undefined) last.set(i.abs, fp); // UR: its first reading: the gap at the start says what is not known of it
+      else if (fp !== was && unreadCode.size && i.anyway && i.anyway(i.abs) === was) last.set(i.abs, fp); // UR: the same, of a file of the code
       else if (fp !== was) out.push(mark(i.abs, i.what, was, fp, i.dir));
     }
     return out;

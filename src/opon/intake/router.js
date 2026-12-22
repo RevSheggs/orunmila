@@ -1821,7 +1821,7 @@ function createRouter(o) {
       byproducts: Boolean(o.baseline), // the live path's flag (LD166): the byproducts list in the header (A1a, LD175)
       rules: Boolean(o.judge), // the judge's flag (BB6): the rules file's text in the header (Q34)
       tripwire: o.commandFacts === true ? tripwireNow() : null, // CF4 (LD385)
-      onUnread: (p, code) => unreadFrozen.push([p, code]),
+      onUnread: (p, code) => unreadFrozen.some(([x]) => x === p) || unreadFrozen.push([p, code]), // the canon is a law pack and a file of the code: named once
     });
     return { root, entries, ci, header, at, refused, unreadFrozen };
   }

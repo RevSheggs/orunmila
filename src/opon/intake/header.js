@@ -77,19 +77,22 @@ function patient(totalMs = 150, napMs = 15) {
 
 /**
  * Orunmila's own code, as one fingerprint. A file of it the system refuses is an error (UR: the caller waits, or says so);
- * with `refusals` it is a line of the fingerprint instead, so the fingerprint stands for the code as it can be read.
+ * with `refusals` it is a line of the fingerprint instead (whatever the refusal's code), so the fingerprint stands for the
+ * code as it can be read; `onUnread(path, code)` is given each. `unread`: paths (`/` separators, from dir) taken as
+ * refused, though they may be readable now: the fingerprint of a start that could not read them.
  */
-function codeFingerprint(dir, { refusals = false, read = (fn) => fn() } = {}) {
+function codeFingerprint(dir, { refusals = false, read = (fn) => fn(), onUnread = null, unread = null } = {}) {
   const lines = [];
   const relOf = (p) => path.relative(dir, p).split(path.sep).join('/');
   const take = (p, fn) => {
     try {
-      return read(fn);
+      if (!unread || !unread.has(relOf(p))) return read(fn);
     } catch (e) {
       if (!refusals || !refusedBy(e)) throw e;
-      lines.push(`${relOf(p)}\0unreadable ${e.code}\n`);
-      return null;
+      if (onUnread) onUnread(p, e.code);
     }
+    lines.push(`${relOf(p)}\0unreadable\n`);
+    return null;
   };
   const walk = (d) => {
     for (const e of take(d, () => fs.readdirSync(d, { withFileTypes: true })) || []) {
@@ -134,7 +137,8 @@ function hooksReportFrom(settingsList) {
 
 /**
  * UR: a frozen file the system refuses is null here, as one that is not there, since the header has no word between the
- * two; `onUnread(path, code)` gives it to the caller, which names it in a gap and never takes its first reading for a change.
+ * two (a file of Orunmila's own code is a line of its fingerprint); `onUnread(path, code)` gives it to the caller, which
+ * names it in a gap and never takes its first reading for a change.
  */
 function buildHeader(o) {
   const read = patient();
@@ -173,7 +177,7 @@ function buildHeader(o) {
     session_id: o.sessionId,
     observed_at: o.observedAt || new Date().toISOString(),
     mono_ns: monoString(o.monoNs) || nowMono(), // a decimal string (brief v4 line 238)
-    orunmila: { version: o.orunmilaVersion, code_fingerprint: codeFingerprint(o.codeRoot, { refusals: true, read }) },
+    orunmila: { version: o.orunmilaVersion, code_fingerprint: codeFingerprint(o.codeRoot, { refusals: true, read, onUnread: o.onUnread }) },
     agent: { name: o.agent.name, version: o.agent.version === undefined ? null : o.agent.version },
     os: { platform: process.platform, release: os.release() },
     accounts: { agent_user: user, orunmila_user: user },

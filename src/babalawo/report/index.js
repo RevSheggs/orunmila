@@ -116,10 +116,10 @@ function quoted(s) {
   return first === text ? text : `${first} …`;
 }
 
-/** 2.6: the agent's calls beside a change, by the command or the tool each ran: three at most, and how many more. */
+/** 2.6: the agent's calls beside a change, by the command or the tool each ran, as its hooks named it (Orunmila's own marks carry the call's id too, and name what it changed): three at most, and how many more. */
 function callsWords(ids, bySeq) {
   const text = new Map();
-  for (const m of bySeq.values()) if (m.cause_hint && m.target) text.set(m.cause_hint, m.target.kind === 'command' ? m.target.text : (m.detail || {}).tool);
+  for (const m of bySeq.values()) if (m.source === 'hook' && m.cause_hint && m.target) text.set(m.cause_hint, m.target.kind === 'command' ? m.target.text : (m.detail || {}).tool);
   const list = ids.slice(0, 3).map((id) => `\`${quoted(text.get(id))}\` (tool call ${id})`).join(', ');
   return `the agent's own ${list}${ids.length > 3 ? ` and ${ids.length - 3} more` : ''} ${ids.length === 1 ? 'was' : 'were'} running or had just run, so it cannot be told which made it`;
 }

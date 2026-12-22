@@ -742,20 +742,28 @@ it('WT28b (a removed root, in the router): a folder outside the project the agen
       wtWrite(t, 'ses_wt28b', path.join(d, 'w.js'), 'w'); // W2: this folder followed from this write, its own files
       assert.ok(await awaitWatching(d, t.outsideSeen('ses_wt28b')));
       await sleep(100);
-      held.set(d, fs.readdirSync(d).map((n) => slash(path.join(d, n))).sort()); // what the watch holds: every file there
+      const there = fs.readdirSync(d).map((n) => slash(path.join(d, n))).sort();
+      // Held for certain: every file there but a probe not seen yet, written before the watch was live (lost, NF65) or on its way.
+      held.set(d, { there, sure: there.filter((p) => !p.includes('/.watch-probe-') || t.outsideSeen('ses_wt28b')(p)) });
     }
     const deletedOut = (d) => t.marks('ses_wt28b').filter((m) => m.source === 'sentinel' && m.says === 'deleted' && m.target.path.startsWith(slash(d) + '/')).map((m) => m.target.path).sort();
+    // Every file held for certain, each once, and nothing that was not there.
+    const allDeleted = (d, when) => {
+      const got = deletedOut(d);
+      same(got.filter((p) => held.get(d).sure.includes(p)), held.get(d).sure, when);
+      same(got.filter((p, i) => !held.get(d).there.includes(p) || got.indexOf(p) !== i), [], `${when}: none twice, none that was not there`);
+    };
     wtCommand(t, 'ses_wt28b', `rm -rf ${quoted(out)}`, () => fs.rmSync(out, { recursive: true, force: true }));
-    same(deletedOut(out), held.get(out), "at the command's end");
+    allDeleted(out, "at the command's end");
     fs.rmSync(out2, { recursive: true, force: true }); // no command of this session
-    for (let i = 0; i < 40 && deletedOut(out2).length < held.get(out2).length; i++) {
+    for (let i = 0; i < 40 && deletedOut(out2).length < held.get(out2).sure.length; i++) {
       await sleep(50);
       t.router.poll();
     }
-    same(deletedOut(out2), held.get(out2), 'at a beat');
+    allDeleted(out2, 'at a beat');
     await sleep(300);
     t.router.poll();
-    same(deletedOut(out), held.get(out), 'never twice');
+    allDeleted(out, 'never twice');
   } finally {
     t.done();
   }

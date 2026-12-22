@@ -7,6 +7,7 @@ src/capture/claude-code/stop.js
 src/capture/claude-code/user-prompt-submit.js
 src/capture/core.js
 src/capture/fs-sentinel/hasher.js
+src/capture/fs-sentinel/unread.js
 src/capture/hook-event.js
 src/capture/transcript.js
 src/capture/turnstate.js

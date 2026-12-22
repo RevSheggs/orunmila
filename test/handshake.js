@@ -310,6 +310,22 @@ it('HS16c: the report names what of the agent\'s was beside the change by its ow
   assert.strictEqual(said([1, 2, 3, 4, 5].flatMap((i) => ran(i, `x${i}`))), "something other than that write changed it (the agent's own `x1` (tool call c1), `x2` (tool call c2), `x3` (tool call c3) and 2 more were running or had just run, so it cannot be told which made it)");
 });
 
+it('HS16e: a command is named by its own words whatever else carries its call id: Orunmila\'s own marks of what it changed in an unwatched folder, and its gaps, before or after its end', () => {
+  const { buildReport } = require('../src/babalawo/report');
+  const own = (ms, over) => ({ ...M.fingerprinted(ms, 'x', FP('7')), cause_hint: 'c1', ...over });
+  const made = (ms) => own(ms, { target: { kind: 'file', path: '/else/where/out.txt', outside: true } });
+  const gap = (ms) => ({ ...M.gap(ms, 'more files changed'), cause_hint: 'c1' });
+  const named = (gone) => own(gone, { target: { kind: 'file', path: '/else/where/gone.txt', outside: true }, detail: { exists: false } });
+  for (const [name, extra] of [['a file it made', [made(310)]], ['one seen before its end', [made(250)]], ['a file it removed', [named(310)]], ['a gap', [gap(310)]], ['all of them', [made(250), made(310), named(320), gap(330)]]]) {
+    const { r, log, marks: raw } = odus([begun(0, 'e1'), saw(50, 'a', 'b'), edit(80, 'e1', 'a', 'b'), M.started(200, 'c1', cmd('npm run build'), 'Bash'), ...extra.filter((m) => m.mono_ns < M.tick(300).mono_ns), M.exited(300, 'c1', 'npm run build'), ...extra.filter((m) => m.mono_ns > M.tick(300).mono_ns), saw(700, 'b', 'e'), settled(2300, 'e'), M.turnEnded(9000), M.tick(20000)], { whole: true });
+    const rep = buildReport({ header: log.sealedHeader, marks: raw.slice(1), odus: r.odu.split('\n').filter(Boolean).map((l) => JSON.parse(l)), verdicts: r.verdict.split('\n').filter(Boolean).map((l) => JSON.parse(l)) });
+    const s = rep.findings.filter((x) => x.rule === 'R28').map((x) => x.sentence);
+    assert.strictEqual(s.length, 1, name);
+    assert.ok(s[0].includes("the agent's own `npm run build` (tool call c1) was running or had just run"), `${name}: ${s[0]}`);
+    assert.ok(!JSON.stringify(rep.findings).includes('undefined'), `${name}: ${JSON.stringify(rep.findings)}`);
+  }
+});
+
 it('HS16d: what the report counts as matched: the content the last write left, seen by the Sentinel after a change or before one; never one it did not read; nothing with nothing to compare', () => {
   const { witnessGap } = require('../src/babalawo/report');
   const gap = (marks) => witnessGap(odus([...marks, M.turnEnded(9000), M.tick(20000)]).map((o) => ({ record: 'odu', ...o })));

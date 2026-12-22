@@ -1165,6 +1165,96 @@ it('UR24: a file of Orunmila\'s own code refused for a moment costs no hook\'s r
   }
 });
 
+it('UR24c: each thing the header freezes, refused as the session starts and readable later, its bytes as they were: one gap names it, and it is no tampering, with or without a restart; a change made after its first reading is', async () => {
+  const more = (at) => path.join(path.dirname(at.core), 'sub', 'more.js');
+  const own = (at, name) => path.join(path.dirname(at.laws), name);
+  const canon = (at) => path.join(path.dirname(at.core), 'laws', 'packs', 'canon.json');
+  const lists = (at) => ['rules', 'byproducts', 'ignore'].forEach((n) => fs.writeFileSync(own(at, n), '# none\n'));
+  const cases = [
+    ['settings', (at) => [at.settings], 'hook_settings'],
+    ['the law file', (at) => [at.laws], 'frozen_config'],
+    ['the rules', (at) => [own(at, 'rules')], 'frozen_config'],
+    ['the byproducts', (at) => [own(at, 'byproducts')], 'frozen_config'],
+    ['the ignore list', (at) => [own(at, 'ignore')], 'frozen_config'],
+    ['the canon, a law pack and code both', (at) => [canon(at)], 'orunmila_code'],
+    ['one file of the code', (at) => [at.core], 'orunmila_code'],
+    ['two files of the code', (at) => [at.core, more(at)], 'orunmila_code'],
+    ['a folder of the code', (at) => [path.dirname(more(at))], 'orunmila_code'],
+  ];
+  const readdirSync = fs.readdirSync;
+  fs.readdirSync = function (p, ...rest) {
+    if (refused.has(String(p))) throw no(refused.get(String(p)), 'scandir', p);
+    return readdirSync.call(fs, p, ...rest);
+  };
+  try {
+    for (const [name, which, what] of cases) {
+      for (const restart of [false, true]) {
+        const label = `${name}${restart ? ', a restart between' : ''}`;
+        const t = frozen({
+          letGoMs: 1,
+          before: (at) => {
+            lists(at);
+            fs.mkdirSync(path.dirname(more(at)));
+            fs.writeFileSync(more(at), '// more\n');
+            for (const p of which(at)) refused.set(p, 'EBUSY');
+          },
+        });
+        try {
+          const all = which(t.at);
+          t.send();
+          for (const p of all) assert.strictEqual(t.gaps().filter((g) => g.includes(`what ${p} held`) && /could not be read \(EBUSY\)/.test(g)).length, 1, `${label}: ${JSON.stringify(t.gaps())}`);
+          refused.set(all[0], 'EACCES'); // refused for another reason since: still only not read
+          t.send();
+          await sleep(5);
+          t.send();
+          assert.deepStrictEqual(t.tampered(), [], `${label}: refused all the while`);
+          if (restart) t.again();
+          for (const p of all) {
+            refused.delete(p); // one at a time
+            t.send();
+            await sleep(5);
+            t.send();
+            assert.deepStrictEqual(t.tampered(), [], `${label}: its first reading was taken for a change`);
+          }
+          const file = fs.statSync(all[0]).isDirectory() ? more(t.at) : all[0];
+          fs.writeFileSync(file, file.endsWith('.js') ? '// changed\n' : '{"changed":1}');
+          t.send();
+          assert.ok(t.tampered().some((x) => x[0] === what && x[1] !== null && x[2] !== null), `${label}: a change after it was read was not said: ${JSON.stringify(t.tampered())}`);
+        } finally {
+          t.done();
+        }
+      }
+    }
+  } finally {
+    fs.readdirSync = readdirSync;
+  }
+});
+
+it('UR24d: with one file of Orunmila\'s own code refused since the start, a change to another is still tampering once the code can be read, and so is that file removed', () => {
+  for (const [name, act] of [['another changed', (at) => fs.writeFileSync(path.join(path.dirname(at.core), 'other.js'), '// v2\n')], ['itself removed', (at) => fs.rmSync(at.core)]]) {
+    for (const restart of [false, true]) {
+      const t = frozen({
+        letGoMs: 60000,
+        before: (at) => {
+          fs.writeFileSync(path.join(path.dirname(at.core), 'other.js'), '// v1\n');
+          refused.set(at.core, 'EBUSY');
+        },
+      });
+      try {
+        t.send();
+        act(t.at);
+        if (restart) t.again();
+        refused.clear();
+        t.send();
+        t.send();
+        assert.deepStrictEqual(t.tampered().map((x) => [x[0], x[3]]), [['orunmila_code', undefined]], `${name}${restart ? ', a restart between' : ''}`);
+      } finally {
+        t.done();
+      }
+    }
+  }
+});
+
 it('UR24b: each refusal that lasts is said once, and again after the file was read in between; what it held before is kept', () => {
   const { createTamperWatch } = require('../src/opon/intake/tamper');
   const root = real(tmpDir());
@@ -1188,6 +1278,32 @@ it('UR24b: each refusal that lasts is said once, and again after the file was re
     assert.strictEqual(w.saw(other, null, h[0], true), null, 'said once');
     assert.deepStrictEqual(said([w.saw(other, h[1], null)]), [[null, h[1], undefined]]);
     assert.deepStrictEqual(said([w.saw(other, null, h[1], true)]), [[h[1], null, 'unreadable']], 'and again after it was read');
+  } finally {
+    refused.clear();
+    rmrf(root);
+  }
+});
+
+it('UR24e: after a restart the gap\'s own path finds the file of the code: the code reached by a link, and the code inside a project whose names are kept folded', () => {
+  const { createTamperWatch } = require('../src/opon/intake/tamper');
+  const { codeFingerprint } = require('../src/opon/intake/header');
+  const root = real(tmpDir());
+  const code = path.join(root, 'Src');
+  const link = path.join(root, 'link');
+  const f = path.join(code, 'Core.js');
+  fs.mkdirSync(code);
+  fs.writeFileSync(f, '// v1\n');
+  fs.symlinkSync(code, link, 'junction');
+  const gap = (target) => ({ says: 'gap', target: { kind: 'file', ...target }, detail: { entry: 'unreadable' } });
+  try {
+    for (const [name, codeRoot, target] of [['by a link', link, { path: slash(f), outside: true }], ['folded', code, { path: 'src/core.js', as_written: 'Src/Core.js' }]]) {
+      refused.set(path.join(codeRoot, 'Core.js'), 'EBUSY');
+      const frozenAt = codeFingerprint(codeRoot, { refusals: true });
+      refused.clear();
+      const watch = (prior) => createTamperWatch({ header: { project_root: root, frozen: {}, orunmila: { code_fingerprint: frozenAt } }, codeRoot, prior, clock: () => ({ mono: nowMono(), wall: 't' }) });
+      assert.strictEqual(watch([]).check().length, 1, `${name}: with no gap it is a change`);
+      assert.deepStrictEqual(watch([gap(target)]).check(), [], name);
+    }
   } finally {
     refused.clear();
     rmrf(root);

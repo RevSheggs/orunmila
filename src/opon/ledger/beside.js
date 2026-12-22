@@ -15,9 +15,9 @@
  */
 
 const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
 const { isTestFile } = require('../../laws/facts');
+const { readFileNow } = require('../../store/no-wait');
 
 const REF = /^sha256:([0-9a-f]{64})$/;
 
@@ -33,7 +33,7 @@ function testDiffs({ odus, refOf, dir }) {
       if (!m) continue;
       let bytes;
       try {
-        bytes = fs.readFileSync(path.join(dir, 'files', m[1]));
+        bytes = readFileNow(path.join(dir, 'files', m[1]));
       } catch {
         continue; // lost evidence: left out, never an empty diff
       }

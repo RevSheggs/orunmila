@@ -38,6 +38,7 @@ const { shippedFiles, fingerprintFolder, STARTER_SCRIPTS } = require('./install'
 const { untar } = require('./untar');
 const { recordUpdate } = require('../opon/ledger/updates');
 const { verifyProvenance, TRUSTED } = require('./publisher');
+const { readFileNow } = require('../store/no-wait');
 
 const NAME = /^[0-9A-Za-z][0-9A-Za-z._+-]*$/;
 const SEMVER = /^([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?$/;
@@ -56,7 +57,7 @@ function compareVersions(a, b) {
 
 const readText = (file) => {
   try {
-    return fs.readFileSync(file, 'utf8').trim();
+    return readFileNow(file, 'utf8').trim();
   } catch {
     return null;
   }
@@ -98,7 +99,7 @@ function unpack(runtime, tgz) {
       fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
       fs.writeFileSync(to, f.data, { mode: 0o600 });
     }
-    const pkg = JSON.parse(fs.readFileSync(path.join(incoming, 'package.json'), 'utf8'));
+    const pkg = JSON.parse(readFileNow(path.join(incoming, 'package.json'), 'utf8'));
     const folder = `${pkg.version}_${fingerprintFolder(incoming, shippedFiles(incoming))}`;
     if (!NAME.test(folder)) throw new Error(`the package names its version ${JSON.stringify(pkg.version)}`);
     if (fs.existsSync(path.join(runtime, folder))) return folder; // the same bytes are already here

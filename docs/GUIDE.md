@@ -1664,7 +1664,9 @@ local; only the **rendered copy** is sanitised, by two independent passes:
   comments). Any artifact path matching the list is replaced with `[redacted]`
   in the grid, trail, lineage edges and tooltips, and the same fragment is
   masked inside any command string too. `orunmila html`/`trail` print exactly
-  what's being hidden so it's never a silent gap.
+  what's being hidden so it's never a silent gap. A list that is there and cannot
+  be read (no permission, a named pipe) stops the report, naming the file: what
+  you meant to hide is then not known.
 
 Both passes cover the sentences under the page's header too (the witness gap,
 the judge's line, the Watcher, skipped-by-design, outside-folder and "Worked

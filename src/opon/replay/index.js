@@ -52,6 +52,7 @@ const { spanOf, applyOverlapped } = require('../intake/overlap');
 const { baselineMap } = require('../net/baseline');
 const fs = require('fs');
 const path = require('path');
+const { readFileNow } = require('../../store/no-wait');
 
 const ALWAYS = { root: '/', from: '0', to: String(2n ** 63n), ended: false }; // active at every time, in every folder
 
@@ -79,7 +80,7 @@ function othersBeside(dir, sessionId) {
 /** The baseline the header names, as path -> fingerprint (null for a link or other), or null when there is none to trust. */
 function baselineOf(dir, header, v) {
   if (!header.baseline || v.files.bad.some((b) => b.baseline)) return null;
-  return baselineMap(fs.readFileSync(path.join(dir, 'baseline.jsonl'), 'utf8'));
+  return baselineMap(readFileNow(path.join(dir, 'baseline.jsonl'), 'utf8'));
 }
 
 function replayFolder(dir) {

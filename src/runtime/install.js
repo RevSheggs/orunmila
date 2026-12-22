@@ -29,12 +29,13 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { readFileNow } = require('../store/no-wait');
 
 const STARTER = 'orunmila-start.js';
 const SOURCE = path.join(__dirname, STARTER);
 
 function shippedFiles(from) {
-  const pkg = JSON.parse(fs.readFileSync(path.join(from, 'package.json'), 'utf8'));
+  const pkg = JSON.parse(readFileNow(path.join(from, 'package.json'), 'utf8'));
   const out = new Set(['package.json']);
   const walk = (rel) => {
     const st = fs.lstatSync(path.join(from, ...rel.split('/')));
@@ -51,7 +52,7 @@ function shippedFiles(from) {
 function fingerprintOf(from, files) {
   const h = crypto.createHash('sha256');
   for (const rel of files) {
-    const buf = fs.readFileSync(path.join(from, ...rel.split('/')));
+    const buf = readFileNow(path.join(from, ...rel.split('/')));
     h.update(`${rel}\0${buf.length}\0`);
     h.update(buf);
   }
@@ -72,7 +73,7 @@ const ownDir = (dir) => {
 };
 
 function installRuntime({ home, from }) {
-  const version = JSON.parse(fs.readFileSync(path.join(from, 'package.json'), 'utf8')).version;
+  const version = JSON.parse(readFileNow(path.join(from, 'package.json'), 'utf8')).version;
   const files = shippedFiles(from);
   const folder = `${version}_${fingerprintOf(from, files).slice(0, 12)}`;
   const runtime = path.join(home, 'runtime');
@@ -98,7 +99,7 @@ function installRuntime({ home, from }) {
   placeFile(path.join(runtime, 'current'), folder + '\n');
   ownDir(path.join(home, 'bin'));
   const starter = path.join(home, 'bin', STARTER);
-  placeFile(starter, fs.readFileSync(SOURCE));
+  placeFile(starter, readFileNow(SOURCE));
   return { version, folder, dir, starter, fresh };
 }
 
@@ -108,7 +109,7 @@ function starterTarget(starter, rel) {
   const runtime = path.join(path.dirname(path.dirname(starter)), 'runtime');
   let version;
   try {
-    version = fs.readFileSync(path.join(runtime, 'current'), 'utf8').trim();
+    version = readFileNow(path.join(runtime, 'current'), 'utf8').trim();
   } catch {
     return { ok: false, file: path.join(runtime, 'current'), words: 'no current version is named' };
   }

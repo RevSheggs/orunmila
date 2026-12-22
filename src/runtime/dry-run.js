@@ -7,7 +7,8 @@
  * Install's own code runs whole, its reads real, and every write the file-system module offers is held back:
  *
  *   held     writeFileSync, mkdirSync, renameSync, copyFileSync, chmodSync, rmSync, unlinkSync: kept in a plan, and
- *            readFileSync and existsSync see the plan first, so a second write in the same run reads the first (F28)
+ *            readFileSync and existsSync see the plan first, so a second write in the same run reads the first (F28);
+ *            src/store/no-wait.js's reads and writes (1.3.0, NP) go to the plan the same way (its standIn)
  *   refused  every other way to write (appendFile, streams, links, fs.promises, a file opened for writing): the dry run
  *            stops there and says which, so a write no one planned for is never made (fails closed)
  *   said     console.log and console.error are kept as lines, and process.exit becomes the run's exit code
@@ -20,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { readFileNow, standIn } = require('../store/no-wait');
 
 const HELD = ['writeFileSync', 'mkdirSync', 'renameSync', 'copyFileSync', 'chmodSync', 'rmSync', 'unlinkSync', 'readFileSync', 'existsSync', 'openSync', 'open'];
 const WRITERS = ['appendFile', 'appendFileSync', 'chown', 'chownSync', 'chmod', 'copyFile', 'cp', 'cpSync', 'createWriteStream', 'fchown', 'fchownSync', 'fchmod', 'fchmodSync', 'ftruncate', 'ftruncateSync', 'futimes', 'futimesSync', 'lchown', 'lchownSync', 'lchmod', 'lchmodSync', 'link', 'linkSync', 'lutimes', 'lutimesSync', 'mkdir', 'mkdtemp', 'mkdtempSync', 'mkdtempDisposableSync', 'rename', 'rm', 'rmdir', 'rmdirSync', 'symlink', 'symlinkSync', 'truncate', 'truncateSync', 'unlink', 'utimes', 'utimesSync', 'writeFile', 'write', 'writeSync', 'writev', 'writevSync'];
@@ -29,6 +31,9 @@ class Refused extends Error {}
 class Exit extends Error {}
 
 const under = (p, dir) => p === dir || p.startsWith(dir + path.sep);
+const C = fs.constants;
+/** An open that can only read, however its flags are given (NP: src/store/no-wait.js opens with O_NONBLOCK). */
+const reads = (flags) => flags === undefined || flags === 'r' || (typeof flags === 'number' && (flags & (C.O_WRONLY | C.O_RDWR | C.O_CREAT | C.O_TRUNC | C.O_APPEND)) === 0);
 
 function plan(fn) {
   const real = {};
@@ -54,6 +59,24 @@ function plan(fn) {
   const planned = (p) => files.has(p) || copies.has(p) || dirs.has(p) || [...files.keys(), ...copies.keys(), ...dirs].some((q) => under(q, p));
   const refuse = (name) => () => {
     throw new Refused(name);
+  };
+
+  /** What the plan has at a path, for every read of it (NP: src/store/no-wait.js asks here first); undefined: what is on disk. */
+  const planRead = (file) => {
+    const p = abs(file);
+    if (files.has(p)) return Buffer.from(files.get(p));
+    if (copies.has(p)) return planRead(copies.get(p)) || real.readFileSync(copies.get(p));
+    if (gone.has(p)) {
+      const e = new Error(`ENOENT: no such file or directory, open '${p}'`);
+      e.code = 'ENOENT';
+      throw e;
+    }
+    return undefined;
+  };
+  /** A write through src/store/no-wait.js (NP): planned as writeFileSync's is; an append is refused, as appendFileSync is. */
+  const planWrite = (file, data, { append }) => {
+    if (append) throw new Refused('fs.appendFileSync');
+    held.writeFileSync(file, data);
   };
 
   const held = {
@@ -101,18 +124,7 @@ function plan(fn) {
       if (real.existsSync(a)) gone.add(a);
     },
     readFileSync(file, opts) {
-      if (typeof file !== 'number') {
-        const p = abs(file);
-        const enc = typeof opts === 'string' ? opts : opts && opts.encoding;
-        if (files.has(p)) return enc ? files.get(p).toString(enc) : Buffer.from(files.get(p));
-        if (copies.has(p)) return real.readFileSync(copies.get(p), opts);
-        if (gone.has(p)) {
-          const e = new Error(`ENOENT: no such file or directory, open '${p}'`);
-          e.code = 'ENOENT';
-          throw e;
-        }
-      }
-      return real.readFileSync(file, opts);
+      return typeof file === 'number' ? real.readFileSync(file, opts) : readFileNow(file, opts); // the plan first (planRead), then the disk
     },
     existsSync(p) {
       const a = abs(p);
@@ -121,13 +133,13 @@ function plan(fn) {
       return real.existsSync(p);
     },
     openSync(p, flags, mode) {
-      if (flags === undefined || flags === 'r' || flags === fs.constants.O_RDONLY) return real.openSync(p, flags, mode);
+      if (reads(flags)) return real.openSync(p, flags, mode);
       throw new Refused(`fs.openSync(${JSON.stringify(String(flags))})`);
     },
     // N-8 (1.2.2's final review): the callback form, as openSync: a read goes through, a write is refused.
     open(p, ...rest) {
       const flags = typeof rest[0] === 'function' ? undefined : rest[0];
-      if (flags === undefined || flags === 'r' || flags === fs.constants.O_RDONLY) return real.open(p, ...rest);
+      if (reads(flags)) return real.open(p, ...rest);
       throw new Refused(`fs.open(${JSON.stringify(String(flags))})`);
     },
   };
@@ -136,6 +148,7 @@ function plan(fn) {
   const error = console.error;
   const exit = process.exit;
   const exitCode = process.exitCode;
+  const stoodIn = standIn({ read: planRead, write: planWrite });
   try {
     for (const k of HELD) {
       real[k] = fs[k];
@@ -166,6 +179,7 @@ function plan(fn) {
       out.exitCode = 1;
     } else throw e;
   } finally {
+    standIn(stoodIn);
     for (const k of Object.keys(real)) fs[k] = real[k];
     for (const k of Object.keys(realPromises)) fs.promises[k] = realPromises[k];
     console.log = log;

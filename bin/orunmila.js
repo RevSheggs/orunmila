@@ -28,6 +28,7 @@ const { startSentinel } = require('../src/capture/fs-sentinel');
 const { effectiveIgnore } = require('../src/capture/fs-sentinel/ignore');
 const { getAdapter, listAgents, configPath } = require('../src/capture/agents');
 const { computeStats, formatStats } = require('../src/stats');
+const { readFileNow, writeFileNow, appendFileNow, openNow, openForWriteNow } = require('../src/store/no-wait');
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -39,11 +40,13 @@ function flag(name, fallback) {
 
 function readJson(p, fallback) {
   try {
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
+    return JSON.parse(readFileNow(p, 'utf8').replace(/^\uFEFF/, ''));
   } catch {
     return fallback;
   }
 }
+/** A file the user names on the command line, read as they gave it: `--expect <(…)` hands over a pipe, and waits for it. */
+const readNamed = (p) => fs.readFileSync(p, 'utf8');
 
 // Claude Code's settings.json hook shape: { hooks: { EventName: [{matcher, hooks:[{type,command}]}] } }
 function mergeClaudeHook(settings, eventName, matcher, command) {
@@ -155,7 +158,7 @@ function sayHomeMismatch(ls) {
 
 /** Item 6: the first line of a file, read in 64 KiB pieces up to 4 MiB (a session log's header holds fingerprints). */
 function firstLine(file) {
-  const fd = fs.openSync(file, 'r');
+  const { fd } = openNow(file);
   try {
     const parts = [];
     const buf = Buffer.alloc(64 * 1024);
@@ -506,7 +509,7 @@ const orunmilaHome = () => process.env.ORUNMILA_HOME || path.join(os.homedir(), 
 const hookFor = (rel) => require('../src/runtime/install').hookCommand(orunmilaHome(), rel);
 
 function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: [] }, recorded = { known: false, wire: [], lacks: [] } } = {}) {
-  const settings = readJson(p, {});
+  const settings = configToWrite(p);
   const existing = findExistingClaudeHooks(settings);
   if (existing.length) {
     // Two live capture registrations double every event and double-bump the
@@ -707,26 +710,39 @@ function sayGatedEvents(cv, gated, cmd = 'orunmila install') {
 
 /**
  * N3 (agent adapters round, 2026-12-07): an agent's hooks file as install may change it: the parsed object, {} when there
- * is none or it is empty, or null when it is there and is not a JSON object (a comment, a trailing comma), said, with exit
- * 1 and nothing written. Before, readJson's fallback ({}) had install write its hooks over the user's whole file.
+ * is none or it is empty, or null when it is there and is not a JSON object (a comment, a trailing comma) or could not be
+ * read, said, with exit 1 and nothing written. Before, readJson's fallback ({}) had install write its hooks over the
+ * user's whole file. IR (1.3.0): so it did for Claude Code's settings and Cursor's gate until 1.3.0: every route asks here
+ * first (cmdInstallRun), and each reads the file it then writes by configToWrite.
  */
-function readAgentConfig(adapter, p) {
+function configAt(p) {
   let text;
   try {
-    text = fs.readFileSync(p, 'utf8');
-  } catch {
-    return {};
+    text = readFileNow(p, 'utf8').replace(/^\uFEFF/, ''); // a byte order mark, as PowerShell writes one
+  } catch (e) {
+    return e.code === 'ENOENT' || e.code === 'ENOTDIR' ? { settings: {} } : { settings: null, why: `could not be read (${e.code || e.message})` };
   }
-  if (!text.trim()) return {};
+  if (!text.trim()) return { settings: {} };
   try {
     const v = JSON.parse(text);
-    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+    if (v && typeof v === 'object' && !Array.isArray(v)) return { settings: v };
   } catch {
     /* said below */
   }
-  console.log(`${adapter.label}: ${p} is not a JSON object Orunmila can read (a comment, or a trailing comma?), so it was left exactly as it is and nothing was written. Fix it, or add Orunmila's hooks by hand, then install again.`);
+  return { settings: null, why: 'is not a JSON object Orunmila can read (a comment, or a trailing comma?)' };
+}
+function readAgentConfig(adapter, p) {
+  const { settings, why } = configAt(p);
+  if (settings) return settings;
+  console.log(`${adapter.label}: ${p} ${why}, so it was left exactly as it is and nothing was written. Fix it, or add Orunmila's hooks by hand, then install again.`);
   process.exitCode = 1;
   return null;
+}
+/** A settings file about to be written again: a file that has become unreadable since install looked is never written over. */
+function configToWrite(p) {
+  const { settings, why } = configAt(p);
+  if (!settings) throw new Error(`${p} ${why}, so it was left as it is`);
+  return settings;
 }
 
 // Antigravity: { "<hook name>": { "<Event>": [...] } } (antigravity.google/docs/hooks). AS3: Orunmila's block is
@@ -786,7 +802,7 @@ function findCursorGateHooks(settings) {
 }
 /** The gate on afterAgentResponse (its text) and stop (its check, loop_limit 2: the block budget), any earlier ones replaced. */
 function installCursorGate(p) {
-  const settings = readJson(p, {});
+  const settings = configToWrite(p);
   const hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
   for (const ev of Object.keys(hooks)) if (Array.isArray(hooks[ev])) hooks[ev] = hooks[ev].filter((h) => !(h && typeof h.command === 'string' && isCursorGate(h.command)));
   const gate = hookFor('src/capture/cursor/law-gate.js');
@@ -844,7 +860,7 @@ function shadowFile(adapter, p) {
   if (!adapter.shadowedBy) return null;
   const sib = path.join(path.dirname(p), adapter.shadowedBy);
   try {
-    const read = JSON.parse(fs.readFileSync(sib, 'utf8'));
+    const read = JSON.parse(readFileNow(sib, 'utf8'));
     return read && typeof read === 'object' && !Array.isArray(read) ? { sib, read } : null;
   } catch {
     return null; // none, or not JSON the agent would read either
@@ -1132,10 +1148,10 @@ function cmdInstallRun() {
   // the older copy lacks (each then fails at every event); refused before anything is written, unless asked for.
   {
     const { compareVersions, SEMVER } = require('../src/runtime/update');
-    const own = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+    const own = JSON.parse(readFileNow(path.join(root, 'package.json'), 'utf8')).version;
     let inUse = null;
     try {
-      inUse = fs.readFileSync(path.join(orunmilaHome(), 'runtime', 'current'), 'utf8').trim().split('_')[0];
+      inUse = readFileNow(path.join(orunmilaHome(), 'runtime', 'current'), 'utf8').trim().split('_')[0];
     } catch {
       /* no copy in use yet: inUse stays null */
     }
@@ -1160,13 +1176,14 @@ function cmdInstallRun() {
     if (adapter.hooklessNote) console.log(adapter.hooklessNote);
     let holdsOurs;
     try {
-      holdsOurs = JSON.stringify(JSON.parse(fs.readFileSync(p, 'utf8'))).includes('connector.js');
+      holdsOurs = JSON.stringify(JSON.parse(readFileNow(p, 'utf8'))).includes('connector.js');
     } catch {
       holdsOurs = false;
     }
     if (holdsOurs) console.log(`An earlier Orunmila wrote hooks into ${p}, which nothing reads; take them out with: orunmila uninstall --agent ${adapter.id}${global ? ' --global' : ''}`);
     return;
   }
+  if (!readAgentConfig(adapter, p)) return; // IR (1.3.0): before anything is written, by every route
   fs.mkdirSync(path.dirname(p), { recursive: true });
 
   // F19 (LD336): Orunmila's capture hooks already here. Each runs this home's starter: installing again is an upgrade
@@ -1246,7 +1263,7 @@ function cmdInstallRun() {
   // F28: every hook that names this copy's own files, as an earlier version's install wrote it, is rewritten in place to
   // run the starter, keeping its event, matcher and arguments, so it keeps working when this copy goes.
   if (adapter.id === 'claude-code' && fs.existsSync(p)) {
-    const settings = readJson(p, {});
+    const settings = configToWrite(p);
     let moved = 0;
     for (const entries of Object.values((settings && settings.hooks) || {})) {
       for (const entry of Array.isArray(entries) ? entries : []) {
@@ -1265,7 +1282,7 @@ function cmdInstallRun() {
   }
   if (capturing && upgrade) {
     // S4b (D-SYNC): StopFailure and Interrupt made to match a known Claude Code version; nothing else is added.
-    const settings = readJson(p, {});
+    const settings = configToWrite(p);
     const sync = syncGatedEvents(settings, gated);
     const matcherMoved = syncPreToolMatcher(settings); // H5a
     const rec = syncRecordedEvents(settings, recorded); // E3a
@@ -1304,7 +1321,7 @@ function cmdInstallRun() {
       process.exitCode = 1;
       return;
     }
-    const settings = readJson(p, {});
+    const settings = configToWrite(p);
     const sender = hookFor('src/capture/claude-code/intake-send.js');
     const port = require('../src/opon/intake/server').intakePort();
     const url = `http://127.0.0.1:${port}/hook`;
@@ -1411,7 +1428,7 @@ function cmdInstallRun() {
       installCursorGate(p);
       console.log(`${LENSES['closeout-gate'].name} installed for Cursor in ${p}: on afterAgentResponse and stop; a block reaches the agent as an automatic follow-up message.\n`);
     } else {
-      const settings = readJson(p, {});
+      const settings = configToWrite(p);
       const gate = hookFor('src/capture/claude-code/law-gate.js');
       mergeClaudeHook(settings, 'Stop', '*', gate);
       fs.writeFileSync(p, JSON.stringify(settings, null, 2));
@@ -1474,7 +1491,7 @@ function cmdInstallRun() {
     } else if (adapter.id !== 'claude-code') {
       console.log(`\n${LENSES['closeout-gate'].name} is for claude-code and cursor; the Stain Map is installed, the gate is not.`);
     } else {
-      const settings = readJson(p, {});
+      const settings = configToWrite(p);
       const gate = hookFor('src/capture/claude-code/law-gate.js');
       mergeClaudeHook(settings, 'Stop', '*', gate);
       fs.writeFileSync(p, JSON.stringify(settings, null, 2));
@@ -1581,11 +1598,9 @@ function cmdUninstall() {
     const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
     left += sayLeftIn(adapter, p); // FV: Orunmila's hooks a user copied into Factory's hooks.json
     if (!fs.existsSync(p)) continue;
-    let settings;
-    try {
-      settings = JSON.parse(fs.readFileSync(p, 'utf8'));
-    } catch {
-      console.log(`${adapter.label}: ${p} is not JSON, so it was left as it is; remove Orunmila's hooks from it by hand.`);
+    const { settings, why } = configAt(p);
+    if (!settings) {
+      console.log(`${adapter.label}: ${p} ${why}, so it was left as it is; remove Orunmila's hooks from it by hand.`);
       process.exitCode = 1;
       continue;
     }
@@ -1856,6 +1871,12 @@ function cmdStatus() {
     }
     // AS4b: an agent with no hooks has no config Orunmila writes.
     console.log(ls.adapter.hookless ? `  config: none (${ls.adapter.hookless}; orunmila watch-fs records its file changes)` : `  config: ${ls.configPath}`);
+    // IR (1.3.0): a config that is there and cannot be read or parsed: which hooks it holds is not known, never "off".
+    const unread = ls.adapter.hookless ? null : configAt(ls.configPath).why;
+    if (unread) {
+      console.log(`  \x1b[31m${ls.configPath} ${unread}\x1b[0m, so whether it holds Orunmila's hooks is not known: "off" above is not a reading of it. Fix the file, then run this again; orunmila install writes nothing over it.`);
+      process.exitCode = 1;
+    }
     // #13: hooks that record to another home than this shell's: named, and exit 1, as a hook that records nothing is.
     if (sayHomeMismatch(ls)) process.exitCode = 1;
     // PM3 (LD291): a hook whose script is gone runs nothing; name each one, and exit 1 so a self-check can rely on it.
@@ -1935,7 +1956,7 @@ function cmdStatus() {
   // while the intake held it, which no count of the folders present could show. Named, and exit 1, as a missing hook script is.
   let held;
   try {
-    held = JSON.parse(fs.readFileSync(path.join(orunmilaHome(), 'intake', 'held.json'), 'utf8'));
+    held = JSON.parse(readFileNow(path.join(orunmilaHome(), 'intake', 'held.json'), 'utf8'));
   } catch {
     held = null; // no held list: no intake has run here, or it holds nothing it wrote down
   }
@@ -1969,7 +1990,7 @@ function cmdStatus() {
   const olderFile = path.join(orunmilaHome(), 'runtime', 'env-refused.1.jsonl');
   const linesOf = (f) => {
     try {
-      return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean);
+      return readFileNow(f, 'utf8').split('\n').filter(Boolean);
     } catch {
       return []; // none written: the starter never refused one, or never filled a file
     }
@@ -1996,6 +2017,9 @@ function cmdStatus() {
   // The sentinel's one deliberate blind spot, printed so it's never a mystery
   // what the "skin" cannot feel (PRD 6.4: ignore list must be visible).
   const root = process.cwd();
+  // NP (1.3.0): a .env that is there and cannot be read is never waited for, so its values are not known to the intake.
+  const envUnread = require('../src/opon/intake/leak-check').unreadEnv(root);
+  if (envUnread.length) console.log(`\n\x1b[33mNot read: ${envUnread.join(', ')}\x1b[0m (a named pipe, or no permission to read it). The intake hides a .env file's values from its record by knowing them; it does not know these, so of them only what looks like a known secret format is hidden.`);
   const ignore = effectiveIgnore(root);
   console.log(`\nFilesystem Sentinel ignore list (root: ${root}):`);
   for (const entry of ignore) console.log(`  - ${entry}`);
@@ -2162,7 +2186,7 @@ function cmdReportVerdicts() {
   const recs = raw.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec);
   const oduFile = path.join(dir, 'odu.jsonl');
   if (!fs.existsSync(oduFile)) return refuse(`session ${id} has no odù log (the intake writes one only with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1)`);
-  const oduText = fs.readFileSync(oduFile, 'utf8');
+  const oduText = readFileNow(oduFile, 'utf8');
   if (!verifyText(oduText).ok) return refuse(`the odù log of ${id} does not verify (orunmila verify ${dir})`);
   const { testDiffsFromMarks, oduRecords } = require('../src/opon/ledger/beside');
   const diffs = testDiffsFromMarks({ odus: oduRecords(oduText), marks: recs.slice(1), dir }); // MR2 (LD317): R27, the judge and the report
@@ -2174,7 +2198,7 @@ function cmdReportVerdicts() {
     if (!j.ok) return refuse(j.words);
     vText = j.text;
   } else {
-    vText = fs.readFileSync(vFile, 'utf8');
+    vText = readFileNow(vFile, 'utf8');
     if (!verifyText(vText).ok) return refuse(`the verdict log of ${id} does not verify (orunmila verify ${dir})`);
   }
   const parse = (t) => t.split('\n').slice(0, -1).map((l) => JSON.parse(l));
@@ -2606,7 +2630,7 @@ function cmdRetention() {
   }
   let held = [];
   try {
-    held = JSON.parse(fs.readFileSync(path.join(home, 'intake', 'held.json'), 'utf8'));
+    held = JSON.parse(readFileNow(path.join(home, 'intake', 'held.json'), 'utf8'));
   } catch {
     /* no held list: the intake holds nothing */
   }
@@ -3014,7 +3038,7 @@ function cmdJson() {
     // header, the raw log's first record. One chain-checked read (rawSummary) gives both that and the latest observed_at,
     // so a header whose own line the check refuses names no agent.
     const { header, latest: generatedAt } = fs.existsSync(path.join(path.dirname(file), 'raw.jsonl')) ? require('../src/verify/session').rawSummary(path.dirname(file)) : { header: null, latest: null };
-    return feedbackFromOdu({ sessionId, agent: detectAgent(sessionId, header), oduText: fs.readFileSync(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
+    return feedbackFromOdu({ sessionId, agent: detectAgent(sessionId, header), oduText: readFileNow(file, 'utf8'), turn, include, generatedAt, redactOpts: { home, root: process.cwd() } });
   };
   // BB9 (LD273): the verdicts' feedback with ORUNMILA_FEEDBACK_FROM_VERDICTS=1, in the same 1.0 shape; with --side-by-side, beside the old path's.
   const fromVerdicts = process.env.ORUNMILA_FEEDBACK_FROM_VERDICTS === '1' || fallback;
@@ -3030,7 +3054,7 @@ function cmdJson() {
       process.exit(1);
     }
     const recs = raw.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec);
-    const oduText = fs.readFileSync(oduFile, 'utf8');
+    const oduText = readFileNow(oduFile, 'utf8');
     const vFile = path.join(dir, 'verdict.jsonl');
     const judgedNow = !fs.existsSync(vFile);
     let verdictText;
@@ -3041,7 +3065,7 @@ function cmdJson() {
         process.exit(1);
       }
       verdictText = j.text;
-    } else verdictText = fs.readFileSync(vFile, 'utf8');
+    } else verdictText = readFileNow(vFile, 'utf8');
     const generatedAt = recs.reduce((a, r) => (typeof r.observed_at === 'string' && (a === null || r.observed_at > a) ? r.observed_at : a), null);
     return feedbackFromVerdicts({ sessionId, agent: detectAgent(sessionId, recs[0]), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, generatedAt, turn, include, redactOpts: { home, root: process.cwd() }, worked: require('../src/render/session-facts').workedFor(orunmilaHome(), sessionId) });
   };
@@ -3319,7 +3343,7 @@ async function cmdIntake() {
     const runFile = ends.runNote(p.dir);
     const readNote = (f) => {
       try {
-        return JSON.parse(fs.readFileSync(f, 'utf8'));
+        return JSON.parse(readFileNow(f, 'utf8'));
       } catch {
         return null; // none kept
       }
@@ -3336,7 +3360,7 @@ async function cmdIntake() {
       // (prior-end.js); it still exits 0, so the launch agent and the keeper read it as a stop asked for (D-SEC1-b).
       const held = router.held().length;
       await server.stop(`stopped as asked: ${reason}`, { socket: true });
-      fs.writeFileSync(lastStop, JSON.stringify({ socket: true, at: new Date().toISOString(), held }) + '\n', { mode: 0o600 });
+      writeFileNow(lastStop, JSON.stringify({ socket: true, at: new Date().toISOString(), held }) + '\n', { mode: 0o600 });
       ranOut();
       process.exit(0);
     };
@@ -3347,11 +3371,11 @@ async function cmdIntake() {
       process.exit(r.code === 'running' ? 3 : 1);
     }
     fs.rmSync(lastStop, { force: true }); // named once, in this start's gaps
-    fs.writeFileSync(runFile, JSON.stringify({ pid: process.pid, boot: ends.bootTime(), started_at: new Date().toISOString() }) + '\n', { mode: 0o600 }); // W4a
+    writeFileNow(runFile, JSON.stringify({ pid: process.pid, boot: ends.bootTime(), started_at: new Date().toISOString() }) + '\n', { mode: 0o600 }); // W4a
     process.on('uncaughtException', (e) => {
       // W4a: a crash leaves its own note, so the next start says it crashed, never that it was killed.
       try {
-        fs.writeFileSync(lastStop, JSON.stringify({ crash: String((e && e.message) || e).slice(0, 300), at: new Date().toISOString() }) + '\n', { mode: 0o600 });
+        writeFileNow(lastStop, JSON.stringify({ crash: String((e && e.message) || e).slice(0, 300), at: new Date().toISOString() }) + '\n', { mode: 0o600 });
         ranOut();
       } finally {
         console.error(e);
@@ -3407,7 +3431,7 @@ async function cmdIntake() {
         if (stopping) return;
         stopping = true;
         await server.stop(`stopped by ${sig}, not by a stop with this run's token`, { signal: sig });
-        fs.writeFileSync(lastStop, JSON.stringify({ signal: sig, at: new Date().toISOString() }) + '\n', { mode: 0o600 });
+        writeFileNow(lastStop, JSON.stringify({ signal: sig, at: new Date().toISOString() }) + '\n', { mode: 0o600 });
         ranOut();
         process.exit(1);
       });
@@ -3428,7 +3452,7 @@ async function cmdIntake() {
         if (stopping) return;
         let cur;
         try {
-          cur = fs.readFileSync(path.join(runtimeDir, 'current'), 'utf8').trim();
+          cur = readFileNow(path.join(runtimeDir, 'current'), 'utf8').trim();
         } catch {
           return;
         }
@@ -3439,7 +3463,7 @@ async function cmdIntake() {
         await server.stop(`moving onto Orunmila ${to}: an update switched to it while no session was held`);
         ranOut(); // W4a: a planned move, not a kill
         if (process.env.XPC_SERVICE_NAME === require('../src/opon/intake/launch-agent').LABEL || process.env.ORUNMILA_KEPT === '1') process.exit(75); // launchd, or W2b's keeper, starts it again
-        const out = fs.openSync(p.out, 'a', 0o600);
+        const out = openForWriteNow(p.out, { append: true, mode: 0o600 }).fd;
         require('child_process').spawn(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), 'bin/orunmila.js', 'intake', 'run'], { detached: true, stdio: ['ignore', out, out], env: process.env, windowsHide: true }).unref();
         process.exit(0);
       }, pollMs).unref();
@@ -3472,7 +3496,7 @@ async function cmdIntake() {
       return;
     }
     fs.mkdirSync(p.dir, { recursive: true, mode: 0o700 });
-    const out = fs.openSync(p.out, 'a', 0o600);
+    const out = openForWriteNow(p.out, { append: true, mode: 0o600 }).fd;
     // PM2c3 (LD334): through the starter when `install` made one, so the intake is the starter's child and has a pid of
     // its own; none answered before this start, so the one that answers now is this one.
     const child = require('child_process').spawn(process.execPath, intakeArgv(home), { detached: true, stdio: ['ignore', out, out], env: process.env, windowsHide: true });
@@ -3514,7 +3538,7 @@ async function cmdIntake() {
     // takes the stop without a token, as before.
     let token = null;
     try {
-      token = fs.readFileSync(p.stopToken, 'utf8').trim() || null;
+      token = readFileNow(p.stopToken, 'utf8').trim() || null;
     } catch {
       token = null; // none to read: the stop goes without it, and an intake from 1.2.1 on refuses it
     }
@@ -3655,7 +3679,7 @@ function cmdReplay() {
   }
   const expect = flag('expect', null);
   if (expect) {
-    const want = fs.readFileSync(expect, 'utf8').split('\n');
+    const want = readNamed(expect).split('\n');
     const got = r.text.split('\n');
     for (let i = 0; i < Math.max(want.length, got.length); i++) {
       if (want[i] !== got[i]) {
@@ -3718,7 +3742,7 @@ async function cmdJudge() {
   const file = path.join(dir, 'verdict.jsonl');
   let prior = [];
   if (fs.existsSync(file)) {
-    const text = fs.readFileSync(file, 'utf8');
+    const text = readFileNow(file, 'utf8');
     if (!verifyText(text).ok) return refuse(`not judged: the verdict log ${file} does not verify, and it is never edited`);
     prior = text.split('\n').slice(0, -1).map((l) => JSON.parse(l));
   }
@@ -3726,17 +3750,17 @@ async function cmdJudge() {
   let rulesText;
   if (rulesPath) {
     try {
-      rulesText = fs.readFileSync(rulesPath, 'utf8');
+      rulesText = readNamed(rulesPath);
     } catch (e) {
       return refuse(`not judged: the rules file ${rulesPath} could not be read (${e.code || e.message})`);
     }
   }
-  const oduText = fs.readFileSync(oduFile, 'utf8');
+  const oduText = readFileNow(oduFile, 'utf8');
   const { testDiffsFromMarks, oduRecords } = require('../src/opon/ledger/beside');
   const diffs = testDiffsFromMarks({ odus: oduRecords(oduText), marks: raw.records.map((x) => x.rec), dir }); // MR2 (LD317): R27
   const r = babalawo.judge({ header: raw.records[0].rec, oduText, rulesText, prior, diffs });
   if (!r.ok) return refuse(r.words);
-  if (r.added.length) fs.appendFileSync(file, r.added.map((x) => canonicalize(x) + '\n').join(''), { mode: 0o600 });
+  if (r.added.length) appendFileNow(file, r.added.map((x) => canonicalize(x) + '\n').join(''), { mode: 0o600 });
   const s = r.records.filter((x) => x.record === 'session_verdict').pop();
   // N1 (Fable's check of 2.1): the session's verdict is the judge's through the watch, the one rule the report, the pages
   // and the trailer apply (proof.js provenVerdict); where the watch lowers it, the judge's own word is named as the judge's.
@@ -3780,14 +3804,14 @@ function cmdTrailer() {
   if (!fs.existsSync(path.join(dir, 'raw.jsonl'))) return refuse(`session ${id} has no session log here (${dir})`);
   let footer;
   try {
-    footer = JSON.parse(fs.readFileSync(path.join(dir, 'footer.json'), 'utf8'));
+    footer = JSON.parse(readFileNow(path.join(dir, 'footer.json'), 'utf8'));
   } catch {
     footer = null; // not closed out yet
   }
   let sessionVerdict = null;
   const vFile = path.join(dir, 'verdict.jsonl');
   if (fs.existsSync(vFile)) {
-    const text = fs.readFileSync(vFile, 'utf8');
+    const text = readFileNow(vFile, 'utf8');
     if (!verifyText(text).ok) return refuse(`the verdict log of ${id} does not verify (orunmila verify ${dir}), so no verdict is given`);
     sessionVerdict = text.split('\n').slice(0, -1).map((l) => JSON.parse(l)).filter((r) => r.record === 'session_verdict').pop() || null;
   }
@@ -3796,7 +3820,7 @@ function cmdTrailer() {
   const lines = trailerLines({ sessionId: id, footer, sessionVerdict, watch });
   const file = flag('append', null);
   if (!file) return void process.stdout.write(lines.join('\n') + '\n');
-  fs.writeFileSync(file, appendTrailers(fs.readFileSync(file, 'utf8'), lines));
+  fs.writeFileSync(file, appendTrailers(readFileNow(file, 'utf8'), lines));
   console.log(`orunmila trailer: ${lines.length} trailers in ${file}`);
 }
 
@@ -3838,7 +3862,7 @@ async function cmdUpdate() {
     const st = await statusOf(intakePaths(home).sock, 1000);
     if (st) return Array.isArray(st.held) && st.held.length > 0;
     try {
-      const h = JSON.parse(fs.readFileSync(path.join(home, 'intake', 'held.json'), 'utf8'));
+      const h = JSON.parse(readFileNow(path.join(home, 'intake', 'held.json'), 'utf8'));
       return Array.isArray(h) && h.length > 0;
     } catch {
       return false; // no held list: nothing to resume
@@ -4069,4 +4093,18 @@ Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md
 `;
   console.log(ASKS_HELP ? usageOf(USAGE, cmd === 'glove' ? 'trail' : cmd) : USAGE);
   process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;
-} else COMMANDS[cmd]();
+} else {
+  // NP (1.3.0): a redaction list that is there and cannot be read (src/render/redact.js), or a file of Orunmila's that is no
+  // regular file, stops the command in one line that names it; any other error is Node's to print, with where it came from.
+  const failed = (e) => {
+    if (!e || (e.code !== 'EREDACT' && e.code !== 'ENOTREG')) throw e;
+    console.error(`orunmila ${cmd}: ${e.message}`);
+    process.exit(1);
+  };
+  try {
+    const going = COMMANDS[cmd]();
+    if (going && typeof going.then === 'function') going.then(undefined, failed);
+  } catch (e) {
+    failed(e);
+  }
+}

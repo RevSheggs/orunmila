@@ -27,8 +27,8 @@
  * a leading `!` un-ignores a default (e.g. `!dist/` to watch build output).
  */
 
-const fs = require('fs');
 const path = require('path');
+const { readFileNow } = require('../../store/no-wait');
 
 const ALWAYS_IGNORE = ['.git/', 'node_modules/', '.orunmila/', '.hg/', '.svn/'];
 
@@ -45,7 +45,7 @@ function readUserOverrides(root) {
   const unignore = [];
   let text;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    text = readFileNow(file, 'utf8');
   } catch {
     return { add, unignore };
   }

@@ -29,12 +29,13 @@ const path = require('path');
 const { seal, verifyText } = require('../../verify/chain');
 const { canonicalize } = require('../../verify/canonical');
 const { compile } = require('../../verify/schema');
+const { appendFileNow, readFileNow } = require('../../store/no-wait');
 
 const SPEC = path.join(__dirname, '..', '..', '..', 'spec');
 let checks = null;
 function schemas() {
   if (!checks) {
-    const load = (f) => compile(JSON.parse(fs.readFileSync(path.join(SPEC, f), 'utf8')));
+    const load = (f) => compile(JSON.parse(readFileNow(path.join(SPEC, f), 'utf8')));
     checks = { updates_header: load('updates-header.schema.json'), update: load('update.schema.json') };
   }
   return checks;
@@ -47,7 +48,7 @@ const updatesFile = (home) => path.join(home, 'updates.jsonl');
 function readUpdatesLog(home) {
   let text;
   try {
-    text = fs.readFileSync(updatesFile(home), 'utf8');
+    text = readFileNow(updatesFile(home), 'utf8');
   } catch (e) {
     if (e.code === 'ENOENT') return { ok: true, exists: false, records: [], updates: [], words: 'no update log yet' };
     throw e;
@@ -79,7 +80,7 @@ function recordUpdate(home, u, at = new Date().toISOString()) {
   if (errors.length) return { ok: false, reason: `the update record does not fit its schema, so nothing is written: ${firstError(errors)}` };
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   if (created) fs.writeFileSync(updatesFile(home), line(head) + line(rec), { flag: 'wx', mode: 0o600 });
-  else fs.appendFileSync(updatesFile(home), line(rec));
+  else appendFileNow(updatesFile(home), line(rec));
   return { ok: true, seq: rec.seq };
 }
 

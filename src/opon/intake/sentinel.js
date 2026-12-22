@@ -79,6 +79,7 @@ const { effectiveIgnore, isIgnored } = require('../../capture/fs-sentinel/ignore
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { fingerprint, fingerprintHash, onRedactionList } = require('./redact');
 const { readRegular, streamRegular } = require('./regular-file');
+const { readFileNow } = require('../../store/no-wait');
 
 const DEBOUNCE_MS = 150;
 const MIB = 1024 * 1024;
@@ -93,7 +94,7 @@ const topSkipped = (ignore) => [...new Set(ignore.map((e) => String(e).replace(/
 /** W3: what .git's HEAD names: a ref (refs/heads/x) or a commit; null when it cannot be read. */
 function readHead(gitDir) {
   try {
-    const t = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    const t = readFileNow(path.join(gitDir, 'HEAD'), 'utf8').trim();
     return t.startsWith('ref: ') ? t.slice(5) : t.slice(0, 40) || null;
   } catch {
     return null;

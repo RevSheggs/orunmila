@@ -49,6 +49,7 @@
 const fs = require('fs');
 const path = require('path');
 const { dataDir } = require('../store/eventlog');
+const { readFileNow } = require('../store/no-wait');
 
 function legacy() {
   return String(process.env.ORUNMILA_TURN_BOUNDARIES || '').toLowerCase() === 'legacy';
@@ -62,7 +63,7 @@ function statePath(sessionId) {
 
 function readState(sessionId) {
   try {
-    const raw = JSON.parse(fs.readFileSync(statePath(sessionId), 'utf8'));
+    const raw = JSON.parse(readFileNow(statePath(sessionId), 'utf8'));
     return { turn: raw.turn || 1, closed: raw.closed === true, prompt: raw.prompt || 0, stop: typeof raw.stop === 'string' ? raw.stop : null, ending: typeof raw.ending === 'string' ? raw.ending : null };
   } catch {
     return { turn: 1, closed: false, prompt: 0, stop: null };
@@ -211,7 +212,7 @@ function isTurnOpen(sessionId) {
  */
 function peekTurnId(sessionId) {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(dataDir(), 'cache', sessionId || 'unknown', 'turn.json'), 'utf8'));
+    const raw = JSON.parse(readFileNow(path.join(dataDir(), 'cache', sessionId || 'unknown', 'turn.json'), 'utf8'));
     return `t${raw.turn || 1}`;
   } catch {
     return null;

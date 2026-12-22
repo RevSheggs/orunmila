@@ -11,7 +11,7 @@
  */
 
 const { spawnSync } = require('child_process');
-const { assert, fs, path, ROOT, tmpDir, rmrf, it, runAll, WINDOWS } = require('./helpers');
+const { assert, fs, path, ROOT, tmpDir, rmrf, it, runAll, WINDOWS, notOnWindows } = require('./helpers');
 
 const BIN = path.join(ROOT, 'bin', 'orunmila.js');
 const BASE_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'];
@@ -618,6 +618,119 @@ it("1.7d (status): the intake's HTTP hooks whose URL no allowedHttpHookUrls patt
     const sent = status(m, '2.1.336');
     assert.strictEqual(sent.status, 0, sent.stdout + sent.stderr);
     assert.ok(!sent.stdout.includes('allowedHttpHookUrls'), sent.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+// IR (1.3.0; found 22 Dec 2026): install read a settings file it could not parse as an empty one, and wrote Orunmila's hooks
+// over the user's whole file (permissions, their own hooks), exit 0. N3 had stopped that for the other agents only.
+const UNREAD = {
+  'a comment': '{\n  // my own note\n  "permissions": { "allow": ["Bash(npm test)"] }\n}\n',
+  'a trailing comma': '{ "permissions": { "allow": ["Bash(npm test)"], } }\n',
+  'a list': '["mine"]\n',
+  'text cut short': '{ "permissions": { "allow": ["Bash(np',
+};
+const ROUTES = [[], ['--with-gate'], ['--gate-only'], ['--intake'], ['--agent', 'cursor'], ['--agent', 'cursor', '--gate-only'], ['--agent', 'cursor', '--with-gate']];
+for (const [what, text] of Object.entries(UNREAD)) {
+  it(`IR1: a settings file install cannot read as JSON (${what}) is left byte for byte by every route, named, exit 1, and nothing is made in Orunmila's home`, () => {
+    for (const args of ROUTES) {
+      const m = machine();
+      try {
+        const file = args.includes('cursor') ? path.join(m.proj, '.cursor', 'hooks.json') : m.settings;
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, text);
+        const r = install(m, { version: 'unknown', args });
+        const said = `install ${args.join(' ')}: ${r.stdout}${r.stderr}`;
+        assert.strictEqual(fs.readFileSync(file, 'utf8'), text, said);
+        assert.strictEqual(r.status, 1, said);
+        assert.ok((r.stdout + r.stderr).includes(`${file} is not a JSON object`), said);
+        assert.strictEqual(fs.existsSync(path.join(m.data, 'runtime')), false, `nothing was made: ${said}`);
+      } finally {
+        rmrf(m.base);
+      }
+    }
+  });
+}
+
+it('IR2: a settings file that is there and may not be read is left as it is, saying so: never taken for an empty one', () => {
+  if (notOnWindows('IR2: a file whose mode refuses a read') || process.getuid() === 0) return;
+  for (const args of ROUTES) {
+    const m = machine();
+    try {
+      const file = args.includes('cursor') ? path.join(m.proj, '.cursor', 'hooks.json') : m.settings;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const text = '{ "permissions": { "allow": ["Bash(npm test)"] } }\n';
+      fs.writeFileSync(file, text);
+      fs.chmodSync(file, 0o200); // it may be written, not read
+      const r = install(m, { version: 'unknown', args });
+      fs.chmodSync(file, 0o600);
+      const said = `install ${args.join(' ')}: ${r.stdout}${r.stderr}`;
+      assert.strictEqual(fs.readFileSync(file, 'utf8'), text, said);
+      assert.strictEqual(r.status, 1, said);
+      assert.ok((r.stdout + r.stderr).includes(`${file} could not be read (EACCES)`), said);
+    } finally {
+      rmrf(m.base);
+    }
+  }
+});
+
+it('IR3: an empty settings file, and one that opens with a byte order mark (as PowerShell writes it), are installed into, the user\'s own settings kept', () => {
+  for (const [text, keep] of [['', null], ['\n', null], ['\uFEFF{ "permissions": { "allow": ["Bash(npm test)"] } }\n', ['Bash(npm test)']]]) {
+    const m = machine();
+    try {
+      fs.mkdirSync(path.dirname(m.settings), { recursive: true });
+      fs.writeFileSync(m.settings, text);
+      const r = install(m, { version: 'unknown' });
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      const s = read(m);
+      assert.deepStrictEqual(Object.keys(s.hooks), BASE_EVENTS);
+      if (keep) assert.deepStrictEqual(s.permissions.allow, keep);
+    } finally {
+      rmrf(m.base);
+    }
+  }
+});
+
+it("IR4: uninstall takes Orunmila's hooks out of a settings file that opens with a byte order mark, the user's own settings kept; one it cannot read is left as it is, named, exit 1", () => {
+  const m = machine();
+  const uninstall = () => spawnSync(process.execPath, [BIN, 'uninstall'], { cwd: m.proj, encoding: 'utf8', env: { ...process.env, HOME: m.home, USERPROFILE: m.home, ORUNMILA_HOME: m.data, ...claudeEnv(m) } });
+  try {
+    assert.strictEqual(install(m, { version: 'unknown' }).status, 0);
+    fs.writeFileSync(m.settings, '\uFEFF' + JSON.stringify({ permissions: { allow: ['Bash(ls)'] }, ...read(m) }, null, 2));
+    const r = uninstall();
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.deepStrictEqual(read(m), { permissions: { allow: ['Bash(ls)'] }, hooks: {} });
+    fs.writeFileSync(m.settings, UNREAD['a comment']);
+    const broken = uninstall();
+    assert.strictEqual(broken.status, 1, broken.stdout + broken.stderr);
+    assert.ok(broken.stdout.includes(`${m.settings} is not a JSON object Orunmila can read (a comment, or a trailing comma?), so it was left as it is; remove Orunmila's hooks from it by hand.`), broken.stdout);
+    assert.strictEqual(fs.readFileSync(m.settings, 'utf8'), UNREAD['a comment']);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it('IR5: status on a settings file it cannot read says so in red and exits 1: its "off" is no reading of that file', () => {
+  for (const text of [UNREAD['a comment'], null]) {
+    if (text === null && (notOnWindows('IR5: a settings file whose mode refuses a read') || process.getuid() === 0)) continue;
+    const m = machine();
+    try {
+      fs.mkdirSync(path.dirname(m.settings), { recursive: true });
+      fs.writeFileSync(m.settings, text === null ? '{}' : text);
+      if (text === null) fs.chmodSync(m.settings, 0o200);
+      const r = status(m, '2.1.336');
+      if (text === null) fs.chmodSync(m.settings, 0o600);
+      assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+      assert.ok(r.stdout.includes(`\x1b[31m${m.settings} ${text === null ? 'could not be read (EACCES)' : 'is not a JSON object Orunmila can read (a comment, or a trailing comma?)'}\x1b[0m, so whether it holds Orunmila's hooks is not known`), r.stdout);
+    } finally {
+      rmrf(m.base);
+    }
+  }
+  const m = machine();
+  try {
+    const none = status(m, '2.1.336');
+    assert.ok(!none.stdout.includes('is not known: "off"'), `no file at all: nothing to say: ${none.stdout}`);
   } finally {
     rmrf(m.base);
   }

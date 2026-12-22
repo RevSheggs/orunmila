@@ -42,7 +42,7 @@ const { verifyText, verifyBuffer } = require('./chain');
 const { compile, closed } = require('./schema');
 
 const SPEC = path.join(__dirname, '..', '..', 'spec');
-const read = (f) => JSON.parse(fs.readFileSync(path.join(SPEC, f), 'utf8'));
+const read = (f) => JSON.parse(readNow(path.join(SPEC, f)).toString('utf8'));
 const load = (f) => compile(read(f));
 const checkHeader = load('session-header.schema.json');
 const checkMark = load('mark.schema.json');
@@ -65,17 +65,15 @@ const VERDICT_KINDS = {
 function verdictsOf(dir) {
   const file = path.join(dir, 'verdict.jsonl');
   if (!fs.existsSync(file)) return { present: false, ok: true, verdicts: 0 };
-  const text = fs.readFileSync(file, 'utf8');
+  const text = readText(file);
   const broken = (line, words) => ({ present: true, ok: false, verdicts: 0, words: `Record broken at line ${line} of the verdict log: ${words}.` });
   const chain = verifyText(text);
   if (!chain.ok) return broken(chain.line, chainWords(chain.reason, chain.line, 'verdict log', 1));
   const odus = new Map();
   let oduHead = null;
-  if (fs.existsSync(path.join(dir, 'odu.jsonl'))) {
-    for (const o of records(fs.readFileSync(path.join(dir, 'odu.jsonl'), 'utf8'))) {
-      if (o && o.record === 'odu_header') oduHead = o.hash;
-      if (o && o.record === 'odu') odus.set(o.odu_id, o.hash);
-    }
+  for (const o of records(readText(path.join(dir, 'odu.jsonl')))) {
+    if (o && o.record === 'odu_header') oduHead = o.hash;
+    if (o && o.record === 'odu') odus.set(o.odu_id, o.hash);
   }
   const recs = records(text, chain.lines);
   let verdicts = 0;
@@ -182,7 +180,7 @@ function footerOf(dir, raw) {
   if (!fs.existsSync(file)) return null;
   let f;
   try {
-    f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    f = JSON.parse(readNow(file).toString('utf8'));
   } catch {
     return { ok: false, words: 'Record broken: the session footer is not JSON.' };
   }
@@ -206,7 +204,7 @@ function footerOf(dir, raw) {
     return { ok: false, words: `Record broken: the session footer names line ${f.raw.seq + 1} of the raw log, which is not the closeout's end.` };
   }
   if (f.odu) {
-    const text = fs.existsSync(path.join(dir, 'odu.jsonl')) ? fs.readFileSync(path.join(dir, 'odu.jsonl'), 'utf8') : '';
+    const text = readText(path.join(dir, 'odu.jsonl'));
     const chain = verifyText(text); // K4b: the odù log the footer names must verify as a chain, not only at its named line
     // K4c (LD214): a crash cut is excused only after the footer's own line.
     if (!chain.ok && (!chain.cut || chain.line <= f.odu.seq + 1)) return { ok: false, words: `Record broken at ${where('odù log', 1, chain.line)}: ${chainWords(chain.reason, chain.line, 'odù log', 1)}.` };
@@ -218,7 +216,7 @@ function footerOf(dir, raw) {
   let verdictAfter = 0;
   if (f.verdict) {
     // BB7: the verdict log the footer names must verify as a chain and hold that line; a crash cut is excused only after it.
-    const text = fs.existsSync(path.join(dir, 'verdict.jsonl')) ? fs.readFileSync(path.join(dir, 'verdict.jsonl'), 'utf8') : '';
+    const text = readText(path.join(dir, 'verdict.jsonl'));
     const chain = verifyText(text);
     if (!chain.ok && (!chain.cut || chain.line <= f.verdict.seq + 1)) return { ok: false, words: `Record broken at ${where('verdict log', 1, chain.line)}: ${chainWords(chain.reason, chain.line, 'verdict log', 1)}.` };
     const vr = records(text);
@@ -253,13 +251,34 @@ function chainWords(reason, line, log, part) {
   return 'this line is not in canonical form (it was edited, or written by something else)';
 }
 
+/**
+ * NP (1.3.0): a file's bytes, never waited for. A named pipe, a socket or a device where a log should be is refused before
+ * it is opened, and again once it is open. src/store/no-wait.js does this for the rest of Orunmila and says why; this file
+ * loads nothing outside src/verify, so it keeps its own.
+ */
+function readNow(file) {
+  const plain = (st) => {
+    if (!st.isFile()) throw new Error(`not a regular file: ${file}`);
+  };
+  plain(fs.statSync(file));
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+  try {
+    plain(fs.fstatSync(fd));
+    return fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** One of the session's own files; nothing at all when it is not there or cannot be read, which its chain check then says. */
 function readBytes(file) {
   try {
-    return fs.readFileSync(file);
+    return readNow(file);
   } catch {
     return Buffer.alloc(0);
   }
 }
+const readText = (file) => readBytes(file).toString('utf8');
 
 function records(text, upTo) {
   return text
@@ -399,7 +418,7 @@ function verifySession(dir) {
     const ref = head.baseline.fingerprint;
     let buf = null;
     try {
-      buf = fs.readFileSync(path.join(dir, 'baseline.jsonl'));
+      buf = readNow(path.join(dir, 'baseline.jsonl'));
     } catch {
       files.bad.push({ ref, seq: 0, problem: 'missing', baseline: true });
     }
@@ -414,7 +433,7 @@ function verifySession(dir) {
       files.checked++;
       let buf;
       try {
-        buf = fs.readFileSync(path.join(dir, 'files', ref.slice(7)));
+        buf = readNow(path.join(dir, 'files', ref.slice(7)));
       } catch {
         files.bad.push({ ref, seq: rec.seq, problem: 'missing' });
         continue;

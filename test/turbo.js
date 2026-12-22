@@ -861,6 +861,8 @@ it('T13 referee: runs leopard-check code loaded at start, not the file a session
     for (const f of ['turbo.js', 'plan.js', 'session.js', 'guard.js', 'watch.js', 'prompt.md']) fs.copyFileSync(path.join(R0, 'scripts', 'turbo', f), path.join(mirror, 'scripts', 'turbo', f));
     fs.mkdirSync(path.join(mirror, 'src', 'capture', 'fs-sentinel'), { recursive: true });
     fs.copyFileSync(path.join(R0, 'src', 'capture', 'fs-sentinel', 'ignore.js'), path.join(mirror, 'src', 'capture', 'fs-sentinel', 'ignore.js'));
+    fs.mkdirSync(path.join(mirror, 'src', 'store'));
+    fs.copyFileSync(path.join(R0, 'src', 'store', 'no-wait.js'), path.join(mirror, 'src', 'store', 'no-wait.js')); // ignore.js reads its file with it (NP)
     fs.copyFileSync(path.join(R0, 'scripts', 'leopard-check.js'), path.join(mirror, 'scripts', 'leopard-check.js'));
     const t = require(path.join(mirror, 'scripts', 'turbo', 'turbo.js'));
     const marker = path.join(base, 'ESCAPED');

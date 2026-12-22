@@ -78,6 +78,7 @@ const path = require('path');
 const crypto = require('crypto');
 const peer = require('./peer');
 const { drainSpool } = require('./spool');
+const { readFileNow, writeFileNow } = require('../../store/no-wait');
 
 const MAX_LINE = 32 * 1024 * 1024;
 const SOCK_MAX = 103; // sun_path is 104 bytes on macOS, 108 on Linux, with its NUL
@@ -100,7 +101,7 @@ function sockFor(home, platform) {
   if (platform !== 'win32') return path.join(home, 'intake', 'intake.sock');
   const base = pipeBase(home);
   try {
-    const a = fs.readFileSync(path.join(home, 'intake', 'address'), 'utf8').trim();
+    const a = readFileNow(path.join(home, 'intake', 'address'), 'utf8').trim();
     if (a.startsWith(base + '-') && /^[0-9a-f]{32}$/.test(a.slice(base.length + 1))) return a;
   } catch {
     /* none published */
@@ -184,7 +185,7 @@ function readInstallKey(home) {
   ensureDir(p.dir);
   for (let i = 0; i < 2; i++) {
     try {
-      const key = fs.readFileSync(p.key);
+      const key = readFileNow(p.key);
       if (key.length !== KEY_BYTES) throw new Error(`${p.key} holds ${key.length} bytes, not ${KEY_BYTES}: it is refused, not replaced, because every keyed fingerprint depends on it`);
       return key;
     } catch (e) {
@@ -192,14 +193,14 @@ function readInstallKey(home) {
     }
     placeWhole(p.key, crypto.randomBytes(KEY_BYTES)); // false: made by another process meanwhile, read it
   }
-  return fs.readFileSync(p.key);
+  return readFileNow(p.key);
 }
 
 /** The pid a lock file names, `null` when it names none, `undefined` when the file is gone. */
 function lockPid(file) {
   let text;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    text = readFileNow(file, 'utf8');
   } catch (e) {
     if (e.code === 'ENOENT') return undefined;
     throw e;
@@ -258,7 +259,7 @@ async function statusOf(sock, ms = 1000) {
 function zombie(pid, platform = process.platform) {
   try {
     if (platform === 'linux') {
-      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+      const stat = readFileNow(`/proc/${pid}/stat`, 'utf8');
       return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] === 'Z';
     }
     if (platform === 'darwin') {
@@ -499,12 +500,12 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       fs.renameSync(tmp, p.stopToken);
     } catch {
       fs.rmSync(tmp, { force: true }); // Windows: a reader holds the last one; written in place
-      fs.writeFileSync(p.stopToken, stopToken + '\n', { mode: 0o600 });
+      writeFileNow(p.stopToken, stopToken + '\n', { mode: 0o600 });
     }
   }
   function removeToken() {
     try {
-      if (fs.readFileSync(p.stopToken, 'utf8').trim() === stopToken) fs.rmSync(p.stopToken, { force: true });
+      if (readFileNow(p.stopToken, 'utf8').trim() === stopToken) fs.rmSync(p.stopToken, { force: true });
     } catch {
       /* gone already, or another run's */
     }
@@ -636,7 +637,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
           fs.renameSync(tmp, p.address);
         } catch {
           fs.rmSync(tmp, { force: true }); // a sender reading the last one at that moment (Windows refuses the rename): written in place
-          fs.writeFileSync(p.address, fresh + '\n', { mode: 0o600 });
+          writeFileNow(p.address, fresh + '\n', { mode: 0o600 });
         }
       }
       const also = [squat ? "another process was listening on the intake's socket when it started (its pid is not known), so marks sent before then may have gone to it" : null, resumeAlso].filter(Boolean);

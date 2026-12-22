@@ -156,27 +156,30 @@ it(
 );
 
 // testCommandFrom in a child with a deadline, so a read that blocks fails the
-// test instead of hanging the suite. With a FIFO path given, the first stat or
-// fstat call renames that FIFO over package.json just after it returns: the
+// test instead of hanging the suite. With a FIFO path given, the first call of
+// `after` (statSync, the look before the open, NP; fstatSync, the look at the
+// open file) renames that FIFO over package.json just after it returns: the
 // file swapped in after the check (NF84).
 const TC = path.join(__dirname, '..', 'src', 'opon', 'intake', 'test-command.js');
 const CHILD = `
 const fs = require('fs');
-const [mod, root, fifo] = process.argv.slice(1);
+const [mod, root, fifo, after] = process.argv.slice(1);
 const { testCommandFrom } = require(mod);
 let swapped = !fifo;
-for (const name of ['statSync', 'fstatSync']) {
-  const real = fs[name];
-  fs[name] = function (...a) {
+if (fifo) {
+  const real = fs[after];
+  fs[after] = function (...a) {
     const r = real.apply(this, a);
     if (!swapped) { swapped = true; fs.renameSync(fifo, root + '/package.json'); }
     return r;
   };
 }
-process.stdout.write(JSON.stringify(testCommandFrom(root)));
+const out = testCommandFrom(root);
+if (!swapped) throw new Error('never swapped: ' + after + ' was not called');
+process.stdout.write(JSON.stringify(out));
 `;
-const inChild = (root, fifo) => {
-  const r = require('child_process').spawnSync(process.execPath, ['-e', CHILD, TC, root, ...(fifo ? [fifo] : [])], { encoding: 'utf8', timeout: 10000 });
+const inChild = (root, fifo, after) => {
+  const r = require('child_process').spawnSync(process.execPath, ['-e', CHILD, TC, root, ...(fifo ? [fifo, after] : [])], { encoding: 'utf8', timeout: 10000 });
   assert.strictEqual(r.signal, null, `testCommandFrom did not return within 10 s (killed by ${r.signal})`);
   assert.strictEqual(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
@@ -188,13 +191,18 @@ it(
     if (process.platform === 'win32') return; // no mkfifo on Windows
     const mkfifo = (p) => require('child_process').execFileSync('mkfifo', [p]);
     mkfifo(path.join(root, 'package.json'));
-    assert.deepStrictEqual(inChild(root), { text: null, source: null, scripts_fingerprint: null }, 'a FIFO from the start');
+    const none = { text: null, source: null, scripts_fingerprint: null };
+    assert.deepStrictEqual(inChild(root), none, 'a FIFO from the start');
     fs.rmSync(path.join(root, 'package.json'));
     writePkg(root, PKG);
     const fifo = path.join(root, 'swap.fifo');
     mkfifo(fifo);
     const want = { text: 'node test/all.js', source: { path: 'package.json', key: 'scripts.test' }, scripts_fingerprint: sha(canonicalize(PKG.scripts)) };
-    assert.deepStrictEqual(inChild(root, fifo), want, 'the file checked is the file read');
+    assert.deepStrictEqual(inChild(root, fifo, 'fstatSync'), want, 'the file checked is the file read');
+    fs.rmSync(path.join(root, 'package.json'));
+    writePkg(root, PKG);
+    mkfifo(fifo);
+    assert.deepStrictEqual(inChild(root, fifo, 'statSync'), none, 'swapped in before the open: not waited for, and never read');
   }),
 );
 

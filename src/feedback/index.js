@@ -43,6 +43,7 @@ const { buildJsonPayload, KNOWN_INCLUDE_FIELDS, deriveClaimType,
   deriveExtractionConfidence, deriveVerdictConfidence,
   deriveClassificationFeatures, deriveLastEventTs } = require('../render/json');
 const { buildRedactor } = require('../render/redact');
+const { readFileNow, writeFileNow } = require('../store/no-wait');
 
 const REPO_URL = 'https://github.com/RevSheggs/orunmila'; // F4 (Fable's D10): the repository moved here on 2026-11-30
 const REPO_PRECISION_DIR = 'test/cases/precision/';
@@ -196,7 +197,7 @@ function writeIndexAndReadme(dir) {
   const readmePath = path.join(dir, 'README.md');
 
   if (!fs.existsSync(readmePath)) {
-    fs.writeFileSync(readmePath, [
+    writeFileNow(readmePath, [
       '# Orunmila feedback drop',
       '',
       'Push these sanitized session cases to Orunmila to improve claim detection.',
@@ -243,7 +244,7 @@ function writeIndexAndReadme(dir) {
       : ['(none yet)']),
     '',
   ];
-  fs.writeFileSync(indexPath, lines.join('\n'));
+  writeFileNow(indexPath, lines.join('\n'));
 }
 
 /**
@@ -263,7 +264,7 @@ function writeFeedback(args) {
   const fileName = `${stamp}-${args.sessionId}.json`;
   const filePath = path.join(dir, 'sessions', fileName);
 
-  fs.writeFileSync(filePath, JSON.stringify(payload, null, 2));
+  writeFileNow(filePath, JSON.stringify(payload, null, 2));
   writeIndexAndReadme(dir);
 
   return { file: filePath, payload, dir };
@@ -294,7 +295,7 @@ function importFeedback({ dir, corpusDir, force = false, logger = () => {} }) {
   for (const inputPath of allInputs) {
     let payload;
     try {
-      payload = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
+      payload = JSON.parse(readFileNow(inputPath, 'utf8'));
     } catch (e) {
       stats.skipped++;
       stats.skippedReasons.push(`${path.basename(inputPath)}: invalid JSON (${e.message})`);
@@ -325,7 +326,7 @@ function importFeedback({ dir, corpusDir, force = false, logger = () => {} }) {
         logger(`skip  ${safeName}  (no claim text)`);
         continue;
       }
-      fs.writeFileSync(dest, JSON.stringify(caseEntry, null, 2) + '\n');
+      writeFileNow(dest, JSON.stringify(caseEntry, null, 2) + '\n');
       stats.written++;
       logger(`write ${safeName}`);
     }

@@ -18,13 +18,14 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { readFileNow } = require('../store/no-wait');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const lastCheckFile = (home) => path.join(home, 'runtime', 'last-check');
 
 function due(home, now = Date.now()) {
   try {
-    const t = Date.parse(fs.readFileSync(lastCheckFile(home), 'utf8').trim());
+    const t = Date.parse(readFileNow(lastCheckFile(home), 'utf8').trim());
     return !(t > 0) || now - t >= DAY_MS;
   } catch {
     return true;

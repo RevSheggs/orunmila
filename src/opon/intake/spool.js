@@ -22,6 +22,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { readFileNow } = require('../../store/no-wait');
 
 const SPOOL_MAX = 1000; // keep in step with intake-send.js
 const HOLD_MS = 24 * 60 * 60 * 1000;
@@ -43,7 +44,7 @@ function readSpool(dir) {
     }
     if (!name.endsWith('.json')) continue;
     try {
-      const n = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      const n = JSON.parse(readFileNow(path.join(dir, name), 'utf8'));
       if (n === null || typeof n !== 'object' || typeof n.at !== 'string') throw new Error('not a note');
       out.notes.push({ name, at: n.at, why: String(n.why || 'unknown'), bytes: Number.isInteger(n.bytes) ? n.bytes : null, session_id: typeof n.session_id === 'string' ? n.session_id : null, event: typeof n.event === 'string' ? n.event : null, tool: typeof n.tool === 'string' ? n.tool : null, call_id: typeof n.call_id === 'string' ? n.call_id : null });
     } catch {

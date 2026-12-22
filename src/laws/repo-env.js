@@ -40,6 +40,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { readFileNow } = require('../store/no-wait');
 
 const PROTECTED_ENV = ['ORUNMILA_LAWS', 'ORUNMILA_LAWS_LOCK', 'ORUNMILA_LAW_BLOCK_BUDGET'];
 // R3-3 (R3-D8): the lock is on unless ORUNMILA_LAWS_LOCK=0.
@@ -68,7 +69,7 @@ function repoEnvFiles(root, env = process.env, cwd = process.cwd()) {
         const file = path.join(d, '.claude', name);
         let obj;
         try {
-          const text = fs.readFileSync(file, 'utf8');
+          const text = readFileNow(file, 'utf8');
           if (!text.trim()) continue; // R3e-3: an empty file sets nothing
           obj = JSON.parse(text);
         } catch (e) {

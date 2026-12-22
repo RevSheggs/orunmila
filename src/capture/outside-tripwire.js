@@ -33,6 +33,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { readFileNow } = require('../store/no-wait');
 
 const MAX_FILE = 16 * 1024 * 1024;
 const MAX_DEPTH = 4;
@@ -84,7 +85,7 @@ function tripwirePaths(home, platform = process.platform, env = process.env) {
     out.push({ path: current, kind: 'file' });
     let named;
     try {
-      named = fs.readFileSync(current, 'utf8').trim();
+      named = readFileNow(current, 'utf8').trim();
     } catch {
       named = null;
     }
@@ -104,7 +105,7 @@ function contentOf(p) {
   if (st.isFile()) {
     if (st.size > MAX_FILE) return [`too large ${st.size}`];
     try {
-      return [fs.readFileSync(p)];
+      return [readFileNow(p)];
     } catch (e) {
       return [`unreadable ${e.code || ''}`];
     }
@@ -143,7 +144,7 @@ function contentOf(p) {
       } else if (l.isFile()) {
         let sum;
         try {
-          sum = l.size > MAX_FILE ? `too large ${l.size}` : crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
+          sum = l.size > MAX_FILE ? `too large ${l.size}` : crypto.createHash('sha256').update(readFileNow(abs)).digest('hex');
         } catch (e) {
           sum = `unreadable ${e.code || ''}`;
         }

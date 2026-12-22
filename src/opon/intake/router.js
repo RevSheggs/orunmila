@@ -181,6 +181,7 @@ const { turnAssistantTextOf } = require('../../capture/transcript');
 const { isIgnored, effectiveIgnore } = require('../../capture/fs-sentinel/ignore');
 const { commonDirOf, listWorktrees, followVerdict } = require('./worktrees');
 const { leadingTarget, resolveFolder } = require('../watch/worked-in');
+const { appendFileNow, readFileNow } = require('../../store/no-wait');
 
 /**
  * W2 (fix round 3): a folder too broad for the Sentinel to follow: the file system's root (a drive's on Windows), the
@@ -1268,7 +1269,7 @@ function createRouter(o) {
     let saved = null;
     let why = 'was not kept';
     try {
-      const v = JSON.parse(fs.readFileSync(refAtFile(), 'utf8'));
+      const v = JSON.parse(readFileNow(refAtFile(), 'utf8'));
       if (v && typeof v === 'object' && !Array.isArray(v)) saved = v;
       else why = `could not be read (${refAtFile()}: not a list of sessions)`;
     } catch (e) {
@@ -1533,7 +1534,7 @@ function createRouter(o) {
   function error(reason, payload) {
     ensureDir(intakeDir);
     const text = redactText(JSON.stringify(payload === undefined ? null : payload) || '').text.slice(0, ERROR_TEXT);
-    fs.appendFileSync(path.join(intakeDir, 'errors.jsonl'), JSON.stringify({ observed_at: clock().wall, reason, payload: text }) + '\n', { mode: 0o600 });
+    appendFileNow(path.join(intakeDir, 'errors.jsonl'), JSON.stringify({ observed_at: clock().wall, reason, payload: text }) + '\n', { mode: 0o600 });
     return { ok: false, reason, results: [] };
   }
 
@@ -1754,7 +1755,7 @@ function createRouter(o) {
     let lv = null; // L1d: the reopened session's live Ọpọ́n, from a replay of its raw log so far
     const log = openSessionLog(dir, { envEntries: readEnvEntries(root).entries, onRecord: live ? (rec) => lv && live.feed(lv, rec) : null, guard: guardFor(id) });
     const header = log.header();
-    const baseMap = live && header.baseline ? baselineMap(fs.readFileSync(path.join(dir, 'baseline.jsonl'), 'utf8')) : null;
+    const baseMap = live && header.baseline ? baselineMap(readFileNow(path.join(dir, 'baseline.jsonl'), 'utf8')) : null;
     if (live) {
       const marks = checkLog(dir, 'raw').records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec).slice(1);
       lv = live.resume(dir, header, baseMap, marks, log); // TE1's rest (LD285): the session log guards the odù and verdict logs too
@@ -2230,7 +2231,7 @@ function createRouter(o) {
   function resume(opts = {}) {
     let ids = [];
     try {
-      ids = JSON.parse(fs.readFileSync(path.join(intakeDir, 'held.json'), 'utf8'));
+      ids = JSON.parse(readFileNow(path.join(intakeDir, 'held.json'), 'utf8'));
     } catch {
       /* no held list: nothing was held */
     }

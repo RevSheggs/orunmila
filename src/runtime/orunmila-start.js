@@ -49,6 +49,38 @@ const SCRIPTS = new Set([
 ]);
 const NAME = /^[0-9A-Za-z][0-9A-Za-z._+-]*$/; // a folder name: no separator, never `.` or `..`
 
+/**
+ * NP (1.3.0): a file's text, never waited for: as src/store/no-wait.js readFileNow and appendFileNow, kept here because this
+ * file loads no other file of the repo. Every hook starts through this file, so a named pipe at .claude/settings.json
+ * would otherwise hold every hook of the project.
+ */
+const C = fs.constants;
+const irregular = (p) => Object.assign(new Error(`ENOTREG: not a regular file, open '${p}'`), { code: 'ENOTREG' });
+function openFor(p, flags, mode) {
+  const fd = fs.openSync(p, flags | (C.O_NONBLOCK || 0), mode);
+  if (fs.fstatSync(fd).isFile()) return fd;
+  fs.closeSync(fd);
+  throw irregular(p);
+}
+function textNow(p, encoding = 'utf8') {
+  const st = fs.statSync(p); // a pipe is never opened: that would wake a program that waits to write to it
+  if (!st.isFile() && !st.isDirectory()) throw irregular(p);
+  const fd = openFor(p, C.O_RDONLY);
+  try {
+    return fs.readFileSync(fd, encoding);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+function appendNow(p, text, mode) {
+  const fd = openFor(p, C.O_WRONLY | C.O_CREAT | C.O_APPEND, mode);
+  try {
+    fs.appendFileSync(fd, text);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function fail(words) {
   process.stderr.write(`orunmila: ${words}\n`);
   process.exit(1);
@@ -62,7 +94,7 @@ function fail(words) {
  * two equal.
  */
 function fingerprintOf(dir) {
-  const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  const pkg = JSON.parse(textNow(path.join(dir, 'package.json')));
   const files = new Set(['package.json']);
   const walk = (rel) => {
     const abs = path.join(dir, ...rel.split('/'));
@@ -76,7 +108,7 @@ function fingerprintOf(dir) {
   }
   const h = crypto.createHash('sha256');
   for (const rel of [...files].sort()) {
-    const buf = fs.readFileSync(path.join(dir, ...rel.split('/')));
+    const buf = textNow(path.join(dir, ...rel.split('/')), null);
     h.update(`${rel}\0${buf.length}\0`);
     h.update(buf);
   }
@@ -95,12 +127,12 @@ function dailyCheck(home, env = process.env) {
   try {
     const v = env.ORUNMILA_UPDATES;
     let on = v === '1' ? true : v === '0' ? false : null;
-    if (on === null) on = JSON.parse(fs.readFileSync(path.join(home, 'intake', 'switches.json'), 'utf8')).updates === true;
+    if (on === null) on = JSON.parse(textNow(path.join(home, 'intake', 'switches.json'))).updates === true;
     if (!on) return;
     const mark = path.join(home, 'runtime', 'last-check');
     let last = 0;
     try {
-      last = Date.parse(fs.readFileSync(mark, 'utf8').trim()) || 0;
+      last = Date.parse(textNow(mark).trim()) || 0;
     } catch {
       last = 0;
     }
@@ -121,7 +153,7 @@ function verifyRuntime(home, env = process.env) {
   const v = env.ORUNMILA_VERIFY_RUNTIME;
   if (v === '1' || v === '0') return v === '1';
   try {
-    return JSON.parse(fs.readFileSync(path.join(home, 'intake', 'switches.json'), 'utf8')).verify_runtime === true;
+    return JSON.parse(textNow(path.join(home, 'intake', 'switches.json'))).verify_runtime === true;
   } catch {
     return false; // no switch file, or not JSON: off, as before the switch
   }
@@ -186,7 +218,7 @@ function projectEnvFiles(env) {
         const file = path.join(d, '.claude', name);
         let obj;
         try {
-          const text = fs.readFileSync(file, 'utf8');
+          const text = textNow(file);
           if (!text.trim()) continue; // R3e-3: an empty file sets nothing
           obj = JSON.parse(text);
         } catch (e) {
@@ -265,7 +297,7 @@ function markRefused(home, rel, refused) {
     } catch {
       /* no file yet, or another hook moved it first: append below either way */
     }
-    fs.appendFileSync(file, JSON.stringify(line) + '\n', { mode: 0o600 });
+    appendNow(file, JSON.stringify(line) + '\n', 0o600);
   } catch {
     /* the stderr line below still says it */
   }
@@ -279,7 +311,7 @@ function main() {
   const file = path.join(home, 'runtime', 'current');
   let version = null;
   try {
-    version = fs.readFileSync(file, 'utf8').trim();
+    version = textNow(file).trim();
   } catch (e) {
     fail(`no current version is named (${file}: ${e.code || e.message}); run orunmila install again`);
   }

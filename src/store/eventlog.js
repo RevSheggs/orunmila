@@ -30,6 +30,7 @@ const path = require('path');
 const os = require('os');
 const { redactEvent } = require('./secrets');
 const legacy = require('./legacy');
+const { readFileNow, openForWriteNow } = require('./no-wait');
 
 const TYPES = Object.freeze({
   USER_PROMPT: 'user_prompt',     // the instruction that opened this turn
@@ -116,9 +117,9 @@ function logPath() {
 /** Append one event. Fire-and-forget cheap — this must never slow the agent down. */
 function append(event) {
   const record = redactEvent(Object.assign({ ts: new Date().toISOString() }, event));
-  const fd = fs.openSync(logPath(), 'a+', FILE_MODE);
+  const { fd, st } = openForWriteNow(logPath(), { append: true, read: true, mode: FILE_MODE });
   try {
-    const size = fs.fstatSync(fd).size;
+    const size = st.size;
     const tail = Buffer.alloc(1);
     if (size) fs.readSync(fd, tail, 0, 1, size - 1);
     // Preserve a crash's fragment, but put the next whole record on its own
@@ -134,8 +135,7 @@ function append(event) {
 function readAll() {
   const p = logPath();
   if (!fs.existsSync(p)) return [];
-  return fs
-    .readFileSync(p, 'utf8')
+  return readFileNow(p, 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((line) => {

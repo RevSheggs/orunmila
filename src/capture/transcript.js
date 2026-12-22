@@ -19,6 +19,7 @@
  */
 
 const fs = require('fs');
+const { readFileNow } = require('../store/no-wait');
 
 /** A transcript's text as its parsed lines; a line that is not JSON is skipped. */
 function parseLines(text) {
@@ -37,7 +38,13 @@ function parseLines(text) {
 
 function readLines(transcriptPath) {
   if (!transcriptPath || !fs.existsSync(transcriptPath)) return [];
-  return parseLines(fs.readFileSync(transcriptPath, 'utf8'));
+  let text;
+  try {
+    text = readFileNow(transcriptPath, 'utf8');
+  } catch {
+    return []; // NP: there, and not to be read (a pipe, no permission): no line, and the hook goes on
+  }
+  return parseLines(text);
 }
 
 function textOf(content) {

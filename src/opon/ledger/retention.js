@@ -50,6 +50,7 @@ const { seal, hashRecord, verifyText } = require('../../verify/chain');
 const { canonicalize } = require('../../verify/canonical');
 const { verifySession, checkLog } = require('../../verify/session');
 const { sessionFolderName } = require('../intake/paths');
+const { appendFileNow, readFileNow } = require('../../store/no-wait');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const line = (rec) => canonicalize(rec) + '\n';
@@ -58,7 +59,7 @@ const removeTree = (dir) => fs.rmSync(dir, { recursive: true, force: true });
 function readRetentionLog(file) {
   let text;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    text = readFileNow(file, 'utf8');
   } catch (e) {
     if (e.code === 'ENOENT') return { ok: true, exists: false, records: [], removed: [], words: 'no retention log yet' };
     throw e;
@@ -86,7 +87,7 @@ function headOf(dir, name) {
 /** The hash of the session's header line as it stands, or null when there is no readable raw log. */
 function headerHash(dir) {
   try {
-    const first = fs.readFileSync(path.join(dir, 'raw.jsonl'), 'utf8').split('\n')[0];
+    const first = readFileNow(path.join(dir, 'raw.jsonl'), 'utf8').split('\n')[0];
     return hashRecord(JSON.parse(first));
   } catch {
     return null;
@@ -137,7 +138,7 @@ function retire({ sessionsDir, id, logFile, reason, now = new Date().toISOString
     head.hash,
   );
   if (created) fs.writeFileSync(logFile, line(head) + line(rec), { flag: 'wx', mode: 0o600 });
-  else fs.appendFileSync(logFile, line(rec));
+  else appendFileNow(logFile, line(rec));
   remove(dir); // only after the record is written
   if (shadowDir) remove(path.join(shadowDir, sessionFolderName(id))); // WB7: the log guard's copy goes with it
   return { ok: true, seq: rec.seq };

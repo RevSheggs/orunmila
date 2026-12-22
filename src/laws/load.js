@@ -35,6 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const { validateLaw } = require('./schema');
 const { dataDir } = require('../store/eventlog');
+const { readFileNow } = require('../store/no-wait');
 
 const CANON_PATH = path.join(__dirname, 'packs', 'canon.json');
 
@@ -53,9 +54,15 @@ function lawPaths({ root } = {}) {
  */
 function readLawFile(filePath) {
   if (!fs.existsSync(filePath)) return { entries: [], errors: [], present: false };
+  let text;
+  try {
+    text = readFileNow(filePath, 'utf8');
+  } catch (e) {
+    return { entries: [], errors: [`${filePath}: could not be read (${e.message})`], present: true }; // NP: a pipe, or no permission
+  }
   let parsed;
   try {
-    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    parsed = JSON.parse(text);
   } catch (e) {
     return { entries: [], errors: [`${filePath}: not valid JSON (${e.message})`], present: true };
   }

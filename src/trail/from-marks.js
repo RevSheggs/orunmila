@@ -35,11 +35,11 @@
  *     the Sentinel's `out_of_scope` (`not_a_disk_event`). Never a guess why.
  */
 
-const fs = require('fs');
 const path = require('path');
 const { buildTrail } = require('./index');
 const { isIgnored } = require('../capture/fs-sentinel/ignore');
 const { isRow } = require('../opon/watch/proof');
+const { readFileNow } = require('../store/no-wait');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const hex = (fp) => (typeof fp === 'string' && /^sha256:[0-9a-f]{64}$/.test(fp) ? fp.slice(7) : null);
@@ -81,7 +81,7 @@ function keptText(dir, ref, e) {
   const h = hex(ref);
   if (!h) return;
   try {
-    e.diff = fs.readFileSync(path.join(dir, 'files', h), 'utf8');
+    e.diff = readFileNow(path.join(dir, 'files', h), 'utf8');
   } catch {
     e.diff_missing = true;
   }

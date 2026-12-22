@@ -31,17 +31,17 @@
  * does not parse is left out here; `orunmila verify` is what judges the log.
  */
 
-const fs = require('fs');
 const path = require('path');
 const { promptsOf } = require('./prompts');
 const { sessionFolderName } = require('../intake/paths');
+const { readFileNow } = require('../../store/no-wait');
 
 const TURN = /^t[1-9][0-9]*$/;
 
 function readSessionMarks(home, sessionId) {
   let text;
   try {
-    text = fs.readFileSync(path.join(home, 'sessions', sessionFolderName(sessionId), 'raw.jsonl'), 'utf8');
+    text = readFileNow(path.join(home, 'sessions', sessionFolderName(sessionId), 'raw.jsonl'), 'utf8');
   } catch {
     return null;
   }

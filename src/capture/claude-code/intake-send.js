@@ -71,7 +71,7 @@ function spool(home, payload, why, bytes) {
     const dir = path.join(home, 'intake', 'spool');
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (fs.readdirSync(dir).length >= SPOOL_MAX) {
-      fs.writeFileSync(path.join(dir, 'full'), '', { flag: 'w', mode: 0o600 });
+      fs.writeFileSync(path.join(dir, 'full'), '', { flag: 'wx', mode: 0o600 }); // NP: one already there says the same, and is never opened
       return;
     }
     const p = payload !== null && typeof payload === 'object' ? payload : {};

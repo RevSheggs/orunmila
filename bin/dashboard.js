@@ -14,6 +14,7 @@ const { listArchives, listArchivedSessionReports } = require('../src/reconcile/r
 const { trailForSession } = require('../src/trail');
 const { redactForRender, buildRedactor, redactDeep } = require('../src/render/redact');
 const { sessionFolderName } = require('../src/opon/intake/paths');
+const { readFileNow } = require('../src/store/no-wait');
 
 // NI1 (LD264): the model-benchmark section is gone. Its results came from scripts/bench.js, which calls AI models over
 // the internet and is not shipped; the free version makes no internet call (O, 2026-11-24).
@@ -32,7 +33,7 @@ function loadSessions() {
   const eventsPath = path.join(ORUNMILA_HOME, 'events.jsonl');
   const reportsDir = path.join(ORUNMILA_HOME, 'reports');
   if (!fs.existsSync(eventsPath)) return [];
-  const lines = fs.readFileSync(eventsPath, 'utf8').split('\n').filter(Boolean);
+  const lines = readFileNow(eventsPath, 'utf8').split('\n').filter(Boolean);
   const sessionMap = new Map();
   for (const line of lines) {
     try {
@@ -56,7 +57,7 @@ function loadSessions() {
       });
       for (const f of files) {
         try {
-          const report = JSON.parse(fs.readFileSync(path.join(reportDir, f), 'utf8'));
+          const report = JSON.parse(readFileNow(path.join(reportDir, f), 'utf8'));
           const sm = report.summary || report;
           turnReports.push({ turn: f.replace('.json', ''),
             verified: sm.verified || 0, partial: sm.partial || 0, phantom: sm.phantom || 0,
@@ -400,9 +401,20 @@ function renderSessionRow(s, activeSessions) {
 // ── server ──
 
 const server = http.createServer((req, res) => {
+  try {
+    answer(req, res);
+  } catch (e) {
+    // NP (1.3.0): a redaction list or a log that cannot be read is this request's answer, never the end of the dashboard.
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Error: ' + e.message);
+  }
+});
+
+function answer(req, res) {
   if (req.url === '/api/sessions') {
+    const body = JSON.stringify(loadSessions());
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify(loadSessions()));
+    return res.end(body);
   }
   if (req.url === '/api/archives') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -434,9 +446,10 @@ const server = http.createServer((req, res) => {
       return res.end(renderSessionHtml(sessionId, reports, trail, redactDeep(sessionFacts(ORUNMILA_HOME, sessionId), buildRedactor({ home: true, root: process.cwd() }))));
     } catch (e) { res.writeHead(500); return res.end('Error: ' + e.message); }
   }
+  const page = html();
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  res.end(html());
-});
+  res.end(page);
+}
 
 // Loopback only (0.2.2). With no host, Node listens on every interface, which
 // served session ids, prompts and reports to anyone on the same network.

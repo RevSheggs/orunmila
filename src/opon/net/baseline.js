@@ -44,6 +44,7 @@ const { canonicalize } = require('../../verify/canonical');
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
 const { onRedactionList, redactText } = require('../intake/redact');
 const { isCaseInsensitive } = require('../intake/paths');
+const { openNow } = require('../../store/no-wait');
 
 const CHUNK = 1024 * 1024;
 let nowBuf = null; // fingerprintNow's read buffer, made on its first call (LR2c, LD253)
@@ -55,7 +56,7 @@ function hashFile(abs, rel, key, buf) {
     if (!key || !key.length) throw new Error(`a file on the redaction list needs the install key to be fingerprinted: ${rel}`);
     h = { hash: crypto.createHmac('sha256', key), prefix: 'hmac-sha256:' };
   } else h = { hash: crypto.createHash('sha256'), prefix: 'sha256:' };
-  const fd = fs.openSync(abs, 'r');
+  const { fd } = openNow(abs);
   let size = 0;
   try {
     for (;;) {

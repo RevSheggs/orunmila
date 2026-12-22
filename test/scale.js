@@ -155,7 +155,8 @@ function noLongStrings(fn) {
   };
   fs.readFileSync = function guardedRead(file, opts) {
     const enc = typeof opts === 'string' ? opts : opts && opts.encoding;
-    if (enc && typeof file === 'string' && fs.statSync(file).size > 1024 * 1024) throw new Error(`${file} was read whole as one string`);
+    // By its path, or open already: src/store/no-wait.js (NP, 1.3.0) opens a file and reads what it opened.
+    if (enc && (typeof file === 'number' ? fs.fstatSync(file) : fs.statSync(file)).size > 1024 * 1024) throw new Error(`${file} was read whole as one string`);
     return readFileSync.call(fs, file, opts);
   };
   try {

@@ -25,6 +25,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { readFileNow, writeFileNow } = require('../../store/no-wait');
 
 const WAIT_MS = () => {
   const n = Number(process.env.ORUNMILA_CURSOR_GATE_WAIT_MS);
@@ -49,14 +50,14 @@ async function main(mode, raw) {
   if (!sessionId || sessionId === 'unknown') return;
   const file = textFile(sessionId, payload.generation_id);
   if (mode === 'text') {
-    if (typeof payload.text === 'string') fs.writeFileSync(file, JSON.stringify({ text: payload.text }), { mode: 0o600 });
+    if (typeof payload.text === 'string') writeFileNow(file, JSON.stringify({ text: payload.text }), { mode: 0o600 });
     return;
   }
   if (mode !== 'stop' || payload.status !== 'completed') return;
   let text = null;
   for (const until = Date.now() + WAIT_MS(); ; await sleep(25)) {
     try {
-      text = JSON.parse(fs.readFileSync(file, 'utf8')).text;
+      text = JSON.parse(readFileNow(file, 'utf8')).text;
       break;
     } catch {
       if (Date.now() >= until) break;

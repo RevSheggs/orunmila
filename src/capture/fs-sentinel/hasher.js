@@ -22,9 +22,9 @@
  * this). Binary files are flagged so the renderer doesn't print garbage.
  */
 
-const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { readFileNow } = require('../../store/no-wait');
 
 const MAX_CONTENT_BYTES = 2 * 1024 * 1024; // 2 MB: above this we keep hash only.
 
@@ -115,7 +115,7 @@ function createStore() {
 function snapshot(absPath) {
   let buf;
   try {
-    buf = fs.readFileSync(absPath);
+    buf = readFileNow(absPath);
   } catch {
     return null; // unreadable / gone / is a directory
   }

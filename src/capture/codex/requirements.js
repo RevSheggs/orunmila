@@ -20,8 +20,8 @@
  *     is there and cannot be read (Codex then fails to load its configuration: its source, load_requirements_toml).
  */
 
-const fs = require('fs');
 const path = require('path');
+const { readFileNow } = require('../../store/no-wait');
 
 function requirementsFile({ platform = process.platform, env = process.env } = {}) {
   if (env.ORUNMILA_CODEX_REQUIREMENTS) return env.ORUNMILA_CODEX_REQUIREMENTS;
@@ -101,7 +101,7 @@ function topLevel(text) {
 function managedHooksOnly({ file = requirementsFile() } = {}) {
   let text;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    text = readFileNow(file, 'utf8');
   } catch (e) {
     return { on: false, file, unreadable: e.code !== 'ENOENT' };
   }

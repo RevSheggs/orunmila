@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { readAll, dataDir, TYPES } = require('../store/eventlog');
 const { agentOf } = require('../capture/agents');
+const { readFileNow } = require('../store/no-wait');
 
 // --- outcome weights for the reliability score ---
 // A single 0-100 number: how much of this agent's claims the record backs.
@@ -41,7 +42,7 @@ function loadAllReports() {
     for (const file of fs.readdirSync(absDir)) {
       if (!file.endsWith('.json')) continue;
       try {
-        reports.push(JSON.parse(fs.readFileSync(path.join(absDir, file), 'utf8')));
+        reports.push(JSON.parse(readFileNow(path.join(absDir, file), 'utf8')));
       } catch { /* skip corrupt report */ }
     }
   }

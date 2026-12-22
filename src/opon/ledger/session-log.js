@@ -56,12 +56,13 @@ const { redactText, redactMark, usedValue } = require('../intake/redact');
 const { scanBuffer } = require('../intake/leak-check');
 const { nowMono } = require('../intake/mono');
 const { createGuard } = require('./guard');
+const { appendFileNow, readFileNow } = require('../../store/no-wait');
 
 const SPEC = path.join(__dirname, '..', '..', '..', 'spec');
-const MARK_SCHEMA = JSON.parse(fs.readFileSync(path.join(SPEC, 'mark.schema.json'), 'utf8'));
+const MARK_SCHEMA = JSON.parse(readFileNow(path.join(SPEC, 'mark.schema.json'), 'utf8'));
 const checkMark = compile(MARK_SCHEMA);
 const EXCERPT_MAX = MARK_SCHEMA.definitions.detail.properties.output_excerpt.maxLength; // F12 (LD247), in characters (code points)
-const checkHeader = compile(JSON.parse(fs.readFileSync(path.join(SPEC, 'session-header.schema.json'), 'utf8')));
+const checkHeader = compile(JSON.parse(readFileNow(path.join(SPEC, 'session-header.schema.json'), 'utf8')));
 
 const INTAKE_FIELDS = ['seq', 'prev_hash', 'hash'];
 const REF_SLOTS = ['diff_ref', 'output_ref'];
@@ -285,7 +286,7 @@ function writer(dir, { rawFile, qFile, header, last, timed, qLast, counts, ended
     if (redactions.length) entry.redactions = redactions;
     if (kept.length) entry.kept = kept; // the files kept with it: evidence is never dropped (LD59)
     const sealed = seal(entry, qLast.hash);
-    fs.appendFileSync(qFile, line(sealed));
+    appendFileNow(qFile, line(sealed));
     if (guardOf('quarantine')) guardOf('quarantine').wrote(line(sealed));
     check(line(sealed), { log: 'quarantine', seq: sealed.seq }, found);
     qLast = sealed;
@@ -355,7 +356,7 @@ function writer(dir, { rawFile, qFile, header, last, timed, qLast, counts, ended
       if (!fs.existsSync(path.join(filesDir, ref.slice(7)))) reasons.push(`detail.${slot} ${ref} refers to a file not kept beside the log`);
     }
     if (reasons.length) return reject(reasons);
-    fs.appendFileSync(rawFile, line(sealed));
+    appendFileNow(rawFile, line(sealed));
     if (guardOf('raw')) guardOf('raw').wrote(line(sealed));
     check(line(sealed), { log: 'raw', seq: sealed.seq }, found);
     last = sealed;

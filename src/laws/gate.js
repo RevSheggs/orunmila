@@ -86,6 +86,7 @@ const { factsLine } = require('./facts');
 const { strictProofEnabled } = require('./proof');
 // Q15 (R3-5): a protection variable the repo's own .claude settings set is read as unset under the laws lock.
 const { gateEnv, refusalWords } = require('./repo-env');
+const { readFileNow, writeFileNow } = require('../store/no-wait');
 
 const DEFAULT_BLOCK_BUDGET = 2;
 const FACTS_HEAD = 'orunmila facts (from the records, not your prose): ';
@@ -99,7 +100,7 @@ function statePath(sessionId, turnId) {
 
 function readState(sessionId, turnId) {
   try {
-    return JSON.parse(fs.readFileSync(statePath(sessionId, turnId), 'utf8'));
+    return JSON.parse(readFileNow(statePath(sessionId, turnId), 'utf8'));
   } catch {
     return { blocks: 0, law_ids: [] };
   }
@@ -107,7 +108,7 @@ function readState(sessionId, turnId) {
 
 function writeState(sessionId, turnId, state) {
   try {
-    fs.writeFileSync(statePath(sessionId, turnId), JSON.stringify(state));
+    writeFileNow(statePath(sessionId, turnId), JSON.stringify(state));
   } catch {
     /* the counter is best-effort; losing it must never break the turn */
   }
@@ -155,7 +156,7 @@ function liveGateCounts(sessionId, { claims = null } = {}) {
   for (const name of names.filter((n) => /^t\d+\.json$/.test(n))) {
     let s;
     try {
-      s = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      s = JSON.parse(readFileNow(path.join(dir, name), 'utf8'));
     } catch {
       counts.unreadable++;
       continue;
@@ -241,7 +242,7 @@ function contentReader() {
     try {
       const st = fs.statSync(p);
       if (st.isFile() && st.size <= CONTENT_CAP) {
-        const buf = fs.readFileSync(p);
+        const buf = readFileNow(p);
         if (require('../capture/fs-sentinel/hasher').sha256(buf) === hash) text = buf.toString('utf8');
       }
     } catch {

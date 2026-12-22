@@ -58,6 +58,12 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   folder that is itself removed. The intake's Sentinel checks each folder it watches at each command's end and each
   watch beat, and `orunmila watch` checks its folder each second; one gap (in `orunmila watch`, one line) says the
   folder was removed, and a folder made again in its place is watched again.
+- **`orunmila install` leaves a settings file it cannot read exactly as it is,** names it and exits 1, before it
+  writes anything, for every agent and every flag. It wrote over the whole of one (see Fixed). `orunmila status` says
+  so of such a file in red, and exits 1, where it read as a file with none of Orunmila's hooks.
+- **A redaction list (`.orunmila/redact`) that is there and cannot be read stops the report:** one line names the file,
+  and the command exits 1; the dashboard's pages answer with the same line. The report was written with nothing on that
+  list hidden.
 - **The canon has a seventh law, `no-inability-without-attempt`, a warning.** A turn whose answer says the agent cannot
   reach or run something, with no attempt at it in the turn, gets one more advisory finding at the Stop gate and in
   `orunmila laws --check`. It never blocks.
@@ -83,6 +89,8 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
 - A script that reads law findings (`orunmila laws --check --json`) meets the law id `no-inability-without-attempt` and
   its evidence: `inability_marker`, `object_words` and `attempts`. To switch it off, or make it block, name its id in a
   laws file (`~/.orunmila/laws.json` or the project's `.orunmila/laws.json`).
+- If an earlier `orunmila install` left a settings file holding only Orunmila's hooks, your own settings were in the
+  text it replaced: put them back from git or your editor's history, then add what 1.3.0's install writes.
 - Nothing else. A 1.2.2 record reads under 1.3.0; the values and the field above are 1.3.0's only additions to a record.
 
 ### Added
@@ -116,6 +124,27 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
 
 ### Fixed
 
+- **`orunmila install` wrote over a Claude Code settings file it could not read.** With a `//` comment or a trailing
+  comma in `.claude/settings.json`, or no permission to read it, install took it for an empty file and wrote a new one
+  holding only Orunmila's hooks: permissions, other hooks and every other setting gone, with exit 0. Cursor's gate
+  (`--agent cursor --gate-only`) did the same to `.cursor/hooks.json`. Every release up to 1.2.0 does it. Install now
+  looks at the file before it writes anything, leaves one it cannot read byte for byte as it was, says which and why,
+  and exits 1. An empty file is installed into as before, and one that opens with a byte order mark (as PowerShell
+  writes it) is read, by install, `status` and `uninstall` alike.
+- **A named pipe where Orunmila expects a file no longer stops it** (macOS and Linux; Windows has no pipe a folder can
+  hold). Reading a named pipe, as `mkfifo` makes one, waits until a program writes to it. One made in a watched folder
+  stopped `orunmila watch` and `orunmila watch-fs` for good: nothing recorded after it, Ctrl-C ignored. One at
+  `.orunmila/ignore` or `.git/HEAD` held the intake, and with it every session on the machine; one at
+  `.claude/settings.json`, a transcript, or the path of an edit or a read held the hook that read it, until the agent's
+  own time limit. Such pipes are in use: 1Password mounts a project's `.env` as one on macOS and Linux, and asks for
+  approval when a program reads it. Orunmila now looks at a path before it opens it, and refuses a pipe, a socket or a
+  device at once: it is never opened, so a program waiting on its own pipe goes on waiting, and no approval is asked
+  for. A write the agent makes to such a path is still recorded. A file you name yourself on the command line
+  (`orunmila replay <folder> --expect <(…)`, `orunmila judge --rules`) is read as you gave it, a pipe included.
+- **A `.env` Orunmila cannot read is named.** One that is a named pipe was passed over without a word, so
+  `orunmila leak-check`, with another `.env` file beside it, could say no value was found without having looked for
+  that one's. The check now lists it as not read and exits 2, and `orunmila status` names it: the intake does not know
+  its values, so of them only what looks like a known secret format is hidden.
 - **A folder the Sentinel followed** (read in the record's odù; the intake's route):
   - **A change it saw after the follow began is no longer credited as the agent's earlier write's witness.** The follow
     starts after the agent's write to a folder, and its first look takes the file as the write left it, so a later

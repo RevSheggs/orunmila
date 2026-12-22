@@ -23,6 +23,7 @@
 const fs = require('fs');
 const path = require('path');
 const { redactString, redactEvent } = require('./secrets');
+const { readFileNow, appendFileNow, writeFileNow } = require('./no-wait');
 
 const FILE_MODE = 0o600;
 
@@ -43,14 +44,14 @@ function statePath(dir) {
 
 function readState(dir) {
   try {
-    return JSON.parse(fs.readFileSync(statePath(dir), 'utf8'));
+    return JSON.parse(readFileNow(statePath(dir), 'utf8'));
   } catch {
     return null;
   }
 }
 
 function writeState(dir, state) {
-  fs.writeFileSync(statePath(dir), JSON.stringify(state, null, 2) + '\n', { mode: FILE_MODE });
+  writeFileNow(statePath(dir), JSON.stringify(state, null, 2) + '\n', { mode: FILE_MODE });
 }
 
 /**
@@ -102,7 +103,7 @@ function redactLine(line) {
 }
 
 function rewrite(file, transform) {
-  const before = fs.readFileSync(file, 'utf8');
+  const before = readFileNow(file, 'utf8');
   const out = transform(before);
   if (out === before) return false;
   const tmp = file + '.redact-tmp';
@@ -118,7 +119,7 @@ function rewrite(file, transform) {
  * before the rename. Best run with no agent session active; the docs say so.
  */
 function redactLog(file) {
-  const raw = fs.readFileSync(file, 'utf8');
+  const raw = readFileNow(file, 'utf8');
   const lines = raw.split('\n');
   let changed = 0;
   const out = lines.map((l) => {
@@ -129,10 +130,10 @@ function redactLog(file) {
   });
   const tmp = file + '.redact-tmp';
   fs.writeFileSync(tmp, out.join('\n'), { mode: FILE_MODE });
-  const now = fs.readFileSync(file, 'utf8');
+  const now = readFileNow(file, 'utf8');
   if (now.length > raw.length) {
     const tail = now.slice(raw.length).split('\n').map((l) => (l ? redactLine(l) : l));
-    fs.appendFileSync(tmp, tail.join('\n'));
+    appendFileNow(tmp, tail.join('\n'));
   }
   fs.renameSync(tmp, file);
   return { lines: lines.filter(Boolean).length, changed };

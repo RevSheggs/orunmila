@@ -35,6 +35,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { isIgnored } = require('../capture/fs-sentinel/ignore');
+const { readFileNow } = require('../store/no-wait');
 
 const PLACEHOLDER = '[redacted]';
 
@@ -48,9 +49,12 @@ function readRedactList(root) {
   const file = path.join(root, '.orunmila', 'redact');
   let text;
   try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return [];
+    text = readFileNow(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return [];
+    // NP (1.3.0): a list that is there and cannot be read (no permission, a pipe) hides nothing it names, so nothing is
+    // rendered with it: whoever wrote the list would take the report as safe to send.
+    throw Object.assign(new Error(`the redaction list ${file} could not be read (${e.message}), so what it hides is not known and nothing is shown; make it readable, or remove it`), { code: 'EREDACT' });
   }
   const out = [];
   for (const rawLine of text.split('\n')) {

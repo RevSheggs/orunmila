@@ -30,6 +30,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { readFileNow } = require('../../store/no-wait');
 
 const MANAGED = {
   darwin: '/Library/Application Support/ClaudeCode',
@@ -68,9 +69,9 @@ function readScopes(scopes) {
   return scopes.map(({ scope, file }) => {
     let text;
     try {
-      text = fs.readFileSync(file, 'utf8');
-    } catch {
-      return { scope, file, settings: null, unreadable: false };
+      text = readFileNow(file, 'utf8');
+    } catch (e) {
+      return { scope, file, settings: null, unreadable: e.code !== 'ENOENT' && e.code !== 'ENOTDIR' }; // NP: there, and not to be read (no permission, a pipe)
     }
     try {
       const v = JSON.parse(text);

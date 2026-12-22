@@ -64,11 +64,11 @@ const T = {
   lawsInit: 'orunmila laws --init writes your laws.json owner-only',
 };
 
-const SNAPSHOT_WRITE = 'fs.writeFileSync(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });';
+const SNAPSHOT_WRITE = 'writeFileNow(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });';
 const OWNED_FILES = "['events.jsonl', 'last-turn-report.txt', 'log-state.json', 'laws.json']";
 const OWNED_DIRS = "['cache', 'output', 'reports', 'laws-state', 'archive', 'warned']";
 const CONTENT_DIRS = "['output', 'cache', 'reports', 'archive', 'laws-state']";
-const SIDECAR_WRITE = 'fs.writeFileSync(slot, redactString(full).text, { mode: 0o600 });';
+const SIDECAR_WRITE = 'writeFileNow(slot, redactString(full).text, { mode: 0o600 });';
 
 const MK = 'mkdirSync(dir, { recursive: true, mode: 0o700 });';
 const MK_OPEN = 'mkdirSync(dir, { recursive: true });';
@@ -125,9 +125,9 @@ const MUTANTS = [
   { id: 'M23 sidecar written without mode 0600', file: 'src/capture/core.js',
     from: SIDECAR_WRITE, to: SIDECAR_WRITE.replace(', { mode: 0o600 }', ''), fails: [T.apiKey, T.newFiles] },
   { id: 'M24 last-turn report written without mode 0600', file: 'src/capture/core.js',
-    from: "fs.writeFileSync(lastTurnReportPath(), out + '\\n', { mode: 0o600 });", to: "fs.writeFileSync(lastTurnReportPath(), out + '\\n');", fails: [T.newFiles] },
+    from: "writeFileNow(lastTurnReportPath(), out + '\\n', { mode: 0o600 });", to: "writeFileNow(lastTurnReportPath(), out + '\\n');", fails: [T.newFiles] },
   { id: 'M25 events.jsonl appended without mode 0600', file: 'src/store/eventlog.js',
-    from: "const fd = fs.openSync(logPath(), 'a+', FILE_MODE);", to: "const fd = fs.openSync(logPath(), 'a+');", fails: [T.newLog] },
+    from: 'openForWriteNow(logPath(), { append: true, read: true, mode: FILE_MODE });', to: 'openForWriteNow(logPath(), { append: true, read: true });', fails: [T.newLog] },
   { id: 'M26 existing laws.json not tightened', file: 'src/store/eventlog.js',
     from: OWNED_FILES, to: OWNED_FILES.replace(", 'laws.json'", ''), fails: [T.tightenFiles] },
   { id: 'M27 existing last-turn report not tightened', file: 'src/store/eventlog.js',
@@ -139,8 +139,8 @@ const MUTANTS = [
   { id: 'M30 default ~/.orunmila never chmodded on an existing install', file: 'src/store/eventlog.js',
     from: 'if (isDefault || created) targets.push([dir, DIR_MODE]);', to: 'if (created) targets.push([dir, DIR_MODE]);', fails: [T.defaultHome] },
   { id: 'M31 log-state.json written without mode 0600', file: 'src/store/legacy.js',
-    from: "fs.writeFileSync(statePath(dir), JSON.stringify(state, null, 2) + '\\n', { mode: FILE_MODE });",
-    to: "fs.writeFileSync(statePath(dir), JSON.stringify(state, null, 2) + '\\n');", fails: [T.newFiles] },
+    from: "writeFileNow(statePath(dir), JSON.stringify(state, null, 2) + '\\n', { mode: FILE_MODE });",
+    to: "writeFileNow(statePath(dir), JSON.stringify(state, null, 2) + '\\n');", fails: [T.newFiles] },
   { id: 'M32 warned/ created without mode 0700', file: 'src/store/legacy.js',
     from: 'fs.mkdirSync(wdir, { recursive: true, mode: 0o700 });', to: 'fs.mkdirSync(wdir, { recursive: true });', fails: [T.warnOnce] },
   { id: 'M33 log redact and log delete skip cache/', file: 'src/store/legacy.js',
@@ -382,7 +382,7 @@ const MUTANTS = [
     from: 'reasons.push(...describe(checkMark(sealed)));', to: 'void sealed;',
     fails: ['test 28: a badly formatted mark lands in the quarantine log'] },
   { id: 'L5 quarantined input never written (dropped)', file: 'src/opon/ledger/session-log.js', test: 'test/session-log.js',
-    from: 'fs.appendFileSync(qFile, line(sealed));', to: 'void 0;',
+    from: 'appendFileNow(qFile, line(sealed));', to: 'void 0;',
     fails: ['test 28: a badly formatted mark lands in the quarantine log', 'silence: over a fuzzed batch'] },
   { id: 'L6 an intake stamp not recorded as one', file: 'src/opon/ledger/session-log.js', test: 'test/session-log.js',
     from: "if (isObject(m.detail)) m.detail = { ...m.detail, stamped_by: 'intake' };", to: 'void 0;',
@@ -766,7 +766,7 @@ const MUTANTS = [
     from: 'if (!Number.isInteger(keepDays) || keepDays < 1) throw', to: 'if (false) throw',
     fails: ['plan refuses a setting'] },
   { id: 'R9 a later folder removed before its record', file: 'src/opon/ledger/retention.js', test: 'test/retention.js',
-    from: 'else fs.appendFileSync(logFile, line(rec));', to: 'else { remove(dir); fs.appendFileSync(logFile, line(rec)); }',
+    from: 'else appendFileNow(logFile, line(rec));', to: 'else { remove(dir); appendFileNow(logFile, line(rec)); }',
     fails: ['a later removal cut short is recorded first too'] },
   // Slice B6c: the delta check's omission of session 02880d0d, and the records against spec/ (LD77).
   { id: 'R10 a finish with the folder intact recorded again', file: 'src/opon/ledger/retention.js', test: 'test/retention.js',
@@ -849,17 +849,17 @@ const MUTANTS = [
     fails: ["B8: the header freezes the project's test command"] },
   // Slice A10b: only a regular file is read into the header (NF83, LD73). The test runs
   // buildHeader in a child with a deadline, so a mutant that blocks fails instead of hanging.
-  { id: 'H5 a frozen file read whatever it is', file: 'src/opon/intake/regular-file.js', test: 'test/header.js',
-    from: '!st.isFile() || ', to: '',
+  { id: 'H5 a frozen file read whatever it is', file: 'src/store/no-wait.js', test: 'test/header.js',
+    from: '  if (!st.isFile()) throw notRegular(p, st);\n  return st;\n', to: '  return st;\n',
     fails: ['NF83: a frozen file that is not a regular file'] },
-  {"id":"H10 only a FIFO refused (a device read)","file":"src/opon/intake/regular-file.js","test":"test/header.js","from":"    if (!st.isFile() || st.size > maxBytes) return null;","to":"    if (st.isFIFO() || st.size > maxBytes) return null;","fails":["NF83: a frozen file that is not a regular file"]},
+  {"id":"H10 only a FIFO refused (a device read)","file":"src/store/no-wait.js","test":"test/header.js","from":"  if (!st.isFile()) throw notRegular(p, st);\n  return st;\n","to":"  if (st.isFIFO()) throw notRegular(p, st);\n  return st;\n","fails":["NF83: a frozen file that is not a regular file"]},
   { id: 'RF1 a file that grew after the fstat read whole (NF84)', file: 'src/opon/intake/regular-file.js', test: 'test/test-command.js',
     from: 'return buf.length > maxBytes ? null : buf;', to: 'return buf;',
     fails: ['NF84: a package.json that grows past 1 MiB after the check'] },
   // The fstat size check has no mutant: the length check after the read gives the same output; it only spares the memory.
-  { id: 'H6 a FIFO opened blocking', file: 'src/opon/intake/regular-file.js', test: 'test/header.js',
-    from: 'fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0)', to: 'fs.constants.O_RDONLY',
-    fails: ['NF83: a frozen file that is not a regular file'] },
+  { id: 'H6 a FIFO opened blocking', file: 'src/store/no-wait.js', test: 'test/named-pipes.js',
+    from: 'const NOW = C.O_NONBLOCK || 0;', to: 'const NOW = 0;',
+    fails: ['NP4: ', 'NP22: ', 'NP23: '] },
   {"id":"H7 a descriptor left open","file":"src/opon/intake/regular-file.js","test":"test/header.js","from":"    return buf.length > maxBytes ? null : buf;\n  } catch {\n    return null;\n  } finally {\n    if (fd !== undefined) fs.closeSync(fd);","to":"    return buf.length > maxBytes ? null : buf;\n  } catch {\n    return null;\n  } finally {\n    void fd;","fails":["NF83: readRegular closes every file it opens"]},
   { id: "H8 frozen files read by name again (A10's read)", file: 'src/opon/intake/header.js', test: 'test/header.js',
     from: 'const fileFingerprint = (p) => fingerprintOf(readRegular(p));',
@@ -1039,7 +1039,7 @@ const MUTANTS = [
     from: 'if (d.isDirectory()) walk(p);', to: 'if (d.isDirectory()) void p;',
     fails: ['orunmila leak-check names each leaked value'] },
   { id: 'LC9 a folder named .env.* read as a file', file: 'src/opon/intake/leak-check.js', test: 'test/leak-check.js',
-    from: 'if (!fs.statSync(p).isFile()) continue;', to: 'void p;',
+    from: 'if (fs.statSync(p).isDirectory()) continue;', to: 'void p;',
     fails: ["readEnvEntries reads only the root's own .env files"] },
   { id: 'LC10 a hit exits 0', file: 'bin/orunmila.js', test: 'test/leak-check.js',
     from: "not these values.');\n    process.exitCode = 1;", to: "not these values.');",
@@ -2019,7 +2019,7 @@ const MUTANTS = [
     from: 'while (st.on && st.due.length) receive(', to: 'while (false) receive(',
     fails: ['L1c guarantee 3'] },
   { id: 'L1c-2 no odù is written to odu.jsonl', file: 'src/opon/intake/live.js', test: 'test/opon-live.js',
-    from: '          fs.appendFileSync(st.file, text);\n', to: '', // TE1's rest (LD285): the append now names its text for the guard
+    from: '          appendFileNow(st.file, text);\n', to: '', // TE1's rest (LD285): the append now names its text for the guard
     fails: ['L1c guarantee 3'] },
   { id: 'L1c-3 a live failure breaks capture', file: 'src/opon/intake/live.js', test: 'test/opon-live.js',
     from: "stop(st, `its odù log could not be begun (${e.code || e.message})`);", to: 'throw e;',
@@ -2074,7 +2074,7 @@ const MUTANTS = [
     from: '      st.opon.fingerprintsDue();\n', to: '      st.due.push(...st.opon.fingerprintsDue());\n',
     fails: ['L1e'] },
   { id: 'L1e-2 a missing odù log is not written at a reopen', file: 'src/opon/intake/live.js', test: 'test/opon-live.js',
-    from: '      else {\n        const fd = fs.openSync(st.file,', to: '      else if (disk !== null) {\n        const fd = fs.openSync(st.file,', // LD287
+    from: '      else {\n        const fd = disk === null ?', to: '      else if (disk !== null) {\n        const fd = disk === null ?', // LD287
     fails: ['L1e'] },
   // Slice K1: the closeout's force-seal (LD204; provisional, Q17).
   { id: "K1-1 the closeout's end mark seals nothing", file: 'src/opon/settle/engine.js', test: 'test/closeout.js',
@@ -2863,7 +2863,7 @@ const MUTANTS = [
   ]
 },
   { id: 'OS1-1 the resume reads the odù log as one string', file: 'src/opon/intake/live.js', test: 'test/scale.js',
-    from: 'disk = fs.readFileSync(st.file);', to: "disk = Buffer.from(fs.readFileSync(st.file, 'utf8'));",
+    from: 'disk = readFileNow(st.file);', to: "disk = Buffer.from(readFileNow(st.file, 'utf8'));",
     fails: ['the one-string odù log (LD287)'] },
   { id: 'OS1-2 a cut line is not completed at the resume', file: 'src/opon/intake/live.js', test: 'test/scale.js',
     from: '          if (disk !== null && at < disk.length) fs.writeSync(fd, lines[i++].subarray(disk.length - at)); // the cut line, completed\n', to: '',
@@ -4698,7 +4698,7 @@ const MUTANTS = [
     from: '      fs[k] = held[k];', to: '      fs[k] = real[k];',
     fails: ['DR1: install --dry-run writes nothing', 'DR6: a write the dry run does not plan for'] },
   { id: 'DRY-2 a second write does not read the first', file: 'src/runtime/dry-run.js', test: 'test/install-dry-run.js',
-    from: '        if (files.has(p)) return enc ? files.get(p).toString(enc) : Buffer.from(files.get(p));\n', to: '',
+    from: '    if (files.has(p)) return Buffer.from(files.get(p));\n', to: '',
     fails: ['DR4: two writes in one run'] },
   { id: 'DRY-3 a write no one planned for is made', file: 'src/runtime/dry-run.js', test: 'test/install-dry-run.js',
     from: '      fs[k] = refuse(`fs.${k}`);', to: '      continue;',
@@ -4731,6 +4731,31 @@ const MUTANTS = [
   { id: 'WD-4 several are each called it', file: 'src/babalawo/report/index.js', test: 'test/writer-doubt.js',
     from: "const them = byCommand.size === 1 ? 'it' : 'them';", to: "const them = 'it';",
     fails: ['1.6-3:'] },
+  // NP and IR (1.3.0, 22 Dec 2026): a pipe where a file should be; a settings file install cannot read.
+  {"id":"NP-1 a pipe is opened before it is looked at, which ends the write of a program waiting on it","file":"src/store/no-wait.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  if (st) plain(p, st);\n","to":"","fails":["NP3: "]},
+  {"id":"NP-2 the open file is not looked at again, so a pipe swapped in is read as an empty file","file":"src/store/no-wait.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"    return { fd, st: plain(p, fs.fstatSync(fd)) };\n","to":"    return { fd, st: fs.fstatSync(fd) };\n","fails":["NP4: "]},
+  {"id":"NP-3 only a pipe is refused, so a device is read without end","file":"src/store/no-wait.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  if (!st.isFile()) throw notRegular(p, st);\n  return st;\n","to":"  if (st.isFIFO()) throw notRegular(p, st);\n  return st;\n","fails":["NP2: "]},
+  {"id":"NP-4 a pipe opened to write to is said as fs says it, not as what it is","file":"src/store/no-wait.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"    if (st && !st.isFile() && !st.isDirectory()) throw notRegular(p, st);\n","to":"","fails":["NP22: ","NP23: "]},
+  {"id":"NP-5 a folder at a file's path is said to be no regular file, not as fs says it","file":"src/store/no-wait.js","test":"test/named-pipes.js","from":"  if (st.isDirectory()) throw isFolder();\n","to":"","fails":["NP1: "]},
+  {"id":"NP-6 writeFileNow keeps the old text's end","file":"src/store/no-wait.js","test":"test/named-pipes.js","from":"(append ? C.O_APPEND : C.O_TRUNC)","to":"(append ? C.O_APPEND : 0)","fails":["NP24: "]},
+  {"id":"NP-7 the starter opens a settings file as fs does, so a pipe there holds every hook","file":"src/runtime/orunmila-start.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  const st = fs.statSync(p); // a pipe is never opened: that would wake a program that waits to write to it\n  if (!st.isFile() && !st.isDirectory()) throw irregular(p);\n  const fd = openFor(p, C.O_RDONLY);\n","to":"  const fd = fs.openSync(p, 'r');\n","fails":["NP10: "]},
+  {"id":"NP-8 the starter appends its note as fs does, so a pipe there holds the hook","file":"src/runtime/orunmila-start.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  const fd = openFor(p, C.O_WRONLY | C.O_CREAT | C.O_APPEND, mode);\n","to":"  const fd = fs.openSync(p, 'a', mode);\n","fails":["NP33: "]},
+  {"id":"NP-9 the verifier opens its files as fs does","file":"src/verify/session.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  plain(fs.statSync(file));\n  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));\n","to":"  const fd = fs.openSync(file, 'r');\n","fails":["NP28: "]},
+  {"id":"NP-10 a redaction list that cannot be read hides nothing and says nothing","file":"src/render/redact.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return [];\n","to":"    return [];\n","fails":["NP7: ","NP30: ","NP31: "]},
+  {"id":"NP-11 a file that stops a command is Node's to print, with a stack","file":"bin/orunmila.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"    if (!e || (e.code !== 'EREDACT' && e.code !== 'ENOTREG')) throw e;\n","to":"    throw e;\n","fails":["NP30: "]},
+  {"id":"NP-12 the dashboard ends on a page it cannot make","file":"bin/dashboard.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  try {\n    answer(req, res);\n  } catch (e) {\n","to":"  answer(req, res);\n  try {\n    void 0;\n  } catch (e) {\n","fails":["NP31: "]},
+  {"id":"NP-13 status says nothing of a .env it cannot read","file":"bin/orunmila.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  if (envUnread.length) console.log(","to":"  if (false) console.log(","fails":["NP29: "]},
+  {"id":"NP-14 a .env that is a pipe passes as one that can be read","file":"src/opon/intake/leak-check.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"      if (!fs.statSync(p).isDirectory()) fs.closeSync(openNow(p).fd);\n","to":"      fs.accessSync(p, fs.constants.R_OK);\n","fails":["NP29: "]},
+  {"id":"NP-15 a pipe the user names on the command line is refused","file":"bin/orunmila.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"const readNamed = (p) => fs.readFileSync(p, 'utf8');","to":"const readNamed = (p) => readFileNow(p, 'utf8');","fails":["NP32: "]},
+  {"id":"NP-16 a transcript that cannot be read stops the hook that reads it","file":"src/capture/transcript.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  let text;\n  try {\n    text = readFileNow(transcriptPath, 'utf8');\n  } catch {\n    return []; // NP: there, and not to be read (a pipe, no permission): no line, and the hook goes on\n  }\n  return parseLines(text);\n","to":"  return parseLines(readFileNow(transcriptPath, 'utf8'));\n","fails":["NP18: "]},
+  {"id":"NP-17 a laws file that could not be read is said to be no JSON","file":"src/laws/load.js","test":"test/named-pipes.js","platforms":["darwin","linux"],"from":"  } catch (e) {\n    return { entries: [], errors: [`${filePath}: could not be read (${e.message})`], present: true }; // NP: a pipe, or no permission\n  }\n","to":"  } catch {\n    text = '';\n  }\n","fails":["NP8: "]},
+  {"id":"IR-1 install looks at the settings file only once it has written to Orunmila's home","file":"bin/orunmila.js","test":"test/install-events.js","from":"  if (!readAgentConfig(adapter, p)) return; // IR (1.3.0): before anything is written, by every route\n","to":"","fails":["IR1: a settings file install cannot read as JSON (a comment)","IR1: a settings file install cannot read as JSON (text cut short)"]},
+  {"id":"IR-2 a settings file it may not read is taken for an empty one","file":"bin/orunmila.js","test":"test/install-events.js","platforms":["darwin","linux"],"from":"    return e.code === 'ENOENT' || e.code === 'ENOTDIR' ? { settings: {} } : { settings: null, why: `could not be read (${e.code || e.message})` };\n","to":"    return void e, { settings: {} };\n","fails":["IR2: ","IR5: "]},
+  {"id":"IR-3 a byte order mark makes a settings file unreadable","file":"bin/orunmila.js","test":"test/install-events.js","from":"    text = readFileNow(p, 'utf8').replace(/^\\uFEFF/, ''); // a byte order mark, as PowerShell writes one\n","to":"    text = readFileNow(p, 'utf8');\n","fails":["IR3: ","IR4: "]},
+  {"id":"IR-4 a list is taken for a settings object","file":"bin/orunmila.js","test":"test/install-events.js","from":"    if (v && typeof v === 'object' && !Array.isArray(v)) return { settings: v };\n","to":"    if (v && typeof v === 'object') return { settings: v };\n","fails":["IR1: a settings file install cannot read as JSON (a list)"]},
+  {"id":"IR-5 an empty settings file is refused","file":"bin/orunmila.js","test":"test/install-events.js","from":"  if (!text.trim()) return { settings: {} };\n","to":"","fails":["IR3: "]},
+  {"id":"IR-6 status reads a settings file it cannot parse as one with no hooks, and says nothing","file":"bin/orunmila.js","test":"test/install-events.js","from":"    const unread = ls.adapter.hookless ? null : configAt(ls.configPath).why;\n","to":"    const unread = null;\n","fails":["IR5: "]},
+  {"id":"IR-7 uninstall passes over a settings file it cannot read","file":"bin/orunmila.js","test":"test/install-events.js","from":"    const { settings, why } = configAt(p);\n    if (!settings) {\n      console.log(`${adapter.label}: ${p} ${why}, so it was left as it is; remove","to":"    const { why } = configAt(p);\n    const settings = readJson(p, {});\n    if (!settings) {\n      console.log(`${adapter.label}: ${p} ${why}, so it was left as it is; remove","fails":["IR4: "]},
 ];
 
 function copyRepo(root) {
@@ -6565,7 +6590,7 @@ MUTANTS.push(
   { id: 'SEC1-1 the router writes no mark for a socket stop', file: 'src/opon/intake/router.js', test: 'test/intake-stop.js',
     from: ": socket ? { what: 'intake_stop', asked: 'socket' } : null;", to: ': null;', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
   { id: 'SEC1-2 intake run keeps no note of a socket stop', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
-    from: "fs.writeFileSync(lastStop, JSON.stringify({ socket: true, at: new Date().toISOString(), held }) + '\\n', { mode: 0o600 });", to: 'void held;', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+    from: "writeFileNow(lastStop, JSON.stringify({ socket: true, at: new Date().toISOString(), held }) + '\\n', { mode: 0o600 });", to: 'void held;', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
   { id: 'SEC1-3 the next start never names a socket stop', file: 'src/opon/intake/prior-end.js', test: 'test/intake-stop.js',
     from: 'if (lastStop && lastStop.socket === true) {', to: 'if (false) {', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
   { id: 'SEC1-4 verify never names a socket stop', file: 'src/verify/session.js', test: 'test/intake-stop.js',
@@ -6697,7 +6722,7 @@ MUTANTS.push(
 // W5 (fix round 3, R3-D23): the turn's thinking text is kept only redacted, and a sub-agent's lines are not the turn's.
 MUTANTS.push(
   { id: 'W5-1 the thinking text is kept as the transcript holds it, unredacted', file: 'src/capture/core.js', test: 'test/transcript.js',
-    from: "fs.writeFileSync(slot, redactString(b.thinking_texts.join('\\n\\n---\\n\\n')).text + '\\n', { mode: 0o600 });", to: "fs.writeFileSync(slot, b.thinking_texts.join('\\n\\n---\\n\\n') + '\\n', { mode: 0o600 });", fails: ['W5: with ORUNMILA_TURN_BLOCKS=1'] },
+    from: "writeFileNow(slot, redactString(b.thinking_texts.join('\\n\\n---\\n\\n')).text + '\\n', { mode: 0o600 });", to: "writeFileNow(slot, b.thinking_texts.join('\\n\\n---\\n\\n') + '\\n', { mode: 0o600 });", fails: ['W5: with ORUNMILA_TURN_BLOCKS=1'] },
   { id: "W5-2 a sub-agent's lines count as the turn's", file: 'src/capture/transcript.js', test: 'test/transcript.js',
     from: "filter((l) => typeof l === 'object' && l.isSidechain !== true)", to: "filter((l) => typeof l === 'object')", fails: ['W5: turnBlocks counts'] },
 );
@@ -6804,7 +6829,7 @@ MUTANTS.push(
 // taken what it wrote (a pipe on macOS takes it asynchronously): the help, log delete's list, and the three hooks' answers.
 MUTANTS.push(
   { id: 'R3e-2-1 the help ends with process.exit', file: 'bin/orunmila.js', test: 'test/version.js',
-    from: '  process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;\n} else COMMANDS[cmd]();', to: '  process.exit(cmd && !HELP && !ASKS_HELP ? 1 : 0);\n} else COMMANDS[cmd]();', fails: ['R3e-2: the help, the version'] },
+    from: '  process.exitCode = cmd && !HELP && !ASKS_HELP ? 1 : 0;\n} else {', to: '  process.exit(cmd && !HELP && !ASKS_HELP ? 1 : 0);\n} else {', fails: ['R3e-2: the help, the version'] },
   { id: "R3e-2-2 log delete's list ends with process.exit", file: 'bin/orunmila.js', test: 'test/version.js',
     from: '      process.exitCode = targets.length ? 1 : 0; // R3e-2', to: '      process.exit(targets.length ? 1 : 0); // R3e-2', fails: ['R3e-2: orunmila log delete'] },
   { id: "R3e-2-3 Claude Code's gate exits at once after its answer", file: 'src/capture/claude-code/law-gate.js', test: 'test/gate-marks.js',
@@ -10563,7 +10588,7 @@ MUTANTS.push(
   {"id":"RS-31 past the most reflogs read, nothing said","file":"src/opon/intake/router.js","test":"test/ref-stain.js","from":"      gap(`git's own records of how refs moved: more than","to":"      void (`git's own records of how refs moved: more than","fails":["RS20 ("]},
   {"id":"RS-32 git's words for a move kept whole, not redacted or cut","file":"src/opon/intake/router.js","test":"test/ref-stain.js","from":"message: redactText(m[4] || '').text.slice(0, REF_MESSAGE) });","to":"message: m[4] || '' });","fails":["RS20 ("]},
   {"id":"RS-33 a worktree's commondir read with no guard (a FIFO holds the intake)","file":"src/opon/intake/router.js","test":"test/ref-stain.js","from":"    const c = readRegular(path.join(gitdir, 'commondir'), 4096); // none: the admin folder is its own","to":"    let c = null;\n    try {\n      c = fs.readFileSync(path.join(gitdir, 'commondir'));\n    } catch {\n      /* none */\n    }","fails":["RS15 ("]},
-  {"id":"RS-34 readRange reads what is not a regular file (a FIFO)","file":"src/opon/intake/regular-file.js","test":"test/ref-stain.js","platforms":["darwin","linux"],"from":"    if (!st.isFile()) return null;\n    const n = Math.max(","to":"    const n = Math.max(","fails":["RS21 ("]},
+  {"id":"RS-34 readRange reads what is not a regular file (a FIFO)","file":"src/opon/intake/regular-file.js","test":"test/ref-stain.js","platforms":["darwin","linux"],"from":"    const now = openNow(p);\n    fd = now.fd;\n    const st = now.st;\n","to":"    fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));\n    const st = fs.fstatSync(fd);\n","fails":["RS21 ("]},
   {"id":"RS-35 readRange reads from the start, not from its byte","file":"src/opon/intake/regular-file.js","test":"test/ref-stain.js","from":"    const got = n > 0 ? fs.readSync(fd, buf, 0, n, from) : 0;","to":"    const got = n > 0 ? fs.readSync(fd, buf, 0, n, 0) : 0;","fails":["RS21 ("]},
   {"id":"RS-36 readRange past the end fails, where it should read nothing","file":"src/opon/intake/regular-file.js","test":"test/ref-stain.js","from":"    const n = Math.max(0, Math.min(st.size - from, maxBytes));","to":"    const n = Math.min(st.size - from, maxBytes);","fails":["RS21 ("]},
   {"id":"RS-37 readRange leaves its descriptor open","file":"src/opon/intake/regular-file.js","test":"test/ref-stain.js","platforms":["darwin","linux"],"from":"    return { buf: buf.subarray(0, got), size: st.size, ino: st.ino, dev: st.dev };\n  } catch {\n    return null;\n  } finally {\n    if (fd !== undefined) fs.closeSync(fd);","to":"    return { buf: buf.subarray(0, got), size: st.size, ino: st.ino, dev: st.dev };\n  } catch {\n    return null;\n  } finally {\n    void fd;","fails":["RS21 ("]},

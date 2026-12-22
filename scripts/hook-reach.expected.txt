@@ -19,6 +19,7 @@ src/laws/load.js
 src/laws/proof.js
 src/laws/repo-env.js
 src/laws/schema.js
+src/opon/intake/paths.js
 src/reconcile/claim-extractor.js
 src/reconcile/difftool.js
 src/reconcile/index.js
@@ -31,4 +32,5 @@ src/reconcile/verification-claim.js
 src/render/terminal.js
 src/store/eventlog.js
 src/store/legacy.js
+src/store/no-wait.js
 src/store/secrets.js

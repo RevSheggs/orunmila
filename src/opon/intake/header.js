@@ -43,6 +43,7 @@ const crypto = require('crypto');
 const { monoString, nowMono } = require('./mono');
 const { testCommandFrom } = require('./test-command');
 const { readRegular } = require('./regular-file');
+const { readFileNow } = require('../../store/no-wait');
 
 // Brief v3: quiet window 1,500 ms (line 356), ceiling 30 s (357), lag grace
 // 3,000 ms (362). The diff size limit (line 266) is the agent's choice (LD38).
@@ -65,7 +66,7 @@ function codeFingerprint(dir) {
   };
   walk(dir);
   const lines = files
-    .map((p) => `${path.relative(dir, p).split(path.sep).join('/')}\0${sha256(fs.readFileSync(p))}\n`)
+    .map((p) => `${path.relative(dir, p).split(path.sep).join('/')}\0${sha256(readFileNow(p))}\n`)
     .sort();
   return 'sha256:' + sha256(lines.join(''));
 }

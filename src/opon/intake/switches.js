@@ -23,13 +23,14 @@
 
 const fs = require('fs');
 const path = require('path');
+const { readFileNow } = require('../../store/no-wait');
 
 const switchesFile = (home) => path.join(home, 'intake', 'switches.json');
 
 function readObject(home) {
   let text;
   try {
-    text = fs.readFileSync(switchesFile(home), 'utf8');
+    text = readFileNow(switchesFile(home), 'utf8');
   } catch (e) {
     if (e.code === 'ENOENT') return { obj: {}, problem: null, present: false };
     return { obj: {}, problem: `${switchesFile(home)} could not be read (${e.code || e.message})`, present: true };

@@ -14,10 +14,11 @@
 
 const fs = require('fs');
 const path = require('path');
+const { readFileNow } = require('../store/no-wait');
 
 function readVerified(file) {
   try {
-    const text = fs.readFileSync(file, 'utf8');
+    const text = readFileNow(file, 'utf8');
     if (!require('../verify/chain').verifyText(text).ok) return null;
     return text.split('\n').slice(0, -1).map((l) => JSON.parse(l));
   } catch {

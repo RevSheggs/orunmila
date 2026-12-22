@@ -30,6 +30,7 @@ const { deriveVcsEvents } = require('./vcs-evidence');
 const defaultTranscript = require('./transcript');
 const { LISTING_TOOLS, readRange } = require('./agents'); // readRange: LD94, shared with the mark adapters (LD121)
 const os = require('os');
+const { readFileNow, writeFileNow } = require('../store/no-wait');
 
 // OFF BY DEFAULT: ORUNMILA_EXACT_CAPTURE=1 records a failed command's real exit
 // code and output (NF22) and how much of a file a read returned (LD94). Off,
@@ -54,7 +55,7 @@ function ensureCacheSlot(sessionId, filePath) {
 // was written in a turn that read A (sha …)". Pattern reads carry no single hash.
 function readProvenance(filePath) {
   try {
-    const buf = fs.readFileSync(filePath);
+    const buf = readFileNow(filePath);
     return { hash: sha256(buf), bytes: buf.length };
   } catch {
     return { hash: null, bytes: null };
@@ -69,7 +70,7 @@ function writeOutputSidecar(sessionId, callId, full) {
     const dir = path.join(dataDir(), 'output', sessionId || 'unknown');
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const slot = path.join(dir, (callId || `cmd-${Date.now()}`) + '.txt');
-    fs.writeFileSync(slot, redactString(full).text, { mode: 0o600 });
+    writeFileNow(slot, redactString(full).text, { mode: 0o600 });
     return slot;
   } catch {
     return null;
@@ -181,14 +182,14 @@ function handlePreTool(payload, adapter) {
   for (const filePath of writePaths(adapter, input, payload)) {
     let before;
     try {
-      before = fs.readFileSync(filePath, 'utf8');
+      before = readFileNow(filePath, 'utf8');
     } catch {
       before = ''; // file doesn't exist yet — a legit "before" state too
     }
     try {
       // Redacted before it touches disk: the snapshot is a copy of the file, so
       // it would otherwise keep every secret the file holds until postTool runs.
-      fs.writeFileSync(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });
+      writeFileNow(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });
     } catch {
       /* cache failure must never block the agent's tool call */
     }
@@ -224,13 +225,13 @@ function handlePostTool(payload, adapter) {
   const writeEvent = (filePath) => {
     let before;
     try {
-      before = fs.readFileSync(cacheSlot(sessionId, filePath), 'utf8');
+      before = readFileNow(cacheSlot(sessionId, filePath), 'utf8');
     } catch {
       before = null;
     }
     let after;
     try {
-      after = fs.readFileSync(filePath, 'utf8');
+      after = readFileNow(filePath, 'utf8');
     } catch {
       after = ''; // file was deleted as part of this action
     }
@@ -441,7 +442,7 @@ function turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript) {
       const dir = path.join(dataDir(), 'output', sessionId || 'unknown');
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       const slot = path.join(dir, `thinking-${encodeURIComponent(turn)}.txt`);
-      fs.writeFileSync(slot, redactString(b.thinking_texts.join('\n\n---\n\n')).text + '\n', { mode: 0o600 });
+      writeFileNow(slot, redactString(b.thinking_texts.join('\n\n---\n\n')).text + '\n', { mode: 0o600 });
       claim.thinking_path = slot;
     }
   } catch {
@@ -606,7 +607,7 @@ function carrySession(phase, payload, adapter) {
     const file = path.join(dataDir(), 'carried', `${adapter.id}.json`);
     let kept = {};
     try {
-      kept = JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+      kept = JSON.parse(readFileNow(file, 'utf8')) || {};
     } catch {
       kept = {};
     }
@@ -701,7 +702,7 @@ function stepsAside(adapter) {
       for (const f of files) {
         let text;
         try {
-          text = fs.readFileSync(f, 'utf8');
+          text = readFileNow(f, 'utf8');
         } catch {
           continue;
         }
@@ -773,7 +774,7 @@ function runHook(phase, adapter) {
     }
     if ((phase === 'stop' || phase === 'sessionEnd') && typeof out === 'string') {
       try {
-        fs.writeFileSync(lastTurnReportPath(), out + '\n', { mode: 0o600 });
+        writeFileNow(lastTurnReportPath(), out + '\n', { mode: 0o600 });
       } catch {
         /* best effort */
       }

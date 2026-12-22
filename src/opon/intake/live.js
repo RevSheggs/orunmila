@@ -61,6 +61,7 @@ const { canonicalize } = require('../../verify/canonical');
 const { verifyText, verifyBuffer } = require('../../verify/chain');
 const { fingerprintNow } = require('../net/baseline');
 const { applyOverlapped, sharesFiles } = require('./overlap');
+const { readFileNow, appendFileNow, openForWriteNow } = require('../../store/no-wait');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -212,7 +213,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       st.opon.fingerprintsDue();
       let disk = null;
       try {
-        disk = fs.readFileSync(st.file);
+        disk = readFileNow(st.file);
       } catch (e) {
         if (e.code !== 'ENOENT') throw e;
       }
@@ -226,7 +227,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       }
       if (!start) stop(st, "its odù log on disk is not the start of replay's, and it is never edited");
       else {
-        const fd = fs.openSync(st.file, disk === null ? 'wx' : 'a', 0o600);
+        const fd = disk === null ? fs.openSync(st.file, 'wx', 0o600) : openForWriteNow(st.file, { append: true }).fd;
         try {
           if (disk !== null && at < disk.length) fs.writeSync(fd, lines[i++].subarray(disk.length - at)); // the cut line, completed
           for (; i < lines.length; i++) fs.writeSync(fd, lines[i]);
@@ -236,7 +237,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       }
       if (st.on) st.sink.watch('odu', st.file); // TE1's rest: from the log as it now stands, the start of replay's
       const verdicts = path.join(dir, 'verdict.jsonl');
-      if (fs.existsSync(verdicts) && verifyBuffer(fs.readFileSync(verdicts)).ok) st.sink.watch('verdict', verdicts);
+      if (fs.existsSync(verdicts) && verifyBuffer(readFileNow(verdicts)).ok) st.sink.watch('verdict', verdicts);
     } catch (e) {
       stop(st, `it could not be resumed (${e.code || e.message})`);
     }
@@ -280,7 +281,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
     try {
       let prior = [];
       if (fs.existsSync(file)) {
-        const text = fs.readFileSync(file, 'utf8');
+        const text = readFileNow(file, 'utf8');
         if (!verifyText(text).ok) {
           error(`the verdict log of ${id} does not verify, and it is never edited: no verdicts were written at this closeout`, { session_id: id });
           return null;
@@ -294,7 +295,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
         error(`no judge named "${name}" is registered: no verdicts were written for session ${id}`, { session_id: id });
         return null;
       }
-      const oduText = fs.readFileSync(st.file, 'utf8');
+      const oduText = readFileNow(st.file, 'utf8');
       const { testDiffs, oduRecords } = require('../ledger/beside');
       const diffs = testDiffs({ odus: oduRecords(oduText), refOf: (s) => st.refs.get(s) || null, dir: path.dirname(st.file) }); // MR2: R27
       const r = chosen.judge({ header: st.header, oduText, prior, diffs });
@@ -305,7 +306,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       if (r.added.length) {
         const existed = fs.existsSync(file);
         const text = r.added.map((x) => canonicalize(x) + '\n').join('');
-        fs.appendFileSync(file, text, { mode: 0o600 });
+        appendFileNow(file, text, { mode: 0o600 });
         if (existed) st.sink.wrote('verdict', text); // TE1's rest (LD285): the guard follows Orunmila's own append
         else st.sink.watch('verdict', file);
       }
@@ -332,7 +333,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
     const id = st.header.session_id;
     let prior;
     try {
-      prior = JSON.parse(fs.readFileSync(path.join(path.dirname(st.file), 'footer.json'), 'utf8'));
+      prior = JSON.parse(readFileNow(path.join(path.dirname(st.file), 'footer.json'), 'utf8'));
     } catch (e) {
       error(`the session footer of ${id} could not be written again at the intake's closing note: the footer on disk could not be read (${e.code || e.message})`, { session_id: id });
       return;
@@ -378,7 +379,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       try {
         for (const r of step(st, rec)) {
           const text = canonicalize(r) + '\n';
-          fs.appendFileSync(st.file, text);
+          appendFileNow(st.file, text);
           st.sink.wrote('odu', text); // TE1's rest (LD285)
         }
         st.due.push(...st.opon.fingerprintsDue());

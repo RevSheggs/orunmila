@@ -8,6 +8,7 @@ const { readTurn, readBetween, readSession, dataDir, TYPES } = require('../store
 const { reconcileTurn, hasCaptureEvidence, claimsNotRead, underTmp } = require('./matcher');
 const { extractSubtasks } = require('./task-extractor');
 const { sessionFolderName } = require('../opon/intake/paths');
+const { readFileNow, writeFileNow } = require('../store/no-wait');
 
 /**
  * Step 2.2 (OWE1; D-2.2d; PLAN.md 407: "the rule that files under /tmp are not graded must change for followed
@@ -32,7 +33,7 @@ function gradedRootsFor(sessionId, events) {
   for (let part = 1; ; part++) {
     let text;
     try {
-      text = fs.readFileSync(path.join(dir, part === 1 ? 'raw.jsonl' : `raw.${part}.jsonl`), 'utf8');
+      text = readFileNow(path.join(dir, part === 1 ? 'raw.jsonl' : `raw.${part}.jsonl`), 'utf8');
     } catch {
       break; // no intake record, or no further part
     }
@@ -140,14 +141,14 @@ function reconcileAndPersist(sessionId, turnId) {
     ...(notRead ? { claims_not_read: notRead } : {}),
   };
 
-  fs.writeFileSync(reportPath(sessionId, turnId), JSON.stringify(full, null, 2));
+  writeFileNow(reportPath(sessionId, turnId), JSON.stringify(full, null, 2));
   return full;
 }
 
 function loadReport(sessionId, turnId) {
   const p = reportPath(sessionId, turnId);
   if (!fs.existsSync(p)) return null;
-  return JSON.parse(fs.readFileSync(p, 'utf8'));
+  return JSON.parse(readFileNow(p, 'utf8'));
 }
 
 /**
@@ -161,7 +162,7 @@ const byTurnNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 function listSessionReports(sessionId, { onUnreadable } = {}) {
   const dir = path.join(dataDir(), 'reports', sessionId);
   if (!fs.existsSync(dir)) return [];
-  const read = (f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+  const read = (f) => JSON.parse(readFileNow(path.join(dir, f), 'utf8'));
   const files = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.json'))

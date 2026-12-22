@@ -98,24 +98,25 @@ it("B1f on Windows: a lock, or a takeover lock, whose name lingers after its rem
   const shown = (k) => JSON.stringify(k.out.slice(0, 600));
   try {
     fs.mkdirSync(p.dir, { recursive: true, mode: 0o700 });
-    // 1. A loser: the lock names a live pid (this process); its first two reads of the lock fail as on Windows.
+    // 1. A loser: the lock names a live pid (this process); its first two opens of the lock to read it fail as on Windows
+    //    (openSync since NP, 1.3.0: src/store/no-wait.js opens a file and reads what it opened).
     fs.writeFileSync(p.lock, `${process.pid}\n`);
-    const lost = start([{ fn: 'readFileSync', path: p.lock, times: 2 }]);
+    const lost = start([{ fn: 'openSync', path: p.lock, times: 2 }]);
     assert.strictEqual(await exited(lost), 3, `the loser's exit: ${shown(lost)}`);
     assert.ok(lost.out.includes(`orunmila intake: another intake holds ${p.lock} (pid ${process.pid})`), `the normal words: ${shown(lost)}`);
     assert.ok(!lost.out.includes('EPERM'), `the moment is not in the refusal: ${shown(lost)}`);
     assert.strictEqual(fs.readFileSync(p.lock, 'utf8'), `${process.pid}\n`, 'the live lock is untouched');
-    // 2. The takeover lock: a dead pid's lock, another starter (this process) mid-takeover; the takeover lock's first two reads fail.
+    // 2. The takeover lock: a dead pid's lock, another starter (this process) mid-takeover; the takeover lock's first two opens fail.
     fs.writeFileSync(p.lock, '999999999\n');
     fs.writeFileSync(p.takeover, `${process.pid}\n`);
-    const waiting = start([{ fn: 'readFileSync', path: p.takeover, times: 2 }]);
+    const waiting = start([{ fn: 'openSync', path: p.takeover, times: 2 }]);
     assert.strictEqual(await exited(waiting), 3, `the exit under another's takeover: ${shown(waiting)}`);
     assert.ok(waiting.out.includes(`another starter (pid ${process.pid}) is taking over a dead intake's lock (${p.takeover})`), `the normal words: ${shown(waiting)}`);
     assert.deepStrictEqual([fs.readFileSync(p.lock, 'utf8'), fs.readFileSync(p.takeover, 'utf8')], ['999999999\n', `${process.pid}\n`], 'both locks are left for the takeover holder');
     fs.rmSync(p.takeover);
-    // 3. The winner: a dead pid's lock; the link onto it fails once, its first two reads fail, and the takeover lock's
+    // 3. The winner: a dead pid's lock; the link onto it fails once, its first two opens fail, and the takeover lock's
     //    removal fails once; it takes the lock over, releases the takeover lock and runs.
-    const won = start([{ fn: 'linkSync', arg: 1, path: p.lock, times: 1 }, { fn: 'readFileSync', path: p.lock, times: 2 }, { fn: 'rmSync', path: p.takeover, times: 1 }]);
+    const won = start([{ fn: 'linkSync', arg: 1, path: p.lock, times: 1 }, { fn: 'openSync', path: p.lock, times: 2 }, { fn: 'rmSync', path: p.takeover, times: 1 }]);
     assert.ok(await intakeAnswers(home, 10000), `the winner never answered: exit ${won.code}, ${shown(won)}`);
     assert.strictEqual(won.code, undefined, `the winner exited: ${shown(won)}`);
     assert.strictEqual((await statusOf(p.sock)).pid, won.c.pid, 'the one answering is the winner');

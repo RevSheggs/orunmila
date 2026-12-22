@@ -27,6 +27,7 @@ const fs = require('fs');
 const path = require('path');
 const { watchProof } = require('./proof');
 const { isCaseInsensitive } = require('../intake/paths');
+const { readFileNow } = require('../../store/no-wait');
 
 const NS_PER_MS = 1000000n;
 const monoOf = (ts) => {
@@ -45,7 +46,7 @@ function readEvents(home) {
   const key = `${file}\0${st.size}\0${st.mtimeMs}`;
   if (readEvents.cache && readEvents.cache.key === key) return readEvents.cache.events;
   const events = [];
-  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+  for (const line of readFileNow(file, 'utf8').split('\n')) {
     if (!line) continue;
     try {
       events.push(JSON.parse(line));

@@ -223,6 +223,12 @@ value's length, never the value. Exit 1 means at least one value was found:
 rotate that secret. Exit 2 means nothing was checked, a path could not be read,
 or the command failed. Exit 0 means every file was read and no value was found.
 
+A `.env` file that cannot be read is listed as NOT READ, and the check exits 2.
+That includes one that is a named pipe, as 1Password mounts a project's `.env`
+on macOS and Linux: Orunmila never opens a pipe, so it knows none of its values,
+the intake hides only those that look like a known secret format, and
+`orunmila status` names the file.
+
 What it does not cover:
 
 - It finds only the values it was given. A secret that is not in a top-level

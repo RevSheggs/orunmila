@@ -13,7 +13,9 @@
  *                                exactly the values the intake redacts
  *   readEnvEntries(root)         { entries: [{ names, value }], files, unreadable }:
  *                                root's own `.env` and `.env.*` files (top level;
- *                                a symbolic link to a file is followed), merged by value
+ *                                a symbolic link to a file is followed), merged by value;
+ *                                one that cannot be read, or is a pipe, is in `unreadable`
+ *   unreadEnv(root)              the paths of root's own `.env` files that cannot be read, none of them read
  *   spellings(value)             the value as written, JSON-escaped once and
  *                                twice, as a script-safe JSON string (`<` `>` `&`
  *                                as < > &, alone or together), and
@@ -36,6 +38,7 @@
 const fs = require('fs');
 const path = require('path');
 const { envEntriesFrom, onRedactionList } = require('./redact');
+const { readFileNow, openNow } = require('../../store/no-wait');
 
 const CHUNK = 16 * 1024 * 1024;
 const HTML = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -44,24 +47,37 @@ const json = (s) => JSON.stringify(s).slice(1, -1);
 const U = { '<': '\\u003c', '>': '\\u003e', '&': '\\u0026' };
 const scriptSafe = (s, chars) => s.replace(chars, (c) => U[c]);
 
+/** root's own `.env` and `.env.*` names; none for a folder that is not there. */
+function envNames(root) {
+  try {
+    return fs.readdirSync(root).sort().filter(onRedactionList);
+  } catch {
+    return [];
+  }
+}
+
+function unreadEnv(root) {
+  return envNames(root).map((n) => path.join(root, n)).filter((p) => {
+    try {
+      if (!fs.statSync(p).isDirectory()) fs.closeSync(openNow(p).fd);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+}
+
 function readEnvEntries(root) {
   const byValue = new Map();
   const files = [];
   const unreadable = [];
   const sources = [];
-  let names = [];
-  try {
-    names = fs.readdirSync(root).sort();
-  } catch {
-    /* no such folder: no entries */
-  }
-  for (const n of names) {
-    if (!onRedactionList(n)) continue;
+  for (const n of envNames(root)) {
     const p = path.join(root, n);
     let text;
     try {
-      if (!fs.statSync(p).isFile()) continue;
-      text = fs.readFileSync(p, 'utf8');
+      if (fs.statSync(p).isDirectory()) continue;
+      text = readFileNow(p, 'utf8'); // NP: a pipe or a device is never waited for: named as not read
     } catch {
       unreadable.push(p);
       continue;
@@ -98,7 +114,7 @@ function scanFile(file, entries, { chunk = CHUNK } = {}) {
   const overlap = Math.max(1, ...needles.map((n) => n.buf.length)) - 1;
   const found = new Map();
   const lastEnd = new Map(); // per value: where its last counted occurrence ends
-  const fd = fs.openSync(file, 'r');
+  const { fd } = openNow(file);
   try {
     const size = fs.fstatSync(fd).size;
     let line = 1;
@@ -235,4 +251,4 @@ function scan(targets, entries, opts = {}) {
   return { hits, files, unreadable };
 }
 
-module.exports = { envEntriesFrom, readEnvEntries, spellings, scanFile, scanBuffer, defaultTargets, scan, CHUNK };
+module.exports = { envEntriesFrom, readEnvEntries, unreadEnv, spellings, scanFile, scanBuffer, defaultTargets, scan, CHUNK };

@@ -24,6 +24,7 @@ const path = require('path');
 const { dataDir, readTurn, readBetween, readSession, TYPES } = require('../store/eventlog');
 const { reconcileTurn, hasCaptureEvidence, claimsNotRead } = require('./matcher');
 const { extractSubtasks } = require('./task-extractor');
+const { readFileNow, writeFileNow } = require('../store/no-wait');
 
 const KEYS = [
   'verified',
@@ -66,7 +67,7 @@ function listArchives(home) {
       const manifestPath = path.join(root, name, 'manifest.json');
       let manifest = null;
       try {
-        manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        manifest = JSON.parse(readFileNow(manifestPath, 'utf8'));
       } catch {
         // archive without a manifest still listable; just no metadata
       }
@@ -77,7 +78,7 @@ function listArchives(home) {
 function loadArchivedReport(stamp, sessionId, turnId, home) {
   const p = path.join(archiveRoot(home), stamp, sessionId, `${turnId}.json`);
   if (!fs.existsSync(p)) return null;
-  return JSON.parse(fs.readFileSync(p, 'utf8'));
+  return JSON.parse(readFileNow(p, 'utf8'));
 }
 
 function listArchivedSessionReports(stamp, sessionId, home) {
@@ -87,7 +88,7 @@ function listArchivedSessionReports(stamp, sessionId, home) {
     .readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true })) // GS (1.2.0): t2 before t10, as listSessionReports
-    .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
+    .map((f) => JSON.parse(readFileNow(path.join(dir, f), 'utf8')));
 }
 
 function sentinelWritesForTurn(hookEvents) {
@@ -167,7 +168,7 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
     for (const file of files) {
       const turnId = file.replace(/\.json$/, '');
       const livePath = path.join(sessionDir, file);
-      const original = JSON.parse(fs.readFileSync(livePath, 'utf8'));
+      const original = JSON.parse(readFileNow(livePath, 'utf8'));
 
       const events = readTurn(sessionId, turnId);
       if (!events.length) {
@@ -209,9 +210,9 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
         // archive original
         const archDir = path.join(archive.dir, sessionId);
         fs.mkdirSync(archDir, { recursive: true, mode: 0o700 });
-        fs.writeFileSync(path.join(archDir, file), JSON.stringify(original, null, 2));
+        writeFileNow(path.join(archDir, file), JSON.stringify(original, null, 2));
         // overwrite live
-        fs.writeFileSync(livePath, JSON.stringify(merged, null, 2));
+        writeFileNow(livePath, JSON.stringify(merged, null, 2));
       }
     }
 
@@ -236,7 +237,7 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
       totals: { before, after },
       note: 'Originals of every report rewritten by this rescore run. Inspect with `orunmila report|html|trail --archive ' + archive.stamp + '`.',
     };
-    fs.writeFileSync(path.join(archive.dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    writeFileNow(path.join(archive.dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   }
 
   return result;

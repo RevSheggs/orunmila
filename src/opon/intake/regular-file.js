@@ -16,24 +16,21 @@
  *                     (WB4: a file over the diff limit is never held whole), or
  *                     null as readRegular; a chunk is only valid during its call
  *
- * The file is opened first and judged by fstat on that same descriptor, so a
+ * The open file is judged by fstat on that same descriptor, so a
  * file swapped in after the check is never the one read (NF84). Its length is
- * checked again after the read, for a file that grew after the fstat. O_NONBLOCK lets the
- * open of a FIFO return at once; a regular file ignores it. Windows has no
- * O_NONBLOCK and no FIFO a project folder can hold, so the flag is left out
- * there.
+ * checked again after the read, for a file that grew after the fstat. The open is
+ * src/store/no-wait.js openNow's (1.3.0): a FIFO is never waited for, nor opened.
  */
 
 const fs = require('fs');
-
-const FLAGS = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0);
+const { openNow } = require('../../store/no-wait');
 
 function readRegular(p, maxBytes = Infinity) {
   let fd;
   try {
-    fd = fs.openSync(p, FLAGS);
-    const st = fs.fstatSync(fd);
-    if (!st.isFile() || st.size > maxBytes) return null;
+    const now = openNow(p);
+    fd = now.fd;
+    if (now.st.size > maxBytes) return null;
     const buf = fs.readFileSync(fd);
     return buf.length > maxBytes ? null : buf;
   } catch {
@@ -51,9 +48,9 @@ function readRegular(p, maxBytes = Infinity) {
 function readRange(p, from, maxBytes) {
   let fd;
   try {
-    fd = fs.openSync(p, FLAGS);
-    const st = fs.fstatSync(fd);
-    if (!st.isFile()) return null;
+    const now = openNow(p);
+    fd = now.fd;
+    const st = now.st;
     const n = Math.max(0, Math.min(st.size - from, maxBytes));
     const buf = Buffer.alloc(n);
     const got = n > 0 ? fs.readSync(fd, buf, 0, n, from) : 0;
@@ -68,8 +65,7 @@ function readRange(p, from, maxBytes) {
 function streamRegular(p, onChunk, chunkBytes = 1024 * 1024) {
   let fd;
   try {
-    fd = fs.openSync(p, FLAGS);
-    if (!fs.fstatSync(fd).isFile()) return null;
+    fd = openNow(p).fd;
     const buf = Buffer.allocUnsafe(chunkBytes);
     let size = 0;
     for (;;) {

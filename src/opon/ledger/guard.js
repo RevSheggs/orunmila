@@ -25,6 +25,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { appendFileNow, readFileNow, writeFileNow } = require('../../store/no-wait');
 
 const EXCERPT = 2000;
 const sha = (buf) => 'sha256:' + crypto.createHash('sha256').update(buf).digest('hex');
@@ -41,7 +42,7 @@ function stamp(file) {
 
 function read(file) {
   try {
-    return fs.readFileSync(file);
+    return readFileNow(file);
   } catch {
     return null;
   }
@@ -49,13 +50,13 @@ function read(file) {
 
 function createGuard(file, copy) {
   fs.mkdirSync(path.dirname(copy), { recursive: true, mode: 0o700 });
-  const start = fs.readFileSync(file);
-  fs.writeFileSync(copy, start, { mode: 0o600 });
+  const start = readFileNow(file);
+  writeFileNow(copy, start, { mode: 0o600 });
   const running = crypto.createHash('sha256').update(start);
   let seen = stamp(file);
 
   function wrote(text) {
-    fs.appendFileSync(copy, text);
+    appendFileNow(copy, text);
     running.update(text);
     seen = stamp(file);
   }

@@ -11,6 +11,8 @@
  *   readRegular(p, maxBytes?) -> the file's bytes (a Buffer), or null when p
  *                     is absent, unreadable, not a regular file, or longer
  *                     than maxBytes (no limit when it is not given)
+ *   regularBytes(p, maxBytes?) -> as readRegular, but a failure is thrown (UR, 1.3.0), so a caller can tell a file that
+ *                     is not there from one that is and cannot be read; null only when it is longer than maxBytes
  *   streamRegular(p, onChunk, chunkBytes?) -> the file's size, its bytes handed
  *                     to onChunk(chunk, offset) in order, one chunk at a time
  *                     (WB4: a file over the diff limit is never held whole), or
@@ -23,20 +25,24 @@
  */
 
 const fs = require('fs');
-const { openNow } = require('../../store/no-wait');
+const { openNow, chunksNow } = require('../../store/no-wait');
 
-function readRegular(p, maxBytes = Infinity) {
-  let fd;
+function regularBytes(p, maxBytes = Infinity) {
+  const { fd, st } = openNow(p);
   try {
-    const now = openNow(p);
-    fd = now.fd;
-    if (now.st.size > maxBytes) return null;
+    if (st.size > maxBytes) return null;
     const buf = fs.readFileSync(fd);
     return buf.length > maxBytes ? null : buf;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function readRegular(p, maxBytes = Infinity) {
+  try {
+    return regularBytes(p, maxBytes);
   } catch {
     return null;
-  } finally {
-    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 
@@ -62,23 +68,12 @@ function readRange(p, from, maxBytes) {
   }
 }
 
-function streamRegular(p, onChunk, chunkBytes = 1024 * 1024) {
-  let fd;
+function streamRegular(p, onChunk, chunkBytes) {
   try {
-    fd = openNow(p).fd;
-    const buf = Buffer.allocUnsafe(chunkBytes);
-    let size = 0;
-    for (;;) {
-      const n = fs.readSync(fd, buf, 0, chunkBytes, null);
-      if (n === 0) return size;
-      onChunk(buf.subarray(0, n), size);
-      size += n;
-    }
+    return chunksNow(p, onChunk, chunkBytes).size;
   } catch {
     return null;
-  } finally {
-    if (typeof fd === 'number') fs.closeSync(fd); // NF83: closed whatever happened
   }
 }
 
-module.exports = { readRegular, readRange, streamRegular };
+module.exports = { readRegular, regularBytes, readRange, streamRegular };

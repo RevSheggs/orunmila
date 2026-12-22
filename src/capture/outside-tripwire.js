@@ -33,7 +33,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { readFileNow } = require('../store/no-wait');
+const { readFileNow, saysGone } = require('../store/no-wait');
 
 const MAX_FILE = 16 * 1024 * 1024;
 const MAX_DEPTH = 4;
@@ -99,8 +99,8 @@ function contentOf(p) {
   let st;
   try {
     st = fs.statSync(p);
-  } catch {
-    return null;
+  } catch (e) {
+    return saysGone(e) ? null : [`unreadable ${e.code || ''}`]; // UR: there, or not to be told: never "nothing there"
   }
   if (st.isFile()) {
     if (st.size > MAX_FILE) return [`too large ${st.size}`];

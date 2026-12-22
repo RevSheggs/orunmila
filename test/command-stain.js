@@ -93,6 +93,24 @@ it('CS1 (the stain): a command run in a folder no watch covers has each file it 
   }
 });
 
+it('CS1b (UR, 1.3.0): a file the command made that cannot be read is recorded as there, and why its fingerprint is not known', () => {
+  const t = setup();
+  const openSync = fs.openSync;
+  try {
+    prompt(t, 'ses_cs1b');
+    const shut = path.join(t.scratch, 'lib', 'shut.js');
+    fs.openSync = function (p, flags, ...rest) {
+      if (String(p) === shut && typeof flags === 'number') throw Object.assign(new Error('EACCES: refused by this test'), { code: 'EACCES' });
+      return openSync.call(fs, p, flags, ...rest);
+    };
+    command(t, 'ses_cs1b', 'node build.js', () => fs.writeFileSync(shut, 'x\n'), t.scratch);
+    same(t.stained('ses_cs1b').map((m) => m.detail), [{ exists: true, size: null, fingerprint: null, entry: 'unreadable' }]);
+  } finally {
+    fs.openSync = openSync;
+    t.done();
+  }
+});
+
 it('CS2 (a leading cd): a command that changes into an unwatched folder first is fingerprinted there', () => {
   const t = setup();
   try {

@@ -74,6 +74,7 @@
 const fs = require('fs');
 const path = require('path');
 const { setImmediate } = require('timers'); // BW1c: the sliced sweep
+const { goneNow, saysGone } = require('../../store/no-wait');
 
 const SETTLE_MS = 1000; // BW1
 const SETTLE_ROUNDS = 5;
@@ -200,7 +201,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     for (const d of settles.keys()) if (absDir === d || absDir.startsWith(d + path.sep)) return;
     const timer = setTimeout(() => {
       settles.delete(absDir);
-      if (closed || exceeded || !fs.existsSync(absDir)) return;
+      if (closed || exceeded || goneNow(absDir)) return; // one it may not look at is still there: its walk names it (UR)
       const was = attached;
       for (const f of walk(absDir)) onPath(f);
       if (attached > was && round < SETTLE_ROUNDS) settleLater(absDir, round + 1);
@@ -346,7 +347,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     try {
       return fs.statSync(dir).isDirectory();
     } catch (err) {
-      return !(err && (err.code === 'ENOENT' || err.code === 'ENOTDIR'));
+      return !saysGone(err);
     }
   }
 

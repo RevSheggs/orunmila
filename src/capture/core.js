@@ -30,7 +30,7 @@ const { deriveVcsEvents } = require('./vcs-evidence');
 const defaultTranscript = require('./transcript');
 const { LISTING_TOOLS, readRange } = require('./agents'); // readRange: LD94, shared with the mark adapters (LD121)
 const os = require('os');
-const { readFileNow, writeFileNow } = require('../store/no-wait');
+const { readFileNow, writeFileNow, saysGone, goneNow } = require('../store/no-wait');
 
 // OFF BY DEFAULT: ORUNMILA_EXACT_CAPTURE=1 records a failed command's real exit
 // code and output (NF22) and how much of a file a read returned (LD94). Off,
@@ -50,6 +50,12 @@ function ensureCacheSlot(sessionId, filePath) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return path.join(dir, encodeURIComponent(filePath) + '.before');
 }
+
+/**
+ * UR (1.3.0): beside the snapshot's place, the note that the file was there before the edit and could not be read (no
+ * permission, another program's lock): it is no empty file and no new one, so the event says its text before is unknown.
+ */
+const unreadNote = (slot) => slot.replace(/\.before$/, '.unread');
 
 // Real file reads become provenance SOURCES: hash + size so lineage can say "B
 // was written in a turn that read A (sha …)". Pattern reads carry no single hash.
@@ -183,10 +189,16 @@ function handlePreTool(payload, adapter) {
     let before;
     try {
       before = readFileNow(filePath, 'utf8');
-    } catch {
-      before = ''; // file doesn't exist yet — a legit "before" state too
+    } catch (e) {
+      before = saysGone(e) ? '' : null; // file doesn't exist yet — a legit "before" state too; UR: refused is not
     }
     try {
+      if (before === null) {
+        const slot = ensureCacheSlot(sessionId, filePath);
+        fs.rmSync(slot, { force: true }); // an older edit's, if its end never came
+        writeFileNow(unreadNote(slot), '', { mode: 0o600 });
+        continue;
+      }
       // Redacted before it touches disk: the snapshot is a copy of the file, so
       // it would otherwise keep every secret the file holds until postTool runs.
       writeFileNow(ensureCacheSlot(sessionId, filePath), redactString(before).text, { mode: 0o600 });
@@ -230,10 +242,12 @@ function handlePostTool(payload, adapter) {
       before = null;
     }
     let after;
+    let refused = null; // UR: why its text after could not be read, when it is there
     try {
       after = readFileNow(filePath, 'utf8');
-    } catch {
+    } catch (e) {
       after = ''; // file was deleted as part of this action
+      if (!saysGone(e)) refused = e.code || 'an error';
     }
     // AS3: no snapshot, and an adapter that can tell the before-state from the edit itself (Antigravity, which has no
     // pre-tool hook Orunmila may take): that; otherwise '', as before. AS3b (Fable's check): never for a failed call,
@@ -248,7 +262,8 @@ function handlePostTool(payload, adapter) {
     // AS3b: an agent with no pre-tool snapshot whose before-state cannot be told (a write_file, a deletion, a Replacement
     // found more than once, a failed call) has the event say so; its diff is against '' and shows the whole file, except
     // a failed call's, which shows no change (AS4b, below).
-    const beforeUnknown = typeof before !== 'string' && Boolean(adapter.noPreTool);
+    // UR: so has one whose file the snapshot was refused.
+    const beforeUnknown = typeof before !== 'string' && (Boolean(adapter.noPreTool) || !goneNow(unreadNote(cacheSlot(sessionId, filePath))));
     // AS4b (Fable's check): a failed call whose before-state is unknown shows no change at all, not the whole file as
     // added: nothing says it changed anything.
     if (beforeUnknown && failed) before = after;
@@ -262,8 +277,9 @@ function handlePostTool(payload, adapter) {
     const event = Object.assign({}, base, {
       type: TYPES.FILE_WRITE,
       path: filePath,
-      diff: unifiedDiff(b.text, a.text, filePath),
+      diff: refused === null ? unifiedDiff(b.text, a.text, filePath) : `${filePath}: it is there and could not be read (${refused}) after this edit, so what changed in it is not known.`,
     });
+    if (refused !== null) event.text_unread = true; // UR: its diff is these words, never the file shown as emptied
     const kinds = [...new Set(b.kinds.concat(a.kinds))];
     if (kinds.length) event.redactions = kinds;
     if (beforeUnknown) event.before_unknown = true;
@@ -272,6 +288,7 @@ function handlePostTool(payload, adapter) {
     append(event);
     try {
       fs.rmSync(cacheSlot(sessionId, filePath), { force: true });
+      fs.rmSync(unreadNote(cacheSlot(sessionId, filePath)), { force: true });
     } catch {
       /* best effort */
     }

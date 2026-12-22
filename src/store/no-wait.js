@@ -16,6 +16,12 @@
  *                                  { fd, st }: the regular file at p, made if there is none, open to append to (or emptied)
  *   appendFileNow(p, data, options?), writeFileNow(p, data, options?)
  *                                  as fs.appendFileSync and fs.writeFileSync ({ mode })
+ *   chunksNow(p, onChunk, chunkBytes?)
+ *                                  { size, st }: the regular file at p, its bytes given to onChunk(chunk, offset) in order,
+ *                                  never held whole; a chunk is only valid during its call
+ *   saysGone(err)                  true when a failed call says nothing is there (ENOENT, or a file where a folder was)
+ *   goneNow(p)                     nothing is at p now; false when the system will not say (no permission, a lock), where
+ *                                  fs.existsSync answers as if it were gone (UR, 1.3.0)
  *   standIn({ read, write })       a dry run in the disk's place (src/runtime/dry-run.js): read(p) gives the bytes, throws, or
  *                                  gives undefined for what is on disk; write(p, data, { append, mode }) takes each write.
  *                                  null takes it away. Gives the one before
@@ -64,6 +70,33 @@ function openNow(p) {
   }
   if (st) plain(p, st);
   return regular(p, fs.openSync(p, C.O_RDONLY | NOW));
+}
+
+function chunksNow(p, onChunk, chunkBytes = 1024 * 1024) {
+  const { fd, st } = openNow(p);
+  try {
+    // A small file gets a small buffer; one that grows as it is read is still read in useful pieces.
+    const buf = Buffer.allocUnsafe(Math.min(chunkBytes, Math.max(st.size + 1, 65536)));
+    let size = 0;
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, null);
+      if (n === 0) return { size, st };
+      onChunk(buf.subarray(0, n), size);
+      size += n;
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+const saysGone = (err) => Boolean(err) && (err.code === 'ENOENT' || err.code === 'ENOTDIR');
+function goneNow(p) {
+  try {
+    fs.statSync(p);
+    return false;
+  } catch (e) {
+    return saysGone(e);
+  }
 }
 
 let stand = null;
@@ -116,4 +149,4 @@ function put(p, data, options) {
 const appendFileNow = (p, data, { mode } = {}) => put(p, data, { append: true, mode });
 const writeFileNow = (p, data, { mode } = {}) => put(p, data, { mode });
 
-module.exports = { readFileNow, openNow, openForWriteNow, appendFileNow, writeFileNow, standIn };
+module.exports = { readFileNow, openNow, chunksNow, openForWriteNow, appendFileNow, writeFileNow, saysGone, goneNow, standIn };

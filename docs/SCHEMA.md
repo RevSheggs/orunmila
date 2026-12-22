@@ -420,7 +420,16 @@ The event log has no `schema_version` and is not yet fully specified here.
   "blocked by the sandbox: no pass" there. The intake records the same run as
   `exit_status: "blocked"` (`spec/mark.schema.json`). Absent on every other
   event.
-- **`before_unknown`** (optional, on an Antigravity `file_write`): `true` when
+- **`text_unread`** (optional, on a `file_write`, from 1.3.0): `true` when the
+  file was there and the system would not let Orunmila read its text (no
+  permission, or another program's lock on Windows): after the change, or, on a
+  row of the standalone Sentinel's, before it. `diff` is then a sentence that says
+  so, never a diff, and on the Sentinel's row the `hash_after` or `hash_before`
+  not read is null. Such a file was recorded as deleted, or its edit as the file
+  emptied, before 1.3.0. The trail page says the text could not be read. Absent on
+  every other event.
+- **`before_unknown`** (optional, on an Antigravity `file_write`; from 1.3.0, on any
+  agent's whose file was there before the tool ran and could not be read): `true` when
   capture could not tell the file's state before the tool ran. Antigravity has
   no pre-tool hook Orunmila may take (its PreToolUse requires a decision), so the
   before-state is rebuilt from an `edit_file`'s Target and Replacement; it cannot

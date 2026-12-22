@@ -4038,10 +4038,10 @@ Both lenses
                                                   records nothing: a hook script that is not there, hooks that record to
                                                   another Orunmila home, a setting that switches hooks off, a sandbox or an
                                                   allowedHttpHookUrls list that drops the intake's HTTP hooks, or Claude
-                                                  Code sessions here that stopped reaching Orunmila; a hook on an event
-                                                  this Claude Code version does not have, or the recorder on events it
-                                                  cannot record; and when a held session's log was removed while the
-                                                  intake held it
+                                                  Code sessions here that stopped reaching Orunmila; a settings file here
+                                                  that it cannot read; a hook on an event this Claude Code version does
+                                                  not have, or the recorder on events it cannot record; and when a held
+                                                  session's log was removed while the intake held it
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
   orunmila dashboard                              a page of the sessions in the event log whose turn reports hold a
                                                   claim, or a turn whose claims were not read, each opening its

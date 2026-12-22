@@ -119,6 +119,8 @@ function toEvent(m, dir, spelled = new Map()) {
   if (m.source === 'sentinel' && DISK.has(m.says) && t.kind === 'file') {
     const ev = { ts: m.observed_at, session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: 'file_write', path: t.path, rel_path: t.path, change_kind: CHANGE_KIND[m.says], hash_before: hex(d.fingerprint_before), hash_after: hex(d.fingerprint), binary: d.no_diff === 'binary', failed: false, outside: t.outside === true };
     keptText(dir, d.diff_ref, ev);
+    // UR (1.3.0): there, and its text before or after could not be read, as the standalone Sentinel's own row says it.
+    if (d.entry === 'unreadable' || (m.says === 'modified' && d.fingerprint_before === null)) ev.text_unread = true;
     return ev;
   }
   if (m.source === 'agent_claim' && m.says === 'claimed') return { ...e, type: 'turn_claim', text: d.text || '' };

@@ -82,7 +82,8 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   `--without-ref-stain` (each `--with-` form turns it on again), or `ORUNMILA_FOLLOW_WORKTREES=0`,
   `ORUNMILA_COMMAND_STAIN=0` or `ORUNMILA_REF_STAIN=0` where the intake starts; the variable wins where it is set, and
   the launch agent copies each. Each takes effect at the intake's next start, whose printout names each one's state.
-- A script that reads session records meets the watch rows' `watched_as` values `worktree` and `command`; Orunmila's own
+- A script that reads session records meets `detail.entry` `unreadable` on a change whose text could not be read (its
+  `fingerprint` is null); the watch rows' `watched_as` values `worktree` and `command`; Orunmila's own
   `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
   made and `link` for a link; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
   spec/FIELDS.md gives each.
@@ -127,9 +128,9 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
 - **`orunmila install` wrote over a Claude Code settings file it could not read.** With a `//` comment or a trailing
   comma in `.claude/settings.json`, or no permission to read it, install took it for an empty file and wrote a new one
   holding only Orunmila's hooks: permissions, other hooks and every other setting gone, with exit 0. Cursor's gate
-  (`--agent cursor --gate-only`) did the same to `.cursor/hooks.json`. Every release up to 1.2.0 does it. Install now
-  looks at the file before it writes anything, leaves one it cannot read byte for byte as it was, says which and why,
-  and exits 1. An empty file is installed into as before, and one that opens with a byte order mark (as PowerShell
+  (`--agent cursor --gate-only`) did the same to `.cursor/hooks.json`. Each tagged release from 0.2.2 to 1.2.0, run on
+  such a Claude Code file, wrote over it. Install now looks at the file before it writes anything, leaves one it cannot
+  read byte for byte as it was, says which and why, and exits 1. An empty file is installed into as before, and one that opens with a byte order mark (as PowerShell
   writes it) is read, by install, `status` and `uninstall` alike.
 - **A named pipe where Orunmila expects a file no longer stops it** (macOS and Linux; Windows has no pipe a folder can
   hold). Reading a named pipe, as `mkfifo` makes one, waits until a program writes to it. One made in a watched folder
@@ -141,6 +142,25 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   device at once: it is never opened, so a program waiting on its own pipe goes on waiting, and no approval is asked
   for. A write the agent makes to such a path is still recorded. A file you name yourself on the command line
   (`orunmila replay <folder> --expect <(…)`, `orunmila judge --rules`) is read as you gave it, a pipe included.
+- **A file that is there and cannot be read is no longer recorded as deleted.** Where the system refused a read (no
+  permission, another program's lock on Windows, no file handle left), both Sentinels took the file for gone: a change
+  to it, or to its permissions alone, was recorded as a deletion, and the next time it could be read, as a new file. Such
+  a file is now looked at again after 0.3, 0.9 and 2.1 seconds, as a virus scanner or an editor soon lets go; read then,
+  its change is recorded whole, stamped when it happened. One still refused is judged by its size and times: a change is
+  recorded with its text not known (no fingerprint, and the added `entry: "unreadable"`), and one gap names the file, so
+  with the judge on the session reads Incomplete, never Clean. It is looked at again each minute and as the session
+  closes. A folder that cannot be looked into is not taken for a folder removed either. The hooks do the same for an
+  edit: a file they could not read before or after it says so (`before_unknown`, and the added `text_unread`), where
+  the edit was shown as the whole file added, or emptied. The trail page says the text could not be read, never "0
+  lines".
+- **A settings file, a law file or a file of Orunmila's own code locked for a moment is not tampering.** The intake
+  fingerprints each at every hook. One the system refused to read was taken for removed: a `tampered` mark, which with
+  the judge on is a Violation; and where it was one of Orunmila's own files, that hook's record was lost. A moment's lock
+  now adds nothing. One refused for 2.1 seconds, or still refused as the session ends, is one `tampered` mark whose
+  reason says the file is there and could not be read. One refused as the session starts is named in a gap, and its
+  first reading later is no change.
+- **`orunmila watch` and `orunmila watch-fs` record a change to a file over 2 GiB.** Node does not read a file of
+  that size whole, and the change was passed over without a word. The file is read in pieces now.
 - **A `.env` Orunmila cannot read is named.** One that is a named pipe was passed over without a word, so
   `orunmila leak-check`, with another `.env` file beside it, could say no value was found without having looked for
   that one's. The check now lists it as not read and exits 2, and `orunmila status` names it: the intake does not know

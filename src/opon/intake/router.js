@@ -163,7 +163,7 @@ const { translateCheck } = require('./adapters/law-gate');
 const { normalisePath, isCaseInsensitive, sessionFolderName } = require('./paths');
 const { readEnvEntries } = require('./leak-check');
 const { fingerprint, fingerprintHash, onRedactionList, redactText } = require('./redact');
-const { readRegular, readRange, streamRegular } = require('./regular-file');
+const { readRegular, regularBytes, readRange } = require('./regular-file');
 const { unifiedDiff } = require('../../reconcile/difftool');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { getAdapter } = require('../../capture/agents');
@@ -181,7 +181,8 @@ const { turnAssistantTextOf } = require('../../capture/transcript');
 const { isIgnored, effectiveIgnore } = require('../../capture/fs-sentinel/ignore');
 const { commonDirOf, listWorktrees, followVerdict } = require('./worktrees');
 const { leadingTarget, resolveFolder } = require('../watch/worked-in');
-const { appendFileNow, readFileNow } = require('../../store/no-wait');
+const { appendFileNow, readFileNow, chunksNow, saysGone } = require('../../store/no-wait');
+const { refusedBy } = require('../../capture/fs-sentinel/unread');
 
 /**
  * W2 (fix round 3): a folder too broad for the Sentinel to follow: the file system's root (a drive's on Windows), the
@@ -256,7 +257,8 @@ function turnsFrom(dir) {
   }
   const id = `t${n}`;
   const open = n > 0 && !recs.some((r) => r.says === 'ended' && isObject(r.target) && r.target.kind === 'turn' && r.target.id === id);
-  const tampered = recs.filter((r) => r.says === 'tampered' && isObject(r.detail) && r.detail.what !== 'foreign_sender');
+  // UR: with them, each gap that names a frozen file the system refused as the session started (nameUnreadFrozen).
+  const tampered = recs.filter((r) => isObject(r.detail) && ((r.says === 'tampered' && r.detail.what !== 'foreign_sender') || (r.says === 'gap' && r.detail.entry === 'unreadable')));
   // K5b (LD210 (1)): whether the session ended, and whether its closeout already ran. LD249 (LD211 (7)): both counted
   // since its last prompt, so a session resumed after its closeout (a new prompt) is swept again at its next end.
   const lastOf = (pred) => recs.reduce((at, r, i) => (pred(r) ? i : at), -1);
@@ -337,22 +339,26 @@ function snap(abs, key, limit = Infinity) {
   let st;
   try {
     st = fs.statSync(abs);
-  } catch {
-    return { exists: false };
+  } catch (e) {
+    return saysGone(e) ? { exists: false } : { exists: true, regular: false, unread: e.code }; // UR: refused is unknown, never "not there"
   }
   if (!st.isFile()) return { exists: true, regular: false };
-  if (st.size <= limit) {
-    const buf = readRegular(abs, limit);
-    if (buf !== null) return { exists: true, regular: true, buf, size: buf.length, fingerprint: fingerprint(abs, buf, key) };
+  try {
+    if (st.size <= limit) {
+      const buf = regularBytes(abs, limit);
+      if (buf !== null) return { exists: true, regular: true, buf, size: buf.length, fingerprint: fingerprint(abs, buf, key) };
+    }
+    const h = fingerprintHash(abs, key);
+    let binary = false;
+    const { size } = chunksNow(abs, (chunk, at) => {
+      if (at === 0) binary = looksBinary(chunk);
+      h.update(chunk);
+    });
+    return { exists: true, regular: true, buf: null, big: size > limit, binary, size, fingerprint: h.digest() };
+  } catch (e) {
+    if (typeof e.code !== 'string') throw e; // not the system's word (no install key)
+    return saysGone(e) ? { exists: false } : { exists: true, regular: false, ...(refusedBy(e) ? { unread: e.code } : {}) };
   }
-  const h = fingerprintHash(abs, key);
-  let binary = false;
-  const size = streamRegular(abs, (chunk, at) => {
-    if (at === 0) binary = looksBinary(chunk);
-    h.update(chunk);
-  });
-  if (size === null) return { exists: true, regular: false };
-  return { exists: true, regular: true, buf: null, big: size > limit, binary, size, fingerprint: h.digest() };
 }
 
 function countLines(diff) {
@@ -434,6 +440,8 @@ function createRouter(o) {
         diffOf,
         maxPending: o.sentinelMaxPending, // T32 (LD374); WB5: 20,000 unless set
         debounceMs: o.sentinelDebounceMs, // SG1's tests: a change held in its debounce; 150 ms unless set
+        unreadMs: o.sentinelUnreadMs, // UR's tests: when a file it was refused is looked at again (fs-sentinel/unread.js)
+        unreadEveryMs: o.sentinelUnreadEveryMs,
         budget: o.sentinelBudget, // WB2, WB3: the watch budget (sentinel.js BUDGET unless set)
         onBlind: (root) => blinded(root), // WB2: a watch past its budget holds nothing from now: its rows say so at once
         emit: (root, mark, keep) => {
@@ -448,7 +456,7 @@ function createRouter(o) {
             // Any write in the project's .orunmila/ is tampering, at once (test 10, B3).
             const rel = mark.source === 'sentinel' && mark.target ? mark.target.path : '';
             if (s.watched && s.root === root && (rel === '.orunmila' || rel.startsWith('.orunmila/'))) {
-              const t = s.tamper.saw(path.join(root, rel), mark.detail.fingerprint, mark.detail.fingerprint_before === undefined ? null : mark.detail.fingerprint_before);
+              const t = s.tamper.saw(path.join(root, rel), mark.detail.fingerprint, mark.detail.fingerprint_before === undefined ? null : mark.detail.fingerprint_before, mark.detail.entry === 'unreadable');
               if (t) engine.receive(normalise(s, { ...t, session_id: id }), {});
             }
           }
@@ -877,7 +885,7 @@ function createRouter(o) {
       if (sigOf(abs) === 'd') return normalise(s, stainMark(id, abs, { exists: true, size: null, fingerprint: null, entry: 'other' }, callId));
       if (after.files.get(abs).startsWith('l:') || linkNow(abs)) return normaliseLink(s, stainMark(id, abs, { exists: true, size: null, fingerprint: null, entry: 'link' }, callId));
       const n = snap(abs, o.installKey, s.limit);
-      const detail = n.exists ? { exists: true, size: n.regular ? n.size : null, fingerprint: n.regular ? n.fingerprint : null } : { exists: false };
+      const detail = n.exists ? { exists: true, size: n.regular ? n.size : null, fingerprint: n.regular ? n.fingerprint : null, ...(n.unread ? { entry: 'unreadable' } : {}) } : { exists: false };
       return normalise(s, stainMark(id, abs, detail, callId));
     });
     const rest = mine.length - out.length;
@@ -1576,6 +1584,19 @@ function createRouter(o) {
     engine.receive(normalise(s, { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root: s.root }, cause_hint: null }), {});
   }
 
+  /**
+   * UR (1.3.0): each file frozen at the session's start that was there and the system refused, in a gap of its own, once:
+   * the header has it as null, as a file that is not there. A restart reads these gaps (turnsFrom).
+   */
+  function nameUnreadFrozen(id, s) {
+    const list = s.unreadFrozen || [];
+    s.unreadFrozen = null;
+    for (const [abs, code] of list) {
+      const lost = `what ${abs} held as this session started: it is there and could not be read (${code}), so a change made to it before it is first read is not known`;
+      engine.receive(normalise(s, { ...gapMark(id, { lost, root: s.root, entry: 'unreadable' }), target: { kind: 'file', path: abs } }), {});
+    }
+  }
+
   /** F5: the gap of each watch this session joined after it had stopped at its budget (BW1e: or named a folder it cannot watch), once each time its watch begins. */
   function nameJoinedBlind(id, s) {
     if (!s.joinedBlind) return;
@@ -1760,7 +1781,7 @@ function createRouter(o) {
       const marks = checkLog(dir, 'raw').records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec).slice(1);
       lv = live.resume(dir, header, baseMap, marks, log); // TE1's rest (LD285): the session log guards the odù and verdict logs too
     }
-    const tamper = createTamperWatch({ header: t.header, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), prior: t.tampered, clock });
+    const tamper = createTamperWatch({ header: t.header, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), prior: t.tampered, letGoMs: o.tamperLetGoMs, clock });
     const facts = closeoutFacts(header, baseMap);
     // K5b (LD210 (1)): swept before: never again; ended and not swept: a lag grace after this reopen.
     if (t.swept) facts.closeoutAt = true;
@@ -1777,6 +1798,7 @@ function createRouter(o) {
     const now = at;
     const ci = isCaseInsensitive(root);
     const refused = refusalFor(root, ci); // WB1
+    const unreadFrozen = []; // UR: [path, code], each frozen file the system refused now
     // Q42 (LD299, LD328): the extra folders this session's Sentinel watches, as an outside mark's path is written (the real
     // path, `/` separators), so replay reads a file there it saw no change to as saw_nothing; no field when there are none.
     const extras = sentinels ? extrasFor(root).map((x) => x.split(path.sep).join('/')).sort() : [];
@@ -1799,8 +1821,9 @@ function createRouter(o) {
       byproducts: Boolean(o.baseline), // the live path's flag (LD166): the byproducts list in the header (A1a, LD175)
       rules: Boolean(o.judge), // the judge's flag (BB6): the rules file's text in the header (Q34)
       tripwire: o.commandFacts === true ? tripwireNow() : null, // CF4 (LD385)
+      onUnread: (p, code) => unreadFrozen.push([p, code]),
     });
-    return { root, entries, ci, header, at, refused };
+    return { root, entries, ci, header, at, refused, unreadFrozen };
   }
 
   /**
@@ -1810,7 +1833,7 @@ function createRouter(o) {
   function start(id, p, prepared = null) {
     const dir = path.join(sessionsDir, sessionFolderName(id));
     if (!prepared && fs.existsSync(path.join(dir, 'raw.jsonl'))) return reopen(id, dir);
-    const { root, entries, ci, header, at: now, refused } = prepared || freshHeader(id, p);
+    const { root, entries, ci, header, at: now, refused, unreadFrozen } = prepared || freshHeader(id, p);
     let baseline = null;
     let baselineOver = prepared && prepared.baselineOver ? prepared.baselineOver : null; // WB6: the worker found the folder past the budget
     if (o.baseline && !refused && !baselineOver) {
@@ -1832,8 +1855,8 @@ function createRouter(o) {
     const log = createSessionLog(dir, header, { envEntries: entries, baseline, onRecord: live ? (rec) => lv && live.feed(lv, rec) : null, guard: guardFor(id) });
     const baseMap = baseline === null ? null : baselineMap(baseline);
     if (live) lv = live.open(dir, log.header(), baseMap, log); // TE1's rest (LD285)
-    const tamper = createTamperWatch({ header: { ...header, project_root: root }, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), clock });
-    return { log, root, ci, refused, baselineOver, n: 0, open: false, prompts: 0, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
+    const tamper = createTamperWatch({ header: { ...header, project_root: root }, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), unread: unreadFrozen.map(([abs]) => abs), letGoMs: o.tamperLetGoMs, clock });
+    return { log, root, ci, refused, unreadFrozen, baselineOver, n: 0, open: false, prompts: 0, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
   }
 
   function normalise(s, m) {
@@ -2002,9 +2025,10 @@ function createRouter(o) {
     nameRefusal(id, s); // WB1
     nameJoinedBlind(id, s); // F5
     nameBaselineOver(id, s); // WB6
+    nameUnreadFrozen(id, s); // UR
     if (o.watchMemory === true && sentinels && memoryDir(s) && fs.existsSync(memoryDir(s))) follow(id, s, memoryDir(s), 'memory'); // W2
     // What was frozen at session start, fingerprinted again at every payload (B3, LD147).
-    const tampered = s.tamper.check().map((m) => engine.receive(normalise(s, { ...m, session_id: id }), {}));
+    const tampered = s.tamper.check(p.hook_event_name === 'SessionEnd').map((m) => engine.receive(normalise(s, { ...m, session_id: id }), {}));
     const ev = p.hook_event_name;
     if (ev === 'UserPromptSubmit') s.ended = false; // LD249: a prompt after the end resumes the session
     if (ev === 'UserPromptSubmit') s.prompts++; // step 1.7 (item 2): a prompt reached the intake
@@ -2346,4 +2370,4 @@ function createRouter(o) {
   return { payload, poll, resume, stop, error, gap, refusedStop, held: engine.held, watching, watchHealth };
 }
 
-module.exports = { createRouter, RELEASE_MS, gitChanged, tooBroad };
+module.exports = { createRouter, RELEASE_MS, gitChanged, tooBroad, snapNow: snap };

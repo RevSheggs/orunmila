@@ -32,6 +32,12 @@
  * NL1 (step 1.2 of the 2026-12-16 plan, no silent loss): stop() records each
  * change still in its debounce before the exited row, where it used to drop
  * them with their timers; `debounceMs` (DEBOUNCE_MS unless given) is the wait.
+ *
+ * UR (1.3.0): a file that is there and cannot be read (no permission, another
+ * program's lock) is never recorded as deleted. It is looked at again (unread.js;
+ * `unreadMs`, `unreadEveryMs`), then judged by its size and times: a change is
+ * recorded with its text unknown (`hash_after` null, and its diff says so), and
+ * this process's output names the file once.
  */
 
 const fs = require('fs');
@@ -41,6 +47,8 @@ const { unifiedDiff } = require('../../reconcile/difftool');
 const { redactString } = require('../../store/secrets');
 const { createWalker, SWEEP_MS } = require('./walker');
 const { createStore } = require('./hasher');
+const { createUnread, codesOf } = require('./unread');
+const { saysGone, goneNow } = require('../../store/no-wait');
 const { effectiveIgnore, isIgnored } = require('./ignore');
 
 const DEBOUNCE_MS = 150;
@@ -62,20 +70,48 @@ function startSentinel(opts = {}) {
     log(`[fs-sentinel] ${err.message}`);
   }
 
-  function emit(absPath) {
-    const change = store.diffAndUpdate(absPath);
+  // Canonicalise to forward slashes so the event log is platform-independent
+  // (Windows path.relative yields back-slashes): the reconciler's basename
+  // match, the diff headers, and the HTML report all assume POSIX separators.
+  const relOf = (absPath) => path.relative(root, absPath).split(/[\\/]/).join('/');
+
+  // UR: the files that are there and it was refused.
+  const unread = createUnread({
+    read: (absPath) => store.read(absPath),
+    done: (absPath, at, next) => emit(absPath, { at, next }),
+    changed: (absPath, u) => {
+      const relPath = relOf(absPath);
+      const prev = store.get(absPath);
+      const kind = u.there ? 'modify' : 'create';
+      write(absPath, relPath, { kind, hash_before: u.there && prev && !u.marked ? prev.hash : null, hash_after: null, binary: false }, unknownText(relPath, `it is there and could not be read (${u.code}), so what changed in it is not known`), [], u.at);
+      if (opts.verbose) log(`[fs-sentinel] ${kind} ${relPath} (not read)`);
+    },
+    lost: (list) => {
+      const n = list.length;
+      const names = list.slice(0, 10).map(([absPath]) => relOf(absPath)).join(', ') + (n > 10 ? ` and ${n - 10} more` : '');
+      log(`[fs-sentinel] ${names}: there, and could not be read (${codesOf(list)}); a change is recorded by size and time only, its text unknown, until ${n === 1 ? 'it' : 'they'} can be read again`);
+    },
+    now: () => new Date().toISOString(),
+    looksMs: opts.unreadMs,
+    everyMs: opts.unreadEveryMs,
+  });
+  const unknownText = (relPath, why) => `${relPath}: ${why}.`;
+  /** Every file it holds under a folder: those it read, and those it was refused. */
+  const heldUnder = (absDir) => [...new Set([...store.under(absDir), ...unread.paths().filter((p) => p.startsWith(absDir + path.sep))])];
+
+  function emit(absPath, { at, next } = {}) {
+    const change = store.diffAndUpdate(absPath, { next, takeUnread: unread.take });
+    if (change && change.unread) return unread.met(absPath, new Date().toISOString(), change, store.get(absPath));
     if (!change) {
       // RN-F01w (the 1.2.0 release's first Windows run): a path it never held that is gone may be a removed folder
       // whose own watch ended before it reported its files (Windows); each file held under it is read again, so its
       // deletion is recorded. A file still there is left to its own event.
-      if (!store.get(absPath) && !fs.existsSync(absPath)) for (const child of store.under(absPath)) if (!fs.existsSync(child)) emit(child);
+      if (!store.get(absPath) && goneNow(absPath)) for (const child of heldUnder(absPath)) if (goneNow(child)) emit(child);
       return; // unchanged content — the touch-without-modify drop.
     }
 
-    // Canonicalise to forward slashes so the event log is platform-independent
-    // (Windows path.relative yields back-slashes): the reconciler's basename
-    // match, the diff headers, and the HTML report all assume POSIX separators.
-    const relPath = path.relative(root, absPath).split(/[\\/]/).join('/');
+    const relPath = relOf(absPath);
+    if (!change.kind) return log(`[fs-sentinel] ${unknownText(relPath, `it could not be read (${change.was.code}) until now, so what changed in it until then is not known`)}`); // UR
     // Both sides are redacted whole before diffing, as in the hook layer. A
     // hunk inside a key file shows key lines with neither BEGIN nor END, and
     // nothing could recognise them once the diff had cut them out.
@@ -83,6 +119,8 @@ function startSentinel(opts = {}) {
     let kinds = [];
     if (change.binary) {
       diff = `Binary file ${relPath} changed (${change.kind}).`;
+    } else if (change.unknown) {
+      diff = unknownText(relPath, `its text before this change was never read (${change.was.code}), so what changed in it is not known`); // UR
     } else {
       const b = redactString(change.before);
       const a = redactString(change.after);
@@ -90,6 +128,12 @@ function startSentinel(opts = {}) {
       kinds = [...new Set(b.kinds.concat(a.kinds))];
     }
 
+    write(absPath, relPath, change, diff, kinds, at);
+    if (opts.verbose) log(`[fs-sentinel] ${change.kind} ${relPath}`);
+  }
+
+  /** One file_write row; `at`, when it is not now: a change found by a later look is stamped at its own event (UR). */
+  function write(absPath, relPath, change, diff, kinds, at) {
     const event = {
       session_id: null, // unknown from this process; correlated by time window
       turn_id: null,
@@ -105,10 +149,10 @@ function startSentinel(opts = {}) {
       change_kind: change.kind,
       failed: false,
     };
+    if (change.unknown || (change.kind !== 'delete' && change.hash_after === null)) event.text_unread = true; // UR: its diff is words
+    if (at) event.ts = at;
     if (kinds.length) event.redactions = kinds;
     append(event);
-
-    if (opts.verbose) log(`[fs-sentinel] ${change.kind} ${relPath}`);
   }
 
   function onPath(absPath) {
@@ -147,7 +191,10 @@ function startSentinel(opts = {}) {
   // Initial walk seeds baselines so pre-existing files don't all emit a write,
   // and so a later edit reads as a real diff against known content.
   const files = walker.start();
-  for (const f of files) store.seed(f);
+  for (const f of files) {
+    const s = store.seed(f);
+    if (s && s.unread) unread.begin(f, s); // UR: there, and refused: held as there
+  }
 
   log(
     `[fs-sentinel] watching ${root} ` +
@@ -193,14 +240,14 @@ function startSentinel(opts = {}) {
       if (!st.isDirectory()) return null;
       if (ownBirth === undefined) ownBirth = st.birthtimeMs !== st.ctimeMs;
       return `${st.dev}:${st.ino}${ownBirth ? `:${st.birthtimeMs}` : ''}`;
-    } catch {
-      return null;
+    } catch (err) {
+      return saysGone(err) ? null : undefined; // UR: out of reach is not removed: nothing is concluded until it can be looked at
     }
   };
-  let rootId = idOf();
+  let rootId = idOf() || null;
   function rootCheck() {
     const id = idOf();
-    if (id === rootId) return;
+    if (id === undefined || id === rootId) return;
     const was = rootId;
     rootId = id;
     for (const [absPath, t] of [...pending]) {
@@ -208,7 +255,7 @@ function startSentinel(opts = {}) {
       pending.delete(absPath);
       emit(absPath);
     }
-    const gone = store.under(root).filter((f) => !fs.existsSync(f));
+    const gone = heldUnder(root).filter(goneNow); // UR: gone, not only out of reach
     for (const f of gone) emit(f);
     if (was !== null) log(`[fs-sentinel] ${root} itself was removed${id ? ' and made again' : ''}: ${gone.length} file(s) it held there recorded as deleted, stamped when found, not when removed${id ? '; watching the folder there now' : '; looking for it again each second'}; a file made and removed in between is not seen`);
     if (id !== null) {
@@ -240,6 +287,12 @@ function startSentinel(opts = {}) {
         log(`[fs-sentinel] a change to ${absPath} could not be recorded at the stop (${err.message})`);
       }
     }
+    try {
+      unread.settle(); // UR: a file it was refused is looked at once more, and said, not left to a look that will not come
+    } catch (err) {
+      log(`[fs-sentinel] a file that could not be read could not be recorded at the stop (${err.message})`);
+    }
+    unread.close();
     if (beat) {
       clearInterval(beat);
       beat = null;

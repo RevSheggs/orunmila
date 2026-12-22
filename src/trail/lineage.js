@@ -129,7 +129,9 @@ function lineageForTurn(turnEvents) {
     // rather than an addition.
     if (e.read_kind) trailEntry.read_kind = e.read_kind;
     if (e.output_path) trailEntry.output_path = e.output_path;
-    if (e.diff) trailEntry.diff_volume = diffVolume(e.diff);
+    // UR (1.3.0): a write whose text could not be read has words for its diff, and no lines to count.
+    if (e.text_unread === true) trailEntry.text_unread = true;
+    else if (e.diff) trailEntry.diff_volume = diffVolume(e.diff);
     // AS4b: a write whose before-state capture could not tell (Antigravity) says so wherever its lines are counted.
     if (e.before_unknown === true) trailEntry.before_unknown = true;
     if (typeof e.exit_code === 'number') trailEntry.exit_code = e.exit_code;

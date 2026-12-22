@@ -1298,6 +1298,17 @@ folder again a second later, and again while each walk finds more, and every
 with the window in which a change there was not seen live (BW1; how that window
 is read is under [Known defects](#known-defects-with-status)).
 
+A file that is there and that the system will not let Orunmila read (no
+permission, or another program's lock on Windows) is not recorded as deleted
+(since 1.3.0). Each Sentinel looks at it again after 0.3, 0.9 and 2.1 seconds and
+then each minute. While it is refused, a change of its size or its modified time
+is recorded with its text not known, and a gap names the file. A change that
+leaves both as they were is named in the gap only as a file whose text is not
+known. The same waiting keeps a settings file, a law file or a file of
+Orunmila's own code that is locked for a moment from being taken for tampering:
+one refused for 2.1 seconds, or as the session ends, is one `tampered` mark that
+says the file could not be read.
+
 The standalone Sentinel's watch rows (`orunmila watch`, `watch-fs`) prove less
 than the intake's. They sit in the event log, which keeps no chain, so anything
 running as you can add one; the intake's log is hash-chained and guarded. They

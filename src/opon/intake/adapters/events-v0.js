@@ -182,10 +182,12 @@ function translateSentinel(e, sessionId) {
   const detail = {};
   if (verb !== 'created') detail.fingerprint_before = listed ? null : fp(e.hash_before);
   detail.fingerprint = listed ? null : fp(e.hash_after);
+  if (e.text_unread === true && verb !== 'deleted' && e.hash_after === null) detail.entry = 'unreadable'; // UR (1.3.0)
   const keep = [];
   if (e.binary) detail.no_diff = 'binary';
   else {
-    if (verb === 'modified') {
+    // UR (1.3.0): a text that could not be read, before or after, has no lines to count: its diff says so in words.
+    if (verb === 'modified' && e.hash_before !== null && e.hash_after !== null) {
       const c = lineCounts(e.diff || '');
       detail.lines_added = c.added;
       detail.lines_removed = c.removed;

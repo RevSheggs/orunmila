@@ -841,13 +841,12 @@ figure: of the agent's edits inside the folders the Sentinel watched, the share
 both witnesses (the Glove and the Sentinel) recorded, "Seen by both witnesses: B
 of I agent edits inside the watched folders (P%)". An edit there at a time no
 watch row shows the Sentinel watching is named as unproven and not counted.
-Next comes how many match by fingerprint (since 1.3.0): "By fingerprint: the
-Sentinel read exactly the text the tool left in M of N edits made with an edit
-tool". Each witness takes a file's fingerprint on its own, the hooks as the tool
-finishes and the Sentinel as it sees the change; an edit where either has none
-is not counted.
-After it come the edits the Sentinel did not record while watching, by name; the
-breakdown by the odù's attribution (an edit tool, a command, another agent
+After it come the edits the Sentinel did not record while watching, by name; how
+many match by fingerprint (since 1.3.0: "By fingerprint: the Sentinel read
+exactly the text the tool left in M of N edits made with an edit tool"; each
+witness takes a file's fingerprint on its own, the hooks as the tool finishes and
+the Sentinel as it sees the change, and an edit where either has none is not
+counted); the breakdown by the odù's attribution (an edit tool, a command, another agent
 action); the edits outside the watched folders, which depend on the folders you
 chose, so they never come first; those in folders skipped by design; and each
 change no agent action explains, by name. The trail page and the dashboard show

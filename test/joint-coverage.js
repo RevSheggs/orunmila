@@ -40,7 +40,7 @@ const WATCH = { proven: false, why: 'edits_outside_watch', unproven_edits: ['src
 
 it('R3-6: the witness gap leads with the joint figure inside the watched folders; outside and skipped come after it, as context; unexplained changes are named', () => {
   const g = witnessGap(ODUS, { watch: WATCH });
-  assert.deepStrictEqual(g.joint, { inside: 5, both: 3, percent: 60, missed: ['src/c.js'], down: ['src/d.js'], unproven: ['src/e.js'], outside: 2, skipped: 1, other_scope: 0, unexplained: ['src/mystery.js'] });
+  assert.deepStrictEqual(g.joint, { inside: 5, both: 3, percent: 60, compared: 0, matched: 0, missed: ['src/c.js'], down: ['src/d.js'], unproven: ['src/e.js'], outside: 2, skipped: 1, other_scope: 0, unexplained: ['src/mystery.js'] });
   assert.ok(g.sentence.startsWith('Seen by both witnesses: 3 of 5 agent edits inside the watched folders (60%).'), g.sentence);
   const at = (s) => g.sentence.indexOf(s);
   for (const s of ['while it was watching: src/c.js', 'down for 1: src/d.js', 'Unproven, not counted', "By the odù's attribution", 'Outside the folders the Sentinel watches', 'skips by design', 'No agent action explains this change: src/mystery.js']) assert.ok(at(s) > 0, `${s}: ${g.sentence}`);

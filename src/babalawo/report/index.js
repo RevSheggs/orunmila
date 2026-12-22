@@ -293,13 +293,13 @@ function witnessGap(odus, { watch = undefined } = {}) {
       ? `Seen by both witnesses: ${j.both} of ${plural(j.inside, 'agent edit', 'agent edits')} inside the watched folders (${j.percent}%).`
       : 'Seen by both witnesses: no agent edit fell inside the watched folders at a time they were shown watched.',
   );
+  if (j.missed.length) parts.push(`The Sentinel recorded no change for ${j.missed.length} of them while it was watching: ${namesWords(j.missed)}.`);
+  if (j.down.length) parts.push(`It was down for ${j.down.length}: ${namesWords(j.down)}.`);
+  if (j.unproven.length) parts.push(`Unproven, not counted: ${plural(j.unproven.length, 'agent edit', 'agent edits')} inside the project at a time no watch row shows the Sentinel watching: ${namesWords(j.unproven)}.`);
   if (j.compared) {
     const not = j.compared - j.matched;
     parts.push(`By fingerprint: the Sentinel read exactly the text the tool left in ${j.matched} of ${plural(j.compared, 'edit', 'edits')} made with an edit tool${not ? `; in the other ${not} it only ever read another text` : ''}.`);
   }
-  if (j.missed.length) parts.push(`The Sentinel recorded no change for ${j.missed.length} of them while it was watching: ${namesWords(j.missed)}.`);
-  if (j.down.length) parts.push(`It was down for ${j.down.length}: ${namesWords(j.down)}.`);
-  if (j.unproven.length) parts.push(`Unproven, not counted: ${plural(j.unproven.length, 'agent edit', 'agent edits')} inside the project at a time no watch row shows the Sentinel watching: ${namesWords(j.unproven)}.`);
   const both = c.both_edit + c.both_command + c.both_other;
   if (both) {
     const how = [];

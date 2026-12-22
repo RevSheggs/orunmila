@@ -15,6 +15,9 @@ An odù is one real event Orunmila reconciled from its marks (`odu.schema.json`)
   was there; `null` means the state is unknown.
 - `witness_status.sentinel.slots` and `witness_status.glove.slots`: each witness's own marks, with the `fingerprint`
   each one recorded.
+- `conflicts`: one of kind `fingerprint_mismatch` says something other than the agent's own write changed the file in
+  that window. Its `wrote` is what the agent's last write before that left, and `found` what was there afterwards. A
+  record of the agent's own write then matches `wrote`, not `net_change.after`.
 
 A fingerprint is `sha256:` followed by the 64 lowercase hex digits of the SHA-256 of the file's bytes. Anyone holding
 the same bytes can compute the same value, so this is the strongest key a join has. A file on the redaction list (such
@@ -34,7 +37,8 @@ the fingerprint to match them.
 
 A join of one outside event gives one of three answers:
 
-- **Match:** one odù in the window has the same path and the same `net_change.after` as the outside record.
+- **Match:** one odù in the window has the same path, and its `net_change.after`, or the `wrote` of its
+  `fingerprint_mismatch` conflict, is the outside record's fingerprint.
 - **Possible:** a candidate exists, but the bytes cannot settle it. More than one odù in the window has the path; or the
   fingerprint is `null` or keyed; or the outside record has no fingerprint. Report it as possible, with every
   candidate. Never pick one.

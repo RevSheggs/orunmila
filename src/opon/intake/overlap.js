@@ -34,6 +34,9 @@
  *                    window at the mark's mono_ns. A session never given a note
  *                    is busy all along; one is busy before its first note
  *   sharesFiles(a, b) whether two roots share files
+ *   leavesWorkRunning(mark)
+ *                    AT1b (LD330): whether the mark's call leaves work running past it: a background command, a call
+ *                    asking for the background, a Monitor. Nothing then says when that work ends
  *
  * Limits: a session whose agent died with no end mark counts as active while
  * the intake holds it (NF79; more overlap means fewer credits, never a false
@@ -74,6 +77,11 @@ function spanOf(records) {
   return { id: header.session_id, root: header.project_root, from: header.mono_ns, to, ended };
 }
 
+function leavesWorkRunning(rec) {
+  const d = isObject(rec.detail) ? rec.detail : {};
+  return d.background === true || (isObject(d.tool_input) && d.tool_input.run_in_background === true) || d.tool === 'Monitor';
+}
+
 const OPEN = String(2n ** 63n); // a session named as begun and not yet as ended runs on
 
 /**
@@ -111,4 +119,4 @@ function concurrent(spans, root, mono, grace = 0n) {
     .sort();
 }
 
-module.exports = { spanOf, concurrent, applyOverlapped, sharesFiles };
+module.exports = { spanOf, concurrent, applyOverlapped, sharesFiles, leavesWorkRunning };

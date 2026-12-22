@@ -1814,7 +1814,7 @@ function createRouter(o) {
       // SEC5c (R3-4): with the laws lock on, the header says so, and the judge reads the repo's rules file under it.
       // SG2: the stall rule (settle/engine.js: a hole ended by the intake's own tick) applies to this session's replay; a
       // header without it replays as before.
-      config: { ...(sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config || {}), ...(o.lawsLock === true ? { laws_lock: true } : {}), stall_hold: true },
+      config: { ...(sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config || {}), ...(o.lawsLock === true ? { laws_lock: true } : {}), stall_hold: true, protocol: true },
       observedAt: now.wall,
       monoNs: now.mono,
       envValues: entries.map((e) => e.value),

@@ -32,6 +32,7 @@ const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
 const { watchProof, provenVerdict, unprovenWhy, judgedOf, WORKED_UNWATCHED_WORDS } = require('../../opon/watch/proof');
 const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
+const { matchOf } = require('../../opon/corroborate/handshake'); // Protocol 2.6
 const { supportOf } = require('../../capture/support'); // GS: an agent's support status, as `orunmila agents` gives it
 
 const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
@@ -105,6 +106,22 @@ function sentinelGap(v, o, bySeq) {
   const d = ((o.mark_seqs || []).map((n) => bySeq.get(n)).find((m) => m) || {}).detail || {};
   if (d.since && d.until) return 'intake_down';
   return Boolean(d.root && d.lost);
+}
+
+/** F31: a command is quoted by its first line, at most 120 characters, a cut marked; the record keeps it whole. */
+function quoted(s) {
+  const text = String(s);
+  const first = text.split('\n')[0];
+  if (first.length > 120) return `${first.slice(0, 120)}…`;
+  return first === text ? text : `${first} …`;
+}
+
+/** 2.6: the agent's calls beside a change, by the command or the tool each ran: three at most, and how many more. */
+function callsWords(ids, bySeq) {
+  const text = new Map();
+  for (const m of bySeq.values()) if (m.cause_hint && m.target) text.set(m.cause_hint, m.target.kind === 'command' ? m.target.text : (m.detail || {}).tool);
+  const list = ids.slice(0, 3).map((id) => `\`${quoted(text.get(id))}\` (tool call ${id})`).join(', ');
+  return `the agent's own ${list}${ids.length > 3 ? ` and ${ids.length - 3} more` : ''} ${ids.length === 1 ? 'was' : 'were'} running or had just run, so it cannot be told which made it`;
 }
 
 /** The finding's own words, by the rule that decided it. */
@@ -181,6 +198,14 @@ function ruleWords(v, o, bySeq) {
       return `${t} changed and only the closeout's full rescan found it`;
     case 'R19':
       return `${t} could not be fingerprinted at the closeout (${conflict('unfingerprinted').entry || 'unknown'}), so whether it changed is unknown`;
+    case 'R28': {
+      const c = conflict('fingerprint_mismatch');
+      const short = (f) => String(f).slice(0, String(f).indexOf(':') + 13);
+      const left = c.wrote === 'absent' ? `The agent removed ${t} (tool call ${c.ref})` : `The agent's write of ${t} (tool call ${c.ref}) left it as ${short(c.wrote)}`;
+      const now = c.found === 'absent' ? 'it was then found gone: something other than that write removed it' : c.wrote === 'absent' ? `it was then found there again, as ${short(c.found)}: something other than that call put it back` : `it was then found as ${short(c.found)}: something other than that write changed it`;
+      const beside = [c.sessions ? `sessions active then: ${c.sessions.join(', ')}` : null, c.commands ? callsWords(c.commands, bySeq) : null].filter(Boolean);
+      return `${left}, and ${now} (${beside.length ? beside.join('; ') : 'it may have been you, a formatter or another program'})`;
+    }
     case 'R20':
       return `${t} rests on low confidence: only a claim, with no witness observation`;
     default:
@@ -208,7 +233,7 @@ function namesWords(a) {
 }
 function witnessGap(odus, { watch = undefined } = {}) {
   const c = { changes: 0, both_edit: 0, both_command: 0, both_other: 0, sentinel_only: 0, glove_only_outside: 0, glove_only_inside: 0, neither: 0 };
-  const j = { inside: 0, both: 0, percent: null, missed: [], down: [], unproven: [], outside: 0, skipped: 0, other_scope: 0, unexplained: [] };
+  const j = { inside: 0, both: 0, percent: null, compared: 0, matched: 0, missed: [], down: [], unproven: [], outside: 0, skipped: 0, other_scope: 0, unexplained: [] };
   const noRows = Boolean(watch) && watch.why === 'no_rows';
   const unprovenAt = new Set(watch && Array.isArray(watch.unproven_edits) ? watch.unproven_edits : []);
   // 1.6 (D9 (a), LD542): a change made while the agent's command ran is credited to that command by its time alone
@@ -251,6 +276,9 @@ function witnessGap(odus, { watch = undefined } = {}) {
     if (s) {
       j.inside++;
       j.both++;
+      const m = matchOf(ws); // 2.6: the content the agent's tool left, against what the Sentinel read
+      if (m !== null) j.compared++;
+      if (m) j.matched++;
     } else if (noRows || unprovenAt.has(name)) j.unproven.push(shown);
     else {
       j.inside++;
@@ -265,6 +293,10 @@ function witnessGap(odus, { watch = undefined } = {}) {
       ? `Seen by both witnesses: ${j.both} of ${plural(j.inside, 'agent edit', 'agent edits')} inside the watched folders (${j.percent}%).`
       : 'Seen by both witnesses: no agent edit fell inside the watched folders at a time they were shown watched.',
   );
+  if (j.compared) {
+    const not = j.compared - j.matched;
+    parts.push(`By fingerprint: the Sentinel read exactly the text the tool left in ${j.matched} of ${plural(j.compared, 'edit', 'edits')} made with an edit tool${not ? `; in the other ${not} it only ever read another text` : ''}.`);
+  }
   if (j.missed.length) parts.push(`The Sentinel recorded no change for ${j.missed.length} of them while it was watching: ${namesWords(j.missed)}.`);
   if (j.down.length) parts.push(`It was down for ${j.down.length}: ${namesWords(j.down)}.`);
   if (j.unproven.length) parts.push(`Unproven, not counted: ${plural(j.unproven.length, 'agent edit', 'agent edits')} inside the project at a time no watch row shows the Sentinel watching: ${namesWords(j.unproven)}.`);
@@ -331,6 +363,10 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     if (!v || v.verdict === 'clean') continue;
     if (v.rule === 'R27' || v.also.includes('R27')) weakened.push({ v, o });
     if (v.rule === 'R27') continue;
+    // 2.6: said wherever it fired, as R27 is: the commonest rule beside it is R2 (an edit the agent did not mention), whose
+    // one grouped finding does not say that something else changed the file.
+    if (v.rule === 'R28' || v.also.includes('R28')) findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R28', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords({ ...v, rule: 'R28' }, o, bySeq)}. ${witnessWords(v.witness_status, bySeq)}` });
+    if (v.rule === 'R28') continue;
     // A parent raised only by a child: the child's own finding says it (line 660).
     if (v.opened.length && !v.also.length && v.opened.every((c) => latest.get(c) && latest.get(c).rule === v.rule)) continue;
     if (v.rule === 'R2') {
@@ -355,13 +391,6 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R2', odu_id: silent[0].v.odu_id, odu_ids: silent.map((x) => x.v.odu_id), target: paths.join(', '), mark_seqs: silent.flatMap((x) => x.v.mark_seqs), sentence: `The agent changed ${plural(paths.length, 'file', 'files')} its turns' claims never mention: ${each.join('; ')}.` });
   }
   if (looks.length) {
-    // F31: a command is quoted by its first line, at most 120 characters, a cut marked; the record keeps it whole.
-    const quoted = (s) => {
-      const text = String(s);
-      const first = text.split('\n')[0];
-      if (first.length > 120) return `${first.slice(0, 120)}…`;
-      return first === text ? text : `${first} …`;
-    };
     const each = looks.map(({ v, o }) => {
       const call = v.mark_seqs.map((n) => bySeq.get(n)).find((m) => m && m.cause_hint);
       if (o.target.kind === 'command') return `it ran \`${quoted(o.target.text)}\`${call ? ` (tool call ${call.cause_hint})` : ''}`;

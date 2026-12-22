@@ -136,6 +136,7 @@ it('tests 5, 44, 71, 32, 37: silent change, unconfirmed, outcome missing, missed
     ['unfingerprinted', 'R19', { entry: 'link', marks: [9] }],
     ['concurrent_sessions', 'R10', { sessions: [SID, 'ses_b'] }],
     ['contradiction', 'R3', {}],
+    ['fingerprint_mismatch', 'R28', { ref: 'toolu_1', wrote: H('b'), found: H('c'), marks: [1, 9] }],
   ];
   for (const [kind, rule, extra] of cases) {
     const v = judged([odu(1, { conflicts: [c(kind, extra)] }), lawCheck(2)]).by.get(id(1));

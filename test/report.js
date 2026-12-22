@@ -11,7 +11,7 @@
  */
 
 const { assert, fs, path, tmpDir, rmrf, run, it, runAll } = require('./helpers');
-const { makeLog, M, wall, ns } = require('./helpers-opon');
+const { makeLog, M, FP, wall, ns } = require('./helpers-opon');
 const { replayFolder } = require('../src/opon/replay');
 const { buildReport, renderText, renderHtml, renderJson } = require('../src/babalawo/report');
 
@@ -240,7 +240,7 @@ it('MR3 (LD316): the second line is the witness gap: each change on disk counted
     s.append(M.prompted(0));
     s.append(M.started(10, 'e1', { kind: 'file', path: 'src/a.ts' }));
     s.append(M.edited(50, 'e1', 'src/a.ts')); // the agent's own edit: both witnesses
-    s.append(M.disk(70, 'src/a.ts'));
+    s.append(M.disk(70, 'src/a.ts', 'modified', { fingerprint_before: FP('a'), fingerprint: FP('b') })); // the text the tool left
     s.append(M.started(100, 'c1', { kind: 'command', text: 'npm run build' }, 'Bash'));
     s.append(M.disk(150, 'dist/out.js', 'created')); // a command's side effect: the Glove has the command, the Sentinel the change
     s.append(M.exited(200, 'c1', 'npm run build'));
@@ -258,7 +258,7 @@ it('MR3 (LD316): the second line is the witness gap: each change on disk counted
     {
       changes: 5, both_edit: 1, both_command: 1, both_other: 0, sentinel_only: 1, glove_only_outside: 1, glove_only_inside: 1, neither: 0, sentence: undefined,
       // R3-6 (LD423): the joint figure; this log has no watch row, so src/c.ts (the Sentinel recorded nothing) is unproven, not a miss
-      joint: { inside: 2, both: 2, percent: 100, missed: [], down: [], unproven: ['src/c.ts'], outside: 1, skipped: 0, other_scope: 0, unexplained: ['src/hand.ts'] },
+      joint: { inside: 2, both: 2, percent: 100, compared: 1, matched: 1, missed: [], down: [], unproven: ['src/c.ts'], outside: 1, skipped: 0, other_scope: 0, unexplained: ['src/hand.ts'] },
     },
     JSON.stringify(rep.witnesses),
   );
@@ -266,7 +266,7 @@ it('MR3 (LD316): the second line is the witness gap: each change on disk counted
   // Step 1.6 (LD542): dist/out.js is credited to the build only by its time, so the sentence names that doubt
   assert.strictEqual(
     text[1],
-    "Seen by both witnesses: 2 of 2 agent edits inside the watched folders (100%). Unproven, not counted: 1 agent edit inside the project at a time no watch row shows the Sentinel watching: src/c.ts. By the odù's attribution, of the 2 both recorded: 1 by an agent edit tool, 1 by a command the agent ran (the Glove recorded the command, the Sentinel the change). Credited to a command the agent ran only because it was running then: dist/out.js. The agent's own tools never changed it, so another program running at that time could have made it. Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded 1 agent edit. No agent action explains this change: src/hand.ts (the Sentinel alone recorded it; it may have been you, a formatter or another program). In all, 5 file changes on disk.",
+    "Seen by both witnesses: 2 of 2 agent edits inside the watched folders (100%). By fingerprint: the Sentinel read exactly the text the tool left in 1 of 1 edit made with an edit tool. Unproven, not counted: 1 agent edit inside the project at a time no watch row shows the Sentinel watching: src/c.ts. By the odù's attribution, of the 2 both recorded: 1 by an agent edit tool, 1 by a command the agent ran (the Glove recorded the command, the Sentinel the change). Credited to a command the agent ran only because it was running then: dist/out.js. The agent's own tools never changed it, so another program running at that time could have made it. Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded 1 agent edit. No agent action explains this change: src/hand.ts (the Sentinel alone recorded it; it may have been you, a formatter or another program). In all, 5 file changes on disk.",
   );
   assert.ok(renderHtml(rep).includes(`<p class="gap">${text[1].replace(/'/g, '&#39;')}</p>`), 'the HTML carries it under the top line, escaped');
   assert.deepStrictEqual(JSON.parse(renderJson(rep)).witnesses, rep.witnesses, 'and the agent gets the same counts');

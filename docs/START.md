@@ -75,8 +75,8 @@ real work). Its findings are of the kinds a real session shows.
 
 ```
 Incomplete record
-Seen by both witnesses: 2 of 2 agent edits inside the watched folders (100%). By the odù's attribution, of the 2 both recorded: 2 by an agent edit tool. No agent action explains these 2 changes: docs/plan.md, .DS_Store (the Sentinel alone recorded them; it may have been you, a formatter or another program). In all, 4 file changes on disk.
-Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it (1 heartbeat).
+Seen by both witnesses: 2 of 2 agent edits inside the watched folders (100%). By fingerprint: the Sentinel read exactly the text the tool left in 2 of 2 edits made with an edit tool. By the odù's attribution, of the 2 both recorded: 2 by an agent edit tool. No agent action explains these 2 changes: docs/plan.md, .DS_Store (the Sentinel alone recorded them; it may have been you, a formatter or another program). In all, 4 file changes on disk.
+Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it or ran a command (1 heartbeat).
 In all: 1 reason the record is incomplete, 3 things to look at.
 
 - Incomplete: No law-gate check was recorded, though the agent's hooks were: the law gate was silent, so the record is incomplete. (R13)
@@ -101,9 +101,10 @@ How to read it:
   to judge.
 - **The second line is the joint figure:** of the agent's edits inside the
   folders the Sentinel watched, the share both witnesses recorded. "Both" is the
-  normal case. After it come what caused them, and each change no agent action
-  explains, by name: the disk changed and nothing the agent reported explains
-  it.
+  normal case. **By fingerprint** says how many of the agent's own edits left a
+  file the Sentinel then read with exactly the same text. After it come what
+  caused them, and each change no agent action explains, by name: the disk
+  changed and nothing the agent reported explains it.
 - **The Watcher line** says whether the Sentinel's own rows (one when it starts
   watching, a heartbeat each minute, one when it stops) prove it was watching
   whenever the agent edited a file. When a folder skipped by design (`.git`,
@@ -118,7 +119,9 @@ How to read it:
   `docs/plan.md` was created by the agent's own `cp` command, which the record
   does not link to the file it wrote. A **Violation** is only given where the
   record shows a rule broken, such as a claim of passing tests with no passing
-  run.
+  run. R28 is a file that held something else soon after the agent wrote it: most
+  often a formatter, your editor or another session, and always worth reading
+  the file again.
 - Clean events are hidden by default and kept in the log.
 
 ## The words Orunmila uses
@@ -142,8 +145,9 @@ The agent Orunmila watches is assumed to make mistakes, take shortcuts or be
 misled (a prompt hidden in a file it read), and to run as you, with a shell.
 
 **It catches:** claims about files and commands with nothing behind them;
-changes inside the project the agent never mentions; a claim of passing tests
-with no passing run; a change to Orunmila's own records, made visible by the
+changes inside the project the agent never mentions; a file something else
+changed right after the agent wrote it (with the judge on); a claim of passing
+tests with no passing run; a change to Orunmila's own records, made visible by the
 hash chain and `orunmila verify`; a change to its logs during a session, which
 it records and puts back; an overloaded watcher, which leaves a gap in the
 record (with the judge or `ORUNMILA_OPON_LIVE=1` on, the closeout's rescan then

@@ -841,13 +841,18 @@ figure: of the agent's edits inside the folders the Sentinel watched, the share
 both witnesses (the Glove and the Sentinel) recorded, "Seen by both witnesses: B
 of I agent edits inside the watched folders (P%)". An edit there at a time no
 watch row shows the Sentinel watching is named as unproven and not counted.
+Next comes how many match by fingerprint (since 1.3.0): "By fingerprint: the
+Sentinel read exactly the text the tool left in M of N edits made with an edit
+tool". Each witness takes a file's fingerprint on its own, the hooks as the tool
+finishes and the Sentinel as it sees the change; an edit where either has none
+is not counted.
 After it come the edits the Sentinel did not record while watching, by name; the
 breakdown by the odù's attribution (an edit tool, a command, another agent
 action); the edits outside the watched folders, which depend on the folders you
 chose, so they never come first; those in folders skipped by design; and each
 change no agent action explains, by name. The trail page and the dashboard show
 the same sentence under their header, and `--json` gives the counts as
-`witnesses.joint`.
+`witnesses.joint` (the two by fingerprint are `compared` and `matched`).
 
 A session whose own log does not show the Sentinel watching (a row when it
 starts watching each folder, a heartbeat each minute, a row when it stops) is
@@ -896,6 +901,29 @@ Rule R27, **tests weakened**, is a **Look at this** when the agent deletes a
 test file, adds skip or only markers to one, or removes more assertions from one
 than it adds, read from the diffs kept beside the log; the report says so, and
 says when that turn's claim says the tests pass.
+
+Rule R28, **something else changed it** (since 1.3.0), is a **Look at this**
+where a file the agent wrote with its own tool then held something else, and
+nothing the agent did accounts for it. The hooks fingerprint a file as the
+agent's tool leaves it, and that is compared with each later reading of the file
+in the same record: the Sentinel's, the one Orunmila takes when the change has
+settled, the hooks' own look before the agent's next write, and the agent's next
+read. The finding gives both: "The agent's write of src/a.ts (tool call …) left
+it as sha256:…, and it was then found as sha256:…: something other than that
+write changed it". A formatter that runs on save, your editor and another
+session are the usual causes. It says that something changed the file, never
+what did.
+
+What the agent's own work could have done is not held against the file. One of
+its commands or MCP tools running as the change was made accounts for it, and so
+does another write of its own still at work on that file. A command that had just
+ended, or that the agent left running in the background, may have made the change
+and may not, so the finding stands and names it; a dev server left running would
+otherwise hide every later change. Where another session was active in the folder
+then, the finding stands and names that session too. In the odù it is a
+`fingerprint_mismatch` conflict
+([`spec/FIELDS.md`](https://github.com/RevSheggs/orunmila/blob/main/spec/FIELDS.md)),
+written for sessions begun under 1.3.0; an earlier session replays as it did.
 
 To put a session's verdict on a commit, where a reviewer sees it:
 
@@ -1328,6 +1356,18 @@ pairing window, is not credited as its record of that write: where the rows say
 the follow began after the write, the Sentinel reads out of scope for it. So the
 joint figure can be slightly low for followed folders (a real later sighting not
 counted), never high.
+
+The comparison by fingerprint (R28, [Session verdicts](#session-verdicts-babaláwo-the-judge-off-by-default))
+has its own edges. It compares only what was read: a file changed and put back
+between two readings is not seen, nor is a change whose text could not be read.
+A change made while one of the agent's own commands ran is credited to that
+command, though another program running then may have made it. It looks inside
+one record only: once a file has had no change for 4.5 seconds that record
+closes, and a later change is one of its own, which reads as explained by no
+agent action (R6). In a folder no watch covers there is no Sentinel, so only the
+agent's own later looks at the file are compared. And a tool that writes on
+through the harness after its own hook has fired, or a formatter the harness runs
+after each edit, reads as something other than the agent's write, which it is.
 
 The three places the intake watches since 1.3.0 have their own edges. A git
 worktree is followed from the command that makes or enters it, or the file

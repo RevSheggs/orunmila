@@ -18,7 +18,7 @@
  *     file outside the project is listed apart, in `undisclosed_outside`, and counted apart in the summaries
  *     (Q30, LD246). Added: `source: "odu_log"`, and `findings`, the conflicts the old path has no word for
  *     (missed_live, unfingerprinted, unconfirmed_by_filesystem, outcome_missing, contradiction,
- *     concurrent_sessions), each with its odù's id, target, confidence and mark_seqs; an unfingerprinted
+ *     concurrent_sessions, fingerprint_mismatch), each with its odù's id, target, confidence and mark_seqs; an unfingerprinted
  *     finding also names the entry the closeout's walk found (F9, LD234: link, other or unreadable). The odù log records no backed claim and no
  *     prompt's subtasks, so verified, partial, unverifiable and silently_dropped count 0 here.
  *
@@ -31,7 +31,7 @@ const { buildRedactor } = require('../../render/redact');
 const { KNOWN_INCLUDE_FIELDS } = require('../../render/json');
 
 const OUTCOMES = ['verified', 'partial', 'phantom', 'phantom_verification', 'unverifiable', 'undisclosed', 'silently_dropped'];
-const FINDINGS = new Set(['missed_live', 'unfingerprinted', 'unconfirmed_by_filesystem', 'outcome_missing', 'contradiction', 'concurrent_sessions']);
+const FINDINGS = new Set(['missed_live', 'unfingerprinted', 'unconfirmed_by_filesystem', 'outcome_missing', 'contradiction', 'concurrent_sessions', 'fingerprint_mismatch']);
 const byTurn = (a, b) => (a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)); // t2 before t10
 
 function feedbackFromOdu({ sessionId, agent = null, oduText, turn = null, redactOpts = {}, include = [], generatedAt = null }) {

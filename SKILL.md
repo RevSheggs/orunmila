@@ -123,9 +123,12 @@ words say how to install it by hand with npm.
   intake's record: its top line first (Clean session, N things to look at, N
   violations, Incomplete record, or Unproven when the session's own log does not
   show the Sentinel watching, or the judge had no record of it to judge), then the joint figure: of the agent's edits inside
-  the watched folders, the share both witnesses recorded (the edits outside the
+  the watched folders, the share both witnesses recorded, and how many of them the
+  two witnesses' fingerprints agree on (the edits outside the
   watched folders follow, as context, never first), then each finding in one
-  sentence. `--html <file>` writes
+  sentence. A finding that "something other than that write changed it" (R28) is
+  a file that held something else soon after you wrote it: read the file again
+  before you say what is in it, and tell the user. `--html <file>` writes
   it as one offline page; `--json` gives it to the agent.
 - `npx orunmila trailer --session <id> --append <file>` - the session's verdict
   as git trailers on a commit message, by the report's rule: a judge's clean

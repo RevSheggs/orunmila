@@ -554,16 +554,42 @@
                 "marks"
               ]
             }
+          },
+          {
+            "$comment": "agent's design (Protocol 1.3.0, step 2.6; the kind approved by O 2026-12-16, D2a, LD513)",
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "fingerprint_mismatch"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "ref",
+                "wrote",
+                "found",
+                "marks"
+              ],
+              "properties": {
+                "marks": {
+                  "minItems": 2
+                }
+              }
+            }
           }
         ],
         "properties": {
           "kind": {
-            "description": "The conflict's kind. concurrent_sessions: a change during overlapping sessions that cannot be pinned to one session. unconfirmed_by_filesystem: an agent reported an edit inside the Sentinel's root that the Sentinel and git never saw. outcome_missing: a tool call's `started` mark with no outcome by the end of its turn, or an outcome its payload says was interrupted. phantom_claim: on a claim's own odù, a claim the evidence does not support. silent_change: an agent-caused change of a file that its turn's claims never mention. contradiction: the Glove's and the Sentinel's own marks of a file disagree on whether it is there at the end, one saying only that it is (created, modified, renamed) and the other only that it is gone (deleted). missed_live: a change the closeout's full rescan found that no odù of the session holds. unfingerprinted: the closeout's full rescan found an entry it could not fingerprint (a link, another kind of entry, or one it could not read) where the session last knew a regular file or nothing, so whether the file changed is unknown; files under such a folder are hidden from the walk.",
+            "description": "The conflict's kind. concurrent_sessions: a change during overlapping sessions that cannot be pinned to one session. unconfirmed_by_filesystem: an agent reported an edit inside the Sentinel's root that the Sentinel and git never saw. outcome_missing: a tool call's `started` mark with no outcome by the end of its turn, or an outcome its payload says was interrupted. phantom_claim: on a claim's own odù, a claim the evidence does not support. silent_change: an agent-caused change of a file that its turn's claims never mention. contradiction: the Glove's and the Sentinel's own marks of a file disagree on whether it is there at the end, one saying only that it is (created, modified, renamed) and the other only that it is gone (deleted). missed_live: a change the closeout's full rescan found that no odù of the session holds. unfingerprinted: the closeout's full rescan found an entry it could not fingerprint (a link, another kind of entry, or one it could not read) where the session last knew a regular file or nothing, so whether the file changed is unknown; files under such a folder are hidden from the walk. fingerprint_mismatch: after the agent's own tool wrote the file, it was found holding what none of the agent's writes of it left, when no call or command of the agent's that could have made it was at work, or while another session was active too: something else changed it, inside the window the agent's write is credited with.",
             "type": "string",
             "minLength": 1
           },
           "ref": {
-            "description": "For outcome_missing: the tool call's id.",
+            "description": "For outcome_missing: the tool call's id. For fingerprint_mismatch: the tool call of the agent's last write before the last reading that differs from it.",
             "$comment": "agent's proposal (LD189, Q14)",
             "type": "string",
             "minLength": 1
@@ -610,7 +636,7 @@
             }
           },
           "marks": {
-            "description": "For missed_live and unfingerprinted: the seq of each of the rescan's fingerprinted marks behind it, in order.",
+            "description": "For missed_live and unfingerprinted: the seq of each of the rescan's fingerprinted marks behind it, in order. For fingerprint_mismatch: the seq of that write's mark and of each mark whose reading differs (the Sentinel's, the fingerprint taken when the change settled, a read of the agent's, or a later write of the agent's whose own look came first), in order.",
             "$comment": "brief v4 line 450 (its missed_live conflict names the rescan's fingerprinted marks); agent's proposal (LD207, Q19)",
             "type": "array",
             "minItems": 1,
@@ -712,9 +738,31 @@
             "type": "object"
           },
           "sessions": {
-            "description": "For concurrent_sessions: every session active in the folder when the change was first seen, this one included, sorted.",
+            "description": "For concurrent_sessions: every session active in the folder when the change was first seen, this one included, sorted. For fingerprint_mismatch: this session and every other active in the folder at that write or at that reading, sorted; absent when there was no other.",
             "type": "array",
             "minItems": 2,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "wrote": {
+            "description": "For fingerprint_mismatch: what that write left, as its hook read it: a fingerprint, or absent when it removed the file.",
+            "$comment": "agent's design (Protocol 1.3.0, step 2.6; the kind approved by O 2026-12-16, D2a, LD513)",
+            "type": "string",
+            "pattern": "^(absent|(sha256|hmac-sha256):[0-9a-f]{64})$"
+          },
+          "found": {
+            "description": "For fingerprint_mismatch: what the last reading that differs found there: a fingerprint, or absent when there was no file.",
+            "$comment": "agent's design (Protocol 1.3.0, step 2.6; the kind approved by O 2026-12-16, D2a, LD513)",
+            "type": "string",
+            "pattern": "^(absent|(sha256|hmac-sha256):[0-9a-f]{64})$"
+          },
+          "commands": {
+            "description": "For fingerprint_mismatch: the tool call ids of the agent's commands, MCP tools and Monitors that may have made the change and may not: one that ran as it was made, while another session was active too, and one beside it (ended at most a quiet window before, begun before the file was read, left running in the background, or begun at a time not recorded); absent when there were none. One that ran as the change was made, with no other session active, accounts for it, and no conflict is written.",
+            "$comment": "agent's design (Protocol 1.3.0, step 2.6; the kind approved by O 2026-12-16, D2a, LD513)",
+            "type": "array",
+            "minItems": 1,
             "items": {
               "type": "string",
               "minLength": 1

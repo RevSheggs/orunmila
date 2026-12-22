@@ -110,6 +110,11 @@ added and taken out, and what install would print.
   them; a change there cannot be told from no change. Those rows sit in the event log,
   which keeps no chain; for a chained record: `npx orunmila install --intake`,
   then `npx orunmila intake start`.
+- **"Something other than that write changed it"** (R28, in `npx orunmila report
+  --verdicts`, with the judge on): a file held something else soon after the agent
+  wrote it, and nothing the agent did accounts for it. Usually a formatter, the
+  user's editor or another session. It says that something changed the file, not
+  what did: read the file again before saying what is in it.
 - **Turning it off:** `npx orunmila uninstall` takes out only Orunmila's own hooks
   and names each one it removed, from the agent's next session. The recorded data stays until
   `npx orunmila log delete`, which lists it first and deletes with `--yes`.

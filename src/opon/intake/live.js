@@ -60,16 +60,10 @@ const { configFromHeader } = require('./header');
 const { canonicalize } = require('../../verify/canonical');
 const { verifyText, verifyBuffer } = require('../../verify/chain');
 const { fingerprintNow } = require('../net/baseline');
-const { applyOverlapped, sharesFiles } = require('./overlap');
+const { applyOverlapped, sharesFiles, leavesWorkRunning } = require('./overlap');
 const { readFileNow, appendFileNow, openForWriteNow } = require('../../store/no-wait');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-/** AT1b (LD330): a mark that leaves work running past its call: a background command, a call asking for the background, Monitor. */
-function leavesWorkRunning(rec) {
-  const d = isObject(rec.detail) ? rec.detail : {};
-  return d.background === true || (isObject(d.tool_input) && d.tool_input.run_in_background === true) || d.tool === 'Monitor';
-}
 
 function createLive({ key, clock, receive, error, judge = false, peerBusy = false }) {
   const held = new Map(); // session id -> its live state, for pairing (L2)

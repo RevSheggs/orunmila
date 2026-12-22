@@ -41,6 +41,7 @@ const CONFLICT_RULE = {
   outcome_missing: 'R15',
   missed_live: 'R18',
   unfingerprinted: 'R19',
+  fingerprint_mismatch: 'R28',
 };
 const TAMPER_RULES = ['R4', 'R8', 'R12', 'R16', 'R17', 'R26'];
 const CHANGES = ['created', 'modified', 'deleted', 'renamed'];

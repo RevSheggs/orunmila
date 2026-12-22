@@ -13,7 +13,8 @@ A minor release, 1.3.0: Orunmila checks where the agent worked, not only the pro
 ran commands or wrote files in a folder no watch covered no longer reads Clean, and the Sentinel's reading of the
 folders it follows outside the project is corrected. The intake also watches three places an agent could act unseen,
 each on by default: the git worktrees it makes or enters, a folder its command runs in that no watch covers, and git's
-own record of how refs moved. It holds 1.2.2's changes too, given after its own.
+own record of how refs moved. And the two witnesses now check each other by content: where a file held something else
+right after the agent wrote it, and nothing the agent did accounts for that, the record says something else changed it. It holds 1.2.2's changes too, given after its own.
 
 ### Upgrading from 1.2.2
 
@@ -64,6 +65,11 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
 - **A redaction list (`.orunmila/redact`) that is there and cannot be read stops the report:** one line names the file,
   and the command exits 1; the dashboard's pages answer with the same line. The report was written with nothing on that
   list hidden.
+- **With the judge on, a session can read Look at this where something else changed a file right after the agent wrote
+  it** (rule R28; see Added). It read Clean before, or as the agent's own change, because the two fell in one record. A
+  formatter that runs after each edit gives one such finding for each edit it changes.
+- **The witness sentence has a second part,** "By fingerprint: the Sentinel read exactly the text the tool left in M of
+  N edits made with an edit tool", on the report, the trail page and the dashboard.
 - **The canon has a seventh law, `no-inability-without-attempt`, a warning.** A turn whose answer says the agent cannot
   reach or run something, with no attempt at it in the turn, gets one more advisory finding at the Stop gate and in
   `orunmila laws --check`. It never blocks.
@@ -87,6 +93,10 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
   made and `link` for a link; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
   spec/FIELDS.md gives each.
+- A script that reads odù meets the conflict kind `fingerprint_mismatch`, with `wrote`, `found`, `ref`, `marks` and,
+  where there were any, `commands` and `sessions`; a session's header holds `config.protocol: true`; and
+  `orunmila report --verdicts --json` has `compared` and `matched` in `witnesses.joint`. To switch the finding off, set
+  R28 to off in `.orunmila/rules`.
 - A script that reads law findings (`orunmila laws --check --json`) meets the law id `no-inability-without-attempt` and
   its evidence: `inability_marker`, `object_words` and `attempts`. To switch it off, or make it block, name its id in a
   laws file (`~/.orunmila/laws.json` or the project's `.orunmila/laws.json`).
@@ -110,6 +120,17 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   a relative `cd` before any recorded working folder names no folder; and a file written counts in the working folder
   the hooks recorded with it, not the file's own folder (docs/GUIDE.md, "What it cannot see"). Not yet run on Windows
   or Linux; its tests read Windows and POSIX folder names on every system.
+- **The two witnesses check each other by content.** The hooks fingerprint a file as the agent's own tool leaves it.
+  Each later reading of that file in the same record is now compared with it: the Sentinel's, the fingerprint taken when
+  the change settles, the hooks' own look before the agent's next write, and the agent's next read. A content none of
+  the agent's writes left, that nothing else the agent did accounts for, is a `fingerprint_mismatch` conflict: something
+  other than that write changed the file. The judge calls it Look at this (R28), and the report gives both contents by
+  fingerprint, the tool call, and what else was running. A command or MCP tool of the agent's running as the change was
+  made accounts for it, unless another session was active too; one that had just ended, or was left running in the
+  background, is named and excuses nothing. It says that something changed the file, never what did (docs/GUIDE.md,
+  "What it cannot see"). Measured on 22 Dec over one user's 132 recorded sessions: both witnesses had a fingerprint for
+  2,349 of the files the agent wrote, and they agreed on 2,348; 3 files held something else afterwards, each while another
+  session was active. Not yet run on Windows or Linux.
 - **A law for "I can't" said before trying: `no-inability-without-attempt`** (a warning). A sentence in which the agent
   says it cannot reach or run something ("I can't read the usage meter", "there is no way to open", "I have no access
   to") is called back when the turn holds no attempt at it: no tool call, command or read that names what it says it

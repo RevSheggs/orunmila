@@ -219,6 +219,19 @@
  * clock, and a late mark of the same event joins its group. A header without
  * the field replays as before.
  *
+ * The handshake (Protocol step 2.6, D2a, LD513; config.protocol, which the
+ * intake writes from 1.3.0): a file group's marks are read for what the file
+ * held after each write the agent's own tool made in it (the Sentinel's
+ * sightings, the settling fingerprint, the hook's look before the next write,
+ * the agent's own reads). A content none of those writes left, seen with no
+ * call, command or MCP tool of the agent's at work (or with another session
+ * active too), is a `fingerprint_mismatch`: something else changed the file
+ * inside the window the agent's write is credited with
+ * (src/opon/corroborate/handshake.js). A command just ended, or left running
+ * in the background, is named in it and accounts for nothing. A group whose
+ * witnesses contradict each other (C3e) says that instead. A header without
+ * the field replays as before.
+ *
  * Group records (LD142) use the odù's field names where they apply, and are
  * not odù records.
  */
@@ -226,8 +239,9 @@
 const path = require('path');
 const { keyOf, aliasPath } = require('../group/keys');
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
-const { concurrent } = require('../intake/overlap');
+const { concurrent, leavesWorkRunning } = require('../intake/overlap');
 const { claimsOf, mentionsOf } = require('../corroborate/claims');
+const { differs, runsUnseen, mayWrite } = require('../corroborate/handshake');
 const { isTestRun } = require('../../laws/facts');
 const { hasUnguardedPipe } = require('../../laws/evaluate');
 const { isRow: isWatchRow } = require('../watch/proof');
@@ -270,6 +284,20 @@ function fingerprintedState(m) {
   return d.exists === true && typeof d.fingerprint === 'string' ? d.fingerprint : null;
 }
 
+/** 2.6: what a mark shows of its file, before and after it, and when it was in the log (`by`); or null for a mark of no file. */
+function shownBy(m, by) {
+  if (!m.target || m.target.kind !== 'file' || typeof m.target.path !== 'string') return null;
+  const d = m.detail && typeof m.detail === 'object' ? m.detail : {};
+  const text = (v) => (typeof v === 'string' ? v : null);
+  return {
+    path: m.target.path,
+    at: BigInt(m.mono_ns),
+    by,
+    before: m.says === 'created' ? 'absent' : text(d.fingerprint_before),
+    after: m.says === 'fingerprinted' ? fingerprintedState(m) : m.says === 'deleted' ? 'absent' : text(d.fingerprint),
+  };
+}
+
 /** A label with a cause of `kind`: the first id its `ref`, any others in `also` (A1b). */
 function explained(kind, ids) {
   return { attribution: 'explained', cause: ids.length > 1 ? { kind, ref: ids[0], also: ids.slice(1) } : { kind, ref: ids[0] } };
@@ -300,7 +328,7 @@ function claimPath(w, root, ci) {
   return p;
 }
 /** A conflict's copy, its lists copied too (C3a). */
-const copyConflict = (c) => ({ ...c, sources: [...c.sources], said: Object.fromEntries(Object.entries(c.said).map(([k, v]) => [k, [...v]])), ...(c.sessions ? { sessions: [...c.sessions] } : {}) });
+const copyConflict = (c) => ({ ...c, sources: [...c.sources], said: Object.fromEntries(Object.entries(c.said).map(([k, v]) => [k, [...v]])), ...(c.sessions ? { sessions: [...c.sessions] } : {}), ...(c.commands ? { commands: [...c.commands] } : {}) });
 const CHANGES_A_FILE = new Set(['created', 'modified', 'deleted']);
 const AGENT_CAUSES = new Set(['agent_tool_call', 'time_match', 'agent_command']); // station 5's credits to this session (C3d1)
 
@@ -309,6 +337,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   const grace = BigInt(config.lag_grace_ms) * NS_PER_MS;
   const ceiling = BigInt(config.ceiling_ms) * NS_PER_MS;
   const stallHold = config.stall_hold === true; // SG2: only a header that says so
+  const protocol = config.protocol === true; // Protocol's own checks (2.6), likewise
+  const ran = new Map(); // 2.6: the call id of each command or MCP tool -> { start, end, stays }, on its marks' own clock; `stays`: left running past its end
   const stalls = []; // SG2: { from, to }, the holes the intake's thread did not run in, in order
   let lastClosing = false; // SG2: the last record was the intake's closing note (a release or a planned stop)
   /** SG2: the stalled time from `at` on: every stall that began at or after it. */
@@ -546,6 +576,10 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     const ends = (s) => new Set(g.says.filter((v, i) => g.real[i] && g.sources[i] === s && DISK.has(v)).map((v) => v === 'deleted'));
     const [hookEnds, sentinelEnds] = [ends('hook'), ends('sentinel')];
     if (g.key.startsWith('file:') && hookEnds.size && sentinelEnds.size && ![...hookEnds].some((e) => sentinelEnds.has(e))) out.push(conflictOf(g, 'contradiction', ['hook', 'sentinel']));
+    else if (protocol) {
+      const x = handshakeOf(g); // 2.6
+      if (x) out.push(conflictOf(g, 'fingerprint_mismatch', ['hook', ...x.who], { ref: x.ref, wrote: x.wrote, found: x.found, marks: x.marks, ...(x.commands.length ? { commands: x.commands } : {}), ...(x.others.length ? { sessions: [sessionId, ...x.others].sort() } : {}) }));
+    }
     // K2 (LD207; line 450): a change only the closeout's rescan saw, naming the rescan's marks.
     if (g.missed && g.net.changed === true) out.push(conflictOf(g, 'missed_live', ['hook', 'sentinel', 'process'], { marks: g.seqs.filter((s, i) => g.sources[i] === 'process') }));
     // F9 (LD234, Q26): the rescan found an entry it could not fingerprint where the session knew a regular file or nothing: reported on its own, never as a missed change.
@@ -559,6 +593,47 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       if (why !== undefined) out.push(conflictOf(g, 'outcome_missing', g.sources, { ref: id, why }));
     }
     return out;
+  }
+
+  /** 2.6, the handshake: what was found in g's file that none of the agent's writes left and no work of its own accounts for, or null. */
+  function handshakeOf(g) {
+    const writes = [];
+    const reads = [];
+    g.shown.forEach((s, i) => {
+      if (!s || s.path !== g.target.path) return; // a temp file's, or an old name's
+      const row = { seq: g.seqs[i], at: s.at, by: s.by };
+      const [source, says, call] = [g.sources[i], g.says[i], g.hints[i]];
+      if (source === 'hook' && CHANGES_A_FILE.has(says)) writes.push({ ...row, ref: call, start: calls.get(call).start, before: s.before, after: s.after });
+      else if (source === 'sentinel' && CHANGES_A_FILE.has(says)) reads.push({ ...row, state: s.after, who: 'sentinel' });
+      else if (source === 'process' && says === 'fingerprinted') reads.push({ ...row, state: s.after, who: 'process', since: true });
+      else if (source === 'hook' && says === 'read') reads.push({ ...row, state: s.after, who: 'hook', since: true, call });
+    });
+    if (!writes.length) return null;
+    // A settling reading of a late outcome comes after changes that have records of their own: those judge it.
+    const wrote = writes.reduce((a, w) => (w.at > a ? w.at : a), writes[0].at);
+    const elsewhere = (r) => r.since && changes.some((c) => c.path === g.target.path && c.first > wrote && c.first <= r.at);
+    return differs({
+      writes,
+      reads: reads.filter((r) => !elsewhere(r)),
+      atWork: (from, to, except) => [...calls].some(([id, c]) => c.writes && c.keys.has(g.key) && !except.includes(id) && ranIn(id, c, from, to)),
+      commandsAt,
+      othersBetween: (from, to) => (others && root !== null ? [...new Set([from, to].flatMap((at) => concurrent(others, root, at, grace)))].filter((s) => s !== sessionId).sort() : []),
+    });
+  }
+
+  /** 2.6: when a call ended: its outcome, or when it stopped waiting for one (endCalls); null while it runs. */
+  const endOf = (id, c) => (c.end !== null ? c.end : inFlight.get(id).end);
+  const ranIn = (id, c, from, to) => c.start !== null && c.start <= to && (endOf(id, c) === null || endOf(id, c) >= from);
+  /** 2.6: the agent's commands and MCP tools at work at any time from `from` to `to`, and those beside it (handshake.js). */
+  function commandsAt(from, to, by) {
+    const during = [];
+    const beside = [];
+    for (const [id, c] of ran) {
+      const end = endOf(id, c);
+      if (ranIn(id, c, from, to)) during.push(id);
+      else if ((c.start === null || c.start <= by) && (c.stays || end === null || from - end <= quiet)) beside.push(id);
+    }
+    return { during, beside };
   }
 
   /** Line 352 (C3c, C3c2): the Glove was healthy up to `at`: no capture gap covering it, its hook settings unchanged, every turn begun by `by` ended. */
@@ -912,7 +987,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   /** Group `a`'s marks go into `b` (their `real` flags kept, or set to `asReal`), and `a` is gone. */
   function absorb(b, a, asReal) {
     const realOf = (x, i) => (asReal === null ? x.real[i] : asReal);
-    const rows = [...a.seqs.map((s, i) => [s, a.says[i], realOf(a, i), a.sources[i], a.slots[i], a.hints[i]]), ...b.seqs.map((s, i) => [s, b.says[i], b.real[i], b.sources[i], b.slots[i], b.hints[i]])].sort((x, y) => x[0] - y[0]);
+    const rows = [...a.seqs.map((s, i) => [s, a.says[i], realOf(a, i), a.sources[i], a.slots[i], a.hints[i], a.shown[i]]), ...b.seqs.map((s, i) => [s, b.says[i], b.real[i], b.sources[i], b.slots[i], b.hints[i], b.shown[i]])].sort((x, y) => x[0] - y[0]);
     b.seqs = rows.map((r) => r[0]);
     b.says = rows.map((r) => r[1]);
     b.real = rows.map((r) => r[2]);
@@ -920,6 +995,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     b.sources = rows.map((r) => r[3]);
     b.slots = rows.map((r) => r[4]);
     b.hints = rows.map((r) => r[5]);
+    b.shown = rows.map((r) => r[6]);
     b.changeSeen = [...b.changeSeen, ...a.changeSeen];
     if (b.atChange === null) b.atChange = a.atChange;
     if (b.besideExit === null) b.besideExit = a.besideExit;
@@ -1019,7 +1095,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       const s = sealedLast.get(key);
       const amends = s && ((m.cause_hint && s.causes.has(m.cause_hint)) || BigInt(m.mono_ns) <= s.at) ? s.id : null;
       const amended = amends ? s : null; // C3a2: what the odù it amends saw
-      g = { n: ++made, id: id(made), key, state: 'open', parentId: null, childIds: [], startAt: null, exitAt: null, lost: false, target, seqs: [], says: [], real: [], realSays: [], sources: [], slots: [], first: now, last: now, settledAt: null, sealedAt: null, forced: false, continues, amends, amended, causes: new Set(), isCommand: key.startsWith('command:'), isTurn: key.startsWith('turn:'), turnEnded: false, fp: null, lastOther: 0, net: undefined, hints: [], changeSeen: [], atChange: null, besideExit: null, overlap: null, attr: null, confidence: null, conflicts: null, notCredited: undefined };
+      g = { n: ++made, id: id(made), key, state: 'open', parentId: null, childIds: [], startAt: null, exitAt: null, lost: false, target, seqs: [], says: [], real: [], realSays: [], sources: [], slots: [], first: now, last: now, settledAt: null, sealedAt: null, forced: false, continues, amends, amended, causes: new Set(), isCommand: key.startsWith('command:'), isTurn: key.startsWith('turn:'), turnEnded: false, fp: null, lastOther: 0, net: undefined, hints: [], shown: [], changeSeen: [], atChange: null, besideExit: null, overlap: null, attr: null, confidence: null, conflicts: null, notCredited: undefined };
       live.set(key, g);
       unsealed.set(g.id, g);
       all.push(g);
@@ -1065,6 +1141,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     g.sources.push(m.source);
     g.slots.push(slotsOf(m));
     g.hints.push(m.cause_hint || null);
+    g.shown.push(protocol ? shownBy(m, now) : null);
     if (DISK.has(m.says) && !GLOVE.has(m.source) && !fromGit && m.target && (m.target.kind === 'file' || m.target.kind === 'dir')) {
       // A1b: when the change was seen, for steps 2 (a file's own marks) and 3 (the commands running at its first).
       const seen = BigInt(m.mono_ns);
@@ -1079,11 +1156,19 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     }
     if (GLOVE.has(m.source) && m.cause_hint && key.startsWith('file:')) {
       // A1b, step 2: a Glove tool call on a file, from its start to its outcome, on the mark's own clock.
-      const c = calls.get(m.cause_hint) || { keys: new Set(), start: null, end: null };
+      const c = calls.get(m.cause_hint) || { keys: new Set(), start: null, end: null, writes: false };
       c.keys.add(key);
+      c.writes = mayWrite(m); // 2.6
       if (m.says === 'started') c.start = BigInt(m.mono_ns);
       else c.end = BigInt(m.mono_ns);
       calls.set(m.cause_hint, c);
+    }
+    if (m.cause_hint && runsUnseen(m)) {
+      const c = ran.get(m.cause_hint) || { start: null, end: null, stays: false }; // 2.6
+      if (m.says === 'started') c.start = BigInt(m.mono_ns);
+      else c.end = BigInt(m.mono_ns);
+      c.stays = leavesWorkRunning(m);
+      ran.set(m.cause_hint, c);
     }
     if (m.cause_hint) g.causes.add(m.cause_hint);
     if (real) g.realSays.push(m.says);

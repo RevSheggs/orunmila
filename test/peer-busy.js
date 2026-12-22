@@ -86,6 +86,9 @@ it('AT1b: B leaves a command running in the background, or the Glove records it 
     const bg = pairRun(base, 'background', [[100, M.prompted(100)], [150, M.started(150, 'bg1', cmd('sleep 60 &'), 'Bash')], [160, background(160, 'bg1')], [200, M.turnEnded(200)], [20000, M.tick(20000)]]);
     assert.deepStrictEqual(notes(bg.a), [['ses_b', false, false], ['ses_b', false, true]], 'no idle note after a command left running');
     assert.deepStrictEqual(blame(bg.made), ['unexplained', null, both]);
+    const agent = { kind: 'tool', name: 'Agent' };
+    const helper = pairRun(base, 'helper', [[100, M.prompted(100)], [150, M.started(150, 'ag1', agent, 'Agent')], [160, { ...M.exited(160, 'ag1', ''), target: agent, says: 'called', detail: { tool: 'Agent', exit_status: 'pass', tool_input: { run_in_background: true } } }], [200, M.turnEnded(200)], [20000, M.tick(20000)]]);
+    assert.deepStrictEqual([notes(helper.a), blame(helper.made)], [[['ses_b', false, false], ['ses_b', false, true]], ['unexplained', null, both]], 'so does a sub-agent it started in the background');
     const outside = pairRun(base, 'outside', [[100, M.prompted(100)], [200, M.turnEnded(200)], [3500, M.started(3500, 's1', cmd('ls'), 'Bash', 't2')], [3600, M.turnEnded(3600, 't2')], [20000, M.tick(20000)]]);
     assert.deepStrictEqual(notes(outside.a).map((n) => n[2]), [false, true, false, true], 'busy again at the call outside a turn, and its next turn\'s end leaves it busy');
     assert.deepStrictEqual(blame(outside.made), ['unexplained', null, both]);

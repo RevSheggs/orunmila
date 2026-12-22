@@ -66,7 +66,8 @@ const HEX = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 // S6d (1.2.0, H1, H2, H6): how a turn ended, where its claim came from, who sent a prompt and whether a person did.
 // S11 (1.2.2's grid sweep, G7): a run the sandbox blocked (step 1.5's `sandbox_blocked`, a boolean), so a fixture's
 // blocked run is never translated as a pass. UR (1.3.0): a write whose text could not be read (`text_unread`, a boolean).
-const KEEP_FIELDS = new Set(['ts', 'type', 'source', 'agent', 'turn_id', 'failed', 'exit_code', 'read_kind', 'change_kind', 'binary', 'bytes', 'result_bytes', 'channel', 'claim_unconfirmed', 'ended_by', 'claim_source', 'prompt_source', 'from_human', 'hook', 'at_turn', 'sandbox_blocked', 'text_unread']);
+// BG (1.3.0): a command left running, its end, and one cut short (booleans), so none is translated as a pass.
+const KEEP_FIELDS = new Set(['ts', 'type', 'source', 'agent', 'turn_id', 'failed', 'exit_code', 'read_kind', 'change_kind', 'binary', 'bytes', 'result_bytes', 'channel', 'claim_unconfirmed', 'ended_by', 'claim_source', 'prompt_source', 'from_human', 'hook', 'at_turn', 'sandbox_blocked', 'text_unread', 'background', 'background_end', 'interrupted']);
 // C5 (E2's recorder): a hook_event row's `fields`, by the recorder's own lists (src/capture/hook-event.js). A listed key
 // is kept; a number, a boolean or null under it is kept (counts, sizes, flags); a path, a command, a tool name, an id or
 // a host is stripped as the same kind of field is at the top level; any other value is masked. A key off the lists is
@@ -96,7 +97,7 @@ const KEEP_STRINGS = {
 };
 const KEEP_SHAPES = { ts: /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/, turn_id: /^t[0-9]+$/, at_turn: /^t[0-9]+$/ };
 const ID_FIELDS = new Set(['session_id', 'call_id', 'sub_agent_id']);
-const PATH_FIELDS = new Set(['path', 'rel_path', 'output_path', 'cwd']);
+const PATH_FIELDS = new Set(['path', 'rel_path', 'output_path', 'cwd', 'wrote_since']);
 const HASH_FIELDS = new Set(['hash', 'hash_before', 'hash_after', 'head_sha', 'merged_sha']);
 // S6d: an API error's code and details are text Claude Code wrote: their field names are kept, their text masked.
 const TEXT_FIELDS = new Set(['text', 'stdout_excerpt', 'result_excerpt', 'diff', 'error', 'error_details']);

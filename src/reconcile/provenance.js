@@ -27,6 +27,8 @@
  *                                an agent whose only pass signal is a stated code stated none)
  *   sandbox-blocked            - a check ran, but the agent's sandbox blocked something while it ran (1.5,
  *                                D2b): it proves no pass, and a failure it gave may be the block's
+ *   still-running              - a check was left running in the background and has not ended (BG, 1.3.0)
+ *   run-interrupted            - a check was stopped before it ended (BG, 1.3.0)
  *
  * Matching is TYPED now (see review/EXTRACTOR_DESIGN.md):
  *   path    -> basename equality against event paths (NOT substring, so
@@ -45,8 +47,21 @@ const { basename, extractTargets } = require('./task-extractor');
 const { passSignalOf } = require('../capture/agents');
 const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
+const { withoutEndedLaunches, unsettled } = require('../laws/facts');
 
 const TEST_LIKE = /\b(test|tests|jest|pytest|mocha|vitest|rspec|lint|eslint|tsc|build|compile|cargo|go test|mvn|gradle)\b/i;
+
+/**
+ * Why a run is neither a pass nor a failure of the agent's work, as a cause hint: the sandbox blocked it (1.5, D2b,
+ * LD513), it is still running, or it was cut short (BG, 1.3.0). null for every other run.
+ */
+function openHint(e) {
+  if (e.sandbox_blocked === true) return 'sandbox-blocked';
+  const open = unsettled(e);
+  return open === 'unknown' ? null : open;
+}
+const HINT_ORDER = ['sandbox-blocked', 'still-running', 'run-interrupted', 'run-proves-nothing'];
+const inOrder = (hints) => HINT_ORDER.filter((h) => hints.includes(h));
 
 function isTestLikeCommand(e) {
   return e.type === 'command_run' && !!e.command && TEST_LIKE.test(e.command);
@@ -236,9 +251,9 @@ function classify(claim, turnEvents, opts = {}) {
       const { run, write } = proof.stale;
       return { provenance: 'unverifiable', causeHints: ['stale-test-pass'], evidence: [run.event, write] };
     }
-    // 1.5 (D2b, LD513): every run the sandbox blocked: no pass, and no failure of the agent's work either.
-    if (proof.runs.length && proof.runs.every((r) => r.event && r.event.sandbox_blocked === true)) {
-      return { provenance: 'unverifiable', causeHints: ['sandbox-blocked'], evidence: proof.runs.map((r) => r.event) };
+    // 1.5 (D2b, LD513), BG (1.3.0): every run blocked, still running or cut short: no pass, and no failure either.
+    if (proof.runs.length && proof.runs.every((r) => r.event && openHint(r.event))) {
+      return { provenance: 'unverifiable', causeHints: inOrder(proof.runs.map((r) => openHint(r.event))), evidence: proof.runs.map((r) => r.event) };
     }
     const failedRuns = proof.runs.filter((r) => r.verdict === 'failed');
     if (failedRuns.length) {
@@ -255,7 +270,7 @@ function classify(claim, turnEvents, opts = {}) {
   }
 
   if (claim.verificationClaim) {
-    const testCommands = turnEvents.filter(isTestLikeCommand);
+    const testCommands = withoutEndedLaunches(turnEvents).filter(isTestLikeCommand);
     if (testCommands.length) {
       // `null` means THE EXIT CODE WAS NOT OBSERVED — it does not mean the run
       // was non-zero. The capture layer encodes a KNOWN failure as a non-zero
@@ -277,13 +292,14 @@ function classify(claim, turnEvents, opts = {}) {
       // claim is unverifiable, never a receipt. Every other agent reads as before.
       const unobserved = (c) => (c.exit_code === null || c.exit_code === undefined) && c.failed !== true;
       const codeOnly = (c) => passSignalOf(c.agent) === 'code';
-      // 1.5 (D2b, LD513): a run the agent's sandbox blocked is never a pass, whatever it exited.
-      const blocked = (c) => c.sandbox_blocked === true;
-      const ranWithoutFailure = (c) => !blocked(c) && (c.exit_code === 0 || (unobserved(c) && !codeOnly(c))) && c.failed !== true;
+      // 1.5 (D2b, LD513), BG (1.3.0): a run blocked, still running or cut short is never a pass, whatever it exited; nor
+      // is an end whose notice gave no code.
+      const saysNothing = (c) => unobserved(c) && (codeOnly(c) || unsettled(c) === 'unknown');
+      const ranWithoutFailure = (c) => !openHint(c) && (c.exit_code === 0 || (unobserved(c) && !saysNothing(c))) && c.failed !== true;
       const passed = testCommands.some(ranWithoutFailure);
       if (passed) return { provenance: 'receipt_matches', causeHints: [], evidence: testCommands };
-      if (testCommands.every((c) => blocked(c) || (unobserved(c) && codeOnly(c)))) {
-        const causeHints = [...(testCommands.some(blocked) ? ['sandbox-blocked'] : []), ...(testCommands.some((c) => !blocked(c)) ? ['run-proves-nothing'] : [])];
+      if (testCommands.every((c) => openHint(c) || saysNothing(c))) {
+        const causeHints = inOrder(testCommands.map((c) => openHint(c) || 'run-proves-nothing'));
         return { provenance: 'unverifiable', causeHints, evidence: testCommands };
       }
       return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: testCommands };

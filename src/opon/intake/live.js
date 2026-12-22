@@ -98,7 +98,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       due: [],
       draining: false,
       on: true,
-      work: { busy: false, seen: false, stays: false }, // AT1b (LD330): whether it is working, as its own Glove marks show
+      work: { busy: false, seen: false, stays: false, running: new Set() }, // AT1b (LD330): whether it is working, as its own Glove marks show
     };
     held.set(id, st);
     return st;
@@ -106,7 +106,8 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
 
   /**
    * AT1b (LD330): one of the session's own records moves its working state: busy from its prompt (or its first call)
-   * to its turn's end; busy for good once it leaves work running past a call, or the Glove records it after a turn has
+   * to its turn's end; busy while a background command of its own has no
+   * told end (BG, 1.3.0); busy for good once it leaves other work running past a call, or the Glove records it after a turn has
    * ended (a background agent's call): nothing then says when that work ends. True when the state changed.
    */
   function track(st, rec) {
@@ -115,9 +116,13 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
     if (t.kind === 'session') return false; // the session's end is named by its own notice (L2)
     const w = st.work;
     const was = w.busy;
-    if (leavesWorkRunning(rec)) w.stays = true;
+    // BG (1.3.0): a background command keeps it busy until its end is told, by its call id; any other work left running, for good.
+    const d = isObject(rec.detail) ? rec.detail : {};
+    if (d.background_end === true) w.running.delete(rec.cause_hint);
+    else if (d.background === true && rec.cause_hint) w.running.add(rec.cause_hint);
+    else if (leavesWorkRunning(rec)) w.stays = true;
     if (rec.says === 'prompted') w.busy = true;
-    else if (rec.says === 'ended' && t.kind === 'turn') w.busy = w.stays;
+    else if (rec.says === 'ended' && t.kind === 'turn') w.busy = w.stays || w.running.size > 0;
     else if (!w.busy) {
       if (w.seen) w.stays = true; // a call after its turn ended
       w.busy = true;

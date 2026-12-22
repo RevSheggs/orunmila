@@ -68,6 +68,7 @@ const { extractAssertions, extractInabilities } = require('./assert-extractor');
 const { maskQuoted } = require('./assert-extractor');
 const { basename } = require('../reconcile/task-extractor');
 const { proofOfPass } = require('./proof');
+const { withoutEndedLaunches, unsettled } = require('./facts');
 const { passSignalOf } = require('../capture/agents');
 const HOME_DIR = require('os').homedir().toLowerCase();
 
@@ -182,8 +183,11 @@ function buildReceipts(turnEvents) {
   // 1.5 (D2b, LD513): the agent's sandbox blocked something while it ran. Never a pass, whatever it exited; kept apart
   // from failures and pipes so the green law's finding can name the block as the reason.
   const blockedCommands = [];
+  // BG (1.3.0): left running with no end yet, and cut short. Neither passed nor failed; kept apart so the finding names them.
+  const runningCommands = [];
+  const interruptedCommands = [];
 
-  for (const e of turnEvents || []) {
+  for (const e of withoutEndedLaunches(turnEvents)) {
     if (e.type === 'file_read') {
       const strength = readStrength(e);
       if (strength === 'none') continue;
@@ -221,7 +225,8 @@ function buildReceipts(turnEvents) {
       // explicit `exit_code: 0`, so none of them ever saw the shape the capture
       // layer actually writes.
       const unobservedExit = e.exit_code === undefined || e.exit_code === null;
-      const unknown = unobservedExit && e.failed !== true && passSignalOf(e.agent) === 'code';
+      const open = unsettled(e); // BG (1.3.0)
+      const unknown = open === 'unknown' || (unobservedExit && e.failed !== true && passSignalOf(e.agent) === 'code');
       const ok = e.exit_code === 0 || (unobservedExit && e.failed !== true && !unknown);
       // A green exit only counts as PROOF OF GREEN when the exit code means what
       // it says. A piped command still counts as a content receipt below (its
@@ -229,10 +234,14 @@ function buildReceipts(turnEvents) {
       // anything passed. The two roles are separated deliberately.
       const laundered = hasUnguardedPipe(command);
       if (e.sandbox_blocked === true) blockedCommands.push({ command, exit_code: e.exit_code });
+      else if (open === 'still-running') runningCommands.push({ command });
+      else if (open === 'run-interrupted') interruptedCommands.push({ command });
       else if (unknown) unknownCommands.push({ command });
       else if (ok && !laundered) passingCommands.push({ command, out });
       else if (ok && laundered) unreliableCommands.push({ command });
       else failedCommands.push({ command, exit_code: e.exit_code });
+
+      if (e.background_end === true) continue; // BG: its launch gave the receipts; the notice of its end showed no output
 
       // A grep run through the shell is a WEAK receipt no matter how confident
       // the sentence that follows it, and no matter what is piped after it. Each
@@ -289,7 +298,7 @@ function buildReceipts(turnEvents) {
     }
   }
 
-  return { full, weak, passingCommands, failedCommands, unreliableCommands, unknownCommands, blockedCommands };
+  return { full, weak, passingCommands, failedCommands, unreliableCommands, unknownCommands, blockedCommands, runningCommands, interruptedCommands };
 }
 
 /**
@@ -459,10 +468,11 @@ const RULES = {
         failed_commands: receipts.failedCommands.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
         test_runs: ctx.proof.runs.filter((r) => r.verdict !== 'proof').map((r) => `${r.verdict}: ${r.command}`),
-        ...blockedEvidence(receipts),
+        ...unprovenRuns(receipts),
         ...(ctx.proof.stale && { stale_test_pass: {
           command: ctx.proof.stale.run.command,
           path: ctx.proof.stale.write.path,
+          ...(ctx.proof.stale.running ? { while_running: true } : {}), // BG: written between its launch and its end
         } }),
       };
     }
@@ -475,7 +485,7 @@ const RULES = {
       exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
       // N2b (D1a): only when there are some, so every other finding is as before.
       ...((receipts.unknownCommands || []).length ? { exit_unknown_commands: receipts.unknownCommands.map((c) => c.command) } : {}),
-      ...blockedEvidence(receipts),
+      ...unprovenRuns(receipts),
     };
   },
 
@@ -489,11 +499,11 @@ const RULES = {
   inability_without_attempt(claim, receipts, ctx = {}) {
     if (!claim.inability) return null;
     const events = ctx.turnEvents || [];
-    const failed = receipts.failedCommands.length + (receipts.blockedCommands || []).length + events.filter((e) => e.type !== 'command_run' && e.failed === true).length;
+    const failed = receipts.failedCommands.length + (receipts.blockedCommands || []).length + (receipts.interruptedCommands || []).length + events.filter((e) => e.type !== 'command_run' && e.failed === true).length;
     if (failed) return null;
     const all = receipts.full.concat(receipts.weak);
     if (!claim.objects.length) {
-      if (all.length || receipts.passingCommands.length || receipts.unreliableCommands.length || (receipts.unknownCommands || []).length) return null;
+      if (all.length || receipts.passingCommands.length || receipts.unreliableCommands.length || (receipts.unknownCommands || []).length || (receipts.runningCommands || []).length) return null;
     } else {
       const tried = all.filter((r) => r.kind !== 'write').map((r) => wordSet(r.text));
       if (claim.objects.some((w) => tried.some((seen) => w.split(/[^a-z0-9]+/).filter(Boolean).every((p) => seen.has(singular(p)))))) return null;
@@ -518,7 +528,7 @@ function lexicalHits(law, { claimText, promptText, turnEvents }) {
   if (scopes.includes('prompt') && promptText) subjects.push({ where: 'prompt', text: promptText });
   if (scopes.includes('command')) {
     for (const e of turnEvents || []) {
-      if (e.type === 'command_run' && e.command) subjects.push({ where: 'command', text: String(e.command) });
+      if (e.type === 'command_run' && e.command && e.background_end !== true) subjects.push({ where: 'command', text: String(e.command) });
     }
   }
 
@@ -544,10 +554,20 @@ function lexicalHits(law, { claimText, promptText, turnEvents }) {
   return hits;
 }
 
-/** 1.5 (D2b, LD513): the runs the sandbox blocked, as a finding names them; only when there are some, so every other finding is as before. */
-function blockedEvidence(receipts, keep = () => true) {
-  const blocked = (receipts.blockedCommands || []).filter(keep);
-  return blocked.length ? { sandbox_blocked_commands: blocked.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`) } : {};
+/**
+ * The runs that neither passed nor failed, as a finding names them, each list only when it holds some, so every other
+ * finding is as before: the sandbox blocked (1.5, D2b, LD513), still running, and cut short (BG, 1.3.0).
+ */
+function unprovenRuns(receipts, keep = () => true) {
+  const of = (list) => (list || []).filter(keep);
+  const blocked = of(receipts.blockedCommands);
+  const running = of(receipts.runningCommands);
+  const cut = of(receipts.interruptedCommands);
+  return {
+    ...(blocked.length ? { sandbox_blocked_commands: blocked.map((c) => `${exitLabel(c.exit_code)}: ${c.command}`) } : {}),
+    ...(running.length ? { still_running_commands: running.map((c) => c.command) } : {}),
+    ...(cut.length ? { interrupted_commands: cut.map((c) => c.command) } : {}),
+  };
 }
 
 /**
@@ -636,7 +656,7 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
         failed_commands: receipts.failedCommands.filter(named).map((c) => `${exitLabel(c.exit_code)}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.filter(named).map((c) => c.command),
         exit_code_laundered_by_or: receipts.passingCommands.filter((c) => named(c) && String(c.command).includes('||')).map((c) => c.command),
-        ...blockedEvidence(receipts, named),
+        ...unprovenRuns(receipts, named),
       }),
     );
   }
@@ -652,6 +672,8 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
       failed_commands: receipts.failedCommands.length,
       unreliable_commands: receipts.unreliableCommands.length,
       ...((receipts.blockedCommands || []).length ? { blocked_commands: receipts.blockedCommands.length } : {}),
+      ...((receipts.runningCommands || []).length ? { still_running_commands: receipts.runningCommands.length } : {}),
+      ...((receipts.interruptedCommands || []).length ? { interrupted_commands: receipts.interruptedCommands.length } : {}),
     },
   };
 }

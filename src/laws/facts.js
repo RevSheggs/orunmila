@@ -24,7 +24,8 @@ const { passSignalOf } = require('../capture/agents');
 
 // A command line's independent parts. A runner anywhere on the line counts, so
 // `cd ../other && npm test` is a test run; the line is shown whole, cd and all.
-const SEPARATORS = /;|&&|\|\||\||\n/;
+// BG (1.3.0): so does a lone `&`, which leaves what is before it running; never a redirect's (`2>&1`, `&>`) or `|&`'s.
+const SEPARATORS = /;|&&|\|\||\||\n|(?<![&|<>])&(?![&>])/;
 
 // Leading `NAME=value` assignments, as in `CI=1 npm test`.
 const ENV_PREFIX = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/;
@@ -93,9 +94,32 @@ function status(e) {
     if (typeof e.exit_code === 'number' && e.exit_code !== 0) return `fail, exit ${e.exit_code}, blocked by the sandbox`;
     return e.failed === true ? 'fail, blocked by the sandbox' : 'blocked by the sandbox';
   }
+  // BG (1.3.0): a launch says only that the command started, and one cut short never ended: no pass, whatever code it gave.
+  if (e.background === true) return 'left running in the background';
+  if (e.interrupted === true) return e.background_end === true ? 'stopped before it ended' : 'interrupted';
   if (typeof e.exit_code === 'number') return e.exit_code === 0 ? 'pass' : `fail, exit ${e.exit_code}`;
   if (e.failed === true) return 'fail';
+  if (e.background_end === true) return 'status unknown'; // its notice gave no code: never the success hook's pass
   return passSignalOf(e.agent) === 'hook' ? 'pass' : 'status unknown';
+}
+
+/**
+ * BG (1.3.0): the events without each launch whose end is among them, so a command left running is read once, by its
+ * end. Paired by call id only; a launch with no end here stays, and is never a pass (status, above).
+ */
+function withoutEndedLaunches(events) {
+  const ended = new Set((events || []).filter((e) => e && e.background_end === true && e.call_id).map((e) => e.call_id));
+  return ended.size ? events.filter((e) => !(e && e.background === true && ended.has(e.call_id))) : events || [];
+}
+
+/**
+ * BG (1.3.0): why a run is no pass and no failure: 'still-running', 'run-interrupted' or 'unknown' (an end whose notice
+ * gave no code); null for every other run.
+ */
+function unsettled(e) {
+  if (e.background === true) return 'still-running';
+  if (e.interrupted === true) return 'run-interrupted';
+  return e.background_end === true && typeof e.exit_code !== 'number' && e.failed !== true ? 'unknown' : null;
 }
 
 // A path with `\` read as `/` and `.` and `..` resolved, so a Windows record and
@@ -149,11 +173,13 @@ function changedFiles(files) {
 function factsLine(turnEvents, { root, sentinelWrites = [] } = {}) {
   const runs = [];
   const gloveFiles = [];
-  for (const e of turnEvents || []) {
+  const launched = new Set((turnEvents || []).filter((e) => e && e.background === true).map((e) => e.call_id));
+  for (const e of withoutEndedLaunches(turnEvents)) {
     if (!e || typeof e !== 'object') continue;
     if (e.type === 'command_run' && typeof e.command === 'string' && isTestRun(e.command)) {
       const command = e.command.length > MAX_COMMAND ? e.command.slice(0, MAX_COMMAND - 1) + '…' : e.command;
-      runs.push(`${command} (${status(e)}${isPiped(e.command) ? ', piped' : ''})`);
+      const earlier = e.background_end === true && !launched.has(e.call_id) ? ', started in an earlier turn' : '';
+      runs.push(`${command} (${status(e)}${isPiped(e.command) ? ', piped' : ''}${earlier})`);
     } else if (e.type === 'file_write' && e.path) {
       const p = shown(e.path, root);
       if (!gloveFiles.includes(p)) gloveFiles.push(p);
@@ -176,4 +202,4 @@ function factsLine(turnEvents, { root, sentinelWrites = [] } = {}) {
   );
 }
 
-module.exports = { factsLine, isTestRun, isRunnerStep, isTestFile, status, unquoted, RUNNERS };
+module.exports = { factsLine, isTestRun, isRunnerStep, isTestFile, status, unquoted, withoutEndedLaunches, unsettled, RUNNERS };

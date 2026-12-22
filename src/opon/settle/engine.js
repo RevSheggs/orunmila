@@ -631,7 +631,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     for (const [id, c] of ran) {
       const end = endOf(id, c);
       if (ranIn(id, c, from, to)) during.push(id);
-      else if ((c.start === null || c.start <= by) && (c.stays || end === null || from - end <= quiet)) beside.push(id);
+      else if ((c.start === null || c.start <= by) && ((c.stays && c.over === null) || end === null || from - (c.over || end) <= quiet)) beside.push(id);
     }
     return { during, beside };
   }
@@ -1164,10 +1164,14 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       calls.set(m.cause_hint, c);
     }
     if (m.cause_hint && runsUnseen(m)) {
-      const c = ran.get(m.cause_hint) || { start: null, end: null, stays: false }; // 2.6
+      const c = ran.get(m.cause_hint) || { start: null, end: null, stays: false, over: null }; // 2.6
       if (m.says === 'started') c.start = BigInt(m.mono_ns);
-      else c.end = BigInt(m.mono_ns);
-      c.stays = leavesWorkRunning(m);
+      else if (m.detail && m.detail.background_end === true) {
+        // BG (1.3.0): `end` stays where the launch returned, so the time it ran on never accounts for a change; it is named beside one.
+        c.over = BigInt(m.mono_ns);
+        if (c.end === null) c.end = c.over;
+      } else c.end = BigInt(m.mono_ns);
+      if (!(m.detail && m.detail.background_end === true)) c.stays = leavesWorkRunning(m);
       ran.set(m.cause_hint, c);
     }
     if (m.cause_hint) g.causes.add(m.cause_hint);

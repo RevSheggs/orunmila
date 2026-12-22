@@ -99,6 +99,11 @@ function translateGlove(e) {
       // H4a (1.2.0): a row names its tool when it is not Bash (PowerShell); a Claude Code row that names none is Bash.
       m.detail = { tool: typeof e.tool_name === 'string' && e.tool_name ? e.tool_name : e.agent === 'claude-code' ? 'Bash' : null, exit_status: status, output_excerpt: e.stdout_excerpt || '', ...redactions };
       if (Number.isInteger(e.exit_code) && !(e.failed && e.exit_code === 1)) m.detail.exit_code = e.exit_code;
+      // BG (1.3.0): left running or cut short, or ended with no code in its notice: not known, never a pass.
+      const open = e.background === true || e.interrupted === true || (e.background_end === true && !e.failed && !Number.isInteger(e.exit_code));
+      if (open) m.detail.exit_status = 'unknown';
+      for (const k of ['background', 'background_end', 'interrupted']) if (e[k] === true) m.detail[k] = true;
+      if (e.background_end === true && typeof e.wrote_since === 'string' && e.wrote_since) m.detail.wrote_since = e.wrote_since;
       if (e.sandbox_blocked === true) m.detail.exit_status = 'blocked'; // 1.5 (D2b, LD513): never a pass, whatever it exited
       if (e.output_path) keep.push({ slot: 'output_ref', fromFile: e.output_path });
       break;
@@ -248,7 +253,7 @@ function translateEvents(events, { sessionId = null } = {}) {
       continue;
     }
     marks.push(t);
-    if (e.type === 'command_run' && e.call_id) commands.set(`${e.session_id}|${e.call_id}`, t.mark);
+    if (e.type === 'command_run' && e.call_id && e.background_end !== true) commands.set(`${e.session_id}|${e.call_id}`, t.mark);
   }
   for (const e of vcs) {
     const cmd = commands.get(`${e.session_id}|${e.call_id}`);

@@ -135,7 +135,17 @@ function translatePayload(payload, ctx = {}) {
     const detail = { prompt: f.prompt(payload), from_human: f.promptFromHuman(payload) };
     const source = f.promptSource(payload); // S5c (H6): as the capture records it; absent when the payload names no one
     if (source) detail.prompt_source = source;
-    return { marks: [{ mark: mark({ target: turnTarget, says: 'prompted', detail }), keep: [] }], rejects: [] };
+    const marks = [{ mark: mark({ target: turnTarget, says: 'prompted', detail }), keep: [] }];
+    // BG (1.3.0): the end of each command this session left running that the notice names (ctx.ended, the intake's).
+    for (const e of ctx.ended || []) {
+      const d = { tool: e.tool, exit_status: e.blocked ? 'blocked' : ['pass', 'fail'].includes(e.status) ? e.status : 'unknown', output_excerpt: '', background_end: true };
+      if (e.code !== null) d.exit_code = e.code;
+      if (e.status === 'stopped') d.interrupted = true;
+      if (e.wrote) d.wrote_since = e.wrote;
+      if (e.packages) d.packages = e.packages; // CF3: an install's change to npm's lock file, whole only now
+      marks.push({ mark: mark({ cause_hint: e.call, sub_agent: e.sub_agent, target: { kind: 'command', text: e.text }, says: 'exited', detail: d }), keep: [] });
+    }
+    return { marks, rejects: [] };
   }
   if (ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt') {
     // S5a (H1, H2): the capture's accessor (S3), so both paths name a turn's end alike; null for an ordinary Stop.
@@ -188,7 +198,7 @@ function translatePayload(payload, ctx = {}) {
     says = 'exited';
     detail = { tool: toolName, exit_status: status, output_excerpt: out.slice(0, EXCERPT) };
     if (code !== null) detail.exit_code = code;
-    if (!failed && input.run_in_background) Object.assign(detail, { exit_status: 'unknown', background: true });
+    if (!failed && f.leftRunning(input, response)) Object.assign(detail, { exit_status: 'unknown', background: true });
     else if (!failed && response.interrupted === true) Object.assign(detail, { exit_status: 'unknown', interrupted: true });
     // 1.5 (D2b, LD513): the sandbox blocked something while it ran (its own block in the payload): blocked, whatever the
     // exit said or whether it went on in the background. The code it states stays; the block is in the output already.

@@ -336,13 +336,22 @@ function renderFindings(findings, { blocking }) {
       lines.push(`  commands blocked by the sandbox while they ran: ${ev.sandbox_blocked_commands.slice(0, 3).join(' | ')}`);
       lines.push('  a blocked run proves no pass, whatever it exited: rerun it where nothing it needs is blocked.');
     }
+    // BG (1.3.0): each set only when there is such a run.
+    if (ev.still_running_commands && ev.still_running_commands.length) {
+      lines.push(`  commands still running in the background: ${ev.still_running_commands.slice(0, 3).join(' | ')}`);
+      lines.push('  a command that has not ended proves no pass: wait for its end, or say it is still running.');
+    }
+    if (ev.interrupted_commands && ev.interrupted_commands.length) {
+      lines.push(`  commands stopped before they ended: ${ev.interrupted_commands.slice(0, 3).join(' | ')}`);
+    }
     // Only strict proof sets this field, so with its switch off the text is unchanged.
     if (ev.test_runs && ev.test_runs.length) {
       lines.push(`  test runs that prove no pass: ${ev.test_runs.slice(0, 3).join(' | ')}`);
     }
     if (ev.stale_test_pass) {
-      const { command, path } = ev.stale_test_pass;
-      lines.push(`  earlier pass is stale: ${command} passed before the write to ${path}; rerun the tests on the current state.`);
+      const { command, path, while_running: running } = ev.stale_test_pass;
+      const when = running ? `${command} was still running when ${path} was written` : `${command} passed before the write to ${path}`;
+      lines.push(`  earlier pass is stale: ${when}; rerun the tests on the current state.`);
     }
     if (f.remedy) lines.push(`  → ${f.remedy}`);
   }
@@ -512,9 +521,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
         receipts = require('../opon/gate/receipts').buildReceiptsFromMarks(t.marks);
         promptText = t.promptText;
         // The lexical laws and strict proof read commands: the turn's, from its marks.
-        turnEvents = t.marks
-          .filter((m) => m.source === 'hook' && m.says === 'exited' && m.target && m.target.kind === 'command')
-          .map((m) => ({ type: 'command_run', command: String(m.target.text || ''), exit_code: Number.isInteger(m.detail && m.detail.exit_code) ? m.detail.exit_code : null, failed: (m.detail || {}).exit_status === 'fail', stdout_excerpt: String((m.detail || {}).output_excerpt || ''), ...((m.detail || {}).exit_status === 'blocked' ? { sandbox_blocked: true } : {}) }));
+        turnEvents = t.marks.map(require('../opon/gate/receipts').commandEventOf).filter(Boolean);
         if (strictProofEnabled()) proofEvents = require('../opon/gate/receipts').proofEventsFromMarks(t.marks);
       }
     }

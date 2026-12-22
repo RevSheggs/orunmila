@@ -76,6 +76,42 @@ function defaultClassifyTool(toolName, input) {
   return 'tool';
 }
 
+/**
+ * BG (1.3.0): does a shell line end by leaving its last command running (`npm test &`)? Its success then says only that
+ * it started. Read from the last line that holds anything: an `&` that ends it, and is not `&&`, a redirect's, escaped,
+ * or behind a `#`; one inside quotes never ends the line, the closing quote does.
+ */
+function endsInBackground(command) {
+  const last = String(command || '').trimEnd().split('\n').pop();
+  return /(?:^|[^&|<>\\])&$/.test(last) && !/(?:^|\s)#/.test(last);
+}
+
+/**
+ * BG (1.3.0): how each background task a Claude Code notice names ended: [{ call, status, code }], `status` pass, fail,
+ * stopped or unknown. The notice is a prompt of its own that holds one whole `<task-notification>` (measured on 2.1.341,
+ * macOS, 2026-12-22); anything else, or two of them, gives []. The task's own words come only inside the summary, in
+ * quotes, so the call and status are read before the summary and the code after its last quote. No code is no pass.
+ */
+function claudeTaskEnds(p) {
+  const text = String((p && p.prompt) || '').trim();
+  const OPEN = '<task-notification>';
+  const CLOSE = '</task-notification>';
+  if (!text.startsWith(OPEN) || !text.endsWith(CLOSE) || text.split(OPEN).length !== 2 || text.split(CLOSE).length !== 2) return [];
+  const at = text.indexOf('<summary>');
+  const head = at === -1 ? text : text.slice(0, at);
+  const field = (name) => (new RegExp(`<${name}>([^<]*)</${name}>`).exec(head) || [])[1];
+  const call = field('tool-use-id');
+  if (!call) return [];
+  const said = at === -1 ? '' : text.slice(at).slice(text.slice(at).lastIndexOf('"') + 1);
+  const stated = /\bexit code (\d{1,9})\b/.exec(said);
+  const code = stated ? Number(stated[1]) : null;
+  const status = field('status');
+  if (status === 'completed') return [{ call, status: code === null ? 'unknown' : code === 0 ? 'pass' : 'fail', code }];
+  if (status === 'failed') return [{ call, status: 'fail', code: code === 0 ? null : code }];
+  if (status === 'killed' || status === 'stopped') return [{ call, status: 'stopped', code: null }];
+  return [{ call, status: 'unknown', code: null }];
+}
+
 // --- shared payload field accessors ----------------------------------------
 // Defaults read the Claude-Code names first, then common alternatives. A new
 // agent overrides only the ones that genuinely differ.
@@ -134,6 +170,11 @@ const defaultFields = {
   // 1.5 (D2b, LD513): what the agent's sandbox blocked while a command ran, as its outcome payload names it: one line
   // each. [] when the host names nothing, or its shape is not known.
   sandboxViolations: () => [],
+  // BG (1.3.0): the command was left running, so its outcome says only that it started: the agent asked for the background
+  // (Claude Code, Junie and Qwen Code name it run_in_background or is_background, Gemini CLI is_background), or the line's own `&` left it.
+  leftRunning: (input) => Boolean(input) && (input.run_in_background === true || input.is_background === true || endsInBackground(defaultFields.command(input))),
+  // BG: how each command left running ended, when the host says so in a prompt of its own; [] where none is known to.
+  taskEnds: () => [],
   // How much of a file a read returned, from the tool's own result (LD94):
   // { start_line, lines, total_lines } (each null when not given). null when the
   // host's result shape is not known.
@@ -391,6 +432,11 @@ const REGISTRY = {
         }
         return out;
       },
+      // BG (1.3.0): Claude Code also moves a command to the background itself, at its time limit: its response then names
+      // the task (backgroundTaskId, with timedOutAfterMs), and the input asked for nothing.
+      leftRunning: (input, response) => defaultFields.leftRunning(input) || Boolean(response && typeof response.backgroundTaskId === 'string' && response.backgroundTaskId),
+      // A prompt a person sent (its `source` says so) is never a notice, whatever its text.
+      taskEnds: (p) => (CLAUDE_PROMPT_SOURCES[promptSourceOf(p)] === true ? [] : claudeTaskEnds(p)),
       // Read's result: { type: 'text', file: { filePath, content, numLines,
       // startLine, totalLines, truncatedByTokenCap? } } in transcripts (1,254
       // of 1,254 in this worktree's); a flat object is read the same way.

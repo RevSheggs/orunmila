@@ -18,7 +18,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { append, readTurn, TYPES, dataDir } = require('../store/eventlog');
+const { append, readTurn, readSession, TYPES, dataDir } = require('../store/eventlog');
 const { unifiedDiff } = require('../reconcile/difftool');
 const { sha256 } = require('./fs-sentinel/hasher');
 const { redactString } = require('../store/secrets');
@@ -174,6 +174,45 @@ function handlePrompt(payload, adapter) {
   const source = adapter.fields.promptSource(payload);
   if (source) event.prompt_source = source;
   append(event);
+  const ends = adapter.fields.taskEnds(payload);
+  if (ends.length) taskEnded(sessionId, promptTurn, ends);
+}
+
+/**
+ * BG (1.3.0): the end of a command this session left running, as the host's own notice gives it: a command_run row of its
+ * own (`background_end`), in the turn the notice opens, with the launch's command and call. Only for a launch the log
+ * holds, and once. `wrote_since`: the first file the session's own tools wrote while it ran, so a pass is not read as
+ * one of the files as they are now. The notice's output file is never opened: it is a path from a prompt.
+ */
+function taskEnded(sessionId, turn, ends) {
+  const events = readSession(sessionId);
+  for (const { call, status, code } of ends) {
+    const own = (e) => e.type === TYPES.COMMAND_RUN && e.call_id === call;
+    const at = events.findIndex((e) => own(e) && e.background === true);
+    if (at === -1 || events.some((e) => own(e) && e.background_end === true)) continue;
+    const launch = events[at];
+    const row = {
+      session_id: sessionId,
+      turn_id: turn,
+      agent: launch.agent,
+      source: 'hook',
+      failed: status === 'fail',
+      call_id: call,
+      ...(launch.sub_agent_id ? { sub_agent_id: launch.sub_agent_id, sub_agent_type: launch.sub_agent_type } : {}),
+      type: TYPES.COMMAND_RUN,
+      command: launch.command,
+      exit_code: code,
+      stdout_excerpt: '',
+      output_path: null,
+      ...(launch.tool_name ? { tool_name: launch.tool_name } : {}),
+      background_end: true,
+    };
+    if (status === 'stopped') row.interrupted = true;
+    if (launch.sandbox_blocked === true) row.sandbox_blocked = true;
+    const wrote = events.slice(at + 1).find((e) => e.type === TYPES.FILE_WRITE && e.source === 'hook' && e.failed !== true && e.path);
+    if (wrote) row.wrote_since = wrote.path;
+    append(row);
+  }
 }
 
 /**
@@ -375,6 +414,9 @@ function handlePostTool(payload, adapter) {
     if (/^powershell$/i.test(String(toolName))) run.tool_name = toolName;
     // 1.5: only on a blocked run, so every other row is as it was.
     if (sandboxBlocks.length) run.sandbox_blocked = true;
+    // BG (1.3.0): left running, or cut short: it has not passed. Only then, so every other row is as it was.
+    if (!failed && adapter.fields.leftRunning(input, response)) run.background = true;
+    else if (!failed && response && response.interrupted === true) run.interrupted = true;
     // append() cannot find these kinds again in already-redacted text.
     if (clean.kinds.length) run.redactions = clean.kinds;
     append(run);

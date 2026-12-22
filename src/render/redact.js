@@ -245,6 +245,11 @@ function redactEvidence(ev, R) {
   if (out.command != null) out.command = R.text(out.command);
   if (out.host != null) out.host = R.text(out.host);
   if (out.target != null) out.target = R.text(out.target);
+  if (out.wrote_since != null) out.wrote_since = R.path(out.wrote_since); // BG (1.3.0)
+  // BG (1.3.0): a law finding's lists (failed_commands, test_runs, still_running_commands, ...) hold commands: each as one
+  // command is; and the command and file of a pass gone stale.
+  for (const [k, v] of Object.entries(out)) if (Array.isArray(v)) out[k] = v.map((x) => (typeof x === 'string' ? R.text(x) : x));
+  if (out.stale_test_pass) out.stale_test_pass = redactEvidence(out.stale_test_pass, R);
   return out;
 }
 
@@ -287,6 +292,7 @@ function redactRow(row, R) {
     // the home prefix rides along in the serialised trail.
     output_path: row.output_path != null ? R.path(row.output_path) : row.output_path,
   };
+  if (row.wrote_since != null) out.wrote_since = R.path(row.wrote_since); // BG (1.3.0): a path like any other
   // The row's `key` is the artifact key (the full path for files); the visual
   // layer falls back to it for a node's label, so redact it the same way. A
   // redacted file path collapses its key to the placeholder so it can't

@@ -109,6 +109,8 @@ function buildTrail(sessionId, events, sentinelFor, { watchedAt = null, caseFold
       if (a.any_failed) cur.any_failed = true;
       sessionArtifacts.set(a.key, cur);
     }
+    // BG (1.3.0): a command left running in an earlier turn that failed in this one.
+    for (const t of lineage.trail) if (t.background_end && t.failed && sessionArtifacts.has(t.key)) sessionArtifacts.get(t.key).any_failed = true;
   }
 
   const artifacts = [...sessionArtifacts.values()].map((a) => ({

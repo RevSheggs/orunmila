@@ -235,7 +235,7 @@ function workedIn(events, { watchedAt = null, caseFolds = false } = {}) {
       if (current) touch(current, 'cwd', ev.ts).reads += 1;
       continue;
     }
-    if (ev.type !== 'command_run') continue;
+    if (ev.type !== 'command_run' || ev.background_end === true) continue; // BG (1.3.0): a command's end is not a second one
     const target = leadingTarget(ev.command);
     const r = target ? resolveFolder(current, target) : null;
     if (r) {

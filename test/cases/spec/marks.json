@@ -1325,6 +1325,33 @@
       "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
     },
+    "hook_exited_background_end": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 8,
+      "source": "hook",
+      "agent": "claude-code",
+      "turn": "t3",
+      "sub_agent": null,
+      "observed_at": "2026-11-16T09:00:00.123Z",
+      "mono_ns": "6000000000",
+      "target": {
+        "kind": "command",
+        "text": "npm run soak"
+      },
+      "says": "exited",
+      "detail": {
+        "tool": "Bash",
+        "exit_status": "pass",
+        "output_excerpt": "",
+        "exit_code": 0,
+        "background_end": true,
+        "wrote_since": "src/a.js"
+      },
+      "cause_hint": "toolu_01",
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
     "hook_exited_test_counts": {
       "schema_version": 1,
       "session_id": "ses_test_0001",
@@ -3993,6 +4020,9 @@
     {"name": "an intake stop asked some other way than over the socket (SEC1, LD415)", "from": "process_tampered_intake_stop_socket", "set": {"/detail/asked": "telepathy"}, "unset": [], "error": {"path": "/detail/asked", "keyword": "enum"}},
     {"name": "a background note that is not true (F21, NF66)", "from": "hook_exited_background", "set": {"/detail/background": false}, "unset": [], "error": {"path": "/detail/background", "keyword": "const"}},
     {"name": "an interrupted note that is not true (F21, NF66)", "from": "hook_exited_interrupted", "set": {"/detail/interrupted": false}, "unset": [], "error": {"path": "/detail/interrupted", "keyword": "const"}},
+    {"name": "a background end that is not true (BG)", "from": "hook_exited_background_end", "set": {"/detail/background_end": false}, "unset": [], "error": {"path": "/detail/background_end", "keyword": "const"}},
+    {"name": "an empty wrote_since (BG)", "from": "hook_exited_background_end", "set": {"/detail/wrote_since": ""}, "unset": [], "error": {"path": "/detail/wrote_since", "keyword": "minLength"}},
+    {"name": "a wrote_since that is not text (BG)", "from": "hook_exited_background_end", "set": {"/detail/wrote_since": 1}, "unset": [], "error": {"path": "/detail/wrote_since", "keyword": "type"}},
     {"name": "hosts that are not a list (CF1, LD385)", "from": "hook_exited_background", "set": {"/detail/hosts": "a.example"}, "unset": [], "error": {"path": "/detail/hosts", "keyword": "type"}},
     {"name": "an empty hosts list (CF1)", "from": "hook_exited_background", "set": {"/detail/hosts": []}, "unset": [], "error": {"path": "/detail/hosts", "keyword": "minItems"}},
     {"name": "a host that is not text (CF1)", "from": "hook_exited_background", "set": {"/detail/hosts": [443]}, "unset": [], "error": {"path": "/detail/hosts/0", "keyword": "type"}},

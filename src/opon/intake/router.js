@@ -247,6 +247,22 @@ function defaultHookSettings(root) {
   return [path.join(root, '.claude', 'settings.json'), path.join(root, '.claude', 'settings.local.json'), path.join(os.homedir(), '.claude', 'settings.json')];
 }
 
+const WROTE = new Set(['created', 'modified', 'deleted', 'renamed']);
+/**
+ * BG (1.3.0): `running` (call id -> { text, tool, sub_agent, blocked, wrote }) kept to the session's commands left running,
+ * from its marks alone, live and on a reopen alike: begun by a launch's mark, ended by its `background_end`; `wrote` is
+ * the first file the session's own tools wrote since.
+ */
+function noteRunning(running, m) {
+  if (m.source !== 'hook' || !isObject(m.target) || !isObject(m.detail)) return;
+  if (m.says === 'exited' && m.target.kind === 'command' && m.cause_hint) {
+    if (m.detail.background === true) running.set(m.cause_hint, { text: m.target.text, tool: m.detail.tool, sub_agent: m.sub_agent || null, blocked: m.detail.exit_status === 'blocked', wrote: null });
+    else if (m.detail.background_end === true) running.delete(m.cause_hint);
+  } else if (WROTE.has(m.says) && m.target.kind === 'file' && m.detail.exit_status === 'pass') {
+    for (const r of running.values()) if (r.wrote === null) r.wrote = m.target.path;
+  }
+}
+
 /** The turn count, whether the last turn is still open, and the tampered marks, from a session's raw log (on reopen). */
 function turnsFrom(dir) {
   const recs = checkLog(dir, 'raw').records.map((r) => r.rec);
@@ -274,7 +290,10 @@ function turnsFrom(dir) {
     if (r.says === 'started' && r.detail.watched_as === 'worktree') worktrees.add(r.detail.root);
     if (r.says === 'exited' && r.detail.reason === WORKTREE_REMOVED) worktrees.delete(r.detail.root);
   }
-  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees] };
+  // BG (1.3.0): the commands left running whose end has not come, so it is known after a restart too.
+  const running = new Map();
+  for (const r of recs) noteRunning(running, r);
+  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees], running };
 }
 
 /**
@@ -803,7 +822,7 @@ function createRouter(o) {
    * folder a watch covers, and kept by call id; one too broad to list (step 1.1's
    * refusals, or a folder that holds the home folder) or past the budget is named in one gap a session. A folder that holds
    * the project is listed, the project skipped where its watch holds it (Fable 10). Its end (PostToolUse,
-   * PostToolUseFailure; a background command's, the session's: Fable 6): listed again (stainClose). Past the most commands
+   * PostToolUseFailure; a background command's, its own notice or the session's end: Fable 6, BG): listed again (stainClose). Past the most commands
    * held at once, the oldest is listed again early. Not seen: a write the command makes outside its folder; one inside a
    * folder skipped by design (owed, the plan's "also seen").
    */
@@ -835,7 +854,8 @@ function createRouter(o) {
     }
     if (ev !== 'PostToolUse' && ev !== 'PostToolUseFailure') return [];
     const pre = s.csPre.get(callId);
-    if (!pre || (pre.background && ev === 'PostToolUse')) return []; // a background command runs on: listed at the session's end
+    if (pre && background && ev === 'PostToolUse') pre.background = true; // BG (1.3.0): Claude Code moved it there itself
+    if (!pre || (pre.background && ev === 'PostToolUse')) return []; // it runs on: listed when its end is told, or at the session's end
     s.csPre.delete(callId);
     return stainClose(id, s, callId, pre, STAIN_ENDED);
   }
@@ -1787,7 +1807,7 @@ function createRouter(o) {
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
     const ci = isCaseInsensitive(root);
-    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), ...facts };
+    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), running: t.running, ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -1856,7 +1876,7 @@ function createRouter(o) {
     const baseMap = baseline === null ? null : baselineMap(baseline);
     if (live) lv = live.open(dir, log.header(), baseMap, log); // TE1's rest (LD285)
     const tamper = createTamperWatch({ header: { ...header, project_root: root }, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), unread: unreadFrozen.map(([abs]) => abs), letGoMs: o.tamperLetGoMs, clock });
-    return { log, root, ci, refused, unreadFrozen, baselineOver, n: 0, open: false, prompts: 0, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, ...closeoutFacts(header, baseMap) };
+    return { log, root, ci, refused, unreadFrozen, baselineOver, n: 0, open: false, prompts: 0, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, running: new Map(), ...closeoutFacts(header, baseMap) };
   }
 
   function normalise(s, m) {
@@ -2072,10 +2092,19 @@ function createRouter(o) {
     if (o.followWorktrees === true && sentinels && s.watched && kind === 'command') worktreesAt(id, s, ev, callId, CC.fields.command(input), p.cwd);
     // Step 2.3 (the command stain): an unwatched folder listed at the command's start; what changed, after its marks.
     // Fable 6: at a turn's end, each command whose end never came (not one run in the background) is listed again then.
+    // BG (1.3.0): a command left running; and, at Claude Code's notice, the ends of those this session holds.
+    const left = kind === 'command' && ev !== 'PostToolUseFailure' && CC.fields.leftRunning(input, CC.fields.toolResponse(p));
+    const ended = ev === 'UserPromptSubmit' ? CC.fields.taskEnds(p).filter((e) => s.running.has(e.call)).map((e) => ({ ...s.running.get(e.call), ...e })) : [];
     const turnEnds = ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt';
-    const stained = o.commandStain !== true ? [] : kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd, input.run_in_background === true) : turnEnds ? stainPendingEnd(id, s, STAIN_TURN, false) : [];
+    const stained = o.commandStain !== true ? [] : kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd, left) : turnEnds ? stainPendingEnd(id, s, STAIN_TURN, false) : [];
+    for (const { call } of o.commandStain === true ? ended : []) {
+      const pre = s.csPre && s.csPre.get(call);
+      if (!pre) continue;
+      s.csPre.delete(call);
+      stained.push(...stainClose(id, s, call, pre, STAIN_ENDED));
+    }
     // Step 2.4 (the ref stain): git's own reflogs read at each command's end; each move, after the command's marks.
-    const refMoves = o.refStain === true && s.rsReady && kind === 'command' && (ev === 'PostToolUse' || ev === 'PostToolUseFailure') ? refStainRead(id, s) : [];
+    const refMoves = o.refStain === true && s.rsReady && (ended.length || (kind === 'command' && (ev === 'PostToolUse' || ev === 'PostToolUseFailure'))) ? refStainRead(id, s) : [];
     let file;
     const measured = () => (item ? item.snap : snap(abs, o.installKey, s.limit)); // SN1: a queued payload's file as it was when it arrived; WB4: within the session's limit
     if (abs && kind === 'write') {
@@ -2095,17 +2124,27 @@ function createRouter(o) {
       const lockNow = () => (item && item.snap ? item.snap.lock : readLock(s.root));
       s.lockPre = s.lockPre || new Map();
       if (ev === 'PreToolUse') s.lockPre.set(callId, lockNow());
+      else if (left) { /* BG (1.3.0): still installing; compared at its end, below */ }
       else if (ev === 'PostToolUse' || ev === 'PostToolUseFailure') {
         packages = lockChange(manager, s.lockPre.has(callId) ? s.lockPre.get(callId) : undefined, lockNow(), s.root);
         s.lockPre.delete(callId);
       }
     }
+    for (const e of ended) {
+      if (!s.lockPre || !s.lockPre.has(e.call)) continue;
+      e.packages = lockChange(installManager(e.text), s.lockPre.get(e.call), readLock(s.root), s.root);
+      s.lockPre.delete(e.call);
+    }
 
     const now = item ? item.at : clock(); // SN1: a queued payload keeps the time it arrived
     const read = ev === 'Interrupt' ? (item ? item.snap : turnTextNow(p)) : null; // S5a (H1)
-    const t = translatePayload(p, { turn, observedAt: now.wall, monoNs: from.monoNs !== undefined ? from.monoNs : item ? item.at.mono : undefined, facts: o.commandFacts === true, packages, file, vcs: o.vcsMarks === true, turnText: read ? read.turnText : undefined });
+    const t = translatePayload(p, { turn, observedAt: now.wall, monoNs: from.monoNs !== undefined ? from.monoNs : item ? item.at.mono : undefined, facts: o.commandFacts === true, packages, file, ended, vcs: o.vcsMarks === true, turnText: read ? read.turnText : undefined });
     const results = [];
-    for (const { mark, keep } of t.marks) results.push(engine.receive(normalise(s, mark), from, keep));
+    for (const { mark, keep } of t.marks) {
+      const m = normalise(s, mark);
+      noteRunning(s.running, m); // BG (1.3.0)
+      results.push(engine.receive(m, from, keep));
+    }
     for (const r of t.rejects) results.push(engine.receive({ session_id: id, adapter_reject: r.reason, payload: p }, from));
     for (const m of stained) results.push(engine.receive(m, {})); // step 2.3
     for (const m of refMoves) results.push(engine.receive(m, {})); // step 2.4

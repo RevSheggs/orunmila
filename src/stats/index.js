@@ -60,7 +60,7 @@ function toolProfile(events) {
   for (const e of events) {
     if (e.type === TYPES.FILE_READ) counts.reads++;
     else if (e.type === TYPES.FILE_WRITE) counts.writes++;
-    else if (e.type === TYPES.COMMAND_RUN) counts.commands++;
+    else if (e.type === TYPES.COMMAND_RUN) counts.commands += e.background_end === true ? 0 : 1; // BG (1.3.0): counted at its launch
     else if (e.type === TYPES.NETWORK_CALL) counts.network++;
     else if (e.type === TYPES.TOOL_CALL) counts.other++;
   }
@@ -246,4 +246,4 @@ function padRow(...cols) {
   return cols.map((c, i) => String(c).padEnd(widths[i] || 12)).join('');
 }
 
-module.exports = { computeStats, formatStats, aggregate, reliabilityScore, loadAllReports };
+module.exports = { computeStats, formatStats, aggregate, reliabilityScore, loadAllReports, toolProfile };

@@ -411,7 +411,7 @@ evidence from the session, not vibes:
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
 | `phantom` | claimed, and no matching tool call anywhere in the turn: nothing in the record shows it | "I added input validation to src/handler.js.": neither witness recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs Claude Code's sandbox blocked while they ran | "I fixed it.": it names nothing either witness could have recorded |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended | "I fixed it.": it names nothing either witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
@@ -659,7 +659,10 @@ orunmila facts (from the records, not your prose): Test runs this turn: npm test
   is a pass; `piped` marks a line whose status is its last
   stage's. A run Claude Code's sandbox blocked something in while it ran reads
   `blocked by the sandbox`, never `pass` (`fail, exit N, blocked by the
-  sandbox` when it stated a failing code). A heredoc's body (a commit message, a file being written) is input,
+  sandbox` when it stated a failing code). A run left running in the
+  background reads `left running in the background` until its end is recorded,
+  then how it ended (`started in an earlier turn` where it was); one cut short
+  reads `interrupted` or `stopped before it ended`. A heredoc's body (a commit message, a file being written) is input,
   not more command line, so a runner's name in it is not a test run, except
   where a shell or `ssh` is fed the heredoc and runs it.
 - **Files changed** are shown for each witness on its own: the Glove (the
@@ -704,7 +707,17 @@ did not fail as the receipt for a green claim, even one that tested nothing
 exit code from an agent that signals a pass only by a stated code (listed as
 `exit_unknown_commands`); or a command Claude Code's sandbox blocked something
 in while it ran, whatever it exited (listed as `sandbox_blocked_commands`, and
-the finding says the sandbox blocked it).
+the finding says the sandbox blocked it). Nor does it take a command still
+running in the background (`still_running_commands`) or one stopped before it
+ended (`interrupted_commands`).
+
+**A command left running in the background** has only started. That holds when
+the agent asked for the background, when Claude Code moved the command there at
+its time limit, and when the command line ends in `&`. When it ends, Claude Code
+tells the agent in a message of its own, and Orunmila records the end then, with
+its exit code, in the turn that message opens: that end is what proves or
+disproves a claim. If no message comes (a command line's own `&`, or a session
+that closed first), the run is never a pass.
 
 **With `ORUNMILA_STRICT_PROOF=1`** (off by default, and not yet recommended),
 the gate and the Stain Map take only a test run that proves a pass (in a turn
@@ -716,12 +729,15 @@ state):
   run with no exit code that nothing flagged as failed), and that no sandbox
   blocked while it ran (a blocked run proves nothing; a "tests pass" claim whose
   every test run was blocked is `unverifiable`, cause hint `sandbox-blocked`);
+- that ended: one still running, or stopped first, proves nothing (cause hints
+  `still-running` and `run-interrupted`), nor does a test run the line itself
+  leaves behind (`npm test & echo started`);
 - with nothing after it on the line that decides the line's status
   (`; echo $?` and `|| true` do; `&&` does not), and no `||` directly before it;
 - not piped, unless `set -o pipefail` is an earlier step on the same line (the
   word in a comment or a `PIPESTATUS` echo does not count);
 - with no failed test run or successful hook-recorded write after it in the
-  turn.
+  turn, and, for a run left in the background, none while it ran.
 
 If a write follows a pass, the run remains in the record and strict closeout
 asks for a fresh run. The Stain Map labels the current claim unverifiable and
@@ -979,7 +995,7 @@ Windows, so it survives restarts and logins; the three in SECURITY.md too).
 | `ORUNMILA_EDIT_VERBS` | Reads "I edited X", "modified", "rewrote", "patched" and "wired" as claims of changed work, for the Closeout Gate and the judge (today's verbs: added, created, updated, fixed and others). |
 | `ORUNMILA_RUNNER_CLAIMS` | Reads a claim that quotes its test run's own count as a test claim, for the Closeout Gate and the judge: "`npm test` passed (`1 test passed`)" or "Ran `npm test`: **1 test passed**", where today the quoted count is read as a phrase being discussed and the claim is missed. Only a quoted count of passes with no failure in it, and not one after a word reporting someone else's (says, reports, per, printed). Set it where the agent runs for the gate, and where the intake starts for the judge. |
 | `ORUNMILA_UPDATES` | Checks the npm registry for a newer Orunmila at most once a day, from the intake or, where none runs, from a hook, in the background, and switches to it once it is checked and no session is being recorded (`orunmila update` does the same by hand at any time). **On once `orunmila install` has run:** it sets the same switch in Orunmila's home unless you have set it already; `orunmila install --without-updates` turns it off, `--with-updates` on, and `=0` here wins over both. The request sends only the package's name. The check asks npm's public registry, or the one `orunmila install --registry URL` named, and never one the environment names (`ORUNMILA_REGISTRY`, `npm_config_registry`): those reach every hook from a project's `.claude/settings.json`, and `orunmila update` by hand alone reads them. Its answer, in `~/.orunmila/runtime/last-update`, names the registry it asked. |
-| `ORUNMILA_PEER_BUSY` | **On by default; `=0` turns it off.** Notes in each session's record when another session in the same folder is working: from its prompt to the end of its turn, and for the rest of its session once it leaves work running in the background. A change made while this session's command runs and every other session is idle is then credited to that command (at medium confidence), not left unexplained. Where the agent's own tools changed that file nowhere in the record, the report names it as credited to the command only by its time, and says another program running then could have made it. While another session is working, only a direct cause credits a change, as always. |
+| `ORUNMILA_PEER_BUSY` | **On by default; `=0` turns it off.** Notes in each session's record when another session in the same folder is working: from its prompt to the end of its turn, and on while a background command of its own has not ended (for the rest of its session where nothing will say when the work ends: a background sub-agent, a Monitor, a command line's own `&`). A change made while this session's command runs and every other session is idle is then credited to that command (at medium confidence), not left unexplained. Where the agent's own tools changed that file nowhere in the record, the report names it as credited to the command only by its time, and says another program running then could have made it. While another session is working, only a direct cause credits a change, as always. |
 | `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (20,000 unless set; before 1.2.1, no limit). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; where the live path is on (`ORUNMILA_OPON_LIVE`, above), the closeout's full rescan reads the folder again and finds what changed, and with it off nothing does. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
 | `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` | Numbers: the Sentinel's watch budget for one folder, 25,000 folders and 250,000 files unless set (every folder watched together may use twice that). A folder past either, at its start or later, is not watched: the Sentinel holds none of its files, one gap in each session's record names the budget, and the watch's own row says at once that it holds nothing, so an agent's edit there reads the Sentinel as down, never as a watcher that saw nothing. The baseline snapshot takes at most the files figure: past it none is taken, a gap says so, and the closeout does not rescan that folder. |
 | `ORUNMILA_SENTINEL_MAX_TEXT_MB` | A number: the most text, in MiB, the Sentinel keeps for one folder's diffs, 512 unless set (twice that for every folder together). Past it a change is still recorded, with its fingerprints, but without its diff, and a gap names each diff lost. A file over the diff size limit is never held: it is read in chunks, by the Sentinel and by the intake when it takes a hook's mark, and its mark says `too_large` (the Stain Map's own hooks still read a file whole to diff it). |
@@ -1462,6 +1478,12 @@ change how you should read a report:
   refusal (Claude Code's Interrupt hook, reason `permission_denied`), the
   missing outcome says `denied`; a call a permission rule or another hook
   refused, in a turn that went on, still says nothing of why.
+- **The end of a background command is read for Claude Code only** (1.3.0).
+  Another agent's background command is recorded as left running where its
+  payload says so, and stays that way: it is never a pass, and never a failure
+  either. A run recorded before 1.3.0 still reads as it did then, a pass where
+  nothing flagged it as failed. The output of a background command is not
+  copied into the record: the message names a file, which Orunmila does not open.
 - **A folder the Sentinel's watch missed is named, but its window is not read as
   down** (BW1, 1.2.1). The intake's Sentinel names such a folder in a gap, with
   the window in which a change there was not seen live; an agent edit made in

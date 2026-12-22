@@ -65,7 +65,8 @@ it('B9: commands from marks: a pass is a passing command, a fail a failed one wi
   ]);
   assert.deepStrictEqual(r.passingCommands.map((c) => c.command), ['npm test']);
   assert.deepStrictEqual(r.failedCommands, [{ command: 'npm run lint', exit_code: 2 }]);
-  assert.deepStrictEqual(r.unreliableCommands.map((c) => c.command), ['npm test | tail -3', 'sleep 100']);
+  assert.deepStrictEqual(r.unreliableCommands.map((c) => c.command), ['npm test | tail -3']);
+  assert.deepStrictEqual(r.runningCommands.map((c) => c.command), ['sleep 100'], 'BG (1.3.0): named as still running, never as a pipe');
   assert.strictEqual(receiptStrength(file('src/z.js'), r), 'none', 'only the Glove gives receipts');
 });
 

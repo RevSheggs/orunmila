@@ -420,6 +420,28 @@ The event log has no `schema_version` and is not yet fully specified here.
   "blocked by the sandbox: no pass" there. The intake records the same run as
   `exit_status: "blocked"` (`spec/mark.schema.json`). Absent on every other
   event.
+- **`background`** (optional, on a `command_run`, from 1.3.0): `true` when the
+  command was left running in the background, so this row says only that it
+  started: the agent asked for it, Claude Code moved it there at its time limit,
+  or the command line ends in `&`. Its `exit_code` is null and it is never a pass.
+- **`background_end`** (optional, on a Claude Code `command_run`, from 1.3.0):
+  `true` when the row is the end of a command left running, as Claude Code's own
+  message to the agent gave it. It is a row of its own, in the turn that message
+  opens, with the launch's `command` and `call_id`; `exit_code` and `failed` are
+  how it ended (`exit_code` null when the message gave none: neither a pass nor a
+  failure, unless `failed`). `stdout_excerpt` is empty: the output file the message
+  names is not opened. It is not a second command: the trail, the statistics and
+  the folders worked in count its launch only.
+- **`interrupted`** (optional, on a `command_run`, from 1.3.0): `true` when the
+  command was stopped before it ended. Never a pass.
+- **`wrote_since`** (optional, on a `background_end` row): the first file the
+  session's own tools wrote while the command ran. Strict proof then reads its
+  pass as stale. A "tests pass" claim whose every test run is still running or was
+  stopped is `unverifiable` (cause hints `still-running`, `run-interrupted`), and
+  the green law lists such runs under `still_running_commands` and
+  `interrupted_commands`. The intake records the same as `exit_status:
+  "unknown"` with `background` or `interrupted`, and the end as a mark with
+  `background_end` (`spec/mark.schema.json`).
 - **`text_unread`** (optional, on a `file_write`, from 1.3.0): `true` when the
   file was there and the system would not let Orunmila read its text (no
   permission, or another program's lock on Windows): after the change, or, on a

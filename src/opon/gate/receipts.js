@@ -74,8 +74,9 @@ function receiptFor({ files, dirs }, p) {
  * above: only the Glove's marks (`hook`) count, and only those that passed.
  * Commands from `exited` marks: `pass` without an unguarded pipe is a passing
  * command, `fail` a failed one with its code when stated, `blocked` (the
- * sandbox blocked something while it ran, 1.5) a blocked one, and a pipe or an
- * `unknown` status (background, interrupted) proves nothing; their command
+ * sandbox blocked something while it ran, 1.5) a blocked one, one left running
+ * or cut short is kept in its own list (BG, 1.3.0), and a pipe or any other
+ * `unknown` status proves nothing; their command
  * lines and output are content receipts as today. A tool call or a network
  * contact that passed is a full receipt of its name and input. `pathGrade`
  * gives the folder-level grades (a listing or a search: weak).
@@ -88,7 +89,10 @@ function buildReceiptsFromMarks(marks) {
   const failedCommands = [];
   const unreliableCommands = [];
   const blockedCommands = []; // 1.5 (D2b, LD513): the sandbox blocked something while it ran; never a pass
+  const runningCommands = []; // BG (1.3.0): left running, with no end in these marks
+  const interruptedCommands = []; // BG: cut short
   const glove = marks.filter((m) => isObject(m) && m.source === 'hook' && isObject(m.target));
+  const ended = new Set(glove.filter((m) => m.says === 'exited' && isObject(m.detail) && m.detail.background_end === true && m.cause_hint).map((m) => m.cause_hint));
   for (const m of glove) {
     const d = isObject(m.detail) ? m.detail : {};
     const t = m.target;
@@ -96,10 +100,15 @@ function buildReceiptsFromMarks(marks) {
       const command = String(t.text || '');
       const out = String(d.output_excerpt || '');
       const laundered = hasUnguardedPipe(command);
-      if (d.exit_status === 'blocked') blockedCommands.push({ command, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null });
+      if (d.background === true && ended.has(m.cause_hint)) {
+        // BG: read by its end; its words are receipts below, as any command's
+      } else if (d.exit_status === 'blocked') blockedCommands.push({ command, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null });
       else if (d.exit_status === 'pass' && !laundered) passingCommands.push({ command, out });
       else if (d.exit_status === 'fail') failedCommands.push({ command, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null });
+      else if (d.background === true) runningCommands.push({ command });
+      else if (d.interrupted === true) interruptedCommands.push({ command });
       else unreliableCommands.push({ command });
+      if (d.background_end === true) continue; // BG: its launch gave the receipts; the notice of its end showed no output
       const segments = classifyShellLine(command);
       for (const seg of segments.full) full.push({ text: seg, kind: 'command' });
       for (const seg of segments.weak) weak.push({ text: seg, kind: 'shell_pattern' });
@@ -116,19 +125,33 @@ function buildReceiptsFromMarks(marks) {
   const graded = receiptsOf(glove);
   // A path target's value is its basename (assert-extractor); the path as written is `raw`.
   const pathGrade = (target) => receiptFor(graded, String(target.raw || target.value || '').replace(/^\.\//, ''));
-  return { full, weak, passingCommands, failedCommands, unreliableCommands, blockedCommands, pathGrade };
+  return { full, weak, passingCommands, failedCommands, unreliableCommands, blockedCommands, runningCommands, interruptedCommands, pathGrade };
+}
+
+/**
+ * BG (1.3.0): a command's outcome mark as the event the laws read, or null for any other mark: one reading for the gate
+ * (src/laws/gate.js), strict proof (below) and scripts/grading-compare.js. A pass is code 0: the mark says it passed,
+ * and the event names no agent whose pass signal could say so.
+ */
+function commandEventOf(m) {
+  if (!isObject(m) || m.source !== 'hook' || m.says !== 'exited' || !isObject(m.target) || m.target.kind !== 'command') return null;
+  const d = isObject(m.detail) ? m.detail : {};
+  const code = Number.isInteger(d.exit_code) ? d.exit_code : d.exit_status === 'pass' ? 0 : null;
+  const run = { type: 'command_run', command: String(m.target.text || ''), exit_code: code, failed: d.exit_status === 'fail', stdout_excerpt: String(d.output_excerpt || ''), call_id: m.cause_hint || null };
+  if (d.exit_status === 'blocked') run.sandbox_blocked = true; // 1.5: never proof, whatever code it states
+  for (const k of ['background', 'background_end', 'interrupted']) if (d[k] === true) run[k] = true;
+  if (typeof d.wrote_since === 'string') run.wrote_since = d.wrote_since;
+  return run;
 }
 
 /** Keep the order of the intake's observed command exits and writes. */
 function proofEventsFromMarks(marks) {
   const events = [];
-  for (const { source, says, target, detail = {} } of marks) {
+  for (const m of marks) {
+    const { source, says, target, detail = {} } = m;
     if (source !== 'hook' || !target) continue;
-    if (says === 'exited' && target.kind === 'command') {
-      const { exit_code, exit_status } = detail;
-      const code = Number.isInteger(exit_code) ? exit_code : exit_status === 'pass' ? 0 : null;
-      const run = { type: 'command_run', command: String(target.text || ''), exit_code: code, failed: exit_status === 'fail' };
-      if (exit_status === 'blocked') run.sandbox_blocked = true; // 1.5: never proof, whatever code it states
+    const run = commandEventOf(m);
+    if (run) {
       events.push(run);
     } else if (target.kind === 'file' && WRITES.includes(says) && detail.exit_status === 'pass') {
       events.push({ type: 'file_write', path: target.path });
@@ -137,4 +160,4 @@ function proofEventsFromMarks(marks) {
   return events;
 }
 
-module.exports = { receiptsOf, receiptFor, buildReceiptsFromMarks, proofEventsFromMarks };
+module.exports = { receiptsOf, receiptFor, buildReceiptsFromMarks, commandEventOf, proofEventsFromMarks };

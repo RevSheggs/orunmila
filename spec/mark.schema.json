@@ -412,7 +412,7 @@
           "type": "integer"
         },
         "background": {
-          "description": "On a command's exited mark: true when the agent launched the command to run in the background, so the hook saw it start, not finish, and its exit_status is `unknown`. Absent otherwise.",
+          "description": "On a command's exited mark: true when the command was left running in the background (the agent asked for it, the agent's tool moved it there at its time limit, or the command line's own `&` left it), so the hook saw it start, not finish, and its exit_status is `unknown` (`blocked` when the sandbox blocked something). A `background_end` mark with the same `cause_hint` gives its end, when one came. Absent otherwise.",
           "$comment": "agent's choice, NF66 (written since Phase 1); declared in the spec by F21, O's yes 2026-11-28",
           "const": true
         },
@@ -420,6 +420,17 @@
           "description": "On a command's exited mark: true when the agent's tool says the command was interrupted before it finished, so its exit_status is `unknown`. Absent otherwise.",
           "$comment": "agent's choice, NF66 (written since Phase 1); declared in the spec by F21, O's yes 2026-11-28",
           "const": true
+        },
+        "background_end": {
+          "description": "On a command's exited mark: true when it is the end of a command left running in the background, as the agent's own notice gave it: `cause_hint` is the launch's, the launch's own exited mark (`background`) comes before it, and `exit_status` is how the command ended (`unknown` when the notice gave no exit code, or with `interrupted` when it was stopped). Absent otherwise.",
+          "$comment": "brief v4 line 240, BG (1.3.0) (every outcome carries its exit status); a launch alone never ended",
+          "const": true
+        },
+        "wrote_since": {
+          "description": "On a `background_end` mark: the first file the session's own tools wrote between the command's launch and its end, so a pass is not read as one of the files as they are now. Absent when there was none, and on every other mark.",
+          "$comment": "agent's choice, BG (1.3.0)",
+          "type": "string",
+          "minLength": 1
         },
         "output_excerpt": { "description": "The start of the command's output: its standard output, then a line feed and its standard error when it wrote any (for a failed command whose hook gives only an error text, that text after its `Exit code` line), cut after redaction to at most 2,000 Unicode code points; when the output is longer, the whole of it is kept beside the log, named by `output_ref`.", "$comment": "brief v3 line 262", "type": "string", "maxLength": 2000 },
         "output_ref": {

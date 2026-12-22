@@ -122,6 +122,20 @@ it('HS7d: a command left running in the background does not account for a later 
   assert.deepStrictEqual(after(M.started(300, 'm1', { kind: 'tool', name: 'Monitor' }, 'Monitor'), M.called(320, 'm1', 'Monitor')), [FP('e'), ['m1']]);
 });
 
+it('BG (1.3.0): a background command is named beside a change up to its real end and one quiet window past it, never after; and it never accounts for the change, even once its end is known', () => {
+  const run = (endAt) => {
+    const bg = [M.started(300, 'c1', cmd('npm run dev'), 'Bash'), { ...M.exited(320, 'c1', 'npm run dev', 'unknown'), detail: { tool: 'Bash', exit_status: 'unknown', output_excerpt: '', background: true } }];
+    const over = { ...M.exited(endAt, 'c1', 'npm run dev'), detail: { tool: 'Bash', exit_status: 'pass', output_excerpt: '', exit_code: 0, background_end: true } };
+    const read = M.read(1400, 'r1', F);
+    const marks = [begun(0, 'e1'), saw(50, 'a', 'b'), edit(80, 'e1', 'a', 'b'), ...bg, { ...read, detail: { ...read.detail, fingerprint: FP('b') } }, saw(2700, 'b', 'e'), settled(4300, 'e'), over];
+    const f = found(marks.sort((x, y) => (BigInt(x.mono_ns) < BigInt(y.mono_ns) ? -1 : 1)));
+    return [f && f.found, f && f.commands];
+  };
+  assert.deepStrictEqual(run(500), [FP('e'), undefined], 'it had ended long before');
+  assert.deepStrictEqual(run(2000), [FP('e'), ['c1']], 'it had just ended');
+  assert.deepStrictEqual(run(3500), [FP('e'), ['c1']], 'it was still running: named, and no excuse');
+});
+
 it('HS7e: a command beside the change does not account for it, and is named, as it cannot be told: one that had just ended, or one begun between the change and the look at the file', () => {
   const ended = found([begun(0, 'e1'), saw(50, 'a', 'b'), edit(80, 'e1', 'a', 'b'), M.started(300, 'c1', cmd('x'), 'Bash'), M.exited(400, 'c1', 'x'), saw(700, 'b', 'e')]);
   assert.deepStrictEqual([ended.found, ended.commands, 'sessions' in ended], [FP('e'), ['c1'], false]);

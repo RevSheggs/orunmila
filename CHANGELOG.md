@@ -59,6 +59,9 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   folder that is itself removed. The intake's Sentinel checks each folder it watches at each command's end and each
   watch beat, and `orunmila watch` checks its folder each second; one gap (in `orunmila watch`, one line) says the
   folder was removed, and a folder made again in its place is watched again.
+- **A command left running in the background is no longer a pass.** "Tests pass" said while `npm test` was still
+  running, or after it was cut short, was backed by that run; it now needs the run's end. A turn that makes such a claim
+  gets the green law's finding, or `unverifiable` on the Stain Map, where it read as verified.
 - **`orunmila install` leaves a settings file it cannot read exactly as it is,** names it and exits 1, before it
   writes anything, for every agent and every flag. It wrote over the whole of one (see Fixed). `orunmila status` says
   so of such a file in red, and exits 1, where it read as a file with none of Orunmila's hooks.
@@ -93,6 +96,11 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
   made and `link` for a link; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
   spec/FIELDS.md gives each.
+- A script that reads the event log or `orunmila trail --json` meets `background`, `background_end`, `interrupted` and
+  `wrote_since` on a `command_run`; one that counts commands should skip the rows with `background_end`, each the end of a
+  command already counted. In session records the same two notes are `detail.background_end` and `detail.wrote_since`
+  (spec/FIELDS.md). Law findings can hold `still_running_commands` and `interrupted_commands`, and the Stain Map the
+  cause hints `still-running` and `run-interrupted`.
 - A script that reads odù meets the conflict kind `fingerprint_mismatch`, with `wrote`, `found`, `ref`, `marks` and,
   where there were any, `commands` and `sessions`; a session's header holds `config.protocol: true`; and
   `orunmila report --verdicts --json` has `compared` and `matched` in `witnesses.joint`. To switch the finding off, set
@@ -146,6 +154,19 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 
 ### Fixed
 
+- **A test run left in the background, or cut short, backed "tests pass".** Each release before this one, 1.2.2 included,
+  recorded a command started in the background as one that had passed: the green law was satisfied, strict proof said
+  proven, the Stain Map said verified and the facts line said `pass`, all before the tests had ended, and nothing recorded
+  how they did end. That covered a command the agent asked to run in the background, one Claude Code moved there at its
+  time limit, one interrupted, and a command line ending in `&`. Such a run is now never a pass, and its end is recorded
+  with its exit code when Claude Code tells the agent of it: the claim is judged on that. A file the agent wrote while the
+  tests ran makes their pass stale under strict proof. In the intake, the end also says when the command stopped working in
+  its folder: files it made there, an install's lock file and git's moves are read then, a session waiting on it can read
+  idle again, and it is never taken as the cause of a change something else made. A record made by an earlier version still
+  reads as it did. Checked against what Claude Code sent in one real run on macOS; not yet run on Windows or Linux.
+- **The masking for shared pages passed over a law finding's lists of commands.** One command in a claim's evidence was
+  masked by your redact list; the lists beside it (failed, piped, sandbox-blocked and other runs) and a stale pass's command
+  and file were not. All are now masked the same way.
 - **`orunmila install` wrote over a Claude Code settings file it could not read.** With a `//` comment or a trailing
   comma in `.claude/settings.json`, or no permission to read it, install took it for an empty file and wrote a new one
   holding only Orunmila's hooks: permissions, other hooks and every other setting gone, with exit 0. Cursor's gate

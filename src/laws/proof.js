@@ -25,16 +25,20 @@
  *   - its status is not laundered by a pipe after it, unless `set -o pipefail`
  *     (or `set -…o pipefail`, or zsh's `setopt pipefail`) is an earlier step on
  *     the same line. The word anywhere else, a comment or a PIPESTATUS echo,
- *     proves nothing (NF52).
+ *     proves nothing (NF52);
+ *   - it ended (BG, 1.3.0): a run left running in the background, by the agent,
+ *     by Claude Code or by the shell's own `&`, proves nothing until its end is
+ *     recorded, and one cut short proves nothing. A file written while it ran
+ *     makes its pass stale.
  *
  * `echo`, `ls` and `cat` are not runners, so they never prove anything. A run
  * in another folder (`cd ../other && npm test`) still proves; recognising the
  * project's own test command is later work (plan item 10).
  */
 
-const { isRunnerStep, status, unquoted } = require('./facts');
+const { isRunnerStep, status, unquoted, withoutEndedLaunches } = require('./facts');
 
-const OPERATOR = /(\|\||&&|\|&|;|\||\n)/;
+const OPERATOR = /(\|\||&&|\|&|;|\||\n|(?<![&|<>])&(?![&>]))/;
 const PIPEFAIL_STEP = /^(?:set\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*o\s+pipefail|setopt\s+pipefail)\b/;
 
 /** One line as steps, each with the operator before and after it. */
@@ -50,7 +54,8 @@ function steps(command) {
 /**
  * The verdict on one test-run line: 'proof', 'failed', 'unknown', 'masked'
  * (a later step decides the status), 'guarded' (a `||` before the runner) or
- * 'piped' (a pipe after it, with no pipefail set first).
+ * 'piped' (a pipe after it, with no pipefail set first) or 'left running' (the
+ * shell's own `&` after it).
  */
 function verdict(e) {
   const s = status(e);
@@ -65,6 +70,7 @@ function verdict(e) {
     const st = list[i];
     // A trailing `;` or new line with nothing after it decides nothing.
     const more = list.slice(i + 1).some((next) => next.text);
+    if (st.after === '&') return 'left running'; // BG: the line went on without waiting for it
     if ((st.after === ';' || st.after === '||' || st.after === '\n') && more) return 'masked';
     if ((st.after === '|' || st.after === '|&') && !pipefail) return 'piped';
   }
@@ -81,7 +87,8 @@ function proofOfPass(turnEvents) {
   const runs = [];
   let pass = null;
   let stale = null;
-  for (const e of turnEvents || []) {
+  const all = turnEvents || [];
+  for (const e of withoutEndedLaunches(all)) {
     if (!e || e.source === 'fs-sentinel') continue;
     if (e.type === 'file_write' && pass && e.path && e.failed !== true) {
       stale = { run: pass, write: e };
@@ -95,9 +102,22 @@ function proofOfPass(turnEvents) {
     if (run.verdict === 'proof' || run.verdict === 'failed') {
       pass = run.verdict === 'proof' ? run : null;
       stale = null;
+      const write = pass && e.background_end === true ? wroteWhileRunning(all, e) : null;
+      if (write) {
+        stale = { run, write, running: true }; // BG: it ran on the files as they were before this write
+        pass = null;
+      }
     }
   }
   return { proven: pass !== null, by: pass ? pass.command : null, event: pass ? pass.event : null, runs, stale };
+}
+
+/** BG (1.3.0): the first write between a run's launch and its end `e`: the end's own `wrote_since`, else one in `events`. */
+function wroteWhileRunning(events, e) {
+  if (typeof e.wrote_since === 'string' && e.wrote_since) return { type: 'file_write', path: e.wrote_since };
+  const from = events.findIndex((x) => x && x.background === true && e.call_id && x.call_id === e.call_id);
+  if (from === -1) return null;
+  return events.slice(from, events.indexOf(e)).find((x) => x && x.type === 'file_write' && x.source !== 'fs-sentinel' && x.path && x.failed !== true) || null;
 }
 
 /**

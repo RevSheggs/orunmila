@@ -20,17 +20,14 @@ const os = require('os');
 const path = require('path');
 const { evaluateTurn, buildReceipts, receiptStrength } = require('../src/laws/evaluate');
 const { loadLaws } = require('../src/laws/load');
-const { buildReceiptsFromMarks } = require('../src/opon/gate/receipts');
+const { buildReceiptsFromMarks, commandEventOf } = require('../src/opon/gate/receipts');
 const { promptsOf } = require('../src/opon/gate/prompts');
 
 const LAW = 'no-grep-as-basis';
 const law = () => loadLaws({ root: os.tmpdir() }).laws.filter((l) => l.id === LAW);
 
 /** The turn's commands from its marks, as the gate reads them (src/laws/gate.js, B9). */
-const commandsOf = (marks) =>
-  marks
-    .filter((m) => m.source === 'hook' && m.says === 'exited' && m.target && m.target.kind === 'command')
-    .map((m) => ({ type: 'command_run', command: String(m.target.text || ''), exit_code: Number.isInteger(m.detail && m.detail.exit_code) ? m.detail.exit_code : null, failed: (m.detail || {}).exit_status === 'fail', stdout_excerpt: String((m.detail || {}).output_excerpt || '') }));
+const commandsOf = (marks) => marks.map(commandEventOf).filter(Boolean);
 
 const keyOf = (fs_) => fs_.map((f) => JSON.stringify([f.evidence.text, (f.evidence.pattern_matched_targets || []).slice().sort()])).sort();
 

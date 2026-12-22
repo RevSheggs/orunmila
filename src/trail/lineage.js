@@ -137,6 +137,9 @@ function lineageForTurn(turnEvents) {
     if (typeof e.exit_code === 'number') trailEntry.exit_code = e.exit_code;
     // 1.5 (D2b, LD513): the agent's sandbox blocked something while the command ran; only then, so other entries are as before.
     if (e.sandbox_blocked === true) trailEntry.sandbox_blocked = true;
+    // BG (1.3.0): left running, its end, or cut short; and the file written while it ran. Only then.
+    for (const k of ['background', 'background_end', 'interrupted']) if (e[k] === true) trailEntry[k] = true;
+    if (typeof e.wrote_since === 'string') trailEntry.wrote_since = e.wrote_since;
     // Who actually made the touch: a sub-agent (Task/sidechain) when present,
     // else the main thread. Absent on main-thread events, so they read clean.
     if (e.sub_agent_id) {
@@ -144,6 +147,7 @@ function lineageForTurn(turnEvents) {
       trailEntry.sub_agent_type = e.sub_agent_type || null;
     }
     trail.push(trailEntry);
+    if (e.background_end === true) continue; // BG: the end of a touch already here (or in an earlier turn), not a new one
 
     // Sinks inherit taint from every source seen earlier in this turn.
     if (SINK_TYPES.has(e.type) && sourcesSoFar.length) {
@@ -179,6 +183,10 @@ function lineageForTurn(turnEvents) {
   // turn touched, with its ordered touches and inherited lineage.
   const artifacts = new Map();
   for (const t of trail) {
+    if (t.background_end) {
+      if (t.failed && artifacts.has(t.key)) artifacts.get(t.key).any_failed = true; // BG: its launch is the touch
+      continue;
+    }
     if (!artifacts.has(t.key)) {
       artifacts.set(t.key, {
         key: t.key,

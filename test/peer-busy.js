@@ -97,6 +97,22 @@ it('AT1b: B leaves a command running in the background, or the Glove records it 
   }
 });
 
+it('BG (1.3.0): B\'s background command ends: B reads idle again at that turn\'s end, and a change then is A\'s; one of two still running keeps B busy', () => {
+  const base = tmpDir();
+  try {
+    const over = (ms, call) => ({ ...M.exited(ms, call, 'sleep 60 &', 'pass', 't2'), detail: { tool: 'Bash', exit_status: 'pass', background_end: true, output_excerpt: '' }, turn: 't2' });
+    const start = [[100, M.prompted(100)], [150, M.started(150, 'bg1', cmd('sleep 60 &'), 'Bash')], [160, background(160, 'bg1')], [170, M.started(170, 'bg2', cmd('sleep 60 &'), 'Bash')], [180, background(180, 'bg2')], [200, M.turnEnded(200)]];
+    const notice = (ms, ...calls) => [[ms, M.prompted(ms, 't2')], ...calls.map((c, i) => [ms + 1 + i, over(ms + 1 + i, c)]), [ms + 50, M.turnEnded(ms + 50, 't2')]];
+    const both2 = pairRun(base, 'ended', [...start, ...notice(1000, 'bg1', 'bg2'), [20000, M.tick(20000)]]);
+    assert.deepStrictEqual(notes(both2.a).map((n) => n[2]), [false, true, false]);
+    assert.deepStrictEqual(blame(both2.made), ['explained', { kind: 'agent_command', ref: 'c1' }, []]);
+    const one = pairRun(base, 'one', [...start, ...notice(1000, 'bg1'), [20000, M.tick(20000)]]);
+    assert.deepStrictEqual([notes(one.a).map((n) => n[2]), blame(one.made)], [[false, true], ['unexplained', null, both]], 'the other still runs');
+  } finally {
+    rmrf(base);
+  }
+});
+
 it('AT1b: with the switch off nothing changes: the overlapped marks carry no busy note and the change is read as before AT1', () => {
   const base = tmpDir();
   try {

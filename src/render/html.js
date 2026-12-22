@@ -182,6 +182,11 @@ function renderTrailEntry(t) {
   const meta = [];
   if (typeof t.exit_code === 'number') meta.push(`exit ${t.exit_code}`);
   if (t.sandbox_blocked) meta.push('blocked by the sandbox: no pass'); // 1.5 (D2b, LD513)
+  // BG (1.3.0): a command left running, its end, or one cut short.
+  if (t.background) meta.push('left running in the background: no pass');
+  else if (t.interrupted) meta.push('stopped before it ended: no pass');
+  else if (t.background_end) meta.push('the end of a command left running');
+  if (t.wrote_since) meta.push(`${baseLabel(t.wrote_since)} was written while it ran`);
   if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} line${t.diff_volume === 1 ? '' : 's'}`); // L3
   if (t.text_unread) meta.push('there, but its text could not be read'); // UR
   if (t.before_unknown) meta.push(typeof t.diff_volume === 'number' ? 'before unknown: the whole file shown' : 'before unknown');
@@ -210,7 +215,7 @@ function renderTrailTurn(turn) {
   const edges = (turn.edges || []).slice(0, 200).map((e) =>
     `<div class="edge"><code>${esc(baseLabel(e.from))}</code> &rarr; <code>${esc(baseLabel(e.to))}</code> <span class="dim">${esc(e.kind)} (inferred)</span></div>`
   ).join('\n');
-  const touches = (turn.trail || []).length;
+  const touches = (turn.trail || []).filter((t) => !t.background_end).length; // BG: an end is its launch's touch
   const artifacts = (turn.artifacts || []).length; // GS3: "1 touch across 1 artifact", as LAG3's "1 line"
   const ended = turnEnding(turn); // S6b (H1, H2)
   return `<details class="turn trail-turn">
@@ -604,4 +609,4 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
 </html>`;
 }
 
-module.exports = { renderSessionHtml, renderTrailEntry, COLORS, headerVerdict, PROVEN_ROUTE };
+module.exports = { renderSessionHtml, renderTrailEntry, renderTrailTurn, COLORS, headerVerdict, PROVEN_ROUTE };

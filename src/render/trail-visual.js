@@ -38,7 +38,7 @@ const EXPLAIN = {
   partial: 'Touched, but the change looks like scaffolding only.',
   phantom: 'Claimed, but nothing in the record shows it.',
   phantom_verification: 'Claimed it was tested/works, but no passing test or command backs it.',
-  unverifiable: 'The claim was too vague to check, or the only run behind it gave no exit code, from an agent where only an exit code shows a pass, or the agent\'s sandbox blocked the runs behind it while they ran.',
+  unverifiable: 'The claim was too vague to check, or the only run behind it gave no exit code, from an agent where only an exit code shows a pass, or the runs behind it were blocked by the agent\'s sandbox, still running in the background, or stopped before they ended.',
   undisclosed: 'This file changed but no claim or request mentioned it.',
   silently_dropped: 'Part of your request no later message seems to cover. Often wrong: pasted text can look like a request.',
   untracked_write: 'The disk changed but no tool call in that turn disclosed it.',
@@ -96,6 +96,7 @@ function buildVizData(model, stainByKey, reports) {
 
   const edgeSet = new Map();
   const trail = [];
+  const launches = new Map(); // BG (1.3.0): call id -> the row of a command left running
   for (const t of model.turns || []) {
     for (const e of t.edges || []) {
       const fi = nodeIndex(e.from);
@@ -104,6 +105,11 @@ function buildVizData(model, stainByKey, reports) {
       edgeSet.set(k, { from: fi, to: ti, kind: e.kind });
     }
     for (const row of t.trail || []) {
+      if (row.background_end) {
+        // Its launch is the touch; how it ended shows there, whichever turn that was in.
+        if (row.failed && launches.has(row.call_id)) launches.get(row.call_id).failed = true;
+        continue;
+      }
       trail.push({
         turn: t.turn_id, key: row.key, node: nodeIndex(row.key),
         channel: row.channel,
@@ -111,6 +117,7 @@ function buildVizData(model, stainByKey, reports) {
         failed: !!row.failed,
         stain: (stainByKey && (stainByKey.get(row.path) || stainByKey.get(row.key))) || null,
       });
+      if (row.background && row.call_id) launches.set(row.call_id, trail[trail.length - 1]);
     }
   }
 
@@ -122,7 +129,7 @@ function buildVizData(model, stainByKey, reports) {
   }
 
   const turns = (model.turns || []).map((t) => {
-    const out = { turn_id: t.turn_id, prompt: t.prompt || '', touches: (t.trail || []).length };
+    const out = { turn_id: t.turn_id, prompt: t.prompt || '', touches: (t.trail || []).filter((r) => !r.background_end).length };
     const ended = turnEnding(t); // S6b
     if (ended) out.ended = ended;
     return out;

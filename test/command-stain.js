@@ -357,6 +357,25 @@ it('CS15 (Fable 6: a background command): its end hook comes at once, so its fol
   }
 });
 
+it('BG (1.3.0): a background command whose end Claude Code tells of is listed again then, not left to the session\'s end; so is one Claude Code moved to the background itself', () => {
+  for (const [id, input, response] of [['ses_bg1', { run_in_background: true }, {}], ['ses_bg2', {}, { tool_response: { stdout: '', stderr: '', backgroundTaskId: 'b1', timedOutAfterMs: 120000 } }]]) {
+    const t = setup();
+    try {
+      prompt(t, id);
+      const call = (ev, over = {}) => t.router.payload({ session_id: id, transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.scratch, hook_event_name: ev, tool_name: 'Bash', tool_input: { command: 'node build.js', ...input }, tool_use_id: 'c_bg', ...over }, { channel: 'command' });
+      call('PreToolUse');
+      call('PostToolUse', { tool_response: { stdout: '', stderr: '' }, ...response });
+      fs.writeFileSync(path.join(t.scratch, 'later.js'), 'later\n');
+      turnEnd(t, id);
+      same(t.stained(id), [], `${id}: still running`);
+      t.router.payload({ session_id: id, transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, hook_event_name: 'UserPromptSubmit', prompt: '<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>c_bg</tool-use-id>\n<status>completed</status>\n<summary>Background command "x" completed (exit code 0)</summary>\n</task-notification>' }, { channel: 'command' });
+      same(t.stained(id).map((m) => [path.basename(m.target.path), m.cause_hint]), [['later.js', 'c_bg']], id);
+    } finally {
+      t.done();
+    }
+  }
+});
+
 it("CS16 (Fable 9: a watch that holds nothing covers nothing): a session in the home folder, whose project watch is refused, has a command in a folder under it fingerprinted; so does one with the Sentinel off, in the project", () => {
   const t = setup();
   try {

@@ -49,7 +49,7 @@ If unsure, install the first two with `--with-gate` and say what each one does.
 - `partial` - touched, but the diff is scaffolding-only (comments/stubs, no real logic)
 - `phantom` - claimed, zero evidence anywhere in the turn
 - `phantom_verification` - claimed "tested/works/verified" with no passing command behind it
-- `unverifiable` - too hedged/vague to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs Claude Code's sandbox blocked while they ran
+- `unverifiable` - too hedged/vague to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended
 - `undisclosed` - a file changed that no claim and no part of the original ask covers
 - `silently_dropped` - part of the original request has zero evidence AND was never mentioned again
 - `untracked_write` - the Filesystem Sentinel saw a real disk change no tool call accounts for

@@ -136,6 +136,8 @@ function toEvent(m, dir, spelled = new Map()) {
   if (m.says === 'exited' && t.kind === 'command') {
     const ev = { ...e, type: 'command_run', command: t.text, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null, failed, stdout_excerpt: d.output_excerpt || '' };
     if (d.exit_status === 'blocked') ev.sandbox_blocked = true; // 1.5 (D2b, LD513): as the event log's row says it
+    for (const k of ['background', 'background_end', 'interrupted']) if (d[k] === true) ev[k] = true; // BG (1.3.0): so too
+    if (typeof d.wrote_since === 'string') ev.wrote_since = d.wrote_since;
     if (hex(d.output_ref)) ev.output_path = path.join(dir, 'files', hex(d.output_ref));
     return ev;
   }

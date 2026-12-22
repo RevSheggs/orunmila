@@ -750,7 +750,8 @@ it("GC2 (the closeout's one git call): a filter whose name git's -c cannot carry
     t.git('config', 'filter.a=b.clean', t.touching('equals'));
     fs.writeFileSync(path.join(t.root, '.gitattributes'), 'a.js filter=a=b\n');
     sameSize(path.join(t.root, 'a.js'));
-    assert.throws(() => gitChanged(t.root), /a filter of the repository's own whose name cannot be turned off/);
+    // 22 Dec (the cold check of 18 Dec): git rev-parse and git config run before the refusal, so it says git status was not run.
+    assert.throws(() => gitChanged(t.root), /a filter of the repository's own whose name cannot be turned off \(.*\): git status was not run$/);
     assert.deepStrictEqual(t.ran(), [], 'nothing ran');
   } finally {
     t.done();

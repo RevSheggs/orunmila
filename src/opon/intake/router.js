@@ -292,7 +292,7 @@ function repoFiltersOff(run) {
   }
   const off = [];
   for (const n of [...names].sort()) {
-    if (/[=\n\r\0]/.test(n)) throw new Error(`a filter of the repository's own whose name cannot be turned off (${JSON.stringify(n.slice(0, 80))}): git was not run`);
+    if (/[=\n\r\0]/.test(n)) throw new Error(`a filter of the repository's own whose name cannot be turned off (${JSON.stringify(n.slice(0, 80))}): git status was not run`);
     for (const v of ['clean=', 'smudge=', 'process=', 'required=false']) off.push('-c', `filter.${n}.${v}`);
   }
   return off;
@@ -2252,6 +2252,9 @@ function createRouter(o) {
     // again while it held the session (in 1.2.0 for a folder it cannot watch; 1.2.1's budget widened it).
     const out = engine.resume(entries, { also: opts.also });
     for (const e of entries) watchFor(states.get(e.id)); // N1: after the engine holds them
+    // W122 F1 (Fable's check of 16 Dec): a session that joined a watch another resumed session began is told now what
+    // that watch named as it began, as apply does at its next payload; before, it waited for one (BW3-3).
+    for (const e of entries) nameJoinedBlind(e.id, states.get(e.id));
     // Step 2.2: each worktree the log shows followed and not removed, followed again if it is still one (rows: rowsStart).
     if (o.followWorktrees === true && sentinels) for (const e of entries) restoreWorktrees(e.id, states.get(e.id));
     for (const e of entries) if (states.get(e.id).lv) live.pair(states.get(e.id).lv); // L2: after the gaps, as the engine resumes first

@@ -43,6 +43,7 @@
  *          intake Sentinel's flush at a release or a stop (W122's own check)
  *   BW3-1, BW3-2 the intake starts again while it holds a session whose watch names a gap as it begins: a folder it
  *          cannot watch, a folder past the watch budget (N1)
+ *   BW3-3 after a restart, a session that joins the watch another began is told at once what that watch named (W122 F1)
  */
 
 const assert = require('assert');
@@ -930,6 +931,53 @@ async function main() {
         assert.ok(watchGaps.some((w) => w > at && w < next), `restart ${k + 1}: no gap of the watch after the restart's gap (watch gaps at ${JSON.stringify(watchGaps)})`);
       });
       assert.strictEqual(verified.ok, true, verified.words);
+    });
+  }
+
+  // BW3-3 (W122 F1, Fable's check of 16 Dec): two sessions share a folder holding a folder that cannot be watched. After
+  // a restart, the first session's watch begins and names it; the second joins that watch, and was told only at its next
+  // payload (resume ran watchFor but never nameJoinedBlind). Each session's record now holds the watch's gap after its
+  // own restart gap, with no payload after the restart. Seen red first.
+  {
+    liveStart();
+    const crypto = require('crypto');
+    const { createRouter } = require('../src/opon/intake/router');
+    const { checkLog } = require('../src/verify/session');
+    const { nowMono } = require('../src/opon/intake/mono');
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-home-')));
+    const userHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-user-')));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-two-')));
+    fs.writeFileSync(path.join(root, 'a.txt'), 'made up\n');
+    fs.mkdirSync(path.join(root, 'locked'));
+    refuseLocked();
+    const opts = { home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: path.join(__dirname, '..', 'src'), orunmilaVersion: '0.0.0-test', installKey: crypto.randomBytes(32), hookSettingsFor: () => [], sentinel: true, baseline: false, watchRows: true, outsideHome: userHome };
+    const ids = ['bw33a', 'bw33b'];
+    let router = createRouter(opts);
+    let running = true;
+    const after = {};
+    try {
+      for (const id of ids) {
+        router.payload({ session_id: id, cwd: root, hook_event_name: 'SessionStart', source: 'startup' }, { channel: 'command' });
+        router.payload({ session_id: id, cwd: root, hook_event_name: 'UserPromptSubmit', prompt: 'x' }, { channel: 'command' });
+      }
+      router.stop('test: a planned stop');
+      running = false;
+      router = createRouter(opts);
+      running = true;
+      router.resume({});
+      router.stop('test: restart over');
+      running = false;
+      for (const id of ids) {
+        const recs = checkLog(path.join(home, 'sessions', id), 'raw').records.map((r) => r.rec);
+        const restart = recs.findIndex((m) => m && m.says === 'gap' && m.detail && m.detail.since && m.detail.until);
+        after[id] = restart < 0 ? 'no restart gap' : recs.slice(restart + 1).filter((m) => m && m.says === 'gap' && m.detail && m.detail.root === root).length;
+      }
+    } finally {
+      if (running) router.stop('test over');
+      liveStart();
+    }
+    ok('BW3-3 two sessions share a folder it cannot watch: after a restart each is told at once, the joiner too (W122 F1)', () => {
+      for (const id of ids) assert.ok(typeof after[id] === 'number' && after[id] >= 1, `${id}: the watch's gaps after its restart gap = ${JSON.stringify(after[id])}`);
     });
   }
 

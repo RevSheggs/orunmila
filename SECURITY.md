@@ -117,10 +117,10 @@ orunmila is designed to minimise its own attack surface:
 - **One program in your project, and none it names** — at a session's closeout the
   intake runs `git status` in the project to back its rescan; it is the only git
   program Orunmila starts (the ref stain reads git's own files and starts none).
-  Since 1.3.0 that call turns off every filter driver the repository's own config
+  Since 1.2.2 that call turns off every filter driver the repository's own config
   names (with its includes), does not enter submodules, keeps fsmonitor off and
   passes no `GIT_` variable of the intake's environment, so a program the agent
-  writes into the repository's config is not run as you. Before 1.3.0 a filter
+  writes into the repository's config is not run as you. Before 1.2.2 a filter
   the repository named ran under it. A filter of your own global or system config
   (git-lfs) still runs.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.

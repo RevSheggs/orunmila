@@ -116,15 +116,6 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
 
 ### Fixed
 
-- **Security: the closeout's `git status` no longer runs a program the repository names.** At a session's closeout
-  the intake runs `git status` in the project, the one git program Orunmila starts, to back the rescan. Git honours
-  the repository's own config, which the agent can write, so a filter driver named there (`filter.<name>.clean` or
-  `process`, used through `.gitattributes`) ran as you, outside any sandbox the agent ran in (measured on 18 Dec,
-  with each release from 1.0.0 on carrying the same call). Each filter driver of the repository's own config, its
-  includes too, is now turned off for that call; submodules are not entered; and no `GIT_` variable of the intake's
-  environment is passed. A filter of your own global or system config (git-lfs installs one) still runs. A repository
-  whose filter has a name git cannot be told to turn off is not read by git at the closeout, and the intake's error
-  log says so.
 - **A folder the Sentinel followed** (read in the record's odù; the intake's route):
   - **A change it saw after the follow began is no longer credited as the agent's earlier write's witness.** The follow
     starts after the agent's write to a folder, and its first look takes the file as the write left it, so a later
@@ -148,7 +139,8 @@ never reached Orunmila, a law gate with no law to apply, a command run before th
 that watched and saw no write each now say so, never clean and never off. A command Claude Code's sandbox blocked
 while it ran is never read as a pass, and a call still waiting when its turn ended on a refusal is named as refused.
 It also adds `orunmila install --dry-run`, which shows what install would write and writes nothing, and
-`orunmila dashboard`, which starts the dashboard that has shipped with no command to start it.
+`orunmila dashboard`, which starts the dashboard that has shipped with no command to start it. And it closes a hole
+every release from 1.0.0 had: the closeout's `git status` ran a program the repository's own config named.
 
 ### Upgrading from 1.2.1
 
@@ -233,6 +225,16 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 
 ### Fixed
 
+- **Security: the closeout's `git status` no longer runs a program the repository names.** At a session's closeout
+  the intake runs `git status` in the project, the one git program Orunmila starts, to back the rescan. Git honours
+  the repository's own config, which the agent can write, so a filter driver named there (`filter.<name>.clean`,
+  `smudge` or `process`, used through `.gitattributes`) ran as you, outside any sandbox the agent ran in (measured on
+  18 Dec, with each release from 1.0.0 on carrying the same call). Each filter driver of the repository's own config,
+  its includes too, is now turned off for that call (its `clean`, `smudge` and `process` set empty and `required` set
+  to false); submodules are not entered; and no `GIT_` variable of the intake's environment is passed. A filter of your
+  own global or system config (git-lfs installs one) still runs. Where the repository names a filter git cannot be told
+  to turn off, `git status` is not run at the closeout, and the intake's error log says so; the two git commands that
+  come before it (`git rev-parse` and `git config`, which run no filter) still run.
 - **Completeness.** A session whose transcript shows no tool call read "each of the 0 tool calls … has a mark in this
   record". It now reads "Completeness: not checked", with why. Where calls have no mark, the line also says that a call
   the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no
@@ -264,7 +266,7 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
 - **Antigravity's support words** (`orunmila agents`, install, the reports) say what was done: a simulation built from
   its documentation, read again on 2026-12-16, and fixes from one user's report of a real session on Windows 11 (#38);
   Orunmila's own tests have not run it on a real session.
-- **A change credited to a command only because it was running then is named, with the doubt** (step 1.6). A change
+- **A change credited to a command only because it was running then is named, with the doubt.** A change
   the Sentinel recorded while one of the agent's commands ran is credited to that command by its time (at medium
   confidence). Where the agent's own tools changed that file nowhere in the session's record, the report's witness
   sentence, and the trail page and dashboard that show it, now name it: "Credited to a command the agent ran only
@@ -283,6 +285,8 @@ It also adds `orunmila install --dry-run`, which shows what install would write 
   json`). Where the intake was
   down, the line said the Sentinel "had nothing to see"; the intake's Sentinel runs inside the intake and was down with
   it, and the line now says so. Where a gap's recorded words end with a full stop, the line no longer shows two.
+- **After the intake restarts, a second session on the same folder** is told at once, in a gap, of a folder under it
+  that cannot be watched (or past the watch budget), as the first session is. It was told only at its next hook.
 - From Christian Lamas's ([@Christianlamas062](https://github.com/Christianlamas062)) report of a real Antigravity
   session on Windows 11 ([#38](https://github.com/RevSheggs/orunmila/issues/38)):
   - **An Antigravity command's exit code, output and call id** were never read, so "tests pass" could not be backed and

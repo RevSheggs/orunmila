@@ -685,9 +685,12 @@ it('SG1b: a change that cannot be recorded at the stop is named in a gap, and ev
     s.stop(); // the probes, recorded
     out.length = 0;
     s.watch(root, 1 << 20);
-    fs.writeFileSync(path.join(root, 'bad.txt'), 'two\n');
-    fs.writeFileSync(path.join(root, 'good.txt'), 'two\n');
-    assert.ok(await until(() => s.health(root).pending >= 2, 15000), 'both wait out their debounce');
+    const both = () => {
+      // written until the watch reports them: a watch just begun may not deliver yet (macOS), which is not what this test is about
+      for (const f of ['bad.txt', 'good.txt']) fs.writeFileSync(path.join(root, f), 'two\n');
+      return s.health(root).pending >= 2;
+    };
+    assert.ok(await until(both, 15000), 'both wait out their debounce');
     s.stop();
     const gap = out.find((m) => m.says === 'gap');
     assert.ok(gap && gap.detail.lost.startsWith('a change to bad.txt still waiting when the watch ended: it could not be recorded (made-up failure)'), JSON.stringify(out));

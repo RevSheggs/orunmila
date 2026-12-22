@@ -439,7 +439,7 @@ it('UR10: a folder that cannot be looked into is not gone: neither it nor a file
   }
 });
 
-it('UR10c: a folder moved away takes with it the file in it that was never read: both its files are recorded as deleted then, not at the next look a minute later', async () => {
+it('UR10d: a folder moved away takes with it the file in it that was never read: both its files are recorded as deleted then, not at the next look a minute later', async () => {
   const t = watched({ files: { 'd/a.txt': 'one\n', 'd/never.txt': 'one\n' }, before: (root) => refused.set(path.join(root, 'd', 'never.txt'), 'EACCES') });
   const away = real(tmpDir());
   try {

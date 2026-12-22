@@ -367,9 +367,10 @@ it('UR8: a file already refused when the watch begins is held as there: nothing 
     assert.strictEqual(t.of('c.txt')[0].detail.lines_added, null);
     assert.ok(t.gaps().some((g) => g.includes('c.txt')), 'and the record says so');
     refused.delete(t.at('d.txt'));
-    fs.chmodSync(t.at('d.txt'), 0o600); // readable now, and touched: whether its text changed before is not known
+    fs.chmodSync(t.at('d.txt'), 0o444); // readable now, and touched: whether its text changed before is not known (0o600 is no change on Windows)
     assert.ok(await until(() => t.gaps().some((g) => g.includes('d.txt'))), JSON.stringify(t.gaps()));
     assert.deepStrictEqual(t.says('d.txt'), [], 'no change is claimed for it');
+    fs.chmodSync(t.at('d.txt'), 0o644);
     fs.writeFileSync(t.at('d.txt'), 'two\n');
     assert.ok(await until(() => t.says('d.txt').length === 1));
     assert.strictEqual(t.of('d.txt')[0].detail.fingerprint_before, sha('one\n'), 'held from then on');

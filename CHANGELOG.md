@@ -58,6 +58,9 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   folder that is itself removed. The intake's Sentinel checks each folder it watches at each command's end and each
   watch beat, and `orunmila watch` checks its folder each second; one gap (in `orunmila watch`, one line) says the
   folder was removed, and a folder made again in its place is watched again.
+- **The canon has a seventh law, `no-inability-without-attempt`, a warning.** A turn whose answer says the agent cannot
+  reach or run something, with no attempt at it in the turn, gets one more advisory finding at the Stop gate and in
+  `orunmila laws --check`. It never blocks.
 
 **What to do**
 
@@ -77,6 +80,9 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
   made and `link` for a link; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
   spec/FIELDS.md gives each.
+- A script that reads law findings (`orunmila laws --check --json`) meets the law id `no-inability-without-attempt` and
+  its evidence: `inability_marker`, `object_words` and `attempts`. To switch it off, or make it block, name its id in a
+  laws file (`~/.orunmila/laws.json` or the project's `.orunmila/laws.json`).
 - Nothing else. A 1.2.2 record reads under 1.3.0; the values and the field above are 1.3.0's only additions to a record.
 
 ### Added
@@ -95,6 +101,18 @@ own record of how refs moved. It holds 1.2.2's changes too, given after its own.
   a relative `cd` before any recorded working folder names no folder; and a file written counts in the working folder
   the hooks recorded with it, not the file's own folder (docs/GUIDE.md, "What it cannot see"). Not yet run on Windows
   or Linux; its tests read Windows and POSIX folder names on every system.
+- **A law for "I can't" said before trying: `no-inability-without-attempt`** (a warning). A sentence in which the agent
+  says it cannot reach or run something ("I can't read the usage meter", "there is no way to open", "I have no access
+  to") is called back when the turn holds no attempt at it: no tool call, command or read that names what it says it
+  cannot reach, and no command or read that failed or that the sandbox blocked. With the session's earlier turns read
+  (`ORUNMILA_GATE_SESSION_RECEIPTS=1`), an attempt there counts. No law read such a sentence before: each reads claims
+  about the system that name a file, symbol or literal. It reads the agent's own "I", in the present tense, with a verb
+  of access or running. A doubt ("I can't say", "I can't prove"), "we", "couldn't", a condition, a question, a limit set
+  by a rule, a person's word or another event ("without your approval", "until"), a refusal the sentence reports ("the
+  shell is blocked"), a quotation, and a sentence that says itself nothing was tried are left alone. An attempt is
+  judged by words, so it is a heuristic. Measured on 22 Dec over one user's 3,737 claimed turns, whose sentences shaped
+  it, it called back 13 sentences, 10 of them clearly right by our reading; over 2,412 turns of test sessions that had
+  not shaped it, 11, of which 5 were clearly right and 6 repeated a limit met in an earlier turn.
 
 ### Fixed
 

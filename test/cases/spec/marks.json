@@ -4145,6 +4145,8 @@
     {"name": "a ref stain move whose commit before is a number (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/from": 5}, "unset": [], "error": {"path": "/detail/reflog/from", "keyword": "type"}},
     {"name": "a ref stain move whose commit after is not a commit id (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/to": "xyz"}, "unset": [], "error": {"path": "/detail/reflog/to", "keyword": "pattern"}},
     {"name": "a ref stain move whose commit after is a number (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/to": 5}, "unset": [], "error": {"path": "/detail/reflog/to", "keyword": "type"}},
-    {"name": "a ref stain move whose git words are a number (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/message": 5}, "unset": [], "error": {"path": "/detail/reflog/message", "keyword": "type"}}
+    {"name": "a ref stain move whose git words are a number (D-2.4a)", "from": "git_reflog_moved", "set": {"/detail/reflog/message": 5}, "unset": [], "error": {"path": "/detail/reflog/message", "keyword": "type"}},
+    {"name": "a ref stain move whose unlogged is false (owed item 2: only true, or absent)", "from": "git_reflog_moved", "set": {"/detail/reflog/unlogged": false}, "unset": [], "error": {"path": "/detail/reflog/unlogged", "keyword": "enum"}},
+    {"name": "a ref stain move whose unlogged is a word (owed item 2)", "from": "git_reflog_moved", "set": {"/detail/reflog/unlogged": "yes"}, "unset": [], "error": {"path": "/detail/reflog/unlogged", "keyword": "type"}}
   ]
 }

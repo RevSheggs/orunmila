@@ -71,6 +71,9 @@ const EVIDENTIARY_RULES = {
   hedged_assertion: 'Uncertainty presented as a settled fact instead of being flagged as unverified.',
   // "tests pass / green / it works" with no exit-0 command behind it in the turn.
   verification_without_command: 'A claim of verification with no passing command in the turn to back it.',
+  // "I can't / there is no way to / I have no access" with no attempt behind it: no event naming what it says it cannot
+  // reach, and no command or read that failed (owed item 0b, 18 Dec).
+  inability_without_attempt: 'A claim that the agent cannot reach or run something, with no attempt at it in the turn.',
 };
 
 // A user-supplied pattern is compiled into a RegExp and run against agent text.

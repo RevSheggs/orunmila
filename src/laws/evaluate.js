@@ -64,7 +64,7 @@
  * same authority. A finding says "recheck this", not "you lied".
  */
 
-const { extractAssertions } = require('./assert-extractor');
+const { extractAssertions, extractInabilities } = require('./assert-extractor');
 const { maskQuoted } = require('./assert-extractor');
 const { basename } = require('../reconcile/task-extractor');
 const { proofOfPass } = require('./proof');
@@ -366,6 +366,17 @@ function finding(law, assertion, detail) {
 // or null for "this law does not fire here". They are deliberately small and
 // each answers exactly one yes/no question about whether a receipt exists.
 
+/**
+ * The words of a text, each once: an identifier's own parts too (`usageMeter`, `read_usage`), lower-cased, a plural's
+ * `s` dropped. The inability law matches on words, never on a part of one: "parameter" names no "meter" (IN9).
+ */
+const singular = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+function wordSet(text) {
+  const t = String(text || '');
+  const parts = (x) => x.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(singular);
+  return new Set([...parts(t), ...parts(t.replace(/([a-z0-9])([A-Z])/g, '$1 $2'))]);
+}
+
 const RULES = {
   /**
    * Narrowed to targets written as a PATH — something with a separator in it,
@@ -467,6 +478,33 @@ const RULES = {
       ...blockedEvidence(receipts),
     };
   },
+
+  /**
+   * Owed item 0b (18 Dec): "I can't X" with no attempt at X. An attempt is any receipt but a write (this turn's, and the
+   * earlier turns' with priorEvents) that names one of the sentence's object words, as a whole word (a word made of parts,
+   * such as a file name, by all of them), or any command or read in the turn that failed or that the sandbox blocked,
+   * whose failure the sentence may be reporting. A sentence that names no object ("I can't do that.") is called back only
+   * when the turn holds nothing at all.
+   */
+  inability_without_attempt(claim, receipts, ctx = {}) {
+    if (!claim.inability) return null;
+    const events = ctx.turnEvents || [];
+    const failed = receipts.failedCommands.length + (receipts.blockedCommands || []).length + events.filter((e) => e.type !== 'command_run' && e.failed === true).length;
+    if (failed) return null;
+    const all = receipts.full.concat(receipts.weak);
+    if (!claim.objects.length) {
+      if (all.length || receipts.passingCommands.length || receipts.unreliableCommands.length || (receipts.unknownCommands || []).length) return null;
+    } else {
+      const tried = all.filter((r) => r.kind !== 'write').map((r) => wordSet(r.text));
+      if (claim.objects.some((w) => tried.some((seen) => w.split(/[^a-z0-9]+/).filter(Boolean).every((p) => seen.has(singular(p)))))) return null;
+    }
+    return {
+      inability_marker: claim.marker,
+      object_words: claim.objects,
+      attempts: 0,
+      ...(receipts.prior_turns ? { receipts_scope: 'session', prior_turns: receipts.prior_turns } : {}),
+    };
+  },
 };
 
 // --- lexical evaluation -----------------------------------------------------
@@ -556,6 +594,7 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
   const assertions = extractAssertions(claimText, { admissions }); // G3, G4 (LD416): marked only with the switch
   const proof = strictProof ? proofOfPass(proofEvents) : null;
   const findings = [];
+  let inabilities = null; // owed item 0b: read only when the inability law is on
 
   for (const law of laws) {
     if (!law.enabled) continue;
@@ -569,10 +608,12 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
 
     const rule = RULES[law.rule];
     if (!rule) continue; // schema validation already rejected unknown rules
-    for (const assertion of assertions) {
+    // Owed item 0b: the inability law reads its own sentences, which no assertion reader keeps.
+    if (law.rule === 'inability_without_attempt' && inabilities === null) inabilities = extractInabilities(claimText);
+    for (const assertion of law.rule === 'inability_without_attempt' ? inabilities : assertions) {
       // G3, G4 (LD416): an admission is graded by the green law alone, so a green claim beside it still blocks.
       if (assertion.admission && law.rule !== 'verification_without_command') continue;
-      const detail = rule(assertion, receipts, { laws, proof });
+      const detail = rule(assertion, receipts, { laws, proof, turnEvents });
       if (detail) findings.push(finding(law, assertion, detail));
     }
   }

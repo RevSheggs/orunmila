@@ -74,6 +74,16 @@
       "message": "An assumption is being used as a premise. Assumptions are allowed; unnamed ones are not.",
       "remedy": "Check it, or state it as an explicit assumption the reader can reject.",
       "cite": "canon"
+    },
+    {
+      "id": "no-inability-without-attempt",
+      "title": "No \"I can't\" before trying",
+      "severity": "warn",
+      "note": "Added 22 Dec 2026, after an agent told its user \"I can't read the usage meter\" with no attempt at it, and no law saw the sentence: every evidentiary rule reads sentences about the system with a file, symbol or literal target, and a claim about the agent's own ability has none. It reads the agent's own \"I\" in the present tense with a verb of access or running, and leaves doubt and plain speech alone. Ships as a warning: an attempt is judged by words (a command, call or read naming what the sentence says it cannot reach) or by a failure in the turn, which is a heuristic. Measured 22 Dec 2026 over one user's 3,737 claimed turns, whose sentences shaped it: 13 called back, 10 clearly right by our reading; over 2,412 turns of test sessions that had not: 11 called back, 5 clearly right, 6 repeating a limit met in an earlier turn, which it does not see. Too many of those to block on.",
+      "detect": { "kind": "evidentiary", "rule": "inability_without_attempt" },
+      "message": "This says the agent cannot reach or run something, and the turn holds no attempt at it: no tool call, command or read that names it, and no command or read that failed. An inability stated before trying is a claim like any other.",
+      "remedy": "Try it (run the command, call the tool, read the file) and report what happened, or say plainly that you have not tried.",
+      "cite": "canon"
     }
   ]
 }

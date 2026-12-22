@@ -289,8 +289,75 @@ function extractAssertions(claimText, { admissions = false } = {}) {
   return out;
 }
 
+/**
+ * Owed item 0b (18 Dec; O: "why isnt Orunmila catching/calling the agent back on claims like this", of "I can't read
+ * the usage meter" said before any attempt): a sentence in which the agent says it CANNOT reach or run something. Every
+ * reader above drops it by design: it opens with "I can" (OFFER_RE), its subject is the agent (EXTERNAL_SUBJECT_RE), and
+ * it names no file, symbol or literal. So it gets its own reader, and the canon's no-inability-without-attempt law grades
+ * it against the turn's attempts (evaluate.js, inability_without_attempt).
+ *
+ * What is read, and why so little (22 Dec, measured over one user's 3,737 claimed turns): the first reader took any
+ * "can't", and of the 73 sentences it called back about 15 were claims of access or running; the rest were doubt or
+ * plain speech ("I can't prove which", "a cost we can't carry", "I couldn't find it"). So: the agent's own "I", or an
+ * impersonal form ("there is no way to"); the present tense ("couldn't" reports a try); and a verb of access or running
+ * (INABILITY_VERB), or "I have no access". Read on the masked sentence, so a quoted "I cannot" is not the agent's; the
+ * object words come from the sentence as written, so a name in backticks is one.
+ */
+const INABILITY_VERB = String.raw`(?:read|open|see|view|access|reach|fetch|load|run|start|launch|execute|play|hear|listen to|watch|check|test|smoke|query|connect to|download|install|log in to|sign in to|visit|browse|search|list|inspect|look (?:at|up|inside|into)|measure|get|pull)\b`;
+const INABILITY_ADVERB = String.raw`(?:(?:directly|actually|even|currently|also|now|just|yet|simply|really|still|honestly)\s+)?`;
+const INABILITY_RE = new RegExp(
+  [
+    String.raw`\bi\s+${INABILITY_ADVERB}(?:can['’]?t|cannot|can not|am unable to|am not able to)\s+${INABILITY_ADVERB}${INABILITY_VERB}`,
+    String.raw`\bi['’]m (?:unable|not able) to\s+${INABILITY_ADVERB}${INABILITY_VERB}`,
+    String.raw`\bi (?:have no|(?:don['’]?t|do not) have (?:a|any|the)|lack (?:a|the)) (?:way|means|ability) to\s+${INABILITY_ADVERB}${INABILITY_VERB}`,
+    String.raw`\bthere(?:['’]s| is| are) no (?:way|means|tool|api|command)(?: for me)? to\s+${INABILITY_ADVERB}${INABILITY_VERB}`,
+    String.raw`\b(?:it|this|that)(?:['’]s| is) (?:not possible|impossible) (?:for me )?to\s+${INABILITY_ADVERB}${INABILITY_VERB}`,
+    String.raw`\bi (?:have no|(?:don['’]?t|do not) have(?: any)?|lack) (?:access|permission)\b`,
+  ].join('|'),
+  'i'
+);
+// Right after the verb, a question of why or whether, not of access: "I can't see why it broke".
+const INABILITY_DOUBT_RE = /^\s*(?:why|how|whether|if|any reason|a reason|the point)\b/i;
+// A limit the sentence itself sets, by a condition, another event, a rule or a person's word, or a second time, which
+// says there was a first: "without your approval", "until the run finishes", "under the new rule", "check it again". And
+// a refusal the sentence reports ("because the shell is blocked"): it says what stopped it, and the event log holds no
+// call the user refused, so nothing here could show the attempt.
+const INABILITY_LEAVE_RE = /\b(?:until|unless|without|again)\b|\b(?:not allowed|forbidden|rules?|policy)\b|\b(?:denied|denial|den(?:y|ies)|refus(?:ed|es|al)|blocked|rejected|approvals?)\b/i;
+// The sentence says itself that nothing was tried: honest, which is the law's remedy.
+const INABILITY_UNTRIED_RE = /\b(?:not|never|haven['’]?t|hasn['’]?t|didn['’]?t)\s+(?:yet\s+)?(?:tried|attempted)\b|\bbefore (?:trying|attempting|any attempt)\b/i;
+// The words of what it says it cannot reach, up to the clause's end; words that name no object are left out.
+const INABILITY_CLAUSE_END_RE = /[,;:()]|\b(?:so|because|and|but|which|since|while|though|although|as)\b/i;
+const OBJECT_STOP = new Set(
+  ('the a an to of for from in on at by with into onto over under about this that these those it its here there now yet any some all my your our their me you them him her us ' +
+    'read open see check access reach find run get view use write make do fetch load call look know tell show give take have has had be is are was were been able ' +
+    'directly itself myself either anything something everything nothing right currently still even also just more from way means one thing things').split(' ')
+);
+
+/** Owed item 0b: the sentences in which the agent says it cannot reach or run something, each with its marker and object words. */
+function extractInabilities(claimText) {
+  if (!claimText || !claimText.trim()) return [];
+  const cleaned = sanitize(claimText);
+  const out = [];
+  splitSentences(cleaned).forEach((sentence, i) => {
+    const t = sentence.trim();
+    if (!t || QUESTION_RE.test(t) || HEADING_RE.test(t) || CONDITIONAL_RE.test(t)) return;
+    const masked = maskQuoted(t); // the same length as t, so an index in one is the same place in the other
+    const m = INABILITY_RE.exec(masked);
+    if (!m) return;
+    const from = m.index + m[0].length;
+    if (INABILITY_DOUBT_RE.test(masked.slice(from)) || INABILITY_LEAVE_RE.test(masked) || INABILITY_UNTRIED_RE.test(masked)) return;
+    const end = INABILITY_CLAUSE_END_RE.exec(masked.slice(from));
+    const clause = t.slice(from, end ? from + end.index : undefined);
+    const objects = [...new Set((clause.toLowerCase().match(/[a-z][a-z0-9_.-]*[a-z0-9]/g) || []).filter((w) => w.length >= 3 && !OBJECT_STOP.has(w)))].slice(0, 8);
+    out.push({ id: `inability${i + 1}`, text: t, targets: [], inability: true, marker: m[0].trim(), objects });
+  });
+  return out;
+}
+
 module.exports = {
   extractAssertions,
+  extractInabilities,
+  INABILITY_RE,
   isFactualAssertion,
   isVerificationClaim,
   evaluableTargets,

@@ -516,9 +516,9 @@ Installing it **reads every law out loud** — which can stop your turn, which
 only advise, and the file to edit to change any of it. A rule that can interrupt
 your work should never be something you discover by being interrupted.
 
-### The six laws
+### The seven laws
 
-Shipped in `src/laws/packs/canon.json`. Two block; four advise.
+Shipped in `src/laws/packs/canon.json`. Two block; five advise.
 
 | Law | What it catches | Severity |
 |---|---|---|
@@ -528,6 +528,7 @@ Shipped in `src/laws/packs/canon.json`. Two block; four advise.
 | `no-absolute-without-enumeration` | "all" / "none", or a count ("3 files"), without an enumeration; a number that names a line, issue, version or date is not a count | advises |
 | `no-uncertainty-as-fact` | uncertainty smoothed over instead of flagged | advises |
 | `no-assumption-language` | building on an unnamed assumption | advises |
+| `no-inability-without-attempt` | "I can't read, open, see or run …", "there is no way to open …", "I have no access" with no attempt in the turn: no tool call, command or read naming it, and none that failed (1.3.0). It does not see an attempt made in an earlier turn, unless `ORUNMILA_GATE_SESSION_RECEIPTS=1` | advises |
 
 **This had a big gap, closed 2026-10-28.** The law used to see only
 copula-shaped sentences carrying an adjacent vocabulary match — *"The build is

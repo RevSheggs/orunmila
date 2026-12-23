@@ -71,10 +71,12 @@ const ACTION_VERBS = [
 // a recognized headline/heading like "Done:") falls through the speech-act
 // gate and is dropped, regardless of any verb/target hits — those hits were
 // the dominant false-positive source in the dogfood data.
+const ADVERBS = String.raw`(?:(?:also|then|just|now|already|both|since|finally|simply|manually|successfully)\s+){0,2}`;
 const ASSERTIVE_ANCHOR_RE = new RegExp(
   [
     // "I added X", "we wrote Y", "I've fixed Z" — first-person past
-    String.raw`\b(?:i|we)(?:'ve|'d|'ll| have| had| just)?\s+(?:${ACTION_VERBS.join('|')})\b`,
+    // AV (1.3.0): and "I also added", "I've now fixed"; "it is now fixed" tells how things stand
+    String.raw`\b(?:i|we)(?:['’]ve|['’]d|['’]ll| have| had)?\s+${ADVERBS}(?:${ACTION_VERBS.join('|')})\b`,
     // Passive: "X was/were/has been added/created/…"
     String.raw`\b(?:has|have|was|were|is|are|been)\s+(?:${ACTION_VERBS.join('|')})\b`,
     // Bare past participle leading a bullet, e.g. "- Added X", "Fixed Y"

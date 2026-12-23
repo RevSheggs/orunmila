@@ -47,7 +47,9 @@
  *              payment.js no longer matches unrelated.js, and the bare-"js"
  *              over-match is gone)
  *   symbol  -> word-boundary hit in ADDED diff lines / command text
- *   phrase  -> >=50% of content tokens appear in added diff lines or basename
+ *   phrase  -> >=50% of content tokens appear in added diff lines, basename or
+ *              the file's own folder; words that name nothing ("file") may be
+ *              left out of the count
  *   literal -> exact substring (literals are verbatim by intent)
  *
  * Verification claims ("tested", "works", "passes") are deliberately checked
@@ -104,6 +106,9 @@ function wordHit(token, haystack) {
   return re.test(haystack);
 }
 
+// AV (1.3.0): words of a phrase that name nothing: "the matching memory file" is about memory.
+const FILLER = new Set(['file', 'files', 'note', 'notes', 'my', 'your', 'our', 'its', 'own', 'matching', 'same', 'new', 'old', 'down', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'both', 'few', 'several']);
+
 // Does one typed target match one event?
 function targetMatchesEvent(target, e) {
   const path = (e.path || '').toLowerCase();
@@ -128,11 +133,11 @@ function targetMatchesEvent(target, e) {
         wordHit(target.value, toolBlob)
       );
     case 'phrase': {
-      const tokens = target.value.split(/\s+/).filter(Boolean);
-      if (!tokens.length) return false;
-      const hay = `${added} ${base} ${command}`;
-      const hits = tokens.filter((t) => wordHit(t, hay)).length;
-      return hits / tokens.length >= 0.5;
+      const all = target.value.split(/\s+/).filter(Boolean);
+      // AV (1.3.0): and the folder the file is in: "my memory notes" is .../memory/x.md
+      const hay = `${added} ${base} ${command} ${path.split(/[\\/]/).slice(-2, -1)[0] || ''}`;
+      const half = (tokens) => tokens.length > 0 && tokens.filter((t) => wordHit(t, hay)).length / tokens.length >= 0.5;
+      return half(all) || half(all.filter((t) => !FILLER.has(t)));
     }
     case 'literal':
       return added.includes(target.value) || command.includes(target.value) || base.includes(target.value);

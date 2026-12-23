@@ -11495,6 +11495,13 @@ MUTANTS.push(
   {"id":"TV-2 only one order is run","file":"scripts/both-ways.js","test":"test/both-ways.js","from":"[[oldRoot, newRoot], [newRoot, oldRoot]]","to":"[[oldRoot, newRoot]]","fails":["TV1: "]},
 );
 
+// AV (1.3.0): an adverb before the verb; the folder a file is in.
+MUTANTS.push(
+  {"id":"AV-1 also hides a claim","file":"src/reconcile/claim-extractor.js","test":"test/unit.js","from":"have| had)?\\s+${ADVERBS}(?:","to":"have| had)?\\s+(?:","fails":["AV1 "]},
+  {"id":"AV-2 the folder is not read","file":"src/reconcile/provenance.js","test":"test/unit.js","from":" ${path.split(/[\\\\/]/).slice(-2, -1)[0] || ''}`","to":"`","fails":["AV2 "]},
+  {"id":"AV-3 filler counts","file":"src/reconcile/provenance.js","test":"test/unit.js","from":"half(all) || half(all.filter((t) => !FILLER.has(t)))","to":"half(all)","fails":["AV2 "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

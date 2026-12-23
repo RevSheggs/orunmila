@@ -1417,4 +1417,19 @@ it('GS2 (F8, F9): the trail page calls an unflagged file "nothing flagged", neve
   assert.ok(none.includes('Nothing worth a look &mdash; nothing flagged on the one touched file.'), 'nothing to rank');
   for (const html of [quiet, flagged, none]) assert.ok(!html.includes('verified or clean'), 'never "clean", the judge\'s word');
 });
+it('AV1 (1.3.0): "I also updated", "I\'ve now fixed" and "I then removed" are claims; "it is now fixed" and "I never added" are none', () => {
+  const { extractClaims } = require('../src/reconcile/claim-extractor');
+  for (const t of ['I also updated src/a.js.', "I've now fixed src/a.js.", 'I then removed src/a.js.', 'We have since also added src/a.js.', 'I\u2019ve just updated src/a.js.']) assert.strictEqual(extractClaims(t).length, 1, t);
+  for (const t of ['src/a.js is now fixed.', 'I never added src/a.js.', 'I have not yet updated src/a.js.']) assert.strictEqual(extractClaims(t).length, 0, t);
+});
+it('AV2 (1.3.0): a phrase is matched to the folder a file is in, and words that name nothing do not count against it', () => {
+  const { targetMatchesEvent } = require('../src/reconcile/provenance');
+  const hit = (value, path) => targetMatchesEvent({ kind: 'phrase', value }, { type: 'file_write', path, diff: '+a line' });
+  assert.ok(hit('matching memory file', '/u/memory/x.md'));
+  assert.ok(hit('memory notes', 'C:\\u\\memory\\x.md'));
+  assert.ok(!hit('matching memory file', '/u/memory/deep/x.md'), 'its own folder, no other');
+  assert.ok(!hit('matching file', '/u/memory/x.md'), 'filler alone finds nothing');
+  assert.ok(!hit('login page styles', '/u/memory/x.md'));
+});
+
 runAll('unit');

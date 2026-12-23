@@ -9,16 +9,23 @@
  *
  * It learns as it goes and never takes a new version on trust. The answers are walked in time, whole sessions at a time:
  * a new version is counted from the sessions so far, then both it and the version in use order the NEXT sessions, which
- * neither has seen. It takes over only when it does better there by MARGIN, and no worse on every session tested before
- * (`kept`), so what was learned is not lost. Nothing is stored: the same answers give the same order.
+ * neither has seen. "Better" is the share of pairs, one finding answered right and one false alarm, in which the right one
+ * comes first; a tie counts half. The new version takes over only when all three hold:
+ *   sure    it does better by more than chance explains (`gain_low` over 0), and better than a coin (`low` over a half)
+ *   kept    it is no worse on every session tested before, so what was learned is not lost
+ * How sure: each comparison is DeLong's for two orders of the same answers, at 99.5% one-sided with Student's t, so that ten
+ * tries in a row would let a useless order through less than once in twenty. Each try needs as many new answers as half of
+ * those behind it, so tries stay few. Until one passes, the fixed order stands and the text says that the evidence is not
+ * enough yet. Nothing is stored: the same answers give the same order.
  *
- * "Better" is the share of pairs, one finding answered right and one false alarm, in which the right one comes first;
- * a tie counts half.
+ * Limit: the odds take each answer as standing alone; answers of one session can lean the same way (test/answers.js, LRN7,
+ * measures how often that fools it).
  */
 
 const FIRST = 20; // answers before anything is learned
-const TEST = 10; // answers a new version is tested on, at the least
-const MARGIN = 0.05;
+const TEST = 20; // answers a new version is tested on, at the least
+const EACH = 8; // right ones and false alarms among them, of each
+const Z = 2.576; // 99.5%, one-sided
 
 /** The fixed order: what stopped a turn, then what is hardest to see without Orunmila. */
 const FIXED = ['blocked', 'untracked_write', 'phantom_verification', 'phantom', 'partial', 'silently_dropped', 'undisclosed'];
@@ -49,19 +56,30 @@ function rateOf(counts, i) {
 /** counts null: the fixed order. A lower place comes first. */
 const compare = (counts) => (a, b) => (counts ? rateOf(counts, b) - rateOf(counts, a) : 0) || fixedRank(a) - fixedRank(b);
 
-function quality(counts, answers) {
-  const c = compare(counts);
-  let won = 0;
-  let pairs = 0;
-  for (const r of answers.filter((a) => a.answer === 'right')) {
-    for (const w of answers.filter((a) => a.answer === 'wrong')) {
-      const d = c(r, w);
-      won += d < 0 ? 1 : d === 0 ? 0.5 : 0;
-      pairs++;
-    }
-  }
-  return pairs ? won / pairs : null;
+/** One pair: 1 where the right finding comes first, 0 where the false alarm does, a half for a tie. */
+const wins = (c, r, w) => {
+  const d = c(r, w);
+  return d < 0 ? 1 : d === 0 ? 0.5 : 0;
+};
+const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+const spread = (l) => (l.length < 2 ? 0 : l.reduce((a, x) => a + (x - mean(l)) ** 2, 0) / (l.length - 1));
+const split = (answers) => [answers.filter((a) => a.answer === 'right'), answers.filter((a) => a.answer === 'wrong')];
+
+/** The mean of `score(right, wrong)` over every pair, and the least it is likely to be; null with none of either. */
+function sureOf(score, answers) {
+  const [right, wrong] = split(answers);
+  if (!right.length || !wrong.length) return null;
+  const byRight = right.map((r) => mean(wrong.map((w) => score(r, w))));
+  const byWrong = wrong.map((w) => mean(right.map((r) => score(r, w))));
+  const v = Math.max(1, Math.min(right.length, wrong.length) - 1);
+  const t = Z + (Z ** 3 + Z) / (4 * v) + (5 * Z ** 5 + 16 * Z ** 3 + 3 * Z) / (96 * v ** 2); // Student's t from the normal
+  const at = mean(byRight);
+  return { at, low: at - t * Math.sqrt(spread(byRight) / right.length + spread(byWrong) / wrong.length) };
 }
+const quality = (counts, answers) => {
+  const q = sureOf((r, w) => wins(compare(counts), r, w), answers);
+  return q && q.at;
+};
 
 function learn(all, { env = process.env } = {}) {
   const off = String(env.ORUNMILA_LEARN || '') === '0';
@@ -79,17 +97,16 @@ function learn(all, { env = process.env } = {}) {
       continue;
     }
     next = next.concat(s);
-    if (next.length < TEST) continue;
+    if (next.length < Math.max(TEST, seen.length / 2) || split(next).some((l) => l.length < EACH)) continue;
     const counts = countsOf(seen);
-    const [current, candidate] = [quality(model.counts, next), quality(counts, next)];
-    if (current !== null) {
-      const before = tested.length ? [quality(model.counts, tested), quality(counts, tested)] : [0, 0];
-      const kept = before[1] >= before[0];
-      const adopted = kept && candidate >= current + MARGIN;
-      model.steps.push({ learned_from: seen.length, tested_on: next.length, current, candidate, kept, adopted });
-      if (adopted) Object.assign(model, { learned: true, counts });
-      tested = tested.concat(next);
-    }
+    const [was, now] = [compare(model.counts), compare(counts)];
+    const own = sureOf((r, w) => wins(now, r, w), next);
+    const gain = sureOf((r, w) => wins(now, r, w) - wins(was, r, w), next);
+    const kept = !tested.length || quality(counts, tested) >= quality(model.counts, tested);
+    const adopted = kept && gain.low > 0 && own.low > 0.5;
+    model.steps.push({ learned_from: seen.length, tested_on: next.length, current: own.at - gain.at, candidate: own.at, low: own.low, gain_low: gain.low, kept, adopted });
+    if (adopted) Object.assign(model, { learned: true, counts });
+    tested = tested.concat(next);
     seen = seen.concat(next);
     next = [];
   }
@@ -105,10 +122,10 @@ function inOrder(items, model) {
 function orderText(model) {
   if (model.off) return 'Findings are shown in the fixed order (ORUNMILA_LEARN=0).';
   if (!model.learned) {
-    return `Findings are shown in the fixed order: ${model.steps.length ? `an order learned from your answers was tried ${model.steps.length} time${model.steps.length === 1 ? '' : 's'} on later sessions and did no better` : `${model.answers} answered so far, too few to learn an order and test it`}.`;
+    return `Findings are shown in the fixed order: ${model.steps.length ? `an order learned from your answers was tried ${model.steps.length} time${model.steps.length === 1 ? '' : 's'} on later sessions, and there is not enough evidence yet that it is better` : `${model.answers} answered so far, not enough evidence yet to learn an order and test it (about ${FIRST + TEST} at the least, over several sessions)`}.`;
   }
   const s = model.steps.filter((x) => x.adopted).pop();
-  return `Findings are shown in an order learned from ${s.learned_from} of your answers: on ${s.tested_on} later ones it had not seen, a right finding came before a false alarm ${Math.round(s.candidate * 100)}% of the time, against ${Math.round(s.current * 100)}% before. None is hidden (ORUNMILA_LEARN=0: the fixed order).`;
+  return `Findings are shown in an order learned from ${s.learned_from} of your answers: on ${s.tested_on} later ones it had not seen, a right finding came before a false alarm ${Math.round(s.candidate * 100)}% of the time, against ${Math.round(s.current * 100)}% before, more than chance explains. None is hidden (ORUNMILA_LEARN=0: the fixed order).`;
 }
 
 module.exports = { learn, inOrder, orderText, FIXED };

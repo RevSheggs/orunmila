@@ -5093,8 +5093,8 @@ const MUTANTS = [
   {"id":"ANS-13 the gate keeps no finding","file":"src/laws/gate.js","test":"test/answers.js","from":"  state.findings = keptFindings(res.findings, block); // 1.3.0: so a person can answer them (src/answers)\n","to":"","fails":["ANS8: "]},
   {"id":"ANS-14 the gate keeps a finding's sentence unmasked","file":"src/laws/gate.js","test":"test/answers.js","from":"text: redactString(String((f.evidence && (f.evidence.text || f.evidence.excerpt)) || '')).text","to":"text: String((f.evidence && (f.evidence.text || f.evidence.excerpt)) || '')","fails":["ANS8: "]},
   {"id":"ANS-15 an answer already given is asked again","file":"src/answers/index.js","test":"test/answers.js","from":"[...found.filter((i) => !done.has(i.id)), ","to":"[...found, ","fails":["ANS2: ","ANS6: "]},
-  {"id":"LRN-1 a new order is taken without doing better","file":"src/answers/learn.js","test":"test/answers.js","from":"const adopted = kept && candidate >= current + MARGIN;","to":"const adopted = true;","fails":["LRN3: "]},
-  {"id":"LRN-2 a learned order is never taken","file":"src/answers/learn.js","test":"test/answers.js","from":"      if (adopted) Object.assign(model, { learned: true, counts });\n","to":"","fails":["LRN2: "]},
+  {"id":"LRN-1 a new order is taken without doing better","file":"src/answers/learn.js","test":"test/answers.js","from":"const adopted = kept && gain.low > 0 && own.low > 0.5;","to":"const adopted = true;","fails":["LRN5: "]},
+  {"id":"LRN-2 a learned order is never taken","file":"src/answers/learn.js","test":"test/answers.js","from":"    if (adopted) Object.assign(model, { learned: true, counts });\n","to":"","fails":["LRN2: "]},
   {"id":"LRN-3 the order hides what is likely a false alarm","file":"src/answers/learn.js","test":"test/answers.js","from":"return [...items].sort(","to":"return items.filter((i) => !model.counts || rateOf(model.counts, i) > 0.5).sort(","fails":["LRN2: "]},
   {"id":"LRN-4 a pass teaches the order","file":"src/answers/learn.js","test":"test/answers.js","from":"!a.green && a.answer !== 'missed'","to":"a.answer !== 'missed'","fails":["LRN4: "]},
   {"id":"LRN-5 ORUNMILA_LEARN=0 is not read","file":"src/answers/learn.js","test":"test/answers.js","from":"  if (off) return model;\n","to":"","fails":["LRN4: "]},
@@ -11414,6 +11414,14 @@ MUTANTS.push(
   {"id":"MVD-9 a changed line is not told","file":"src/reconcile/moved.js","test":"test/moved.js","from":"...(size(differs) ? { differs:","to":"...(false ? { differs:","fails":["MVD5. ","MVD6. "]},
   {"id":"MVD-10 a file's own terminal codes are printed","file":"src/reconcile/moved.js","test":"test/moved.js","from":".replace(/\\p{Cc}/gu, ' ')","to":"","fails":["MVD10. "]},
   {"id":"MVD-11 a shared page shows the changed words","file":"src/render/redact.js","test":"test/moved.js","from":"function shownDiffers({ was: _was, ...d }, R)","to":"function shownDiffers(d, R)","fails":["MVD9. "]},
+);
+
+// CT (1.3.0): a learned order is taken only on evidence chance does not explain.
+MUTANTS.push(
+  {"id":"CTL-1 a gain on the day is enough","file":"src/answers/learn.js","test":"test/answers.js","from":"gain.low > 0","to":"gain.at > 0","fails":["LRN9: "]},
+  {"id":"CTL-2 a few answers are a test","file":"src/answers/learn.js","test":"test/answers.js","from":"next.length < Math.max(TEST, seen.length / 2) || split(next).some((l) => l.length < EACH)","to":"next.length < 10","fails":["LRN5: "]},
+  {"id":"CTL-3 the odds take no account of how few there are","file":"src/answers/learn.js","test":"test/answers.js","from":"  const t = Z + (Z ** 3 + Z) / (4 * v) + (5 * Z ** 5 + 16 * Z ** 3 + 3 * Z) / (96 * v ** 2); // Student's t from the normal","to":"  const t = 0 * v;","fails":["LRN6: "]},
+  {"id":"CTL-4 no order is ever sure enough","file":"src/answers/learn.js","test":"test/answers.js","from":"own.low > 0.5","to":"own.low > 1","fails":["LRN2: ","LRN8: "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

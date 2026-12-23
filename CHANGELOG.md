@@ -569,7 +569,10 @@ full list of this release's changes follows.
   answer the record shows an agent gave is set aside. The law gate's record of a turn now keeps its findings, each
   sentence with known secrets masked, so they can be answered. Raised by Yosmar Mora.
 - **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
-  new order is taken up only where it did better on later sessions it had not seen. It never hides a finding, or changes a
+  new order is taken up only where it did better on later sessions it had not seen, by more than chance explains and better
+  than a coin; until then the fixed order stands and Orunmila says there is not enough evidence yet. With nothing to learn,
+  it took up an order in at most 6 of 1,000 made-up histories; where two kinds are right 8 times in 10 and two 2 in 10, it
+  had learned it by 120 answers in 9 histories of 10. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
 - **"Committed", "pushed", "40 tests passed" and "I only changed X" are each held to the record.** A commit or a push needs a
   `git commit` or `git push` of the turn that did not fail; without one the claim is `unverifiable` (`git-not-shown`), and

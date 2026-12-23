@@ -1718,8 +1718,12 @@ share right only from ten answers up, and then with the range it likely lies in.
   `orunmila log delete` removes the file with the rest.
 - **The order learns from you.** From twenty answers on, Orunmila counts which kinds of
   finding you call right, and tries asking about those first. The new order is taken up only
-  where it did better on later sessions it had not seen, and no worse on the ones it was
-  tested on before; `score` says which order is in use and the figures behind it. It is
+  where it did better on later sessions it had not seen, by more than chance explains and
+  better than a coin, and no worse on the ones it was tested on before. Until then the fixed
+  order stands, and `score` says there is not enough evidence yet. That takes about forty
+  answers at the least, and more where the pattern is weak: in made-up histories where two
+  kinds were right 8 times in 10 and two 2 in 10, about half had learned it by 60 answers and
+  9 in 10 by 120; with nothing to learn, at most 6 in 1,000 took up an order; `score` says which order is in use and the figures behind it. It is
   counting in plain code, with no AI model. It never hides a finding and never changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
 

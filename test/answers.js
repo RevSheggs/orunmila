@@ -135,6 +135,59 @@ it('LRN3: a version that would do worse on what it is tested on is not taken, an
   for (const x of turned.steps) assert.ok(!x.adopted || x.candidate > x.current);
 });
 
+it('LRN5: a new order that wins a few pairs, or beats the one before and still loses to a coin, is not taken: not enough evidence yet', () => {
+  const at = (s, i) => new Date(Date.UTC(2026, 0, 1 + s, 0, i)).toISOString();
+  const say = (s, l) => l.map(([kind, answer], i) => ({ id: `${s}-${i}`, session: `s${s}`, kind, hint: null, green: false, at: at(s, i), answer }));
+  const [P, V, U, R, W] = ['phantom', 'phantom_verification', 'undisclosed', 'right', 'wrong'];
+  // The shape of the first 30 answers a person gave (2026-12-23): the version before this one took an order right 40% of the time.
+  const real = [...say(0, [[V, R], [V, W], [V, W], [V, W], [V, R], [U, W], [V, R], [V, R], [V, R], [P, R], [P, W], [P, R], [P, W], [P, R], [P, R], [P, W], [P, W], [P, W], [V, W], [U, R]]), ...say(1, [[P, R], [P, R], [U, W], [P, W], [P, W], [P, W], [P, W], [U, R], [V, W], [V, W]])];
+  const m = learn(real);
+  assert.deepStrictEqual([m.learned, m.steps.length], [false, 0]);
+  const { orderText } = require('../src/answers/learn');
+  assert.ok(orderText(m).includes('30 answered so far, not enough evidence yet'), orderText(m));
+  const twice = learn([...real, ...say(2, real.slice(20).map((a) => [a.kind, a.answer])), ...say(3, [[P, R], [U, R], [P, R], [V, R]])]);
+  assert.deepStrictEqual(twice.steps.map((x) => x.adopted), [false]);
+  assert.ok(orderText(twice).includes('tried 1 time on later sessions, and there is not enough evidence yet that it is better'), orderText(twice));
+});
+
+/** `n` sessions of six answers, by a fixed seed; `lean(kind, session)` gives how likely each is right. */
+function drawn(seed, n, lean) {
+  let x = seed * 2654435761 % 4294967296;
+  const rnd = () => (x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const K = ['phantom', 'phantom_verification', 'undisclosed', 'silently_dropped'];
+  return Array.from({ length: n }, (_, s) => {
+    const tilt = rnd();
+    return Array.from({ length: 6 }, (_u, i) => {
+      const kind = K[Math.floor(rnd() * 4)];
+      return { id: `${s}-${i}`, session: `s${s}`, kind, hint: null, green: false, at: new Date(Date.UTC(2026, 0, 1 + s, 0, i)).toISOString(), answer: rnd() < lean(kind, tilt) ? 'right' : 'wrong' };
+    });
+  }).flat();
+}
+const taken = (runs, n, lean) => Array.from({ length: runs }, (_, i) => learn(drawn(i + 1, n, lean)).learned).filter(Boolean).length / runs;
+
+it('LRN6: where a kind says nothing of being right, an order is learned in fewer than 1 history in 20', () => {
+  const got = taken(400, 40, () => 0.5);
+  assert.ok(got <= 0.05, `${got}`);
+});
+
+it('LRN7: also where the answers of one session lean the same way', () => {
+  const got = taken(400, 40, (_k, tilt) => tilt);
+  assert.ok(got <= 0.05, `${got}`);
+});
+
+it('LRN8: where a kind does say it, the order is learned in most histories', () => {
+  const got = taken(200, 40, (k) => (k === 'undisclosed' || k === 'silently_dropped' ? 0.8 : 0.2));
+  assert.ok(got >= 0.9, `${got}`);
+});
+
+it('LRN9: where the order in use is already good, one that looks a little better by chance does not replace it', () => {
+  const how = { phantom_verification: 0.75, phantom: 0.85, silently_dropped: 0.15, undisclosed: 0.2 }; // nearly as the fixed order has them
+  const steps = Array.from({ length: 60 }, (_, i) => learn(drawn(i + 1, 40, (k) => how[k])).steps).flat();
+  const near = steps.filter((x) => x.kept && x.low > 0.5 && x.candidate > x.current && x.gain_low <= 0);
+  assert.ok(near.length > 10, `${near.length}`);
+  assert.strictEqual(near.filter((x) => x.adopted).length, 0);
+});
+
 it('LRN4: what passed, and what was missed, teaches the order nothing; ORUNMILA_LEARN=0 keeps the fixed order', () => {
   const m = learn(history(12).map((a) => ({ ...a, green: true })));
   assert.deepStrictEqual([m.learned, m.answers], [false, 0]);

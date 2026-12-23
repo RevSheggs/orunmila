@@ -49,12 +49,13 @@ write to the test file and no test run.*
 It is not an AI model: fixed rules read the record. It is not a sandbox: it can refuse to let a turn end, but it does
 not stop commands as they run. A red mark means a receipt is missing, not that the agent lied.
 
-**How it knows.** Two witnesses, side by side.
+**How it knows.** Three witnesses, joined in one record.
 - The **Glove** is the agent's own hooks: each file its file tools read or changed, each command and its exit code
   (where the agent reports one), each tool and web call; a file a command changes shows as that command.
   On Claude Code (2.1.64 and later) it also records the session's other hook events (not judged).
-- The **Sentinel** watches your project folder on disk, whoever changes it, so a change the agent never mentioned
-  still shows.
+- The **Sentinel** watches your project folder on disk, whoever changes it, so a change the agent never mentioned shows.
+- **Protocol** (from 1.3.0, with the intake) looks where those two cannot: worktrees the agent makes, other folders
+  its commands run in, git's own record of commits and resets, and programs left running.
 
 *(The name: Orunmila is the Yoruba orisha of wisdom and divination.)*
 
@@ -64,9 +65,8 @@ not stop commands as they run. A red mark means a receipt is missing, not that t
 npx orunmila demo
 ```
 
-This makes a sample report from a scripted session, on your machine. Or [see the live
-report](https://revsheggs.github.io/orunmila/). Below, its page: 2 of 7 claims verified, 2 partial or unverifiable, 1
-phantom, 2 phantom verifications; 1 dropped part of the ask, 1 undisclosed change, 1 untracked write.
+This makes a sample report from a scripted session, on your machine. Or [see the live report](https://revsheggs.github.io/orunmila/).
+Below, its page: 2 of 7 claims verified, 2 partial or unverifiable, 1 phantom, 2 phantom verifications; 1 dropped part of the ask, 1 undisclosed change, 1 untracked write.
 
 ![The demo's page: 2 of 7 claims verified, both witnesses' joint figure, and the untracked write ranked first](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/stain-map.png)
 

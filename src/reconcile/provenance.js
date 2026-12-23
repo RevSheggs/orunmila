@@ -25,6 +25,8 @@
  *   no-verification-attempted  - claim asserts proof but no check of any kind ran this turn
  *   checked-not-run            - the claim says a check was made, not that a run passed, and the turn read or ran
  *                                something: the record cannot tell whether that was the check (CW, 1.3.0)
+ *   git-not-shown              - a commit or a push the turn's own commands do not show (held.js, 1.3.0)
+ *   other-files-changed        - "only changed X", and other files changed too (held.js, 1.3.0)
  *   run-proves-nothing         - a check ran, but its record cannot say it passed (strict proof; or, N2b,
  *                                an agent whose only pass signal is a stated code stated none)
  *   sandbox-blocked            - a check ran, but the agent's sandbox blocked something while it ran (1.5,

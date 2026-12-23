@@ -13,13 +13,14 @@
  * Read strictly, since a session is long and a loose match would find anything: only a claim that names files, every one of
  * them written (not read, not named in a command) by the agent's own tools; or a sentence that says a run passed
  * (verification-claim.js: "confirmed" and "working on it" are not one), when the last
- * test run that settles it was a proof of pass (laws/proof.js, whatever the switch says).
+ * test run that settles it was a proof of pass (laws/proof.js, whatever the switch says); or a commit or push git made.
  */
 
 const { targetMatchesEvent, targetsOf } = require('./provenance');
 const { proofOfPass } = require('../laws/proof');
 const { findExecutionClaims } = require('./verification-claim');
 const { isCode } = require('./code-state');
+const { gitRuns } = require('./held');
 
 const numberOf = (id) => {
   const m = /^t([1-9]\d*)$/.exec(String(id || ''));
@@ -49,6 +50,10 @@ function shownEarlier(claim, prior, turnEvents, scratch = () => false) {
     const changed = [...prior.slice(prior.indexOf(event) + 1), ...turnEvents].find((e) => wrote(e) && isCode(e.path) && !scratch(e.path));
     const since = changed ? changed.path : typeof event.wrote_since === 'string' && event.wrote_since ? event.wrote_since : null;
     return { causeHints: [since ? 'stale-test-pass' : 'shown-earlier'], earlier: { turn: event.turn_id, test_run: true, ...(since ? { since } : {}) } };
+  }
+  if (claim.git && !(claim.verbs || []).length) {
+    const { shown } = gitRuns(claim, prior);
+    return shown.length ? { causeHints: ['shown-earlier'], earlier: { turn: shown[shown.length - 1].turn_id } } : null;
   }
   const paths = targetsOf(claim).filter((t) => t.kind === 'path');
   if (!paths.length) return null;

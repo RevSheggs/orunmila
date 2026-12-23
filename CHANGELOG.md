@@ -565,6 +565,11 @@ full list of this release's changes follows.
 - **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
   new order is taken up only where it did better on later sessions it had not seen. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+- **"Committed", "pushed", "40 tests passed" and "I only changed X" are each held to the record.** A commit or a push needs a
+  `git commit` or `git push` of the turn that did not fail; without one the claim is `unverifiable` (`git-not-shown`), and
+  `phantom` in a turn that ran no command at all. A number of tests is compared with what the test runner printed
+  (`count-not-shown`), where it printed one and the record holds it whole. "Only changed X" names every other file the turn
+  changed (`other-files-changed`). Before, a commit or a push was mostly not read as a claim.
 - **A word is no longer taken for a claim.** The Stain Map read "working tree", "expecting 7 of 7 passing" and "it works
   like a log" as claims that something passed, and marked them `phantom_verification`, or `verified` when any test had run.
   "Works", "working", "passing" and "compiles" now count only where the sentence says what passed. "Verified" and

@@ -28,6 +28,7 @@ src/reconcile/code-state.js
 src/reconcile/counted.js
 src/reconcile/difftool.js
 src/reconcile/earlier.js
+src/reconcile/held.js
 src/reconcile/index.js
 src/reconcile/matcher.js
 src/reconcile/moved.js

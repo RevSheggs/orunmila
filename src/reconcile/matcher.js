@@ -39,6 +39,7 @@ const provenance = require('./provenance');
 const { strictProofEnabled } = require('../laws/proof');
 const { codeState } = require('./code-state');
 const { shownEarlier } = require('./earlier');
+const { heldToRecord } = require('./held');
 
 const SUBSTANCE_RATIO_FLOOR = 0.5; // below this share of real-logic lines -> scaffolding-only
 // N2b (D2, Fable): a body that says it is not written yet is a stub too: throw new Error('not implemented'), Python's
@@ -355,8 +356,10 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
 
   const claimResults = claims.map((claim) => {
     let prov = provenance.classify(claim, turnEvents, { evidenceDetached, strictProof });
-    if (prov.provenance === 'not_sent' && !prov.causeHints.includes('run-proves-nothing')) {
-      const e = shownEarlier(claim, priorEvents, turnEvents, (p) => isInfrastructurePath(p, infra));
+    const scratch = (p) => isInfrastructurePath(p, infra);
+    if (!evidenceDetached) prov = heldToRecord(claim, prov, turnEvents, scratch); // HC (1.3.0)
+    if ((prov.provenance === 'not_sent' && !prov.causeHints.includes('run-proves-nothing')) || prov.causeHints.includes('git-not-shown')) {
+      const e = shownEarlier(claim, priorEvents, turnEvents, scratch);
       if (e) prov = { provenance: 'unverifiable', evidence: [], ...e };
     }
     const outcome = outcomeForClaim(claim, prov, infra);
@@ -369,6 +372,7 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
       evidence: prov.evidence,
       outcome,
       ...(prov.missing ? { missing: prov.missing } : {}), // MOV (1.3.0): what a move left behind
+      ...(prov.also_changed ? { also_changed: prov.also_changed } : {}), // HC (1.3.0): what "only changed X" left out
       ...(prov.earlier ? { earlier: prov.earlier } : {}), // SE (1.3.0): the earlier turn that shows it
     };
   });

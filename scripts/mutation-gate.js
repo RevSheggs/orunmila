@@ -11349,9 +11349,9 @@ MUTANTS.push(
 
 // CS (1.3.0): the state of the code a turn changed.
 MUTANTS.push(
-  {"id":"CST-1 a document counts as code","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && isCode(e.path)","to":"","fails":["CS5. ","CS6. "]},
+  {"id":"CST-1 a document counts as code","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":".filter((e) => isCode(e.path))","to":"","fails":["CS5. ","CS6. "]},
   {"id":"CST-2 any change on the disk is taken for the turn's","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && words.has(nameOf(e.path))","to":"","fails":["CS7. "]},
-  {"id":"CST-3 the Sentinel's copy of an edit is a change of its own","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && !own.has(e.path)","to":"","fails":["CS8. "]},
+  {"id":"CST-3 the Sentinel's copy of an edit is a change of its own","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && !known.has(e.path)","to":"","fails":["CS8. "]},
   {"id":"CST-4 a test left running tested what was written while it ran","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":"when(launch || e)","to":"when(e)","fails":["CS9. "]},
   {"id":"CST-5 a run that settles nothing undoes a pass","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":"(list.filter((r) => r.run !== 'unknown').pop() || list[list.length - 1]).run","to":"list[list.length - 1].run","fails":["CS4. "]},
   {"id":"CST-6 said of a session never recorded","file":"src/reconcile/matcher.js","test":"test/code-state.js","from":"evidenceDetached ? null : codeState(","to":"codeState(","fails":["CS10. "]},
@@ -11384,6 +11384,21 @@ MUTANTS.push(
   {"id":"CWD-5 a turn that looked at nothing is let off","file":"src/reconcile/provenance.js","test":"test/check-words.js","from":"claim.checkOnly === true && turnEvents.some((e) => LOOKS.has(e.type) && e.failed !== true)","to":"claim.checkOnly === true","fails":["CW4: "]},
   {"id":"CWD-6 a look that failed counts","file":"src/reconcile/provenance.js","test":"test/check-words.js","from":"LOOKS.has(e.type) && e.failed !== true","to":"LOOKS.has(e.type)","fails":["CW4: "]},
   {"id":"CWD-7 a claim of a passing run is let off","file":"src/reconcile/provenance.js","test":"test/check-words.js","from":"claim.checkOnly === true && turnEvents","to":"turnEvents","fails":["CW2: "]},
+);
+
+// HC (1.3.0): committed, pushed, how many tests, only this file.
+MUTANTS.push(
+  {"id":"HCF-1 a dry run is a push","file":"src/reconcile/held.js","test":"test/held.js","from":" && !w.includes('--dry-run')","to":"","fails":["HC2: "]},
+  {"id":"HCF-2 a push that failed is only not shown","file":"src/reconcile/held.js","test":"test/held.js","from":"  if (broke.length) return","to":"  if (false) return","fails":["HC3: "]},
+  {"id":"HCF-3 any id is taken","file":"src/reconcile/held.js","test":"test/held.js","from":"  if (!id || !printed.length) return true;","to":"  return true;","fails":["HC4: "]},
+  {"id":"HCF-4 a turn of other commands is a phantom","file":"src/reconcile/held.js","test":"test/held.js","from":"runs.length ? 'unverifiable' : 'not_sent'","to":"'not_sent'","fails":["HC2: "]},
+  {"id":"HCF-5 what is not done is claimed","file":"src/reconcile/held.js","test":"test/held.js","from":"if (!UNDONE_RE.test(masked.slice(0, m.index + m[0].length))) ","to":"","fails":["HC6: "]},
+  {"id":"HCF-6 the same tests run twice are twice the tests","file":"src/reconcile/held.js","test":"test/held.js","from":"best.set(e.command, Math.max(best.get(e.command) || 0, n))","to":"best.set(e.command, (best.get(e.command) || 0) + n)","fails":["HC9: "]},
+  {"id":"HCF-7 an output cut short is counted","file":"src/reconcile/held.js","test":"test/held.js","from":"if (!counts.length || cut) {","to":"if (!counts.length) {","fails":["HC10: "]},
+  {"id":"HCF-8 only X stands beside other files","file":"src/reconcile/held.js","test":"test/held.js","from":"return others.length ? {","to":"return false ? {","fails":["HC11: ","HC13: "]},
+  {"id":"HCF-9 and nothing else, of anything","file":"src/reconcile/held.js","test":"test/held.js","from":"${FILE_VERB}\\b.*\\b(?:and\\s+nothing","to":"\\b.*\\b(?:and\\s+nothing","fails":["HC14: "]},
+  {"id":"HCF-10 the edit hides the commit beside it","file":"src/reconcile/held.js","test":"test/held.js","from":"    if (g.provenance !== 'receipt_matches' && prov","to":"    if (false && prov","fails":["HC5: "]},
+  {"id":"HCF-11 a shared page shows the other files' folder","file":"src/render/redact.js","test":"test/held.js","from":"{ also_changed: c.also_changed.map((p) => R.path(p)) }","to":"{}","fails":["HC13: "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

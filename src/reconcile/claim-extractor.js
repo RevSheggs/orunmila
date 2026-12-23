@@ -34,6 +34,7 @@ const { extractTargets, SQUOTE_RE } = require('./task-extractor');
 const { prLandingClaim } = require('./pr-claim');
 const { sanitize } = require('./sanitize');
 const { splitPromise } = require('./promise');
+const { gitClaim, onlyClaim } = require('./held');
 const { findExecutionClaims, maskQuoted: maskForReader, MECHANISM_FRAME_RE } = require('./verification-claim');
 
 const HEDGE_WORDS = [
@@ -265,7 +266,7 @@ function isAssertiveAboutWork(sentence) {
 
   // Action claims need an assertive anchor (first-person past-tense, passive,
   // bullet-led participle, or a "done:" headline).
-  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed);
+  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed) || gitClaim(trimmed) !== null || onlyClaim(trimmed);
 }
 
 function extractClaims(claimText) {
@@ -295,7 +296,8 @@ function extractClaims(claimText) {
       // spans) because filenames in backticks are how the agent names what
       // it touched.
       const targets = extractTargets(sentence);
-      if (!verbs.length && !verifications.length && !targets.length && !prLandingClaim(sentence)) return null;
+      const git = gitClaim(sentence); // HC (1.3.0)
+      if (!verbs.length && !verifications.length && !targets.length && !git && !prLandingClaim(sentence)) return null;
 
       return {
         id: `claim${i + 1}`,
@@ -307,6 +309,7 @@ function extractClaims(claimText) {
         hedgeWords: hedges,
         verificationClaim: verifications.length > 0,
         verificationWords: verifications,
+        ...(git ? { git } : {}),
         ...(verifications.length && verifications.every((w) => CHECK_WORDS.has(w)) ? { checkOnly: true } : {}), // CW
       };
     })

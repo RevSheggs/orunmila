@@ -29,17 +29,22 @@ const isCode = (p) => CODE.test(p);
 const nameOf = (p) => String(p).split(/[\\/]/).pop();
 const RUN = { proof: 'passed', failed: 'failed' };
 
-/** `scratch(path)` says a file is not the project's work. Null when the turn changed no code. */
+/** The turn's own changes, as the head of this file says; `scratch(path)` says a file is not the project's work. */
+function changesOf(turnEvents, scratch = () => false) {
+  const events = (turnEvents || []).filter(Boolean);
+  const words = new Set(events.filter((e) => e.type === 'command_run' && typeof e.command === 'string').flatMap((e) => e.command.split(/[\s'"`;|&<>()=,]+/)).map(nameOf));
+  const writes = events.filter((e) => e.type === 'file_write' && e.path && e.failed !== true && !scratch(e.path));
+  const own = writes.filter((e) => e.source !== 'fs-sentinel');
+  const known = new Set(own.map((e) => e.path));
+  return own.concat(writes.filter((e) => e.source === 'fs-sentinel' && !known.has(e.path) && words.has(nameOf(e.path))));
+}
+
+/** Null when the turn changed no code. */
 function codeState(turnEvents, scratch = () => false) {
   const all = (turnEvents || []).filter(Boolean);
   const events = withoutEndedLaunches(all);
   const commands = events.filter((e) => e.type === 'command_run' && typeof e.command === 'string');
-  const words = new Set(commands.flatMap((e) => e.command.split(/[\s'"`;|&<>()=,]+/)).map(nameOf));
-  const own = new Set();
-  const changes = [];
-  const writes = events.filter((e) => e.type === 'file_write' && e.path && e.failed !== true && isCode(e.path) && !scratch(e.path));
-  for (const e of writes) if (e.source !== 'fs-sentinel') own.add(e.path) && changes.push(e);
-  for (const e of writes) if (e.source === 'fs-sentinel' && !own.has(e.path) && words.has(nameOf(e.path))) changes.push(e);
+  const changes = changesOf(all, scratch).filter((e) => isCode(e.path));
   if (!changes.length) return null;
 
   // Order: by time where every event has one (the Sentinel's rows are added after the Glove's), else as recorded.
@@ -72,4 +77,4 @@ function codeStateWords(s) {
   return null;
 }
 
-module.exports = { isCode, codeState, codeStateWords };
+module.exports = { isCode, changesOf, codeState, codeStateWords };

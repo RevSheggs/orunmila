@@ -4887,7 +4887,7 @@ const MUTANTS = [
   {"id":"UR-63 the stain does not say why a file has no fingerprint","file":"src/opon/intake/router.js","test":"test/command-stain.js","from":"...(n.unread ? { entry: 'unreadable' } : {})","to":"","fails":["CS1b "]},
   {"id":"UR-64 a moment's lock as the session ends is tampering","file":"src/opon/intake/tamper.js","test":"test/unreadable.js","from":"const read = atEnd ? patient() : (fn) => fn();","to":"const read = (fn) => fn();","fails":["UR22c: "]},
   {"id":"UR-65 the wait at the session's end is not used for Orunmila's own code","file":"src/opon/intake/tamper.js","test":"test/unreadable.js","from":"now: (p, read) => codeFingerprint(p, { read }), anyway","to":"now: (p) => codeFingerprint(p), anyway","fails":["UR22c: "]},
-  {"id":"UR-66 the wait at the session's end is not used for a settings file","file":"src/opon/intake/tamper.js","test":"test/unreadable.js","from":".update(read(() => regularBytes(p)))","to":".update(regularBytes(p))","fails":["UR22c: "]},
+  {"id":"UR-66 the wait at the session's end is not used for a settings file","file":"src/opon/intake/tamper.js","test":"test/unreadable.js","from":"const buf = read(() => regularBytes(p));","to":"const buf = regularBytes(p);","fails":["UR22c: "]},
   // UR and HS (23 Dec 2026): Orunmila's own code refused as a session starts; a command named by its hooks' marks alone.
   {"id":"UR-70 a file of the code refused at the start is not named","file":"src/opon/intake/header.js","test":"test/unreadable.js","from":"refusals: true, read, onUnread: o.onUnread }","to":"refusals: true, read }","fails":["UR24c: "]},
   {"id":"UR-71 the canon refused is named twice","file":"src/opon/intake/router.js","test":"test/unreadable.js","from":"unreadFrozen.some(([x]) => x === p) || unreadFrozen.push([p, code])","to":"unreadFrozen.push([p, code])","fails":["UR24c: "]},
@@ -11121,6 +11121,15 @@ MUTANTS.push(
   {"id":"RCK-4 a file removed and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"      moved.push(...heldBy(w).filter(goneNow));\n      moved.sort();","to":"      moved.sort();","fails":["WT29 ("]},
   {"id":"RCK-5 every file read again","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"held.mtimeMs !== st.mtimeMs || held.ctimeMs","to":"true || held.ctimeMs","fails":["WT29 ("]},
   {"id":"RCK-6 the rest of a flood not named","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"      if (rest) gap(root,","to":"      if (false) gap(root,","fails":["WT29 ("]},
+  {"id":"ST-1 any change to the settings file is tampering","file":"src/opon/intake/tamper.js","test":"test/settings-tamper.js","from":"        if (had !== undefined && had === has) {","to":"        if (false) {","fails":["ST1:","ST2:","ST3:"]},
+  {"id":"ST-2 the model counts","file":"src/opon/intake/hook-parts.js","test":"test/settings-tamper.js","from":"'$schema', 'model',","to":"'$schema',","fails":["ST1:"]},
+  {"id":"ST-3 the environment is left out","file":"src/opon/intake/hook-parts.js","test":"test/settings-tamper.js","from":"'$schema', 'model',","to":"'$schema', 'env', 'model',","fails":["ST1:"]},
+  {"id":"ST-4 a key not known is left out","file":"src/opon/intake/hook-parts.js","test":"test/settings-tamper.js","from":"!NO_BEARING.has(k)","to":"!NO_BEARING.has(k) && k !== 'someNewKey'","fails":["ST1:"]},
+  {"id":"ST-5 what was last known is not kept","file":"src/opon/intake/tamper.js","test":"test/settings-tamper.js","from":"        parts.set(i.abs, has === null ? undefined : has);\n","to":"","fails":["ST1:"]},
+  {"id":"ST-6 a file that is not JSON equals the next that is not","file":"src/opon/intake/tamper.js","test":"test/settings-tamper.js","from":"has === null ? undefined : has","to":"has","fails":["ST3:"]},
+  {"id":"ST-7 after a restart the parts of the start stand for a file changed since","file":"src/opon/intake/tamper.js","test":"test/settings-tamper.js","from":"      if (parts.has(abs)) parts.set(abs, undefined);","to":"      if (false) parts.set(abs, undefined);","fails":["ST5:"]},
+  {"id":"ST-8 no file is not an empty one","file":"src/opon/intake/hook-parts.js","test":"test/settings-tamper.js","from":"buf === null ? {} : JSON","to":"buf === null ? null : JSON","fails":["ST3:"]},
+  {"id":"ST-9 the header does not hold it","file":"src/opon/intake/header.js","test":"test/settings-tamper.js","from":"      hook_parts: hookParts,\n","to":"","fails":["ST2:","ST4:"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

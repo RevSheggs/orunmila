@@ -33,6 +33,10 @@
  *   the file (or Orunmila's code folder, `dir`), detail { what,
  *   fingerprint_before, fingerprint, reason }; `null` fingerprints mean absent.
  *
+ * A settings file is `hook_settings` only when what can change the hooks changed in it (hook-parts.js, 1.3.0): the model
+ * switched, or a permission given, writes the same file and is no tampering. The outside tripwire still names the user's
+ * own settings file at the closeout, whatever changed in it.
+ *
  * `what`: the rules, byproducts and ignore lists, the law packs, and any other
  * file in `.orunmila/` are `frozen_config`; the agent's hook settings
  * `hook_settings`; Orunmila's own code `orunmila_code`. Fingerprints are plain
@@ -48,10 +52,15 @@ const path = require('path');
 const crypto = require('crypto');
 const { regularBytes } = require('./regular-file');
 const { codeFingerprint, patient } = require('./header');
+const { partsFingerprint } = require('./hook-parts');
 const { refusedBy, LOOKS_MS } = require('../../capture/fs-sentinel/unread');
 
 const LET_GO_MS = LOOKS_MS.reduce((a, b) => a + b, 0); // as long as a Sentinel waits
-const plain = (p, read) => 'sha256:' + crypto.createHash('sha256').update(read(() => regularBytes(p))).digest('hex');
+const plain = (p, read, bytes = null) => {
+  const buf = read(() => regularBytes(p));
+  if (bytes) bytes(buf);
+  return 'sha256:' + crypto.createHash('sha256').update(buf).digest('hex');
+};
 
 const REASON = {
   frozen_config: 'changed during the session; the session goes on with the copy frozen at its start, and the change takes effect only at the next session',
@@ -84,7 +93,7 @@ function itemsOf(header, codeRoot, lawPacks, unreadCode) {
   for (const [name, fp] of Object.entries(fz.law_packs || {})) {
     if (lawPacks && lawPacks[name]) items.push({ what: 'frozen_config', reason: LAW_REASON, abs: lawPacks[name], frozen: fp, now: plain });
   }
-  for (const [p, fp] of Object.entries(fz.hook_settings || {})) items.push({ what: 'hook_settings', abs: p, frozen: fp, now: plain });
+  for (const [p, fp] of Object.entries(fz.hook_settings || {})) items.push({ what: 'hook_settings', abs: p, frozen: fp, now: plain, parts: (fz.hook_parts || {})[p] });
   if (codeRoot && header.orunmila) items.push({ what: 'orunmila_code', abs: codeRoot, dir: true, frozen: header.orunmila.code_fingerprint, now: (p, read) => codeFingerprint(p, { read }), anyway: (p) => codeFingerprint(p, { refusals: true, unread: unreadCode }) });
   return items;
 }
@@ -93,6 +102,8 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], unread = []
   const unreadCode = new Set(); // UR: the files of Orunmila's own code refused as the session started
   const items = itemsOf(header, codeRoot, lawPacks, unreadCode);
   const last = new Map(items.map((i) => [i.abs, i.frozen])); // abs path -> the last fingerprint recorded; undefined: never read
+  // 1.3.0: what in each settings file can change the hooks, as last known (hook-parts.js); undefined: not known, so any change counts.
+  const parts = new Map(items.filter((i) => i.what === 'hook_settings').map((i) => [i.abs, i.parts]));
   const refusedSince = new Map(); // UR: abs path -> when a read of it was first refused, ns
   const saidUnread = new Set(); // UR: the paths whose refusal is recorded
   const neverRead = (abs) => {
@@ -111,7 +122,10 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], unread = []
     const abs = absOf(m);
     if (m.says === 'gap') neverRead(abs);
     else if (m.detail.entry === 'unreadable') saidUnread.add(abs); // what it held before stands: read again the same, nothing changed
-    else last.set(abs, m.detail.fingerprint);
+    else {
+      last.set(abs, m.detail.fingerprint);
+      if (parts.has(abs)) parts.set(abs, undefined); // the header's are of the file before this change
+    }
   }
 
   /** `refused`: the code a read of it fails with, when that is what the mark says; what it last held is kept. */
@@ -141,8 +155,9 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], unread = []
     for (const i of items) {
       const was = last.get(i.abs);
       let fp;
+      let holds = null; // the bytes just read of a settings file; none for one that is not there
       try {
-        fp = i.now(i.abs, read);
+        fp = i.now(i.abs, read, (buf) => (holds = buf));
       } catch (e) {
         if (!refusedBy(e)) fp = null; // not there, or no regular file
         else {
@@ -157,6 +172,14 @@ function createTamperWatch({ header, codeRoot, lawPacks, prior = [], unread = []
       }
       refusedSince.delete(i.abs);
       saidUnread.delete(i.abs);
+      if (parts.has(i.abs)) {
+        const [had, has] = [parts.get(i.abs), partsFingerprint(holds)];
+        parts.set(i.abs, has === null ? undefined : has);
+        if (had !== undefined && had === has) {
+          last.set(i.abs, fp); // the file as it was, or changed with nothing in it that can change the hooks
+          continue;
+        }
+      }
       if (was === undefined) last.set(i.abs, fp); // UR: its first reading: the gap at the start says what is not known of it
       else if (fp !== was && unreadCode.size && i.anyway && i.anyway(i.abs) === was) last.set(i.abs, fp); // UR: the same, of a file of the code
       else if (fp !== was) out.push(mark(i.abs, i.what, was, fp, i.dir));

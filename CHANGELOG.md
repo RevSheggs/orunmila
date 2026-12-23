@@ -84,6 +84,11 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   green law and the Stain Map share the reader, so a turn that says one of these with no passing run behind it now gets
   their finding. Over 2,862 closing messages recorded on one machine (one user's work), 48 more sentences are read,
   each a claim that something passed.
+- **Switching the model is no longer recorded as tampering.** Claude Code keeps the model, the permissions you grant and
+  the theme in the same settings file as the hooks, and the intake took any change to that file for the hooks tampered
+  with: a Violation (R12) with the judge on. Only a change to what can affect the hooks counts now: the hooks themselves,
+  the settings that turn them off or block their address, the sandbox, the environment, the plugins, and any setting this
+  version does not know. The end of the session still names your own settings file if anything in it changed.
 - **A change missed in a followed worktree is found as the session ends.** The look at the session's end read the project
   only, so a change the live watch had missed in a worktree, or in a folder the agent wrote in, stayed missed. Each folder
   watched for the session is now looked at once more, and each file that differs from what the watch held is recorded, as

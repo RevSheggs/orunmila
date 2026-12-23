@@ -44,6 +44,7 @@ const { monoString, nowMono } = require('./mono');
 const { testCommandFrom } = require('./test-command');
 const { regularBytes } = require('./regular-file');
 const { readFileNow } = require('../../store/no-wait');
+const { partsFingerprint } = require('./hook-parts');
 const { refusedBy } = require('../../capture/fs-sentinel/unread');
 
 // Brief v3: quiet window 1,500 ms (line 356), ceiling 30 s (357), lag grace
@@ -154,9 +155,11 @@ function buildHeader(o) {
   const orunmilaDir = path.join(o.root, '.orunmila');
   const settings = [];
   const hookSettings = {};
+  const hookParts = {}; // what in each can change the hooks (hook-parts.js)
   for (const p of o.hookSettings || []) {
     const buf = readFrozen(p); // read once: the fingerprint and the hooks report are of the same bytes
     hookSettings[p] = fingerprintOf(buf);
+    hookParts[p] = partsFingerprint(buf); // of a file refused now: an empty one's; its first reading is never a change (UR)
     try {
       if (buf !== null) settings.push(JSON.parse(buf.toString('utf8')));
     } catch {}
@@ -189,6 +192,7 @@ function buildHeader(o) {
       ignore: fingerprintOf(readFrozen(path.join(orunmilaDir, 'ignore'))),
       law_packs: lawPacks,
       hook_settings: hookSettings,
+      hook_parts: hookParts,
     },
     hooks_report: hooksReportFrom(settings),
     test_command: testCommandFrom(o.root, o.envValues),

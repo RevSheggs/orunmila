@@ -68,7 +68,7 @@ npx orunmila demo
 This makes a sample report from a scripted session, on your machine. Or [see the live report](https://revsheggs.github.io/orunmila/).
 Below, its page: 2 of 7 claims verified, 2 partial or unverifiable, 1 phantom, 2 phantom verifications; 1 dropped part of the ask, 1 undisclosed change, 1 untracked write.
 
-![The demo's page: 2 of 7 claims verified, both witnesses' joint figure, and the untracked write ranked first](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/stain-map.png)
+![The demo's page: 2 of 7 claims verified, the Glove and Sentinel joint figure, and the untracked write ranked first](https://raw.githubusercontent.com/RevSheggs/orunmila/main/docs/images/stain-map.png)
 
 ## Start here
 
@@ -90,7 +90,7 @@ npm install -g orunmila && orunmila install --with-gate
 ```
 
 **Upgrading?** Run `orunmila install` again in each project: what changes
-[from 1.2.1](CHANGELOG.md#upgrading-from-121), [from 1.2.0](CHANGELOG.md#upgrading-from-120),
+[from 1.2.0](CHANGELOG.md#upgrading-from-120),
 [from 1.1.x](CHANGELOG.md#upgrading-from-11x), [from 1.0.x](CHANGELOG.md#upgrading-from-10x).
 
 Then **start a new session** of your agent in that folder (hooks are read when a session starts). After its first turn:
@@ -131,7 +131,7 @@ Claude Code is fully supported. Cursor is supported. Other agents are experiment
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
 | Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
-| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 11 (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.2.2 fixes what that run found. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 11 (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.3.0 fixes what that run found. |
 | Generic | Experimental: built, tested only with sample data; results may be wrong. |
 | Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
@@ -229,14 +229,13 @@ sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accur
 
 ## What's new
 
-- **1.2.1 (2026-12-16):** the intake's Sentinel keeps to a watch budget and never takes on a folder too broad to watch, both Sentinels find a folder their watch missed and name it, a hook payload that never reached the intake is named, a resumed session is recorded as its own again, and a stop needs the intake's own token. [Upgrading from 1.2.0](CHANGELOG.md#upgrading-from-120).
+- **1.3.0 ([[DATE]]):** a third witness, Protocol, watches worktrees, the other folders a command runs in, git's own record and the programs left running; the witnesses are compared by content; work in a folder no watch covered reads Unproven; the intake's Sentinel has a watch budget; and a repository can no longer have a program of its own run at the closeout. [Upgrading from 1.2.0](CHANGELOG.md#upgrading-from-120).
 - **1.2.0 (2026-12-10):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged), and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
 - **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.
 - **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
 - **1.0.1 (2026-11-30):** Orunmila's home moved to github.com/RevSheggs/orunmila, and a Windows intake start was fixed.
 - **1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification ([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
 
-What is coming in the next release: the [changelog's Unreleased section](CHANGELOG.md#unreleased).
 
 ## The guide
 

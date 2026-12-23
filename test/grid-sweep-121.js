@@ -90,8 +90,8 @@ it('GS121-5: no shipped source file names a user project', () => {
 
 // G1, G2 (verified: `intake start` runs the version runtime/current names; npm i -g changes neither it nor the starter):
 // 1.2.1's "What to do" restarted a 1.2.0 intake. And the words the cells and the cold check found.
-it("GS121-6: 1.2.1's upgrade steps run install again, and its notes say what they did not run and where it is narrower", () => {
-  const s = flat(changelogSection('1.2.1'));
+it("GS121-6: 1.3.0's upgrade steps run install again, and its notes say what they did not run and where it is narrower", () => {
+  const s = flat(changelogSection('1.3.0'));
   const at = s.indexOf('What to do**');
   assert.ok(at >= 0, 'no What to do');
   const todo = s.slice(at);
@@ -100,9 +100,9 @@ it("GS121-6: 1.2.1's upgrade steps run install again, and its notes say what the
   assert.ok(s.includes('for all nine events') && !s.includes('for all seven events'), 'the nine events');
   assert.ok(s.includes('ORUNMILA_LAWS_LOCK=0'), 'the laws lock exception');
   assert.ok(s.includes('when the live path is on'), 'the rescan');
-  assert.ok(s.includes('This release was run on macOS only'), 'OS');
+  assert.ok(s.includes('Used on real sessions on macOS only'), 'OS');
   const guide = flat(read('docs/GUIDE.md'));
-  for (const w of ['orunmila retention', 'ORUNMILA_RETENTION_DAYS', 'ORUNMILA_DISK_WARN_GB', "1.2.1's home checks, #13) arrives with the next `orunmila install`"]) assert.ok(guide.includes(w), w);
+  for (const w of ['orunmila retention', 'ORUNMILA_RETENTION_DAYS', 'ORUNMILA_DISK_WARN_GB', "1.3.0's home checks, #13) arrives with the next `orunmila install`"]) assert.ok(guide.includes(w), w);
   const start = flat(read('docs/START.md'));
   for (const w of ['intake/keep/', 'intake/spool/']) assert.ok(start.includes(w), w);
   assert.ok(flat(read('SECURITY.md')).includes('takes the pin'), 'SECURITY: the re-pin');
@@ -112,7 +112,7 @@ it("GS121-6: 1.2.1's upgrade steps run install again, and its notes say what the
 // The 1.2.1 final review (Fable, 2026-12-16): the words a fix left behind (S2 the help, S3 the spec, S4 the flood gap),
 // one it made false (S7: a stop over the socket before 1.2.1 carried no token), lists that read as whole (S6, S8), a
 // Fixed line wider than the code (S5), and N2, N4, N7.
-it("GS121-7: the help, the spec and the Sentinel's flood gap say what 1.2.1 does; the notes say no more than was done", () => {
+it("GS121-7: the help, the spec and the Sentinel's flood gap say what 1.3.0 does; the notes say no more than was done", () => {
   const home = tmpHome();
   try {
     const env = { ORUNMILA_HOME: home, ORUNMILA_UPDATES: '0' };
@@ -127,13 +127,13 @@ it("GS121-7: the help, the spec and the Sentinel's flood gap say what 1.2.1 does
   const bin = flat(read('bin/orunmila.js'));
   assert.ok(!bin.includes('no one asked for') && !bin.includes('Nothing sends to it yet'), 'S2: the comments');
   for (const rel of ['spec/mark.schema.json', 'spec/FIELDS.md']) assert.ok(!read(rel).includes('no one asked for'), 'S3: ' + rel);
-  assert.ok(read('spec/mark.schema.json').includes("from 1.2.1 with the run's stop token"), 'S3: asked');
+  assert.ok(read('spec/mark.schema.json').includes("from 1.3.0 with the run's stop token"), 'S3: asked');
   assert.ok(read('src/opon/intake/sentinel.js').includes("the closeout's rescan reads the folder again only when the live path is on"), 'S4');
   const { priorEnd } = require('../src/opon/intake/prior-end');
   const socket = priorEnd({ lastStop: { socket: true, at: '2026-12-16T00:00:00.000Z', held: 1 } });
-  assert.ok(socket.includes("from 1.2.1 with the run's stop token") && socket.includes('before 1.2.1 with no token'), 'S7: ' + socket);
-  assert.ok(read('src/babalawo/report/index.js').includes('before 1.2.1 with no token'), 'S7: the report');
-  const s = flat(changelogSection('1.2.1'));
+  assert.ok(socket.includes("from 1.3.0 with the run's stop token") && socket.includes('before 1.3.0 with no token'), 'S7: ' + socket);
+  assert.ok(read('src/babalawo/report/index.js').includes('before 1.3.0 with no token'), 'S7: the report');
+  const s = flat(changelogSection('1.3.0'));
   assert.ok(s.includes("macOS's managed preferences, and a cloud bundle"), 'S8');
   assert.ok(s.includes('a gap with a start and an end covers the write') && s.includes('Two cases still differ (not fixed)'), 'S5');
   assert.ok(s.includes('both read from the code, not run') && s.includes('launchd then starts the intake again (read from its settings, not run)'), 'N2');

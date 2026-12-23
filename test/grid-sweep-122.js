@@ -87,19 +87,19 @@ it('GS122-3: the documents say what 1.2.2 does: the law gate line, the dashboard
 
 // G6: the [Unreleased] notes said --dry-run never writes, wider than the code holds (a program install starts is not
 // held back); Fable's F7: the N5 line named text and HTML only. G1: 0.2.2's "planned for the next major release".
-it("GS122-4: the notes say no more than 1.2.2 does, and 0.2.2's plan says it was not done", () => {
-  const s = flat(changelogSection('Unreleased'));
+it("GS122-4: the notes say no more than 1.3.0 does, and 0.2.2's plan says it was not done", () => {
+  const s = flat(changelogSection('1.3.0'));
   assert.ok(s.includes('A program install starts is not held back'), 'G6: --dry-run');
   assert.ok(s.includes('text, HTML and `--json`, and `orunmila json`'), 'F7');
   assert.ok(!s.includes("sessions recorded in Orunmila's home"), 'B5: the dashboard');
   assert.ok(s.includes('`skipped_no_law`') && s.includes('Claims not read'), 'G8, G5');
   // Fable's Phase 1 check (claim 5): two refusals step 1.8 made were said only in a commit message.
-  assert.ok(s.includes('(`--agent=codex`), which 1.2.1 ignored') && s.includes('`--json` goes with `--dry-run` only'), 'the two refusals');
+  assert.ok(s.includes('(`--agent=codex`), which 1.2.0 ignored') && s.includes('`--json` goes with `--dry-run` only'), 'the two refusals');
   assert.ok(flat(changelogSection('0.2.2')).includes('1.0.0 did not separate them'), 'G1: 0.2.2');
 });
 
 // Fable's final review of the 1.2.2 grid sweep (2026-12-17; LD550): the words its should-fixes and notes found.
-it('GS122-5: the documents say no more than 1.2.2 does: Sentinel on with no write, what Orunmila writes, the records, the turns not read, and the notes a user meets', () => {
+it('GS122-5: the documents say no more than 1.3.0 does: Sentinel on with no write, what Orunmila writes, the records, the turns not read, and the notes a user meets', () => {
   const guide = flat(read('docs/GUIDE.md'));
   // S-2: on with no write is "watched and saw none", or rows that say the watch held no folder.
   assert.ok(guide.includes('it watched and saw none, or its rows say the watch held no folder for part or all of the session'), 'S-2');
@@ -115,7 +115,7 @@ it('GS122-5: the documents say no more than 1.2.2 does: Sentinel on with no writ
   assert.ok(schema.includes('`skipped_no_law`') && schema.includes('`skipped_failed`'), 'S-5: laws --check --json');
   assert.ok(!schema.includes('the old meaning of `sentinel_active`, as a count'), 'S-5: the old words');
   // S-6, S-3, S-7, N-8: the notes say where a turn not read is never counted, and what else 1.2.2 changes.
-  const notes = flat(changelogSection('Unreleased'));
+  const notes = flat(changelogSection('1.3.0'));
   assert.ok(notes.includes("The judge's own verdict, with the judge on, comes from its own record"), 'S-6: the judge');
   assert.ok(notes.includes('`orunmila stats` names them in its turn counts'), 'S-6: stats');
   assert.ok(notes.includes('and so does its finding on the skip rate'), 'S-3');

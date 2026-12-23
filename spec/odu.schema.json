@@ -144,19 +144,19 @@
         },
         "id": {
           "description": "A turn's id, for a turn (`kind` `turn`), as its marks name the turn.",
-          "$comment": "N-10 (1.2.2's final review): written, and not described here before; described with no type, so no record that carries it is refused"
+          "$comment": "N-10 (1.3.0's final review): written, and not described here before; described with no type, so no record that carries it is refused"
         },
         "text": {
           "description": "The words of the thing, where it is words: a claim's text (`kind` `claim`), or a command's (`kind` `command`).",
-          "$comment": "N-10 (1.2.2's final review)"
+          "$comment": "N-10 (1.3.0's final review)"
         },
         "turn": {
           "description": "The turn a claim was made in (`kind` `claim`).",
-          "$comment": "N-10 (1.2.2's final review)"
+          "$comment": "N-10 (1.3.0's final review)"
         },
         "name": {
           "description": "A tool's name, for a tool (`kind` `tool`), as its marks name it.",
-          "$comment": "N-10 (1.2.2's final review)"
+          "$comment": "N-10 (1.3.0's final review)"
         }
       }
     },
@@ -596,7 +596,7 @@
           },
           "why": {
             "description": "For outcome_missing: interrupted or denied only when the agent's own hook payload says so (denied: the call was still waiting when its turn ended on Claude Code's Interrupt hook with reason `permission_denied`, and no capture gap mark overlaps its wait, since the record cannot tell a refusal from an outcome a gap lost); gap only when a capture gap mark overlaps the call's wait, from its start until it stopped waiting; null otherwise, since the record does not guess why. For a command phantom_claim: no_command (no matching run in the claim's turn), failed (the last matching run that settled failed) or unknown (no matching run settled: a pipe, an unknown status, or a run the sandbox blocked). For a file phantom_claim: no_event (no change on a matching path), unchanged (every change of the claim's turn on it has a net change of false) or not_credited (a change on it in the turn's time that was not credited to this session).",
-            "$comment": "brief v4 lines 406, 432, 433, 439; the field is the agent's proposal (LD189, Q14; LD191 and LD192, Q15). `denied` is written from 1.2.2 (step 1.5, D2a, approved by O 2026-12-16, LD513)",
+            "$comment": "brief v4 lines 406, 432, 433, 439; the field is the agent's proposal (LD189, Q14; LD191 and LD192, Q15). `denied` is written from 1.3.0 (step 1.5, D2a, approved by O 2026-12-16, LD513)",
             "enum": [
               "interrupted",
               "denied",

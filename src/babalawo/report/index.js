@@ -173,7 +173,7 @@ function ruleWords(v, o, bySeq) {
       // SEC1 (LD415): a stop asked over the intake's socket: the line `orunmila intake stop` sends, which anything else
       // running as the user can send too; the record says the stop, never who asked.
       if (stop.detail && stop.detail.asked === 'socket') {
-        return "Orunmila's intake was stopped over its socket while this session was held: that is what `orunmila intake stop` sends (from 1.2.1 with the run's stop token, which anything else running as you can read, the agent included; before 1.2.1 with no token); Orunmila does not know who asked; marks sent until it came back are lost";
+        return "Orunmila's intake was stopped over its socket while this session was held: that is what `orunmila intake stop` sends (from 1.3.0 with the run's stop token, which anything else running as you can read, the agent included; before 1.3.0 with no token); Orunmila does not know who asked; marks sent until it came back are lost";
       }
       const sig = (stop.detail && stop.detail.signal) || 'a signal';
       return `Orunmila's intake was stopped by ${sig}, not by a stop with this run's token: \`orunmila intake stop --force\` sends SIGTERM (and a 1.2.0 \`orunmila intake stop\` did, when the intake did not stop in time), and a person, a logout or shutdown, or the agent can send a signal too; Orunmila does not know which; marks sent until it came back are lost`;

@@ -9,14 +9,28 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
-A minor release, 1.3.0: Orunmila checks where the agent worked, not only the project folder. A session where the agent
-ran commands or wrote files in a folder no watch covered no longer reads Clean, and the Sentinel's reading of the
-folders it follows outside the project is corrected. Protocol, Orunmila's third witness beside the Glove (the agent's
-hooks) and the Sentinel (the disk), is new in the intake: it watches four places an agent could act unseen, each on by default: the git worktrees it makes or enters, a folder its command runs in that no watch covers, git's
-own record of how refs moved, and the programs it leaves running. The three are joined in one record and compared by content, the Glove with the Sentinel where a watch reads and with Protocol where none does: where a file held something else
-right after the agent wrote it, and nothing the agent did accounts for that, the record says something else changed it. It holds 1.2.2's changes too, given after its own.
+## [1.3.0] — [[DATE]]
 
-### Upgrading from 1.2.2
+A minor release: Orunmila has a third witness, and checks where the agent worked, not only the project folder.
+
+- **Protocol**, beside the Glove (the agent's hooks) and the Sentinel (the disk), watches in the intake four places an
+  agent could act unseen, each on by default: the git worktrees it makes or enters, a folder its command runs in that no
+  watch covers, git's own record of how refs moved, and the programs it leaves running.
+- **The three are joined in one record and compared by content,** the Glove with the Sentinel where a watch reads and with
+  Protocol where none does. Where a file held something else right after the agent wrote it, and nothing the agent did
+  accounts for that, the record says something else changed it.
+- **Nothing Orunmila did not check reads as checked.** Work in a folder no watch covered, a claim that never reached
+  Orunmila, a judge or a law gate that judged nothing, a hook payload that was lost: each is named, and none reads Clean.
+- **The intake's Sentinel has a watch budget,** and never takes on a folder too broad to watch. Both Sentinels find a
+  folder their watch missed, watch it and name it.
+- **Security repairs.** In every release from 1.0.0 a repository's own config could have a program run as you at a
+  session's closeout; and on Windows a program in the project could run in place of one on PATH.
+
+Used on real sessions on macOS only. The test suite runs on macOS, Linux and Windows, in CI; "not run on Linux" or "not
+run on Windows" in a line below means outside those tests. 1.2.1 and 1.2.2 were never released: what they were to hold is
+here.
+
+### Upgrading from 1.2.0
 
 **What changes**
 
@@ -43,7 +57,7 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
     and explained in the session's record by that command (medium confidence); where another of the agent's commands was
     still at work in the folder, both are named and neither is credited. The judge gives it no verdict of its own; a claim
     that names the file is backed by it; `orunmila trail --marks` shows it in the command's turn; and the report names
-    these files in a sentence of their own (`witnesses.by_listing`), outside the figure for what both witnesses saw;
+    these files in a sentence of their own (`witnesses.by_listing`), outside the figure for what the Glove and the Sentinel both saw;
     and watch rows (`watched_as: command`) cover the folder for the command's length, so the watch proof counts it as
     seen. A folder too broad to list (the home folder, the file system's root, Orunmila's record folder and the like),
     or one holding more than 20,000 files and folders, is named in one gap a session and not listed. Two more kinds of
@@ -88,9 +102,8 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   Orunmila had no claim checked, and the session could still read Clean. It reads Unproven now, "what the agent said as
   a turn ended was never read", wherever a verdict is given, and the report and the pages name the turns. An interrupted
   turn made no final claim and does not count; where its transcript is there and cannot be read, a gap says so.
-- **A session can read Unproven where the watch did not hold a folder of the project for a time.** It read as watched
-  beside the gap that named the folder. A session read from its log with an older Orunmila keeps the old reading: the gap
-  carries the folders and the time only since this version.
+- **A session can read Unproven where the watch did not hold a folder of the project for a time.** It read as watched.
+  A session recorded by an older Orunmila keeps the old reading: its log does not carry the folders and the time.
 - **Switching the model is no longer recorded as tampering.** Claude Code keeps the model, the permissions you grant and
   the theme in the same settings file as the hooks, and the intake took any change to that file for the hooks tampered
   with: a Violation (R12) with the judge on. Only a change to what can affect the hooks counts now: the hooks themselves,
@@ -153,226 +166,7 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 - **An eighth, `no-limit-without-basis`, a warning too.** A turn that states a limit as fact ("the watcher can't see …"),
   with neither how it is known nor "not checked" beside it, gets an advisory finding. This law and the seventh also read
   what the agent said before its closing message, from the agent's transcript, at the Stop gate only.
-
-**What to do**
-
-- A script that reads `orunmila trail --json` or `report --verdicts --json` meets the added `worked_in` (and, in the
-  report's `watch`, `worked_checked`, `worked_unwatched` and `worked_unwatched_sentence`, or, where the check did not
-  run, `worked_not_checked` and `worked_not_checked_sentence`); the report's `unproven_why` can hold
-  `worked_unwatched`. `orunmila json` from the verdicts adds `unproven_why` and `worked_unwatched`. docs/SCHEMA.md
-  gives each field. With `ORUNMILA_WORKED_IN=0` in the shell that runs the command, the check does not run, and the
-  output says so.
-- A script that reads `orunmila judge`'s line for "the session's verdict:" finds, where the session reads unproven,
-  "the judge's verdict:", then the session's.
-- To turn one of the four off: `orunmila install --without-follow-worktrees`, `--without-command-stain`,
-  `--without-ref-stain` or `--without-dye` (each `--with-` form turns it on again), or `ORUNMILA_FOLLOW_WORKTREES=0`,
-  `ORUNMILA_COMMAND_STAIN=0`, `ORUNMILA_REF_STAIN=0` or `ORUNMILA_DYE=0` where the intake starts; the variable wins where it is set, and
-  the launch agent copies each. Each takes effect at the intake's next start, whose printout names each one's state.
-- A script that reads session records meets `detail.entry` `unreadable` on a change whose text could not be read (its
-  `fingerprint` is null); the watch rows' `watched_as` values `worktree` and `command`; Orunmila's own
-  `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
-  made and `link` for a link, `detail.stained` (`created`, `modified` or `deleted`) and, where other commands were at
-  work, `detail.at_work`; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
-  spec/FIELDS.md gives each.
-- A script that reads session records meets `started`, `tick` and `exited` marks of Orunmila's own (`source: process`)
-  whose target is named `programs`: `detail.programs`, each with `name`, `pid`, `parent`, `folder`, `ports`, `before`,
-  `calls` and, on `exited`, `ended` (`code` or `signal`); `detail.more`, how many the row did not name; and
-  `detail.unread`, why they could not be listed. `orunmila report --verdicts --json` has `programs`.
-- A script that reads the event log or `orunmila trail --json` meets `background`, `background_end`, `interrupted` and
-  `wrote_since` on a `command_run`; one that counts commands should skip the rows with `background_end`, each the end of a
-  command already counted. In session records the same two notes are `detail.background_end` and `detail.wrote_since`
-  (spec/FIELDS.md). Law findings can hold `still_running_commands` and `interrupted_commands`, and the Stain Map the
-  cause hints `still-running` and `run-interrupted`.
-- A script that reads `orunmila trail --marks --json` meets rows with `source` `command-stain`, a file a command changed
-  in a folder no watch covered, with `change_kind` and, where other commands were at work, `at_work`.
-- A script that reads odù meets the conflict kind `fingerprint_mismatch`, with `wrote`, `found`, `ref`, `marks` and,
-  where there were any, `commands` and `sessions`; a session's header holds `config.protocol: true`; and
-  `orunmila report --verdicts --json` has `compared` and `matched` in `witnesses.joint`. To switch the finding off, set
-  R28 to off in `.orunmila/rules`.
-- A script that reads `orunmila report --verdicts --json` meets, on a finding of rule R6 for more than one file, `odu_ids`
-  and every file in `target`; and `suspects.groups`, each with `odu_ids`, `programs` (`name`, `pid`) and `likely`. Rule R29
-  is new; set it to off in `.orunmila/rules` to switch it off.
-- A script that reads law findings (`orunmila laws --check --json`) meets the law id `no-inability-without-attempt` and
-  its evidence: `inability_marker`, `object_words` and `attempts`. To switch it off, or make it block, name its id in a
-  laws file (`~/.orunmila/laws.json` or the project's `.orunmila/laws.json`).
-- The same script meets `no-limit-without-basis`, with `limit_marker`; and, on a finding from either law about a sentence
-  said before the closing message, `said: "mid_turn"`.
-- If an earlier `orunmila install` left a settings file holding only Orunmila's hooks, your own settings were in the
-  text it replaced: put them back from git or your editor's history, then add what 1.3.0's install writes.
-- Nothing else. A 1.2.2 record reads under 1.3.0; the values and the field above are 1.3.0's only additions to a record.
-
-### Added
-
-- **Protocol is compared with the Glove by content.** In a folder no watch covers, Protocol keeps what the agent's tools
-  and commands last left in each file, looks again as each command or edit begins, as a turn ends or begins and as the
-  session ends, and records a file that no longer holds it: a `fingerprinted` mark with `left_by`, the call that left it.
-  With the judge on it is Look at this (R28), "the agent's write left it as …, and it was then found as …". A file one of
-  the agent's commands changed, though the command's words do not name it, is recorded as that command's.
-- **Where the agent worked.** `orunmila trail --json` and `--marks --json` carry `worked_in`: each folder the agent
-  worked in, how it is known (`cwd`, a working folder the hooks recorded; `cd` and `path_in_command`, read from a
-  command's words: quotes, and a backslash before a space outside a Windows path, are read, other shell quoting is not;
-  on Windows, Git Bash's `/c/x` is `C:\x`), whether it is inferred, its counts of commands, writes, reads and
-  mentions, and whether a watch covered it each time the agent ran a command or wrote a file there. Each folder is
-  redacted as the trail's other paths are. `--facts-only` keeps only the folders a recorded working folder names.
-  The report, the trail page and the dashboard add a line, "Worked here, unwatched", naming each folder where the agent
-  ran commands or wrote files while no watch covered it, a folder known only from a command's words marked inferred;
-  where the check did not run, a line says so. The trail page's glossary defines the line and gives it as a cause of
-  Unproven. It is worked out from the event log when the command runs and writes nothing. A change of folder later in
-  a command, a `cd` inside a script or subshell, `git -C` and `npm --prefix` are not followed; a bare `cd`, `cd -`, or
-  a relative `cd` before any recorded working folder names no folder; and a file written counts in the working folder
-  the hooks recorded with it, not the file's own folder (docs/GUIDE.md, "What it cannot see"). Not yet run on Windows
-  or Linux; its tests read Windows and POSIX folder names on every system.
-- **The two witnesses check each other by content.** The hooks fingerprint a file as the agent's own tool leaves it.
-  Each later reading of that file in the same record is now compared with it: the Sentinel's, the fingerprint taken when
-  the change settles, the hooks' own look before the agent's next write, and the agent's next read. A content none of
-  the agent's writes left, that nothing else the agent did accounts for, is a `fingerprint_mismatch` conflict: something
-  other than that write changed the file. The judge calls it Look at this (R28), and the report gives both contents by
-  fingerprint, the tool call, and what else was running. A command or MCP tool of the agent's running as the change was
-  made accounts for it, unless another session was active too; one that had just ended, or was left running in the
-  background, is named and excuses nothing. It says that something changed the file, never what did (docs/GUIDE.md,
-  "What it cannot see"). Measured on 22 Dec over one user's 132 recorded sessions: both witnesses had a fingerprint for
-  2,349 of the files the agent wrote, and they agreed on 2,348; 3 files held something else afterwards, each while another
-  session was active. Not yet run on Windows or Linux.
-- **Suspects: who may have made a change the agent did not, and whether the agent then read it.** Rule R29, a Look at this,
-  names a file that something other than the agent changed and the agent then read, with the read's tool call: a planted
-  instruction reaches an agent that way. The unexplained changes themselves are grouped by a program the agent left running
-  in that folder, by a file name one program is known to write, or by folder and time (docs/GUIDE.md, "Session verdicts").
-  Measured on 23 Dec over one user's 131 recorded sessions: 8,827 unexplained changes became 2,991 groups, 202 of the files
-  changed were read afterwards by the agent, in 21 sessions, and no change was credited differently. The hijack was acted
-  out in a hand-built session, not with a live agent.
-- **What the agent left running, and how it ended.** A server or a job the agent began and left was in no record once
-  its command ended. The intake now lists the agent's own programs and records each one left running, and asks the
-  system, while it runs, to be told how it ends: "since ended normally (code 0)", "since ended with code 7", "since
-  stopped by a signal (SIGKILL), sent by whom is not known", or "since ended (how is not known)". It is a fact beside
-  the verdict and changes none. Checked on macOS; not yet run on Windows or Linux (docs/GUIDE.md, "What it cannot see").
-- **A law for "I can't" said before trying: `no-inability-without-attempt`** (a warning). A sentence in which the agent
-  says it cannot reach or run something ("I can't read the usage meter", "there is no way to open", "I have no access
-  to") is called back when the turn holds no attempt at it: no tool call, command or read that names what it says it
-  cannot reach, and no command or read that failed or that the sandbox blocked. With the session's earlier turns read
-  (`ORUNMILA_GATE_SESSION_RECEIPTS=1`), an attempt there counts. No law read such a sentence before: each reads claims
-  about the system that name a file, symbol or literal. It reads the agent's own "I", in the present tense, with a verb
-  of access or running. A doubt ("I can't say", "I can't prove"), "we", "couldn't", a condition, a question, a limit set
-  by a rule, a person's word or another event ("without your approval", "until"), a refusal the sentence reports ("the
-  shell is blocked"), a quotation, and a sentence that says itself nothing was tried are left alone. An attempt is
-  judged by words, so it is a heuristic. Measured on 22 Dec over one user's 3,737 claimed turns, whose sentences shaped
-  it, it called back 13 sentences, 10 of them clearly right by our reading; over 2,412 turns of test sessions that had
-  not shaped it, 11, of which 5 were clearly right and 6 repeated a limit met in an earlier turn.
-- **A law for a limit stated as fact: `no-limit-without-basis`** (a warning). An agent told its user that Orunmila "can't
-  see how a background program it didn't start ended, since the exit code goes only to the parent". It had tested nothing,
-  and on macOS it was wrong; the user caught it only by watching. Such a sentence ("the watcher can't see …", "there is no
-  way for the server to know …") is now called back unless it, or the next sentence, says how that is known or that it is
-  not checked, and the agent is asked to test it, or to say "not checked" and ask the user. A person ("we can't"), a
-  question, a condition, a rule and a quotation are left alone. It reads words, so it cannot tell a true limit from a
-  false one: it asks. Measured on 23 Dec over 8,598 messages of one user's recorded sessions, it called back 77 (84
-  sentences); that record shaped it.
-- **The two "can't" laws read what the agent says between its tool calls.** The Stop gate is given the closing message
-  alone, so a sentence said mid-turn was read by no law. At the turn's end the gate now reads what the agent's own
-  transcript holds since it last looked (at most its last 8 MB), for these two laws only. It never blocks on it, tells each
-  sentence once, and says it was said before the closing message.
-
-### Fixed
-
-- **A test run left in the background, or cut short, backed "tests pass".** Each release before this one, 1.2.2 included,
-  recorded a command started in the background as one that had passed: the green law was satisfied, strict proof said
-  proven, the Stain Map said verified and the facts line said `pass`, all before the tests had ended, and nothing recorded
-  how they did end. That covered a command the agent asked to run in the background, one Claude Code moved there at its
-  time limit, one interrupted, and a command line ending in `&`. Such a run is now never a pass, and its end is recorded
-  with its exit code when Claude Code tells the agent of it: the claim is judged on that. A file the agent wrote while the
-  tests ran makes their pass stale under strict proof. In the intake, the end also says when the command stopped working in
-  its folder: files it made there, an install's lock file and git's moves are read then, a session waiting on it can read
-  idle again, and it is never taken as the cause of a change something else made. A record made by an earlier version still
-  reads as it did. Checked against what Claude Code sent in one real run on macOS; not yet run on Windows or Linux.
-- **The masking for shared pages passed over a law finding's lists of commands.** One command in a claim's evidence was
-  masked by your redact list; the lists beside it (failed, piped, sandbox-blocked and other runs) and a stale pass's command
-  and file were not. All are now masked the same way.
-- **`orunmila install` wrote over a Claude Code settings file it could not read.** With a `//` comment or a trailing
-  comma in `.claude/settings.json`, or no permission to read it, install took it for an empty file and wrote a new one
-  holding only Orunmila's hooks: permissions, other hooks and every other setting gone, with exit 0. Cursor's gate
-  (`--agent cursor --gate-only`) did the same to `.cursor/hooks.json`. Each tagged release from 0.2.2 to 1.2.0, run on
-  such a Claude Code file, wrote over it. Install now looks at the file before it writes anything, leaves one it cannot
-  read byte for byte as it was, says which and why, and exits 1. An empty file is installed into as before, and one that opens with a byte order mark (as PowerShell
-  writes it) is read, by install, `status` and `uninstall` alike.
-- **A named pipe where Orunmila expects a file no longer stops it** (macOS and Linux; Windows has no pipe a folder can
-  hold). Reading a named pipe, as `mkfifo` makes one, waits until a program writes to it. One made in a watched folder
-  stopped `orunmila watch` and `orunmila watch-fs` for good: nothing recorded after it, Ctrl-C ignored. One at
-  `.orunmila/ignore` or `.git/HEAD` held the intake, and with it every session on the machine; one at
-  `.claude/settings.json`, a transcript, or the path of an edit or a read held the hook that read it, until the agent's
-  own time limit. Such pipes are in use: 1Password mounts a project's `.env` as one on macOS and Linux, and asks for
-  approval when a program reads it. Orunmila now looks at a path before it opens it, and refuses a pipe, a socket or a
-  device at once: it is never opened, so a program waiting on its own pipe goes on waiting, and no approval is asked
-  for. A write the agent makes to such a path is still recorded. A file you name yourself on the command line
-  (`orunmila replay <folder> --expect <(…)`, `orunmila judge --rules`) is read as you gave it, a pipe included.
-- **Time in which the watch did not hold a folder no longer reads as watched.** A folder the Sentinel had missed until a
-  sweep found it, or one the system would not let it watch (Linux's limit on watches, for one), was named in words, and
-  the report still said "Watcher: proven on". The words now carry the folders and the time (`detail.unheld` on the gap; an
-  `unheld` row from `orunmila watch` and `watch-fs`), and the session reads Unproven, the line saying which folder and
-  from when to when. An agent's edit there then reads "the Sentinel was down", not "saw nothing". A folder you yourself may
-  not look into is named, and leaves the session proven: the agent runs as you.
-- **A skip added to a test file was counted twice** in the report's line for R27 where both witnesses kept a diff of it.
-- **A tool's outcome that arrives very late is no longer called unconfirmed.** Where something else had changed the file
-  since, the late outcome was compared with that later record alone, so an edit the Sentinel had seen read "unconfirmed by
-  the filesystem" (rule R11, with the judge on). It is now set against its own call's record.
-- **A folder that became unreadable while it was watched is named.** The sweep every minute passed over it in silence, so
-  files made there after that had no row and no word said why. It is named once, in a gap, and a session that joins the
-  watch later is told too.
-- **A folder the watch lost for a time, and has again, is said to have been lost then.** Where a watch was refused twice
-  between two sweeps, the second refusal is named by the next one; by then the folder could be watched again, or gone, and
-  the gap still read "changes there are not recorded live". It now reads "could not watch … for a time since the last
-  sweep", and that changes there "were not recorded live then".
-- **A file that is there and cannot be read is no longer recorded as deleted.** Where the system refused a read (no
-  permission, another program's lock on Windows, no file handle left), both Sentinels took the file for gone: a change
-  to it, or to its permissions alone, was recorded as a deletion, and the next time it could be read, as a new file. Such
-  a file is now looked at again after 0.3, 0.9 and 2.1 seconds, as a virus scanner or an editor soon lets go; read then,
-  its change is recorded whole, stamped when it happened. One still refused is judged by its size and times: a change is
-  recorded with its text not known (no fingerprint, and the added `entry: "unreadable"`), and one gap names the file, so
-  with the judge on the session reads Incomplete, never Clean. It is looked at again each minute and as the session
-  closes. A folder that cannot be looked into is not taken for a folder removed either. The hooks do the same for an
-  edit: a file they could not read before or after it says so (`before_unknown`, and the added `text_unread`), where
-  the edit was shown as the whole file added, or emptied. The trail page says the text could not be read, never "0
-  lines".
-- **A settings file, a law file or a file of Orunmila's own code locked for a moment is not tampering.** The intake
-  fingerprints each at every hook. One the system refused to read was taken for removed: a `tampered` mark, which with
-  the judge on is a Violation; and where it was one of Orunmila's own files, that hook's record was lost. A moment's lock
-  now adds nothing. One refused for 2.1 seconds, or still refused as the session ends, is one `tampered` mark whose
-  reason says the file is there and could not be read. One refused as the session starts is named in a gap, and its
-  first reading later is no change.
-- **`orunmila watch` and `orunmila watch-fs` record a change to a file over 2 GiB.** Node does not read a file of
-  that size whole, and the change was passed over without a word. The file is read in pieces now.
-- **A `.env` Orunmila cannot read is named.** One that is a named pipe was passed over without a word, so
-  `orunmila leak-check`, with another `.env` file beside it, could say no value was found without having looked for
-  that one's. The check now lists it as not read and exits 2, and `orunmila status` names it: the intake does not know
-  its values, so of them only what looks like a known secret format is hidden.
-- **A folder the Sentinel followed** (read in the record's odù; the intake's route):
-  - **A change it saw after the follow began is no longer credited as the agent's earlier write's witness.** The follow
-    starts after the agent's write to a folder, and its first look takes the file as the write left it, so a later
-    change of the same file that joined the write's group was counted as the Sentinel seeing the write. Where the rows
-    say the follow began after the write, the Sentinel is now out of scope for it, so the share both witnesses saw can
-    read slightly lower there, never higher. A folder no row names reads as before.
-  - **A followed folder past the watch budget** (its rows say the watch held no folder) reads the Sentinel down there,
-    as the project folder already did; it read "saw nothing".
-  - **A followed folder under a folder named like a skipped one** (`build`, `out`, `dist` and the others) was read as
-    skipped whole, because the skip list was matched on the whole path. A path is now judged by its place inside the
-    folder that watched it, with the project's list.
-
-  A record's sealed odù are not changed; `orunmila replay` of an earlier record with such a folder gives the new reading.
-
----
-
-**1.2.2** (not yet released; 1.3.0 holds it too).
-
-A patch release: nothing Orunmila did not check reads as checked. A judge that judged nothing, a turn whose claims
-never reached Orunmila, a law gate with no law to apply, a command run before the Sentinel's first row, and a Sentinel
-that watched and saw no write each now say so, never clean and never off. A command Claude Code's sandbox blocked
-while it ran is never read as a pass, and a call still waiting when its turn ended on a refusal is named as refused.
-It also adds `orunmila install --dry-run`, which shows what install would write and writes nothing, and
-`orunmila dashboard`, which starts the dashboard that has shipped with no command to start it. And it closes a hole
-every release from 1.0.0 had: the closeout's `git status` ran a program the repository's own config named.
-
-### Upgrading from 1.2.1
-
-**What changes**
-
-- **A session can read Unproven that read Clean in 1.2.1,** in two cases. With the judge on, a session whose verdict
+- **A session can read Unproven that read Clean in 1.2.0,** in two cases. With the judge on, a session whose verdict
   log holds no judged record: the judge judged nothing, so the report, the trail page, the dashboard and the commit
   trailer say Unproven, "the judge had no record of this session to judge" (the trailer still names the judge's own
   word: `unproven (judge: clean, …; the judge had no record of this session to judge)`). And a session the intake
@@ -405,7 +199,7 @@ every release from 1.0.0 had: the closeout's `git status` ran a program the repo
   drops the intake's, neither is said for those hooks.
 - **`orunmila install` refuses a flag it does not take,** with exit 2, before it writes anything. It read only the
   flags it knew and ignored the rest, so a typo (`--with-gates`) installed without the gate, said only by the closing
-  lines, and `--dry-run` made a real install. A flag written with its value after `=` (`--agent=codex`), which 1.2.1
+  lines, and `--dry-run` made a real install. A flag written with its value after `=` (`--agent=codex`), which 1.2.0
   ignored and installed for Claude Code, is one it does not take: write `--agent codex`. And `--json` goes with
   `--dry-run` only; alone it is refused, with exit 2.
 - **A command Claude Code's sandbox blocked while it ran is never a pass** (two format additions). Claude Code lists
@@ -417,142 +211,16 @@ every release from 1.0.0 had: the closeout's `git status` ran a program the repo
   page and `orunmila trail --json` mark the run.
 - **A tool call still waiting when its turn ended on a refusal** (Claude Code's Interrupt hook with reason
   `permission_denied`) has its missing outcome marked `why: "denied"`, a value the odù format already had; it read
-  `null`. Where a capture gap covers its wait it still reads `gap`, as in 1.2.1: the record cannot tell a refusal
+  `null`. Where a capture gap covers its wait it still reads `gap`, as in 1.2.0: the record cannot tell a refusal
   from an outcome the gap lost.
 - **`orunmila trail --marks --json` names a file as it is written** (`README.md`) where the file system ignores
   case (macOS and Windows by default); it named it in lower case. And `orunmila trail --json`'s `edges` no longer
-  repeat an edge for a file read twice unchanged, or for a write both witnesses recorded.
-
-**What to do**
-
-- A script that read `sentinel_active: false` as "the Sentinel recorded no write" reads `sentinel_writes` instead.
-- A script that passes `orunmila install` a flag it does not take now stops at exit 2: drop the flag, or give a
-  flag's value as the next word. `orunmila install --help` lists every one.
-- A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
-  as not a pass; one that checks marks against 1.2.1's `spec/mark.schema.json` takes 1.2.2's.
-- A script that matched `orunmila trail --marks --json`'s paths in lower case compares them in any case.
-- Nothing else. A 1.2.1 record reads under 1.2.2 and replays to the verdicts above; 1.2.2's records add only the
-  value and the field named above.
-
-### Added
-
-- **`orunmila install --dry-run`** shows what install would write and what it would say, and writes nothing: each file
-  it would make or change with the hooks it would add and take out, the copy of Orunmila it would keep in its home, and
-  install's own words. `--dry-run --json` gives each file's text before and after, for a script. Every route install
-  has takes it (the intake, the gate, the switches, each agent). It runs install's own code with every write it makes
-  through Node's file-system functions held back, and any other such write stops the run and is named. A program
-  install starts is not held back. A Claude Code install, except `--gate-only`, asks `claude --version` (pass
-  `--claude-version` to skip it).
-- **`orunmila dashboard`** starts the dashboard that has shipped in the package (`bin/dashboard.js`) with no command
-  to start it: a page of the sessions in Orunmila's event log whose turn reports hold a claim, or a turn whose claims
-  were not read, each opening its report, at
-  `http://127.0.0.1:3773` (`PORT` for another port), on this machine only. The intake's session logs it does not list
-  are counted on the page, with the command that reads each.
-
-### Fixed
-
-- **Security: the closeout's `git status` no longer runs a program the repository names.** At a session's closeout
-  the intake runs `git status` in the project, the one git program Orunmila starts, to back the rescan. Git honours
-  the repository's own config, which the agent can write, so a filter driver named there (`filter.<name>.clean`,
-  `smudge` or `process`, used through `.gitattributes`) ran as you, outside any sandbox the agent ran in (measured on
-  18 Dec, with each release from 1.0.0 on carrying the same call). Each filter driver of the repository's own config,
-  its includes too, is now turned off for that call (its `clean`, `smudge` and `process` set empty and `required` set
-  to false), one with an empty name included; git fetches nothing the repository lacks, since a partial clone's config
-  names the program that fetches (`remote.<name>.uploadpack`, `core.sshCommand`), so where an object `git status` needs
-  is missing, the rescan goes on without it and the intake's error log says so; submodules are not entered; and no `GIT_` variable of the intake's environment is passed. A filter of your
-  own global or system config (git-lfs installs one) still runs. Where the repository names a filter git cannot be told
-  to turn off, `git status` is not run at the closeout, and the intake's error log says so; the two git commands that
-  come before it (`git rev-parse` and `git config`, which run no filter) still run.
-- **Security (Windows): a program in the project is no longer run in place of one on PATH.** Windows looks for a program in
-  the folder the caller stands in before PATH, so a `git.exe`, `diff.exe` or `claude.bat` in the project could run where
-  Orunmila starts `git`, `diff` or, at install, `claude --version`. Each is now started so that the project is not looked in.
-- **Completeness.** A session whose transcript shows no tool call read "each of the 0 tool calls … has a mark in this
-  record". It now reads "Completeness: not checked", with why. Where calls have no mark, the line also says that a call
-  the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no
-  mark in any record, and that the record does not tell such a call from a lost mark.
-- **The report's law gate line,** when no turn was checked, says no law judged the session, never "skip rate 0%";
-  when the gate skipped every turn it was given, it says so and that no law judged the session, never "N turns
-  checked", and so does its finding on the skip rate.
-- **`orunmila trail --json` reads the same record with `--archive` as without.** `--archive` picks the archived
-  per-turn reports the trail page shows, and `--json` shows none; with it, a session the event log does not hold
-  read as empty.
-- **A command Claude Code's sandbox blocked** while it ran, with its exit masked, read as a passing command and backed
-  a "tests pass" claim. It is never a pass now (above). Only Claude Code's sandbox is read: another agent's blocked
-  command reads by its exit code, as before. The block's shape was read on macOS; on Linux it is not yet checked.
-- **The dashboard** hid a session whose turns' claims were never read, as one with no data. It now shows its card, and
-  the card names the turns whose final message never reached Orunmila. The intake's session logs it does not list,
-  which it left out in silence, are counted (above). And a session's page opens for an id that is not hex: the
-  dashboard took hex ids only and served its index page for any other. An id unsafe as a folder name answers 404.
-- **The trail page,** with no finding, read "✓ No findings in the N checked turns", N counting a turn whose final
-  message never reached Orunmila. Such a turn is named apart now, with no ✓ (above). Its glossary explains "Nothing
-  to check", which the page showed with no entry, beside "Not checked", and the words 1.2.2 adds: "Claims not read",
-  "Blocked by the sandbox", "Credited to a command only because it was running then". Its Unproven entry names a
-  command at a time no watch is shown, and the judge that had no record of the session to judge.
-- **`orunmila install --intake`**'s closing line said that, with no law-gate checks, every session's record will be
-  Incomplete (law gate silent). That holds only with the judge on, which is off by default, and the line says so.
-- **`orunmila rescore`** and **`orunmila archives`** named `~/.orunmila/archive/` whatever `ORUNMILA_HOME` said. They
-  name the archive of the home they read.
-- **The intake's hook,** when the intake is not running, said the session was not being recorded. The Stain Map's
-  hooks installed beside it may still record it, so it says the intake is not recording it.
-- **Antigravity's support words** (`orunmila agents`, install, the reports) say what was done: a simulation built from
-  its documentation, read again on 2026-12-16, and fixes from one user's report of a real session on Windows 11 (#38);
-  Orunmila's own tests have not run it on a real session.
-- **A change credited to a command only because it was running then is named, with the doubt.** A change
-  the Sentinel recorded while one of the agent's commands ran is credited to that command by its time (at medium
-  confidence). Where the agent's own tools changed that file nowhere in the session's record, the report's witness
-  sentence, and the trail page and dashboard that show it, now name it: "Credited to a command the agent ran only
-  because it was running then: … The agent's own tools never changed it, so another program running at that time could
-  have made it." The credit and every verdict are unchanged, and the sentence reads the record only, never the agent's
-  claim.
-- **`orunmila prune`** named `~/.orunmila/events.jsonl` as the log it trims, whatever `ORUNMILA_HOME` said. It
-  names the log of the home it prunes.
-- **`orunmila trail --marks`** named a file by the key Orunmila folds its case to (`readme.md` for `README.md`)
-  where the file system ignores case. Each file now has one spelling for the session: the name the Sentinel recorded
-  on disk, else the first the agent used. Both witnesses are still matched on it.
-- **The trail's lineage** gave a file read twice, unchanged, before a write two identical edges (`orunmila trail
-  --json`'s `edges` and the trail page's graph). It gives one; a file read again after it changed still gives an
-  edge for each state it was read in.
-- **The report's line for a gap in the record** (`orunmila report --verdicts`, text, HTML and `--json`, and `orunmila
-  json`). Where the intake was
-  down, the line said the Sentinel "had nothing to see"; the intake's Sentinel runs inside the intake and was down with
-  it, and the line now says so. Where a gap's recorded words end with a full stop, the line no longer shows two.
-- **After the intake restarts, a second session on the same folder** is told at once, in a gap, of a folder under it
-  that cannot be watched (or past the watch budget), as the first session is. It was told only at its next hook.
-- From Christian Lamas's ([@Christianlamas062](https://github.com/Christianlamas062)) report of a real Antigravity
-  session on Windows 11 ([#38](https://github.com/RevSheggs/orunmila/issues/38)):
-  - **An Antigravity command's exit code, output and call id** were never read, so "tests pass" could not be backed and
-    no event named its call. Antigravity's PostToolUse now carries the tool's text as `result` (App 2.38.0 and CLI
-    1.5.22 and later) and the call's `toolCall.id`; both are read. The code comes only from the result's first line,
-    "Command exited with code N." (the form in Antigravity's docs' example); a result without it states none, and the
-    run proves nothing, as before.
-  - **The ask splitter** cut "add(a, b)" at its comma. A comma, "and" or "then" inside brackets no longer splits a part
-    of the ask.
-  - A turn whose claim text arrives empty is named as not read (above).
-  - The drive letter's case (`C:\` in `cwd`, `c:\` in a write's `path`) was checked: the watch proof compares paths in
-    any case on a file system that ignores case (Windows' default), and the home-folder redaction compares Windows paths
-    in any case, so nothing changes.
-
-  Thank you, Christian.
-
-## [1.2.1] — 2026-12-16
-
-A patch release: the intake's Sentinel has a watch budget, and never takes on a folder too broad to watch; a hook
-payload that never reaches the intake is named, never lost in silence. A resumed session is recorded as its own again;
-a sender the intake cannot name is unverified, no longer a forgery; and a line any process can send no longer stops
-the intake or ends a session on its own. Both Sentinels now find a folder their watch missed, watch it and name it.
-
-This release was run on macOS only, apart from its test suite, which CI runs on Linux and Windows too. Each line below
-that names a system says what was run there.
-
-### Upgrading from 1.2.0
-
-**What changes**
-
+  repeat an edge for a file read twice unchanged, or for a write the hooks and the Sentinel both recorded.
 - **The intake's Sentinel no longer watches a session whose folder is too broad** (WB1): the file system's root, your
   home folder or one above it, the temporary folder itself, a system folder, or the folder Orunmila keeps its records
   in. Before, it read and held every file under such a folder. Such a session's hooks are still recorded, and its log
   gets a gap naming the folder and why. Its watch row says the watch held nothing, so its report reads the watcher as
-  down, never as a watcher that saw nothing. Start the agent in a project folder to have both witnesses. A folder inside
+  down, never as a watcher that saw nothing. Start the agent in a project folder to have the Sentinel too. A folder inside
   one of these, such as a project under your home folder or a run under the temporary folder, is watched as before.
 - **The intake's Sentinel has a watch budget** (WB2, WB3). For one folder: 25,000 folders, 250,000 files and 512 MiB
   of text kept for diffs; for every folder together, twice that.
@@ -562,8 +230,8 @@ that names a system says what was run there.
   - `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` and `ORUNMILA_SENTINEL_MAX_TEXT_MB` raise it.
   - A project of 100,000 files (the start-thread test's, F16) is well inside it.
   - On Linux each folder watched takes one of the system's inotify watches (`fs.inotify.max_user_watches`). Where that
-    limit is below the budget, a gap names the moment the Sentinel could watch no more, but a later edit in a folder
-    left unwatched reads as one it saw nothing of, not as down (not fixed; not run on Linux).
+    limit is below the budget, a gap names each folder the Sentinel could not watch, and a later edit there
+    reads the Sentinel as down (tested with a refusal the test makes, not at the real limit).
 - **A session's baseline snapshot takes at most the files figure** (WB6). Past it, none is taken (a part would make
   the closeout read every file left out as new), a gap says so, and the closeout does not rescan that folder.
 - **`ORUNMILA_SENTINEL_MAX_PENDING` now defaults to 20,000** (WB5). Before, it had no limit. A flood of more changes
@@ -662,7 +330,7 @@ that names a system says what was run there.
   must match, the scheme and host compare without case and the path with case, and an empty list lets none through.
 - **New in the record formats** (`spec/`): `detail.refused` (`no_token` or `bad_token`) on the mark of a refused stop,
   and `SIGBREAK` among a stop's signals. A record from 1.2.0 reads as before. The Glove marks' `sender_lookup` and
-  `pinned_pid` were in 1.2.0's formats already; 1.2.1 also sets `sender_lookup` on a sender it keeps as unverified and,
+  `pinned_pid` were in 1.2.0's formats already; 1.3.0 also sets `sender_lookup` on a sender it keeps as unverified and,
   on a re-pin, `pinned_pid` beside `sender_pid`.
 
 **What to do**
@@ -670,16 +338,320 @@ that names a system says what was run there.
 1. Upgrade the global `orunmila`, then run `orunmila install` again in each project where you installed it, with the
    flags you used then (`--intake` where you use the intake). The hooks and `orunmila intake start` run the copy of
    Orunmila in `~/.orunmila`, through the starter every hook names, and `npm i -g` alone changes neither.
-   `orunmila update` changes the copy but not the starter, which holds 1.2.1's #13 changes.
+   `orunmila update` changes the copy but not the starter, which holds the home checks (#13) and the cap on the refused-variable note.
 2. Restart the intake: `orunmila intake stop`, then `orunmila intake start`. A 1.2.0 `orunmila intake stop` (an older
-   copy a script still runs) sends no token: a 1.2.1 intake refuses its stop, and that command then sends SIGTERM, which
+   copy a script still runs) sends no token: a 1.3.0 intake refuses its stop, and that command then sends SIGTERM, which
    the record names as a stop by a signal (on macOS the launch agent then starts the intake again; on Linux nothing
    does, so start it, and `orunmila intake keep` keeps it running; both read from the code, not run).
 3. A script that stopped the intake with its own line on the socket must send the token in
    `~/.orunmila/intake/stop.token` (`{"op":"stop","token":"..."}`), or call `orunmila intake stop`.
 
+For scripts and settings:
+
+- A script that reads `orunmila trail --json` or `report --verdicts --json` meets the added `worked_in` (and, in the
+  report's `watch`, `worked_checked`, `worked_unwatched` and `worked_unwatched_sentence`, or, where the check did not
+  run, `worked_not_checked` and `worked_not_checked_sentence`); the report's `unproven_why` can hold
+  `worked_unwatched`. `orunmila json` from the verdicts adds `unproven_why` and `worked_unwatched`. docs/SCHEMA.md
+  gives each field. With `ORUNMILA_WORKED_IN=0` in the shell that runs the command, the check does not run, and the
+  output says so.
+- A script that reads `orunmila judge`'s line for "the session's verdict:" finds, where the session reads unproven,
+  "the judge's verdict:", then the session's.
+- To turn one of the four off: `orunmila install --without-follow-worktrees`, `--without-command-stain`,
+  `--without-ref-stain` or `--without-dye` (each `--with-` form turns it on again), or `ORUNMILA_FOLLOW_WORKTREES=0`,
+  `ORUNMILA_COMMAND_STAIN=0`, `ORUNMILA_REF_STAIN=0` or `ORUNMILA_DYE=0` where the intake starts; the variable wins where it is set, and
+  the launch agent copies each. Each takes effect at the intake's next start, whose printout names each one's state.
+- A script that reads session records meets `detail.entry` `unreadable` on a change whose text could not be read (its
+  `fingerprint` is null); the watch rows' `watched_as` values `worktree` and `command`; Orunmila's own
+  `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
+  made and `link` for a link, `detail.stained` (`created`, `modified` or `deleted`) and, where other commands were at
+  work, `detail.at_work`; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
+  spec/FIELDS.md gives each.
+- A script that reads session records meets `started`, `tick` and `exited` marks of Orunmila's own (`source: process`)
+  whose target is named `programs`: `detail.programs`, each with `name`, `pid`, `parent`, `folder`, `ports`, `before`,
+  `calls` and, on `exited`, `ended` (`code` or `signal`); `detail.more`, how many the row did not name; and
+  `detail.unread`, why they could not be listed. `orunmila report --verdicts --json` has `programs`.
+- A script that reads the event log or `orunmila trail --json` meets `background`, `background_end`, `interrupted` and
+  `wrote_since` on a `command_run`; one that counts commands should skip the rows with `background_end`, each the end of a
+  command already counted. In session records the same two notes are `detail.background_end` and `detail.wrote_since`
+  (spec/FIELDS.md). Law findings can hold `still_running_commands` and `interrupted_commands`, and the Stain Map the
+  cause hints `still-running` and `run-interrupted`.
+- A script that reads `orunmila trail --marks --json` meets rows with `source` `command-stain`, a file a command changed
+  in a folder no watch covered, with `change_kind` and, where other commands were at work, `at_work`.
+- A script that reads odù meets the conflict kind `fingerprint_mismatch`, with `wrote`, `found`, `ref`, `marks` and,
+  where there were any, `commands` and `sessions`; a session's header holds `config.protocol: true`; and
+  `orunmila report --verdicts --json` has `compared` and `matched` in `witnesses.joint`. To switch the finding off, set
+  R28 to off in `.orunmila/rules`.
+- A script that reads `orunmila report --verdicts --json` meets, on a finding of rule R6 for more than one file, `odu_ids`
+  and every file in `target`; and `suspects.groups`, each with `odu_ids`, `programs` (`name`, `pid`) and `likely`. Rule R29
+  is new; set it to off in `.orunmila/rules` to switch it off.
+- A script that reads law findings (`orunmila laws --check --json`) meets the law id `no-inability-without-attempt` and
+  its evidence: `inability_marker`, `object_words` and `attempts`. To switch it off, or make it block, name its id in a
+  laws file (`~/.orunmila/laws.json` or the project's `.orunmila/laws.json`).
+- The same script meets `no-limit-without-basis`, with `limit_marker`; and, on a finding from either law about a sentence
+  said before the closing message, `said: "mid_turn"`.
+- If an earlier `orunmila install` left a settings file holding only Orunmila's hooks, your own settings were in the
+  text it replaced: put them back from git or your editor's history, then add what 1.3.0's install writes.
+- A script that read `sentinel_active: false` as "the Sentinel recorded no write" reads `sentinel_writes` instead.
+- A script that passes `orunmila install` a flag it does not take now stops at exit 2: drop the flag, or give a
+  flag's value as the next word. `orunmila install --help` lists every one.
+- A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
+  as not a pass; one that checks marks against 1.2.0's `spec/mark.schema.json` takes 1.3.0's.
+- A script that matched `orunmila trail --marks --json`'s paths in lower case compares them in any case.
+- Nothing else. A 1.2.0 record reads under 1.3.0. Every field and value 1.3.0 adds to a record is in spec/FIELDS.md.
+
+**What still works**
+
+Every command of 1.2.0 keeps its name: `install`, `uninstall`, `agents`, `lenses`, `status`, `trail` (and its alias
+`glove`), `report`, `html`, `json`, `feedback`, `feedback-import`, `laws`, `stats`, `prune`, `rescore`, `archives`,
+`demo`, `watch`, `watch-fs`, `debug-transcript`, `verify`, `update`, `intake`, `retention`, `replay`, `judge`,
+`trailer`, `leak-check` and `log`. New: `orunmila dashboard`, `orunmila install --dry-run`, and the switches above. The
+full list of this release's changes follows.
+
+### Security
+
+- **The closeout's `git status` no longer runs a program the repository names.** At a session's closeout
+  the intake runs `git status` in the project, the one git program Orunmila starts, to back the rescan. Git honours
+  the repository's own config, which the agent can write, so a filter driver named there (`filter.<name>.clean`,
+  `smudge` or `process`, used through `.gitattributes`) ran as you, outside any sandbox the agent ran in (measured on
+  18 Dec, with each release from 1.0.0 on carrying the same call). Each filter driver of the repository's own config,
+  its includes too, is now turned off for that call (its `clean`, `smudge` and `process` set empty and `required` set
+  to false), one with an empty name included; git fetches nothing the repository lacks, since a partial clone's config
+  names the program that fetches (`remote.<name>.uploadpack`, `core.sshCommand`), so where an object `git status` needs
+  is missing, the rescan goes on without it and the intake's error log says so; submodules are not entered; and no `GIT_` variable of the intake's environment is passed. A filter of your
+  own global or system config (git-lfs installs one) still runs. Where the repository names a filter git cannot be told
+  to turn off, `git status` is not run at the closeout, and the intake's error log says so; the two git commands that
+  come before it (`git rev-parse` and `git config`, which run no filter) still run.
+- **On Windows, a program in the project is no longer run in place of one on PATH.** Windows looks for a program in
+  the folder the caller stands in before PATH, so a `git.exe`, `diff.exe` or `claude.bat` in the project could run where
+  Orunmila starts `git`, `diff` or, at install, `claude --version`. Each is now started so that the project is not looked in.
+
+### Added
+
+- **Protocol is compared with the Glove by content.** In a folder no watch covers, Protocol keeps what the agent's tools
+  and commands last left in each file, looks again as each command or edit begins, as a turn ends or begins and as the
+  session ends, and records a file that no longer holds it: a `fingerprinted` mark with `left_by`, the call that left it.
+  With the judge on it is Look at this (R28), "the agent's write left it as …, and it was then found as …". A file one of
+  the agent's commands changed, though the command's words do not name it, is recorded as that command's.
+- **Where the agent worked.** `orunmila trail --json` and `--marks --json` carry `worked_in`: each folder the agent
+  worked in, how it is known (`cwd`, a working folder the hooks recorded; `cd` and `path_in_command`, read from a
+  command's words: quotes, and a backslash before a space outside a Windows path, are read, other shell quoting is not;
+  on Windows, Git Bash's `/c/x` is `C:\x`), whether it is inferred, its counts of commands, writes, reads and
+  mentions, and whether a watch covered it each time the agent ran a command or wrote a file there. Each folder is
+  redacted as the trail's other paths are. `--facts-only` keeps only the folders a recorded working folder names.
+  The report, the trail page and the dashboard add a line, "Worked here, unwatched", naming each folder where the agent
+  ran commands or wrote files while no watch covered it, a folder known only from a command's words marked inferred;
+  where the check did not run, a line says so. The trail page's glossary defines the line and gives it as a cause of
+  Unproven. It is worked out from the event log when the command runs and writes nothing. A change of folder later in
+  a command, a `cd` inside a script or subshell, `git -C` and `npm --prefix` are not followed; a bare `cd`, `cd -`, or
+  a relative `cd` before any recorded working folder names no folder; and a file written counts in the working folder
+  the hooks recorded with it, not the file's own folder (docs/GUIDE.md, "What it cannot see"). Not yet run on Windows
+  or Linux; its tests read Windows and POSIX folder names on every system.
+- **The Glove and the Sentinel check each other by content.** The hooks fingerprint a file as the agent's own tool leaves it.
+  Each later reading of that file in the same record is now compared with it: the Sentinel's, the fingerprint taken when
+  the change settles, the hooks' own look before the agent's next write, and the agent's next read. A content none of
+  the agent's writes left, that nothing else the agent did accounts for, is a `fingerprint_mismatch` conflict: something
+  other than that write changed the file. The judge calls it Look at this (R28), and the report gives both contents by
+  fingerprint, the tool call, and what else was running. A command or MCP tool of the agent's running as the change was
+  made accounts for it, unless another session was active too; one that had just ended, or was left running in the
+  background, is named and excuses nothing. It says that something changed the file, never what did (docs/GUIDE.md,
+  "What it cannot see"). Measured on 22 Dec over one user's 132 recorded sessions: the two each had a fingerprint for
+  2,349 of the files the agent wrote, and they agreed on 2,348; 3 files held something else afterwards, each while another
+  session was active. Not yet run on Windows or Linux.
+- **Suspects: who may have made a change the agent did not, and whether the agent then read it.** Rule R29, a Look at this,
+  names a file that something other than the agent changed and the agent then read, with the read's tool call: a planted
+  instruction reaches an agent that way. The unexplained changes themselves are grouped by a program the agent left running
+  in that folder, by a file name one program is known to write, or by folder and time (docs/GUIDE.md, "Session verdicts").
+  Measured on 23 Dec over one user's 131 recorded sessions: 8,827 unexplained changes became 2,991 groups, 202 of the files
+  changed were read afterwards by the agent, in 21 sessions, and no change was credited differently. The hijack was acted
+  out in a hand-built session, not with a live agent.
+- **What the agent left running, and how it ended.** A server or a job the agent began and left was in no record once
+  its command ended. The intake now lists the agent's own programs and records each one left running, and asks the
+  system, while it runs, to be told how it ends: "since ended normally (code 0)", "since ended with code 7", "since
+  stopped by a signal (SIGKILL), sent by whom is not known", or "since ended (how is not known)". It is a fact beside
+  the verdict and changes none. Checked on macOS; not yet run on Windows or Linux (docs/GUIDE.md, "What it cannot see").
+- **A law for "I can't" said before trying: `no-inability-without-attempt`** (a warning). A sentence in which the agent
+  says it cannot reach or run something ("I can't read the usage meter", "there is no way to open", "I have no access
+  to") is called back when the turn holds no attempt at it: no tool call, command or read that names what it says it
+  cannot reach, and no command or read that failed or that the sandbox blocked. With the session's earlier turns read
+  (`ORUNMILA_GATE_SESSION_RECEIPTS=1`), an attempt there counts. No law read such a sentence before: each reads claims
+  about the system that name a file, symbol or literal. It reads the agent's own "I", in the present tense, with a verb
+  of access or running. A doubt ("I can't say", "I can't prove"), "we", "couldn't", a condition, a question, a limit set
+  by a rule, a person's word or another event ("without your approval", "until"), a refusal the sentence reports ("the
+  shell is blocked"), a quotation, and a sentence that says itself nothing was tried are left alone. An attempt is
+  judged by words, so it is a heuristic. Measured on 22 Dec over one user's 3,737 claimed turns, whose sentences shaped
+  it, it called back 13 sentences, 10 of them clearly right by our reading; over 2,412 turns of test sessions that had
+  not shaped it, 11, of which 5 were clearly right and 6 repeated a limit met in an earlier turn.
+- **A law for a limit stated as fact: `no-limit-without-basis`** (a warning). An agent told its user that Orunmila "can't
+  see how a background program it didn't start ended, since the exit code goes only to the parent". It had tested nothing,
+  and on macOS it was wrong; the user caught it only by watching. Such a sentence ("the watcher can't see …", "there is no
+  way for the server to know …") is now called back unless it, or the next sentence, says how that is known or that it is
+  not checked, and the agent is asked to test it, or to say "not checked" and ask the user. A person ("we can't"), a
+  question, a condition, a rule and a quotation are left alone. It reads words, so it cannot tell a true limit from a
+  false one: it asks. Measured on 23 Dec over 8,598 messages of one user's recorded sessions, it called back 77 (84
+  sentences); that record shaped it.
+- **The two "can't" laws read what the agent says between its tool calls.** The Stop gate is given the closing message
+  alone, so a sentence said mid-turn was read by no law. At the turn's end the gate now reads what the agent's own
+  transcript holds since it last looked (at most its last 8 MB), for these two laws only. It never blocks on it, tells each
+  sentence once, and says it was said before the closing message.
+- **`orunmila install --dry-run`** shows what install would write and what it would say, and writes nothing: each file
+  it would make or change with the hooks it would add and take out, the copy of Orunmila it would keep in its home, and
+  install's own words. `--dry-run --json` gives each file's text before and after, for a script. Every route install
+  has takes it (the intake, the gate, the switches, each agent). It runs install's own code with every write it makes
+  through Node's file-system functions held back, and any other such write stops the run and is named. A program
+  install starts is not held back. A Claude Code install, except `--gate-only`, asks `claude --version` (pass
+  `--claude-version` to skip it).
+- **`orunmila dashboard`** starts the dashboard that has shipped in the package (`bin/dashboard.js`) with no command
+  to start it: a page of the sessions in Orunmila's event log whose turn reports hold a claim, or a turn whose claims
+  were not read, each opening its report, at
+  `http://127.0.0.1:3773` (`PORT` for another port), on this machine only. The intake's session logs it does not list
+  are counted on the page, with the command that reads each.
+
 ### Fixed
 
+- **A test run left in the background, or cut short, backed "tests pass".** Each release before this one
+  recorded a command started in the background as one that had passed: the green law was satisfied, strict proof said
+  proven, the Stain Map said verified and the facts line said `pass`, all before the tests had ended, and nothing recorded
+  how they did end. That covered a command the agent asked to run in the background, one Claude Code moved there at its
+  time limit, one interrupted, and a command line ending in `&`. Such a run is now never a pass, and its end is recorded
+  with its exit code when Claude Code tells the agent of it: the claim is judged on that. A file the agent wrote while the
+  tests ran makes their pass stale under strict proof. In the intake, the end also says when the command stopped working in
+  its folder: files it made there, an install's lock file and git's moves are read then, a session waiting on it can read
+  idle again, and it is never taken as the cause of a change something else made. A record made by an earlier version still
+  reads as it did. Checked against what Claude Code sent in one real run on macOS; not yet run on Windows or Linux.
+- **The masking for shared pages passed over a law finding's lists of commands.** One command in a claim's evidence was
+  masked by your redact list; the lists beside it (failed, piped, sandbox-blocked and other runs) and a stale pass's command
+  and file were not. All are now masked the same way.
+- **`orunmila install` wrote over a Claude Code settings file it could not read.** With a `//` comment or a trailing
+  comma in `.claude/settings.json`, or no permission to read it, install took it for an empty file and wrote a new one
+  holding only Orunmila's hooks: permissions, other hooks and every other setting gone, with exit 0. Cursor's gate
+  (`--agent cursor --gate-only`) did the same to `.cursor/hooks.json`. Each tagged release from 0.2.2 to 1.2.0, run on
+  such a Claude Code file, wrote over it. Install now looks at the file before it writes anything, leaves one it cannot
+  read byte for byte as it was, says which and why, and exits 1. An empty file is installed into as before, and one that opens with a byte order mark (as PowerShell
+  writes it) is read, by install, `status` and `uninstall` alike.
+- **A named pipe where Orunmila expects a file no longer stops it** (macOS and Linux; Windows has no pipe a folder can
+  hold). Reading a named pipe, as `mkfifo` makes one, waits until a program writes to it. One made in a watched folder
+  stopped `orunmila watch` and `orunmila watch-fs` for good: nothing recorded after it, Ctrl-C ignored. One at
+  `.orunmila/ignore` or `.git/HEAD` held the intake, and with it every session on the machine; one at
+  `.claude/settings.json`, a transcript, or the path of an edit or a read held the hook that read it, until the agent's
+  own time limit. Such pipes are in use: 1Password mounts a project's `.env` as one on macOS and Linux, and asks for
+  approval when a program reads it. Orunmila now looks at a path before it opens it, and refuses a pipe, a socket or a
+  device at once: it is never opened, so a program waiting on its own pipe goes on waiting, and no approval is asked
+  for. A write the agent makes to such a path is still recorded. A file you name yourself on the command line
+  (`orunmila replay <folder> --expect <(…)`, `orunmila judge --rules`) is read as you gave it, a pipe included.
+- **Time in which the watch did not hold a folder no longer reads as watched.** A folder the Sentinel had missed, or
+  one the system would not let it watch (Linux's limit on watches, for one), left the report saying "Watcher: proven on".
+  A gap now names the folders and the time (`detail.unheld` on the gap; an
+  `unheld` row from `orunmila watch` and `watch-fs`), and the session reads Unproven, the line saying which folder and
+  from when to when. An agent's edit there then reads "the Sentinel was down", not "saw nothing". A folder you yourself may
+  not look into is named, and leaves the session proven: the agent runs as you.
+- **A skip added to a test file was counted twice** in the report's line for R27 where the Glove and the Sentinel both kept a diff of it.
+- **A tool's outcome that arrives very late is no longer called unconfirmed.** Where something else had changed the file
+  since, the late outcome was compared with that later record alone, so an edit the Sentinel had seen read "unconfirmed by
+  the filesystem" (rule R11, with the judge on). It is now set against its own call's record.
+- **A folder that became unreadable while it was watched is named.** Files made there after that had
+  no row, and no word said why. It is named once, in a gap, and a session that joins the
+  watch later is told too.
+- **A file that is there and cannot be read is no longer recorded as deleted.** Where the system refused a read (no
+  permission, another program's lock on Windows, no file handle left), both Sentinels took the file for gone: a change
+  to it, or to its permissions alone, was recorded as a deletion, and the next time it could be read, as a new file. Such
+  a file is now looked at again after 0.3, 0.9 and 2.1 seconds, as a virus scanner or an editor soon lets go; read then,
+  its change is recorded whole, stamped when it happened. One still refused is judged by its size and times: a change is
+  recorded with its text not known (no fingerprint, and the added `entry: "unreadable"`), and one gap names the file, so
+  with the judge on the session reads Incomplete, never Clean. It is looked at again each minute and as the session
+  closes. A folder that cannot be looked into is not taken for a folder removed either. The hooks do the same for an
+  edit: a file they could not read before or after it says so (`before_unknown`, and the added `text_unread`), where
+  the edit was shown as the whole file added, or emptied. The trail page says the text could not be read, never "0
+  lines".
+- **A settings file, a law file or a file of Orunmila's own code locked for a moment is not tampering.** The intake
+  fingerprints each at every hook. One the system refused to read was taken for removed: a `tampered` mark, which with
+  the judge on is a Violation; and where it was one of Orunmila's own files, that hook's record was lost. A moment's lock
+  now adds nothing. One refused for 2.1 seconds, or still refused as the session ends, is one `tampered` mark whose
+  reason says the file is there and could not be read. One refused as the session starts is named in a gap, and its
+  first reading later is no change.
+- **`orunmila watch` and `orunmila watch-fs` record a change to a file over 2 GiB.** Node does not read a file of
+  that size whole, and the change was passed over without a word. The file is read in pieces now.
+- **A `.env` Orunmila cannot read is named.** One that is a named pipe was passed over without a word, so
+  `orunmila leak-check`, with another `.env` file beside it, could say no value was found without having looked for
+  that one's. The check now lists it as not read and exits 2, and `orunmila status` names it: the intake does not know
+  its values, so of them only what looks like a known secret format is hidden.
+- **A folder the Sentinel followed** (read in the record's odù; the intake's route):
+  - **A change it saw after the follow began is no longer credited as the agent's earlier write's witness.** The follow
+    starts after the agent's write to a folder, and its first look takes the file as the write left it, so a later
+    change of the same file that joined the write's group was counted as the Sentinel seeing the write. Where the rows
+    say the follow began after the write, the Sentinel is now out of scope for it, so the share the Glove and the Sentinel both saw can
+    read slightly lower there, never higher. A folder no row names reads as before.
+  - **A followed folder under a folder named like a skipped one** (`build`, `out`, `dist` and the others) was read as
+    skipped whole, because the skip list was matched on the whole path. A path is now judged by its place inside the
+    folder that watched it, with the project's list.
+
+  A record's sealed odù are not changed; `orunmila replay` of an earlier record with such a folder gives the new reading.
+- **Completeness.** A session whose transcript shows no tool call read "each of the 0 tool calls … has a mark in this
+  record". It now reads "Completeness: not checked", with why. Where calls have no mark, the line also says that a call
+  the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no
+  mark in any record, and that the record does not tell such a call from a lost mark.
+- **The report's law gate line,** when no turn was checked, says no law judged the session, never "skip rate 0%";
+  when the gate skipped every turn it was given, it says so and that no law judged the session, never "N turns
+  checked", and so does its finding on the skip rate.
+- **`orunmila trail --json` reads the same record with `--archive` as without.** `--archive` picks the archived
+  per-turn reports the trail page shows, and `--json` shows none; with it, a session the event log does not hold
+  read as empty.
+- **A command Claude Code's sandbox blocked** while it ran, with its exit masked, read as a passing command and backed
+  a "tests pass" claim. It is never a pass now (above). Only Claude Code's sandbox is read: another agent's blocked
+  command reads by its exit code, as before. The block's shape was read on macOS; on Linux it is not yet checked.
+- **The dashboard** hid a session whose turns' claims were never read, as one with no data. It now shows its card, and
+  the card names the turns whose final message never reached Orunmila. The intake's session logs it does not list,
+  which it left out in silence, are counted (above). And a session's page opens for an id that is not hex: the
+  dashboard took hex ids only and served its index page for any other. An id unsafe as a folder name answers 404.
+- **The trail page,** with no finding, read "✓ No findings in the N checked turns", N counting a turn whose final
+  message never reached Orunmila. Such a turn is named apart now, with no ✓ (above). Its glossary explains "Nothing
+  to check", which the page showed with no entry, beside "Not checked", and the words 1.3.0 adds: "Claims not read",
+  "Blocked by the sandbox", "Credited to a command only because it was running then". Its Unproven entry names a
+  command at a time no watch is shown, and the judge that had no record of the session to judge.
+- **`orunmila install --intake`**'s closing line said that, with no law-gate checks, every session's record will be
+  Incomplete (law gate silent). That holds only with the judge on, which is off by default, and the line says so.
+- **`orunmila rescore`** and **`orunmila archives`** named `~/.orunmila/archive/` whatever `ORUNMILA_HOME` said. They
+  name the archive of the home they read.
+- **The intake's hook,** when the intake is not running, said the session was not being recorded. The Stain Map's
+  hooks installed beside it may still record it, so it says the intake is not recording it.
+- **Antigravity's support words** (`orunmila agents`, install, the reports) say what was done: a simulation built from
+  its documentation, read again on 2026-12-16, and fixes from one user's report of a real session on Windows 11 (#38);
+  Orunmila's own tests have not run it on a real session.
+- **A change credited to a command only because it was running then is named, with the doubt.** A change
+  the Sentinel recorded while one of the agent's commands ran is credited to that command by its time (at medium
+  confidence). Where the agent's own tools changed that file nowhere in the session's record, the report's witness
+  sentence, and the trail page and dashboard that show it, now name it: "Credited to a command the agent ran only
+  because it was running then: … The agent's own tools never changed it, so another program running at that time could
+  have made it." The credit and every verdict are unchanged, and the sentence reads the record only, never the agent's
+  claim.
+- **`orunmila prune`** named `~/.orunmila/events.jsonl` as the log it trims, whatever `ORUNMILA_HOME` said. It
+  names the log of the home it prunes.
+- **`orunmila trail --marks`** named a file by the key Orunmila folds its case to (`readme.md` for `README.md`)
+  where the file system ignores case. Each file now has one spelling for the session: the name the Sentinel recorded
+  on disk, else the first the agent used. The Glove's record and the Sentinel's are still matched on it.
+- **The trail's lineage** gave a file read twice, unchanged, before a write two identical edges (`orunmila trail
+  --json`'s `edges` and the trail page's graph). It gives one; a file read again after it changed still gives an
+  edge for each state it was read in.
+- **The report's line for a gap in the record** (`orunmila report --verdicts`, text, HTML and `--json`, and `orunmila
+  json`). Where the intake was
+  down, the line said the Sentinel "had nothing to see"; the intake's Sentinel runs inside the intake and was down with
+  it, and the line now says so. Where a gap's recorded words end with a full stop, the line no longer shows two.
+- **After the intake restarts, a second session on the same folder** is told at once, in a gap, of a folder under it
+  that cannot be watched (or past the watch budget), as the first session is. It was told only at its next hook.
+- From Christian Lamas's ([@Christianlamas062](https://github.com/Christianlamas062)) report of a real Antigravity
+  session on Windows 11 ([#38](https://github.com/RevSheggs/orunmila/issues/38)):
+  - **An Antigravity command's exit code, output and call id** were never read, so "tests pass" could not be backed and
+    no event named its call. Antigravity's PostToolUse now carries the tool's text as `result` (App 2.38.0 and CLI
+    1.5.22 and later) and the call's `toolCall.id`; both are read. The code comes only from the result's first line,
+    "Command exited with code N." (the form in Antigravity's docs' example); a result without it states none, and the
+    run proves nothing, as before.
+  - **The ask splitter** cut "add(a, b)" at its comma. A comma, "and" or "then" inside brackets no longer splits a part
+    of the ask.
+  - A turn whose claim text arrives empty is named as not read (above).
+  - The drive letter's case (`C:\` in `cwd`, `c:\` in a write's `path`) was checked: the watch proof compares paths in
+    any case on a file system that ignores case (Windows' default), and the home-folder redaction compares Windows paths
+    in any case, so nothing changes.
+
+  Thank you, Christian.
 - **Both Sentinels watch a folder made before its parent's new watch was live** (BW1). On 16 December a `git worktree
   add` inside a watched folder ran faster than the new watches went live (on macOS a change made at once is lost, not
   late). The Sentinel walked the new folder once, part way through, and the 25 or so folders git made after that walk
@@ -691,10 +663,9 @@ that names a system says what was run there.
   folder it finds in one go. A folder a rescan finds (where the system names no file) is now walked too. (Run on macOS;
   the tests make the loss by hand on every OS, but have not run on Linux or Windows.)
   - The intake's Sentinel names the folder in a gap in the session's log (with the judge on, a gap makes the record
-    Incomplete). The gap gives the window in words only: an edit made in it is not yet read as one the Sentinel was
-    down for, so the Watcher line can still read the session as watched (not fixed in 1.2.1).
-  - The standalone Sentinel (`watch-fs`, the hooks' route) names the folder in its own output only, since the event
-    log has no row for it yet; its watch rows still read that window as watched.
+    Incomplete), with the window, which reads as time not watched (below).
+  - The standalone Sentinel (`watch-fs`, the hooks' route) names the folder in its own output and in an
+    `unheld` row in the event log.
   - A folder the watch cannot take (no permission; on Linux, no inotify watch left) is named once, not again at every
     sweep, and again if it is watched later and then fails again, at most once a sweep: one that fails and is watched
     again and again between sweeps is named by the next sweep, or as the watch ends if that comes first (a session's
@@ -705,11 +676,9 @@ that names a system says what was run there.
     (on Linux without statx that reads as the folder's last change). The first sweep's window opens when the watch
     starts, before its first walk.
 - **The intake starts again while it holds a session whose folder its Sentinel cannot watch whole.** Before, a held
-  session whose watch named a gap as it began, for a folder it cannot watch (no permission) or one past the watch
-  budget, made every later start of the intake fail ("resume comes first: this intake already holds sessions") until
+  session whose watch named a gap as it began, for a folder it cannot watch (no permission), made every later start of the intake fail ("resume comes first: this intake already holds sessions") until
   `~/.orunmila/intake/held.json` was removed or the folder changed, and each failed start added a gap to that session's
-  log. A reboot, a crash or the upgrade itself could leave no session on the machine recorded. The no-permission case
-  is in 1.2.0 too; 1.2.1's budget made it likelier. Now each held session's watch begins after its restart's gap.
+  log. A reboot, a crash or the upgrade itself could leave no session on the machine recorded. Now each held session's watch begins after its restart's gap.
   (Run on macOS; the tests make both cases by hand on every OS, but have not run on Linux or Windows.)
 - **A file over the diff size limit is read in chunks and never held whole** (WB4), by the intake's Sentinel and by
   the intake when it takes a hook's mark. Its fingerprint is the same as before, and its mark still says `too_large`.
@@ -2355,7 +2324,7 @@ saw a credential, rotate it: redaction recognises known formats only.
 **What 0.2.2 does not do.** It protects your log from *other accounts* on your
 computer. It does not protect it from the agent itself, which runs as your own
 user and can still read and change these files. Separating the two is planned for
-the next major release. (Note added in 1.2.2: 1.0.0 did not separate them, and no
+the next major release. (Note added in 1.3.0: 1.0.0 did not separate them, and no
 release has since; SECURITY.md says what guards the log today.) On Windows, file modes do not apply: the owner-only
 settings below have no effect there, so the log is only as private as the folder
 it sits in.
@@ -2693,8 +2662,8 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.2.1...HEAD
-[1.2.1]: https://github.com/RevSheggs/orunmila/compare/v1.2.0...v1.2.1
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/RevSheggs/orunmila/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/RevSheggs/orunmila/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...v1.1.0

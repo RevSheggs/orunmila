@@ -109,7 +109,7 @@ optional → they will never break 1.x. Downstream consumers should pin to
 - **`silently_dropped[].task_ref`** — opaque handle into the prompt-task
   index. **Never** raw task text; raw text would gate on a future
   `--include prompt_text`.
-- **`claims_not_read`** (optional, on a turn; added in 1.2.2) — why the
+- **`claims_not_read`** (optional, on a turn; added in 1.3.0) — why the
   turn's claims were not read: `"no claim was recorded for this turn"`, or that
   the agent's final message did not reach Orunmila (none came with the turn's
   end, and none could be confirmed from a transcript). Present only then: such a
@@ -168,13 +168,13 @@ worked was not checked (both added in 1.3.0).
 
 - **`sentinel_active`** — whether the Filesystem Sentinel was on for the
   session: a watch row for its project folder, or a write it recorded in the
-  session's turns. Up to 1.2.1 it was `true` only when the Sentinel recorded a
+  session's turns. Up to 1.2.0 it was `true` only when the Sentinel recorded a
   write, so one that watched and saw no write read `false` (a change in what it
-  means, named in the 1.2.2 upgrading notes). `orunmila trail --marks --json`
+  means, named in the 1.3.0 upgrading notes). `orunmila trail --marks --json`
   reads it the same way. `true` with no write means it watched and saw none, or
   its rows say the watch held no folder for part or all of the session; the
   report's Watcher line says which.
-- **`sentinel_writes`** (added in 1.2.2) — how many writes the Sentinel
+- **`sentinel_writes`** (added in 1.3.0) — how many writes the Sentinel
   recorded in the session's turns.
 
 Both are read from one record: where the intake keeps a session log for the
@@ -319,7 +319,7 @@ judge's clean.
 
 `live_gate` counts the turns the gate skipped, with each kind of skip as its own
 field, present only when a turn had one: `skipped_writing` (capture was still
-writing the turn), and, added in 1.2.2, `skipped_no_law` (no law was active)
+writing the turn), and, added in 1.3.0, `skipped_no_law` (no law was active)
 and `skipped_failed` (the gate failed on the turn). Each is one of the turns
 counted in `skipped`.
 
@@ -460,7 +460,7 @@ The event log has no `schema_version` and is not yet fully specified here.
 - **`tool_name`** (optional, on a `command_run`): `"PowerShell"` when Claude
   Code's PowerShell tool ran the command (Windows). Absent on a Bash command,
   which is written as before.
-- **`sandbox_blocked`** (optional, on a Claude Code `command_run`, from 1.2.2):
+- **`sandbox_blocked`** (optional, on a Claude Code `command_run`, from 1.3.0):
   `true` when Claude Code's sandbox blocked something while the command ran.
   Claude Code lists each block in a `<sandbox_violations>` block: in the
   command's stderr when its exit was masked (`cmd ; echo`, which still reads

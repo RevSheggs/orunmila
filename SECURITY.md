@@ -152,7 +152,7 @@ your shell history. The starter's note of variables it did not use
 (`~/.orunmila/runtime/env-refused.jsonl` and `env-refused.1.jsonl`) holds the
 working folder of each hook and the values a project set. The log guard keeps
 its own copy of each session's logs in `~/.orunmila/intake/keep/`, and
-`orunmila retention` removes it with its session (before 1.2.1 it was left
+`orunmila retention` removes it with its session (before 1.3.0 it was left
 behind; `orunmila retention` now names such a copy, and removes it with
 `--yes`). A hook payload that never reached the intake leaves a note in
 `~/.orunmila/intake/spool/` naming its session, event, tool and call, never its

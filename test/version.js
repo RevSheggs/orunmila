@@ -69,7 +69,7 @@ it('R3e-2: orunmila log delete lists every file it would delete, whole, before i
 // home. Each runs here with HOME, USERPROFILE, ORUNMILA_HOME and the working folder empty scratch folders, which must
 // stay empty, every other ORUNMILA_ variable cleared, and ORUNMILA_REGISTRY a closed port, so a command that does run
 // cannot reach the network. The list is the CLI's command table: a new command joins it here.
-const COMMAND_TABLE = ['install', 'uninstall', 'update', 'replay', 'judge', 'intake', 'agents', 'laws', 'stats', 'status', 'prune', 'retention', 'log', 'lenses', 'report', 'html', 'trail', 'glove', 'rescore', 'archives', 'json', 'feedback', 'feedback-import', 'demo', 'watch', 'watch-fs', 'debug-transcript', 'verify', 'leak-check', 'trailer'];
+const COMMAND_TABLE = ['install', 'uninstall', 'update', 'replay', 'judge', 'intake', 'agents', 'laws', 'stats', 'status', 'prune', 'retention', 'log', 'lenses', 'report', 'html', 'dashboard', 'trail', 'glove', 'rescore', 'archives', 'json', 'feedback', 'feedback-import', 'demo', 'watch', 'watch-fs', 'debug-transcript', 'verify', 'leak-check', 'trailer'];
 it('HP1: every command answers --help and -h with its own usage lines, exit 0, and writes nothing', () => {
   const { tmpDir, rmrf, fs } = require('./helpers');
   const dirs = { home: tmpDir(), ohome: tmpDir(), cwd: tmpDir() };
@@ -107,6 +107,21 @@ it('HP1: the usage names <command> --help; a flag after it, or --help as a later
   } finally {
     rmrf(home);
   }
+});
+
+// NV1 (2026-12-23): 1.2.1 and 1.2.2 were written and never published, so a user can have neither: no shipped document,
+// record format or line of code outside a comment names one, but the changelog's sentence that says so.
+it('NV1: nothing shipped names a version that was never published, but the changelog, once, to say so', () => {
+  const { fs } = require('./helpers');
+  const never = ['1.2.1', '1.2.2'];
+  const files = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}/${e.name}`) : [`${d}/${e.name}`]));
+  const text = ['docs', 'spec', 'skills', 'bin', 'src'].flatMap(files).concat(['README.md', 'SECURITY.md', 'SKILL.md', 'CONTRIBUTING.md', 'package.json']).filter((f) => /\.(md|json|js)$/.test(f));
+  assert.ok(text.length > 100, `${text.length} files read`);
+  const comment = (l) => /^\s*(\/\/|\*|\/\*)/.test(l);
+  const said = text.flatMap((f) => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').map((l, i) => [f, i + 1, f.endsWith('.js') ? (comment(l) ? '' : l.replace(/\s\/\/ .*$/, '')) : l])).filter(([, , l]) => never.some((v) => l.split(v).slice(1).some((after) => !/^[0-9]/.test(after)))).map(([f, n]) => `${f}:${n}`);
+  assert.deepStrictEqual(said, []);
+  const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  assert.deepStrictEqual(never.map((v) => log.split(v).length - 1), [1, 1], 'the changelog');
 });
 
 runAll('version');

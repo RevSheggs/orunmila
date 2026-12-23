@@ -9690,8 +9690,8 @@ MUTANTS.push({
   "id": "CLR1-2 the prior art says what Orunmila adds",
   "file": "docs/GUIDE.md",
   "test": "test/docs-surfaces.js",
-  "from": "Orunmila's way is a second witness",
-  "to": "What Orunmila adds is a second witness",
+  "from": "Orunmila's way is to set that record",
+  "to": "What Orunmila adds is to set that record",
   "fails": [
     "CR1: the guide"
   ]
@@ -10341,7 +10341,7 @@ MUTANTS.push(
   {"id": "GS-15 the trail heading says every action again", "file": "src/render/html.js", "test": "test/unit.js", "from": "<h4>Recorded trail (every action its hooks recorded, in order)</h4>", "to": "<h4>Complete trail (every action, in order)</h4>", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9): the trail page"]},
   {"id": "GS-16 the glossary says no test ran again", "file": "src/render/trail-visual.js", "test": "test/unit.js", "from": "and no passing test or command backs it in that turn. Run the check", "to": "and no passing test or command ran in that turn. Run the check", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9): the trail page"]},
   {"id": "GS-17 the interrupt note names every agent again", "file": "src/render/html.js", "test": "test/trail-page.js", "from": " Where the agent sends no final text on an interrupt (Claude Code), the claim checked here is the last text its transcript held.", "to": " Claude Code sends no final text on an interrupt, so the claim checked here is the last text the transcript held.", "fails": ["S6b (H1, H2): the page names how a turn ended"]},
-  {"id": "GS-18 Unreleased compares from 1.1.0 again", "file": "CHANGELOG.md", "test": "test/docs-surfaces.js", "from": "[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.2.1...HEAD", "to": "[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...HEAD", "fails": ["GS: the changelog links every release"]},
+  {"id": "GS-18 Unreleased compares from 1.1.0 again", "file": "CHANGELOG.md", "test": "test/docs-surfaces.js", "from": "[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.3.0...HEAD", "to": "[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...HEAD", "fails": ["GS: the changelog links every release"]},
   {"id": "GS-19 the schema's ended_by leaves out Augment and Grok Build", "file": "docs/SCHEMA.md", "test": "test/docs-surfaces.js", "from": " Augment's and Grok Build's endings are recorded too: Augment's\n  `agent_stop_cause` naming an error gives `ended_by: \"stop_failure\"` with it as `error`, and one naming an interrupt\n  or a cancel gives `ended_by: \"interrupt\"` with no detail; Grok Build's StopFailure gives `ended_by: \"stop_failure\"`\n  with no error fields.", "to": "", "fails": ["GS: the changelog links every release"]},
   {"id": "GS-20 the spec says v1 has not shipped", "file": "spec/mark.schema.json", "test": "test/spec.js", "from": "Within v1, fields may be added", "to": "Once v1 ships, fields may be added", "fails": ["GS: no schema calls its format unwritten"]},
 );
@@ -10543,7 +10543,7 @@ MUTANTS.push(
   {"id":"GW-8 the help names a forced stop as one no one asked for again","file":"bin/orunmila.js","test":"test/grid-sweep-121.js","from":"                                                  by a signal, not one with this run's token","to":"                                                  no one asked for","fails":["GS121-7"]},
   {"id":"GW-9 the spec names a signal stop as one no one asked for again","file":"spec/mark.schema.json","test":"test/grid-sweep-121.js","from":"by a signal, not by a stop with the run's stop token (`orunmila intake stop --force` sends SIGTERM), with `signal`;","to":"by a signal that no one asked for, with `signal`;","fails":["GS121-7"]},
   {"id":"GW-10 the flood gap promises a rescan with the live path off","file":"src/opon/intake/sentinel.js","test":"test/grid-sweep-121.js","from":" only when the live path is on (ORUNMILA_OPON_LIVE=1, or the judge on), and with it off nothing reads them again","to":"","fails":["GS121-7"]},
-  {"id":"GW-11 a socket stop before 1.2.1 is said to carry a token","file":"src/opon/intake/prior-end.js","test":"test/grid-sweep-121.js","from":"; before 1.2.1 with no token)","to":")","fails":["GS121-7"]},
+  {"id":"GW-11 a socket stop before 1.3.0 is said to carry a token","file":"src/opon/intake/prior-end.js","test":"test/grid-sweep-121.js","from":"; before 1.3.0 with no token)","to":")","fails":["GS121-7"]},
   // The blind Sentinel (LD539): BW1 in the walker, BW2 in both Sentinels, and S1b (the watch route's old rows).
   {"id":"BX-1 a folder that appeared is never walked again","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"        if (fresh) settleLater(abs, 1);","to":"","fails":["BW1-1 "]},
   {"id":"BX-2 a sweep watches nothing it finds","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      if (!heldNow(dir) && attach(dir)) {","to":"      if (false && attach(dir)) {","fails":["BW1-2 ","BW1-2b"]},
@@ -10696,9 +10696,11 @@ MUTANTS.push(
   {"id":"GZ-5 the help gives the watch as the only cause of Unproven","file":"bin/orunmila.js","test":"test/grid-sweep-122.js","from":"Sentinel watching, when the agent worked in a folder no watch covered,\n                                                  or when the judge had no record of the session to judge), the share","to":"Sentinel watching), the share","fails":["GS122-2"]},
   {"id":"GZ-6 START shows skip rate 0% with no turn checked","file":"docs/START.md","test":"test/grid-sweep-122.js","from":"Law gate: no turn was checked, so no law judged this session.","to":"Law gate: 0 turns checked, 0 skipped, 0 blocked; skip rate 0%.","fails":["GS122-3"]},
   {"id":"GZ-7 the notes say --dry-run never writes","file":"CHANGELOG.md","test":"test/grid-sweep-122.js","from":"A program\n  install starts is not held back","to":"Nothing it starts\n  writes","fails":["GS122-4"]},
-  {"id":"GZ-8 0.2.2's plan reads as still to come","file":"CHANGELOG.md","test":"test/grid-sweep-122.js","from":"(Note added in 1.2.2: 1.0.0 did not separate them, and no\nrelease has since; SECURITY.md says what guards the log today.) ","to":"","fails":["GS122-4"]},
+  {"id":"NV-1 the program names a version never published","file":"src/opon/intake/prior-end.js","test":"test/version.js","from":"(from 1.3.0 with the run's stop token","to":"(from 1.2.1 with the run's stop token","fails":["NV1"]},
+  {"id":"NV-2 the changelog no longer says two versions were never released","file":"CHANGELOG.md","test":"test/version.js","from":"1.2.1 and 1.2.2 were never released: what","to":"What","fails":["NV1"]},
+  {"id":"GZ-8 0.2.2's plan reads as still to come","file":"CHANGELOG.md","test":"test/grid-sweep-122.js","from":"(Note added in 1.3.0: 1.0.0 did not separate them, and no\nrelease has since; SECURITY.md says what guards the log today.) ","to":"","fails":["GS122-4"]},
   {"id":"GY-24 a stripped fixture drops sandbox_blocked, so its blocked run translates as a pass","file":"src/opon/fixtures/strip.js","test":"test/strip.js","from":"'at_turn', 'sandbox_blocked', 'text_unread',","to":"'at_turn', 'text_unread',","fails":["S11 (1.2.2 grid sweep)"]},
-  {"id":"GZ-9 the notes leave out the --flag=value refusal","file":"CHANGELOG.md","test":"test/grid-sweep-122.js","from":"(`--agent=codex`), which 1.2.1","to":"(`--agent=codex`), which","fails":["GS122-4"]},
+  {"id":"GZ-9 the notes leave out the --flag=value refusal","file":"CHANGELOG.md","test":"test/grid-sweep-122.js","from":"(`--agent=codex`), which 1.2.0","to":"(`--agent=codex`), which","fails":["GS122-4"]},
 );
 
 // 1.2.2's final review (Fable, 2026-12-17; LD550): each fix of its blocker and should-fixes put back.

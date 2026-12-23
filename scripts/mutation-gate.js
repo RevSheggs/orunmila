@@ -10979,13 +10979,13 @@ MUTANTS.push(
   {"id":"RS-70 a linked worktree's own refs are not listed","file":"src/opon/intake/router.js","test":"test/ref-stain.js","from":"        walk(path.join(g.gitdir, 'refs'), g.gitdir);","to":"        void 0;","fails":["RS24k ("]},
   {"id":"GC-1 the closeout's git call turns off no filter of the repository's","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"'--ignore-submodules=all', '--', '.'], repoFiltersOff(run));","to":"'--ignore-submodules=all', '--', '.']);","fails":["GC1 (","GC2 ("]},
   {"id":"GC-2 the repository's own config scope read as the user's","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"    if (parts[i] === 'system' || parts[i] === 'global') continue;","to":"    if (parts[i] !== 'worktree') continue;","fails":["GC1 (","GC2 ("]},
-  {"id":"GC-3 a filter's dotted name cut at its first dot","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"    if (last > 7) names.add(key.slice(7, last));","to":"    if (last > 7) names.add(key.split('.')[1]);","fails":["GC1 ("]},
+  {"id":"GC-3 a filter's dotted name cut at its first dot","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"    if (last >= 7) names.add(key.slice(7, last));","to":"    if (last >= 7) names.add(key.split('.')[1]);","fails":["GC1 ("]},
   {"id":"GC-4 a filter name git's -c cannot carry is passed on","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"    if (/[=\\n\\r\\0]/.test(n)) throw new Error(`a filter of the repository's own","to":"    if (false) throw new Error(`a filter of the repository's own","fails":["GC2 ("]},
   {"id":"GC-5 the intake's GIT_ variables passed to git","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"  for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;","to":"  for (const [k, v] of Object.entries(process.env)) env[k] = v;","fails":["GC3 ("]},
   {"id":"GC-6 the closeout's git call enters submodules","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"'--no-renames', '--ignore-submodules=all', '--', '.']","to":"'--no-renames', '--', '.']","fails":["GC1 ("]},
   {"id":"GC-7 a filter's process program left on","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"    for (const v of ['clean=', 'smudge=', 'process=', 'required=false']) off.push","to":"    for (const v of ['clean=', 'smudge=', 'required=false']) off.push","fails":["GC1 ("]},
   {"id":"GC-8 the user's own filters (global) turned off too","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"    if (parts[i] === 'system' || parts[i] === 'global') continue;\n    const key","to":"    const key","fails":["GC4 ("]},
-  {"id":"GC-9 fsmonitor left on for the closeout's git call","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...off, ...args]","to":"spawnSync('git', ['-C', root, ...off, ...args]","fails":["GC1 ("]},
+  {"id":"GC-9 fsmonitor left on for the closeout's git call","file":"src/opon/intake/router.js","test":"test/closeout.js","from":"spawnSync('git', ['-C', path.resolve(root), '-c', 'core.fsmonitor=false', ...off, ...args]","to":"spawnSync('git', ['-C', path.resolve(root), ...off, ...args]","fails":["GC1 ("]},
   {"id":"GC-10 the refusal says git was not run, though rev-parse and config ran","file":"src/opon/intake/router.js","test":"test/closeout.js","from":": git status was not run`);","to":": git was not run`);","fails":["GC2 ("]},
   {"id":"W122-F1 a resumed session that joined a watch is not told what it named until its next payload","file":"src/opon/intake/router.js","test":"test/watch-blind.js","from":"    for (const e of entries) nameJoinedBlind(e.id, states.get(e.id));\n","to":"","fails":["BW3-3 "]},
   {"id":"WI-46 the trail from marks walks events that carry no working folder (an empty worked_in)","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":"buildTrail(sessionId || path.basename(dir), hook, sentinelFor, { walk: false });","to":"buildTrail(sessionId || path.basename(dir), hook, sentinelFor);","fails":["test 47:"]},
@@ -11222,6 +11222,11 @@ MUTANTS.push(
   {"id":"CU-7 the event log's turns are not read","file":"src/opon/watch/from-events.js","test":"test/claims-unread.js","from":"if (e.type === 'turn_claim' || e.type === 'turn_end') {","to":"if (e.type === 'none') {","fails":["CU3"]},
   {"id":"CU-8 a refused transcript is passed over","file":"src/opon/intake/router.js","test":"test/claims-unread.js","from":"refused: r.transcript === 'none' && there(","to":"refused: false && there(","fails":["CU4"]},
   {"id":"CU-9 a transcript that is not there is called refused","file":"src/opon/intake/router.js","test":"test/claims-unread.js","from":"f !== '' && fs.existsSync(f)","to":"f !== ''","fails":["CU4"]},
+);
+
+MUTANTS.push(
+  {"id":"GSF-1 a filter with an empty name left on","file":"src/opon/intake/router.js","test":"test/git-safe.js","from":"if (last >= 7) names","to":"if (last > 7) names","fails":["GSF1: a filter with an empty name"]},
+  {"id":"GSF-2 a missing object fetched","file":"src/opon/intake/router.js","test":"test/git-safe.js","from":", GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' }","to":" }","fails":["GSF2: a missing object is not fetched with the program","GSF2: a missing object is not fetched with its own ssh"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

@@ -1444,7 +1444,9 @@ Git's reflogs hold only the moves git logs: by default none for tags, none for a
 ref made where `core.logAllRefUpdates` is off, and none for a ref file or HEAD
 written straight. Such a move is found by listing the refs themselves at each
 read (a `git` mark with `unlogged`, no words), so a ref moved and moved back
-between two reads is not seen. Past 20,000 refs, or a `packed-refs` file over
+between two reads is not seen. The files git keeps for its own steps beside HEAD
+(`ORIG_HEAD`, `FETCH_HEAD`, `MERGE_HEAD`) are not compared: no branch or tag moves
+when they do. Past 20,000 refs, or a `packed-refs` file over
 8 MiB, a gap says the refs are not compared. A repository that keeps its refs in
 reftable form is named in a gap: neither its reflogs nor its refs are read.
 At most 1,000 reflogs are read for a session, and a gap says when there are more.

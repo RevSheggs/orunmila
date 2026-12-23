@@ -27,6 +27,7 @@ function unifiedDiff(before, after, label) {
   try {
     out = execFileSync('diff', ['-u', '--label', `${label} (before)`, '--label', `${label} (after)`, a, b], {
       encoding: 'utf8',
+      cwd: tmp, // GSF3: Windows looks for a program where the caller stands before PATH, and the caller stands in the project
     });
   } catch (err) {
     // diff exits 1 when files differ - that's not a failure, that's the normal case

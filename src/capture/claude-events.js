@@ -152,7 +152,8 @@ function findClaudeVersion({ given, env = process.env, platform = process.platfo
   }
   let r;
   try {
-    const opts = { env, encoding: 'utf8', timeout: timeoutMs, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] };
+    // GSF3: cmd.exe looks for a program where the caller stands (the project) before PATH; this variable tells it not to
+    const opts = { env: platform === 'win32' ? { ...env, NoDefaultCurrentDirectoryInExePath: '1' } : env, encoding: 'utf8', timeout: timeoutMs, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] };
     r = platform === 'win32' ? spawnSync('claude --version', { ...opts, shell: true }) : spawnSync('claude', ['--version'], opts);
   } catch (e) {
     r = { error: e };

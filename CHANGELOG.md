@@ -452,10 +452,15 @@ every release from 1.0.0 had: the closeout's `git status` ran a program the repo
   `smudge` or `process`, used through `.gitattributes`) ran as you, outside any sandbox the agent ran in (measured on
   18 Dec, with each release from 1.0.0 on carrying the same call). Each filter driver of the repository's own config,
   its includes too, is now turned off for that call (its `clean`, `smudge` and `process` set empty and `required` set
-  to false); submodules are not entered; and no `GIT_` variable of the intake's environment is passed. A filter of your
+  to false), one with an empty name included; git fetches nothing the repository lacks, since a partial clone's config
+  names the program that fetches (`remote.<name>.uploadpack`, `core.sshCommand`), so where an object `git status` needs
+  is missing, the rescan goes on without it and the intake's error log says so; submodules are not entered; and no `GIT_` variable of the intake's environment is passed. A filter of your
   own global or system config (git-lfs installs one) still runs. Where the repository names a filter git cannot be told
   to turn off, `git status` is not run at the closeout, and the intake's error log says so; the two git commands that
   come before it (`git rev-parse` and `git config`, which run no filter) still run.
+- **Security (Windows): a program in the project is no longer run in place of one on PATH.** Windows looks for a program in
+  the folder the caller stands in before PATH, so a `git.exe`, `diff.exe` or `claude.bat` in the project could run where
+  Orunmila starts `git`, `diff` or, at install, `claude --version`. Each is now started so that the project is not looked in.
 - **Completeness.** A session whose transcript shows no tool call read "each of the 0 tool calls … has a mark in this
   record". It now reads "Completeness: not checked", with why. Where calls have no mark, the line also says that a call
   the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no

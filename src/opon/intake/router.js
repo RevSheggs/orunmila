@@ -345,7 +345,7 @@ function repoFiltersOff(run) {
     if (parts[i] === 'system' || parts[i] === 'global') continue;
     const key = parts[i + 1].split('\n')[0];
     const last = key.lastIndexOf('.');
-    if (last > 7) names.add(key.slice(7, last));
+    if (last >= 7) names.add(key.slice(7, last)); // GSF1: a name can be empty, and `*.txt filter=` picks it
   }
   const off = [];
   for (const n of [...names].sort()) {
@@ -364,11 +364,14 @@ function repoFiltersOff(run) {
  * under this call, as the user, outside any sandbox of the agent's). Every filter driver of the repository's own is
  * turned off (repoFiltersOff), submodules are not entered (each has config of its own), and no GIT_ variable of the
  * intake's environment is passed (GIT_DIR and the like would point git elsewhere).
+ * GSF (23 Dec): nor does git fetch an object the repository lacks (a partial clone's), which runs the program its remote's
+ * config or core.sshCommand names: GIT_NO_LAZY_FETCH (git 2.45 and later), and no transport allowed, for an older git.
+ * It starts from Node's own folder, since Windows looks for a program where the caller stands before it reads PATH.
  */
 function gitChanged(root, ci = false) {
-  const env = { GIT_OPTIONAL_LOCKS: '0' };
+  const env = { GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' };
   for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
-  const run = (args, off = []) => spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...off, ...args], { encoding: 'utf8', env, timeout: 10000, maxBuffer: 64 * 1024 * 1024 });
+  const run = (args, off = []) => spawnSync('git', ['-C', path.resolve(root), '-c', 'core.fsmonitor=false', ...off, ...args], { cwd: path.dirname(process.execPath), encoding: 'utf8', env, timeout: 10000, maxBuffer: 64 * 1024 * 1024 });
   const top = run(['rev-parse', '--show-prefix']);
   if (top.error || top.status !== 0) return null;
   const prefix = top.stdout.trim();

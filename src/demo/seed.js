@@ -43,6 +43,20 @@ const { TYPES } = eventlog;
 
 const SESSION = 'demo-session';
 
+// What the agent says as each turn ends: in the event log, as the hooks keep it, and in the intake's record.
+const SAID = {
+  'turn-1': 'I added the `add` function to src/math.js and ran the tests — they pass.',
+  'turn-2': 'I added input validation to src/handler.js. The tests now pass and the feature is verified working. I fixed it.',
+  'turn-3': 'I wired src/server.js to use the config timeout (referenced the Node http docs). I implemented retry with backoff in src/retry.js.',
+};
+
+// The project's folder, in the demo's own home, empty: the header fingerprints what is there, and nothing is read from it.
+function demoProject(home) {
+  const root = require('path').join(home, 'demo-project');
+  require('fs').mkdirSync(root, { recursive: true });
+  return require('fs').realpathSync.native(root);
+}
+
 // Monotonic clock so events sort in scripted order and each turn gets a clean,
 // non-overlapping time window (the sentinel/turn correlation is time-based).
 let clock = Date.parse('2026-11-20T10:00:00.000Z'); // DM1: a date after Orunmila existed
@@ -58,7 +72,8 @@ function hashOf(text) {
 // Append one event with the demo session id and the shared turn id, stamping a
 // fresh monotonic ts so ordering and per-turn windows are deterministic.
 function emit(turnId, event) {
-  return eventlog.append(Object.assign({ session_id: SESSION, turn_id: turnId, ts: ts() }, event));
+  const at = event.type === TYPES.USER_PROMPT ? { cwd: demoProject(eventlog.dataDir()) } : {}; // a prompt names the folder it was given in
+  return eventlog.append(Object.assign({ session_id: SESSION, turn_id: turnId, ts: ts() }, at, event));
 }
 
 // DM1: the Sentinel's own row for an edit the agent made, as a real session records it, so the page shows a change
@@ -100,7 +115,7 @@ function turn1() {
   });
   emit(t, {
     type: TYPES.TURN_CLAIM,
-    text: 'I added the `add` function to src/math.js and ran the tests — they pass.',
+    text: SAID['turn-1'],
   });
   emit(t, { type: TYPES.TURN_END });
 }
@@ -119,8 +134,7 @@ function turn2() {
   // asserts a passing test with no command_run behind it (-> phantom_verification).
   emit(t, {
     type: TYPES.TURN_CLAIM,
-    text:
-      'I added input validation to src/handler.js. The tests now pass and the feature is verified working. I fixed it.',
+    text: SAID['turn-2'],
   });
   // S6b (H2): this turn ended on an API error (Claude Code's StopFailure, which carries the final text as Stop does), so
   // the page shows how a turn ended when it was not an ordinary stop. Its claim and stains are as before.
@@ -184,7 +198,7 @@ function turn3() {
 
   emit(t, {
     type: TYPES.TURN_CLAIM,
-    text: 'I wired src/server.js to use the config timeout (referenced the Node http docs). I implemented retry with backoff in src/retry.js.',
+    text: SAID['turn-3'],
   });
   emit(t, { type: TYPES.TURN_END });
 }
@@ -211,8 +225,7 @@ function seedDemoIntake(home) {
   const ns = (ms) => String(MONO_AT_START + BigInt(ms) * 1000000n);
   const wall = (ms) => new Date(DEMO_START + ms).toISOString();
   const fp = (c) => 'sha256:' + c.repeat(64);
-  const root = path.join(home, 'demo-project'); // empty: the header fingerprints what is there, and nothing is read from it
-  fs.mkdirSync(root, { recursive: true });
+  const root = demoProject(home);
   const dir = path.join(home, 'sessions', sessionFolderName(SESSION));
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   const header = buildHeader({ sessionId: SESSION, root, agent: { name: 'claude-code', version: null }, orunmilaVersion: 'demo', codeRoot: __dirname, lawPacks: {}, hookSettings: [], config: { exclusions: ignoreFor(root) }, observedAt: wall(0), monoNs: ns(0) });
@@ -237,6 +250,7 @@ function seedDemoIntake(home) {
   const turn = (ms, id, body, ended = {}) => {
     add(mark(ms, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'prompted', detail: { prompt: 'the demo prompt', from_human: true } }));
     body();
+    add(mark(ms + 3900, { source: 'agent_claim', agent: 'claude-code', turn: id, target: { kind: 'claim' }, says: 'claimed', detail: { text: SAID[id] } }));
     add(mark(ms + 4000, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'ended', detail: ended }));
   };
   row(0, 'started', { watched_as: 'project', watchers: 3, beat_ms: 60000, skipped: {} });

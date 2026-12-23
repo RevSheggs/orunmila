@@ -99,4 +99,11 @@ it("CU4: an interrupted turn's transcript that is there and cannot be read is na
   }
 });
 
+it('CU5: a claim the hooks kept and the intake never got is said to be so, never that no claim was checked', () => {
+  const kept = (...turns) => watchProof({ header, marks: [M.watchStarted(0, ROOT), end(11, 't1'), end(21, 't2'), M.tick(5000)] }, { worked: { real: (p) => p, events: turns.map((turn_id) => ({ type: 'turn_claim', turn_id, text: 'done', ts: '2026-12-02T09:00:00.000Z' })) } });
+  assert.strictEqual(kept('t1', 't2').claims_unread_sentence, "What the agent said as 2 turns ended never reached the intake (t1, t2), so the judge checked no claim in them; the hooks' own record holds it, and the claims shown from there were checked.");
+  assert.strictEqual(kept('t2').claims_unread_sentence, "What the agent said as 1 turn ended was never read (t1), so no claim in it was checked: none came with the turn's end. What the agent said as 1 turn ended never reached the intake (t2), so the judge checked no claim in it; the hooks' own record holds it, and the claims shown from there were checked.");
+  assert.deepStrictEqual(kept('t1', 't2').claims_unread, ['t1', 't2'], 'still unread for the verdict');
+});
+
 runAll('claims-unread');

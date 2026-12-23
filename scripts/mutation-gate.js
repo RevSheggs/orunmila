@@ -11695,6 +11695,17 @@ MUTANTS.push(
   {"id":"CLO-17 a look at several shows each","file":"src/reconcile/closed.js","test":"test/closed.js","from":"    if (looped) continue;","to":"","fails":["CLO10"]},
 );
 
+// DMO (1.3.0): the demo's record holds what a real one does; a claim only the intake missed is said to be so.
+MUTANTS.push(
+  {"id":"DMO-1 the demo's record holds no closing words","file":"src/demo/seed.js","test":"test/demo.js","from":"says: 'claimed', detail: { text: SAID[id] }","to":"says: 'read', detail: { text: SAID[id] }","fails":["R3-11"]},
+  {"id":"DMO-2 the demo's prompts name no folder","file":"src/demo/seed.js","test":"test/demo.js","from":"event.type === TYPES.USER_PROMPT ? {","to":"false ? {","fails":["R3-11"]},
+);
+
+// CU (1.3.0): claims the hooks kept.
+MUTANTS.push(
+  {"id":"CU-20 a claim the hooks kept is said to be unchecked","file":"src/opon/watch/proof.js","test":"test/claims-unread.js","from":"e.type === 'turn_claim' && String(e.text || '').trim()","to":"false","fails":["CU5"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

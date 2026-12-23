@@ -208,6 +208,19 @@ function claimsUnread(marks) {
   return [...ended].filter((t) => !read.has(t));
 }
 
+/**
+ * CU's sentence. A turn whose claim the hooks kept, and only the intake never got, says so (1.3.0, found on the demo's own
+ * page): the page checks the claims the hooks kept, so "no claim was checked" beside them was false.
+ */
+function unreadWords(unread, events, list) {
+  const held = new Set(events.filter((e) => e && e.type === 'turn_claim' && String(e.text || '').trim()).map((e) => e.turn_id));
+  const said = (turns, words) => (turns.length ? [`What the agent said as ${turns.length} ${turns.length === 1 ? 'turn' : 'turns'} ended ${words(`(${list(turns)})`, turns.length === 1 ? 'it' : 'them')}`] : []);
+  return [
+    ...said(unread.filter((t) => !held.has(t)), (which, them) => `was never read ${which}, so no claim in ${them} was checked: none came with the turn's end.`),
+    ...said(unread.filter((t) => held.has(t)), (which, them) => `never reached the intake ${which}, so the judge checked no claim in ${them}; the hooks' own record holds it, and the claims shown from there were checked.`),
+  ].join(' ');
+}
+
 /** UH: the folders and the time of each, three said and the rest counted. */
 function unheldWords(list) {
   const one = (u) => {
@@ -416,7 +429,7 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
     outside,
     outside_sentence: outsideSentence,
     ...(workedList ? { worked_in: workedList, worked_checked: true, worked_unwatched: workedOut.map((e) => e.folder), worked_unwatched_sentence: workedSentence } : {}),
-    ...(unread.length ? { claims_unread: unread, claims_unread_sentence: `What the agent said as ${unread.length} ${unread.length === 1 ? 'turn' : 'turns'} ended was never read (${list(unread)}), so no claim in ${unread.length === 1 ? 'it' : 'them'} was checked: none came with the turn's end.` } : {}),
+    ...(unread.length ? { claims_unread: unread, claims_unread_sentence: unreadWords(unread, worked && Array.isArray(worked.events) ? worked.events : [], list) } : {}),
     ...(notChecked ? { worked_in: null, worked_checked: false, worked_not_checked: notChecked, worked_not_checked_sentence: WORKED_NOT_CHECKED[notChecked] } : {}),
   };
 }

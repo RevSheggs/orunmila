@@ -101,7 +101,8 @@ here.
 - **A session can read Unproven where what the agent said was never read.** A turn whose final message never reached
   Orunmila had no claim checked, and the session could still read Clean. It reads Unproven now, "what the agent said as
   a turn ended was never read", wherever a verdict is given, and the report and the pages name the turns. An interrupted
-  turn made no final claim and does not count; where its transcript is there and cannot be read, a gap says so.
+  turn made no final claim and does not count; where its transcript is there and cannot be read, a gap says so. Where the hooks kept it and
+  only the intake never got it, the line says so: the page's own claims, read from the hooks' record, were checked.
 - **A session can read Unproven where the watch did not hold a folder of the project for a time.** It read as watched.
   A session recorded by an older Orunmila keeps the old reading: its log does not carry the folders and the time.
 - **Switching the model is no longer recorded as tampering.** Claude Code keeps the model, the permissions you grant and

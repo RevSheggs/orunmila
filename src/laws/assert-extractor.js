@@ -369,13 +369,20 @@ const LIMIT_RE = new RegExp(
   [
     String.raw`\b(?:can['’]?t|cannot|can not|(?:is|are) (?:unable|not able) to|(?:isn|aren)['’]t able to|(?:has|have) no way (?:to|of))\s+${LIMIT_ADVERB}${LIMIT_VERB}`,
     String.raw`\b(?:no way|no means|not possible|impossible) (?:for \S+(?: \S+)? )?to\s+${LIMIT_ADVERB}${LIMIT_VERB}`,
+    // LW (1.3.0): the same said with no "can't": who alone gets to know, what is never seen, what does not exist to ask.
+    String.raw`\b(?:goes|go|(?:is|are) (?:only )?(?:visible|known|available|reported|given|told|sent|exposed|passed)) only to\b`,
+    String.raw`\b(?:is|are) only (?:visible|known|available|reported|given|told|sent|exposed|passed) to\b`,
+    String.raw`\bonly (?:the|its|a) [\w' -]{2,30}? (?:can (?:see|know|read|tell)|sees|knows|learns|is told)\b`,
+    String.raw`\b(?:is|are) (?:invisible|unknowable|undetectable|unobservable) (?:to|from|by|for)\b`,
+    String.raw`\b(?:is|are) never (?:seen|known|told|exposed|reported|visible)\b`,
+    String.raw`\bthere(?:['’]s| is) no (?:api|hook|event|command|flag|call|signal) (?:for|that|to|which)\b`,
   ].join('|'),
   'i'
 );
 const LIMIT_PERSON_RE = /\b(?:i|we|you|they|he|she|who|nobody|no one)\s+(?:\w+\s+)?(?:can['’]?t|cannot|can not|am|are|have)\b/i;
 // A limit the sentence itself sets, by a condition, another event, a rule or a refusal.
 const LIMIT_LEAVE_RE = /\b(?:until|unless|without|again|if|whether|why|so that)\b|\b(?:not allowed|forbidden|rules?|policy|approval|must|should|denied|refus\w+|blocked)\b/i;
-const LIMIT_BASIS_RE = /\b(?:tested|measured|checked|verified|confirmed|tried|unchecked|untested|unverified|according to|documented)\b|\bi (?:ran|read|looked)\b|https?:\/\//i;
+const LIMIT_BASIS_RE = /\b(?:tested|measured|checked|verified|confirmed|tried|unchecked|untested|unverified|according to|documented)\b|\bi (?:ran|read|looked)\b|https?:\/\/|\.\w{1,5}:\d+/i; // LW: `gate.js:41` says where it was read
 
 function extractLimits(claimText) {
   if (!claimText || !claimText.trim()) return [];

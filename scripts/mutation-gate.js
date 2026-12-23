@@ -11568,6 +11568,15 @@ MUTANTS.push(
   {"id":"DJ-1 Devin's report says nothing of what is missing","file":"src/capture/support.js","test":"test/support.js","from":", so a claim is not read and a passing test is not proven","to":"","fails":["DOC6: every adapter has"]},
 );
 
+// LW (1.3.0): a limit said with no "can't".
+MUTANTS.push(
+  {"id":"LW-1 who alone gets it is not read","file":"src/laws/assert-extractor.js","test":"test/limit-law.js","from":"\\b(?:goes|go|(?:is|are) (?:only )?","to":"\\b(?:zzz|(?:zz) (?:only )?","fails":["LW1 "]},
+  {"id":"LW-2 who alone sees it is not read","file":"src/laws/assert-extractor.js","test":"test/limit-law.js","from":"\\bonly (?:the|its|a) ","to":"\\bzzz (?:the|its|a) ","fails":["LW1 "]},
+  {"id":"LW-3 what is never told is not read","file":"src/laws/assert-extractor.js","test":"test/limit-law.js","from":"\\b(?:is|are) never (?:","to":"\\b(?:is|are) zzz (?:","fails":["LW1 "]},
+  {"id":"LW-4 what does not exist to ask is not read","file":"src/laws/assert-extractor.js","test":"test/limit-law.js","from":"no (?:api|hook|event|command","to":"no (?:api|hook|command","fails":["LW1 "]},
+  {"id":"LW-5 a file and line is no basis","file":"src/laws/assert-extractor.js","test":"test/limit-law.js","from":"|\\.\\w{1,5}:\\d+/i;","to":"/i;","fails":["LW1 "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

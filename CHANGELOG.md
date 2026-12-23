@@ -188,7 +188,8 @@ here.
   reach or run something, with no attempt at it in the turn, gets one more advisory finding at the Stop gate and in
   `orunmila laws --check`. It never blocks.
 - **An eighth, `no-limit-without-basis`, a warning too.** A turn that states a limit as fact ("the watcher can't see …"),
-  with neither how it is known nor "not checked" beside it, gets an advisory finding. This law and the seventh also read
+  with neither how it is known nor "not checked" beside it, gets an advisory finding. So does one with no "can't" in it:
+  "the exit code goes only to the parent", "only the kernel sees it", "there is no event for that". This law and the seventh also read
   what the agent said before its closing message, from the agent's transcript, at the Stop gate only.
 - **A session can read Unproven that read Clean in 1.2.0,** in two cases. With the judge on, a session whose verdict
   log holds no judged record: the judge judged nothing, so the report, the trail page, the dashboard and the commit

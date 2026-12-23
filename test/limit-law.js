@@ -69,6 +69,28 @@ it('LM4: a question, a condition, a rule, a person and a quotation are left alon
   ]) assert.deepStrictEqual(found(s), [], s);
 });
 
+it('LW1 (1.3.0): a limit said with no "can\'t" is one too, each in its own way; where it was read clears it', () => {
+  for (const [s, words] of [
+    ['The exit code goes only to the parent.', 'goes only to'],
+    ['That value is available only to the kernel.', 'is available only to'],
+    ['The reason is only known to the server.', 'is only known to'],
+    ['Only the disk watcher can see their effects.', 'Only the disk watcher can see'],
+    ['Outside the project, only the Glove sees.', 'only the Glove sees'],
+    ['Type errors in web tests are invisible to the gate.', 'are invisible to'],
+    ['The other session is never told.', 'is never told'],
+    ["There's no event for a folder removed.", "There's no event for"],
+  ]) assert.deepStrictEqual(found(s).map((f) => f.evidence.limit_marker), [words], s);
+  for (const s of [
+    'The reason goes only to the log, at health.ts:56.',
+    'The exit code goes only to the parent (not checked).',
+    'Only the JSON response gets printed.',
+    'It goes to the parent only.',
+    'Is the reason never told?',
+    'There is no event today.',
+    'The button is only visible on hover.',
+  ]) assert.deepStrictEqual(found(s), [], s);
+});
+
 // The gate itself, with a transcript of made-up lines.
 const gate = (fn) => {
   const dir = tmpDir();

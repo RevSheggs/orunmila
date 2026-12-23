@@ -23,10 +23,13 @@ src/laws/said.js
 src/laws/schema.js
 src/opon/intake/paths.js
 src/reconcile/claim-extractor.js
+src/reconcile/counted.js
 src/reconcile/difftool.js
 src/reconcile/index.js
 src/reconcile/matcher.js
+src/reconcile/moved.js
 src/reconcile/pr-claim.js
+src/reconcile/promise.js
 src/reconcile/provenance.js
 src/reconcile/sanitize.js
 src/reconcile/task-extractor.js

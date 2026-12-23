@@ -361,6 +361,7 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
       causeHints: marked ? prov.causeHints.concat('stub-before-unknown') : prov.causeHints,
       evidence: prov.evidence,
       outcome,
+      ...(prov.missing ? { missing: prov.missing } : {}), // MOV (1.3.0): what a move left behind
     };
   });
 

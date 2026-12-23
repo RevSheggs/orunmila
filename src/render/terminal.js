@@ -10,6 +10,8 @@
  * escape codes, so `npm install` for this whole project can stay empty.
  */
 
+const { missingWords } = require('../reconcile/moved');
+
 const C = {
   reset: '\x1b[0m',
   dim: '\x1b[2m',
@@ -27,7 +29,7 @@ const OUTCOME_STYLE = {
   partial: { icon: '\u26A0\uFE0F ', color: C.yellow, label: 'partial / scaffolding-only' },
   phantom: { icon: '\u274C', color: C.red, label: 'phantom - claimed, no evidence' },
   phantom_verification: { icon: '\uD83D\uDD25', color: C.red, label: 'phantom verification - claimed tested/works, no passing run' },
-  unverifiable: { icon: '\u2753', color: C.gray, label: 'unverifiable - too vague to check, or backed only by a run with no exit code where only an exit code shows a pass, or by runs the sandbox blocked, still running, or stopped before they ended' },
+  unverifiable: { icon: '\u2753', color: C.gray, label: 'unverifiable - too vague to check, or a promise about later, or a count or a move the record does not show whole, or backed only by a run with no exit code where only an exit code shows a pass, or by runs the sandbox blocked, still running, or stopped before they ended' },
 };
 
 const SUBTASK_STYLE = {
@@ -68,6 +70,7 @@ function renderTurn(report) {
     const style = OUTCOME_STYLE[c.outcome] || { icon: '?', color: C.reset, label: c.outcome };
     lines.push(`  ${style.icon} ${paint(style.label, style.color)}`);
     lines.push(paint(`     "${c.claim.text}"`, C.dim));
+    if (c.missing) lines.push(paint(`     missing from ${c.missing.to}: ${missingWords(c.missing)}`, C.yellow)); // MOV
     if (c.causeHints && c.causeHints.length) {
       lines.push(paint(`     evidence signals: ${c.causeHints.join(', ')} (inference, not a verdict)`, C.gray));
     }

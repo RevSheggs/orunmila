@@ -38,7 +38,7 @@ const EXPLAIN = {
   partial: 'Touched, but the change looks like scaffolding only.',
   phantom: 'Claimed, but nothing in the record shows it.',
   phantom_verification: 'Claimed it was tested/works, but no passing test or command backs it.',
-  unverifiable: 'The claim was too vague to check, or the only run behind it gave no exit code, from an agent where only an exit code shows a pass, or the runs behind it were blocked by the agent\'s sandbox, still running in the background, or stopped before they ended.',
+  unverifiable: 'The claim was too vague to check, or was a promise about later, or gave a count or a move the record does not show whole, or the only run behind it gave no exit code, from an agent where only an exit code shows a pass, or the runs behind it were blocked by the agent\'s sandbox, still running in the background, or stopped before they ended.',
   undisclosed: 'This file changed but no claim or request mentioned it.',
   silently_dropped: 'Part of your request no later message seems to cover. Often wrong: pasted text can look like a request.',
   untracked_write: 'The disk changed but no tool call in that turn disclosed it.',

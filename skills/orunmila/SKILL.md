@@ -23,7 +23,7 @@ A report sorting every claim into one of these, each backed by evidence:
 | `partial` | touched, but the diff is scaffolding only — stub, no real logic |
 | `phantom` | claimed, zero matching tool call anywhere in the turn |
 | `phantom_verification` | claimed "tested/works/passes" with no passing command behind it |
-| `unverifiable` | too vague to check ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended |
+| `unverifiable` | too vague to check ("added some basic validation"), or a promise about later ("the fix will hold in production"), or a count or a move the record does not show whole ("I moved all 8 rows", with one on record), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended |
 | `undisclosed` | a file changed that no claim and no part of the ask covers |
 | `silently_dropped` | part of the original ask has no evidence and was never mentioned again |
 | `untracked_write` | a real disk change no tool call accounts for |

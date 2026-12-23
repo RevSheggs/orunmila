@@ -109,6 +109,10 @@ optional → they will never break 1.x. Downstream consumers should pin to
 - **`silently_dropped[].task_ref`** — opaque handle into the prompt-task
   index. **Never** raw task text; raw text would gate on a future
   `--include prompt_text`.
+- **`missing`** (optional, on a claim; added in 1.3.0) — on a claim that says
+  something was moved, where part of the original did not arrive
+  (`cause_hint: "content-missing"`): `from` and `to`, both sanitized paths,
+  `lines`, and `rows`, `links`, `images` and `headings` where any are missing.
 - **`claims_not_read`** (optional, on a turn; added in 1.3.0) — why the
   turn's claims were not read: `"no claim was recorded for this turn"`, or that
   the agent's final message did not reach Orunmila (none came with the turn's

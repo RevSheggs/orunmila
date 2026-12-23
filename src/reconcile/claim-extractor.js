@@ -33,6 +33,7 @@
 const { extractTargets, SQUOTE_RE } = require('./task-extractor');
 const { prLandingClaim } = require('./pr-claim');
 const { sanitize } = require('./sanitize');
+const { splitPromise } = require('./promise');
 const { findExecutionClaims, maskQuoted: maskForReader, MECHANISM_FRAME_RE } = require('./verification-claim');
 
 const HEDGE_WORDS = [
@@ -132,7 +133,11 @@ function splitSentences(text, opts) {
 
   const result = [];
   for (const s of sentences) {
-    result.push(...splitCompoundClaims(s, opts));
+    // PF1 (1.3.0): a promise about later is a claim of its own, never verified by the work beside it (promise.js).
+    const cut = splitPromise(s);
+    const work = cut ? cut.work : s;
+    if (work) result.push(...splitCompoundClaims(work, opts).map((text) => ({ text })));
+    if (cut) result.push({ text: cut.promise, promise: true });
   }
   return result;
 }
@@ -267,7 +272,10 @@ function extractClaims(claimText, opts = {}) {
   if (!cleaned.trim()) return [];
 
   const claims = splitSentences(cleaned, opts)
-    .map((sentence, i) => {
+    .map(({ text: sentence, promise }, i) => {
+      if (promise) {
+        return { id: `claim${i + 1}`, text: sentence, verbs: [], targets: extractTargets(sentence), keywords: [], hedged: false, hedgeWords: [], verificationClaim: false, verificationWords: [], promise: true };
+      }
       if (!isAssertiveAboutWork(sentence, opts)) return null;
 
       // Verbs/verifications must be detected on the QUOTED-MASKED form so

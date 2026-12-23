@@ -29,6 +29,11 @@
  *                                D2b): it proves no pass, and a failure it gave may be the block's
  *   still-running              - a check was left running in the background and has not ended (BG, 1.3.0)
  *   run-interrupted            - a check was stopped before it ended (BG, 1.3.0)
+ *   not-yet-provable           - a promise about what comes after the turn: nothing in it can prove one (PF1, 1.3.0)
+ *   count-not-shown            - the claim gives a count of what was done, and the record does not show that many
+ *                                (CNT, 1.3.0; counted.js)
+ *   content-missing            - something was moved, and part of the original did not arrive (MOV, 1.3.0; moved.js)
+ *   original-not-compared      - a file was moved and its original is not on record: it arrived, whole or not
  *
  * Matching is TYPED now (see review/EXTRACTOR_DESIGN.md):
  *   path    -> basename equality against event paths (NOT substring, so
@@ -48,6 +53,8 @@ const { passSignalOf } = require('../capture/agents');
 const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
 const { withoutEndedLaunches, unsettled } = require('../laws/facts');
+const { countOf, countShown } = require('./counted');
+const { compareMove } = require('./moved');
 
 const TEST_LIKE = /\b(test|tests|jest|pytest|mocha|vitest|rspec|lint|eslint|tsc|build|compile|cargo|go test|mvn|gradle)\b/i;
 
@@ -237,6 +244,7 @@ function vcsCiResolution(claim) {
 // can say why. This is the invariant that kills the detached false-positive
 // storm at the source, not by filtering after the fact.
 function classify(claim, turnEvents, opts = {}) {
+  if (claim.promise) return { provenance: 'unverifiable', causeHints: ['not-yet-provable'], evidence: [] }; // PF1
   const detached = !!opts.evidenceDetached;
   const resolvePr = vcsPrResolution(claim);
   const resolveCi = vcsCiResolution(claim);
@@ -341,7 +349,15 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: matches };
   }
 
-  return { provenance: 'receipt_matches', causeHints: [], evidence: [...matches, ...(fileAndPr ? prEarly.evidence : [])] };
+  // MOV (1.3.0): a move is compared with its original, before any count: it names what is missing.
+  const move = matches.some((e) => e.type === 'file_write') ? compareMove(claim, turnEvents) : null;
+  if (move && move.to) return { provenance: 'unverifiable', causeHints: ['content-missing'], evidence: matches, missing: move };
+
+  // CNT (1.3.0): a write to the named file does not back a count of what was put in it.
+  const count = matches.some((e) => e.type === 'file_write') ? countOf(claim.text) : null;
+  if (count && !countShown(count, matches, turnEvents)) return { provenance: 'unverifiable', causeHints: ['count-not-shown'], evidence: matches };
+
+  return { provenance: 'receipt_matches', causeHints: move && move.compared === false ? ['original-not-compared'] : [], evidence: [...matches, ...(fileAndPr ? prEarly.evidence : [])] };
 }
 
 module.exports = {

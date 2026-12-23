@@ -389,6 +389,8 @@ function renderFindings(findings, { blocking }) {
     if (ev.interrupted_commands && ev.interrupted_commands.length) {
       lines.push(`  commands stopped before they ended: ${ev.interrupted_commands.slice(0, 3).join(' | ')}`);
     }
+    // S130-3: only under strict proof can a finding have a command that passed; the message's "none exited zero" is about tests.
+    if (ev.passing_commands > 0) lines.push(`  ${ev.passing_commands} command(s) exited zero, but strict proof is on: only a test run that passed after the last change backs this.`);
     // Only strict proof sets this field, so with its switch off the text is unchanged.
     if (ev.test_runs && ev.test_runs.length) {
       lines.push(`  test runs that prove no pass: ${ev.test_runs.slice(0, 3).join(' | ')}`);

@@ -81,7 +81,7 @@ here.
     named. It gets no verdict of its own and is no file change: the report counts the moves in a sentence of their own
     (`witnesses.ref_moves`), and `orunmila trail --marks` shows each one, with git's own words.
   - **The programs the agent leaves running** (a server begun with `&`, a watcher, a job that outlives its command) are
-    recorded in the session: the name, process number, folder and any TCP port listened on, with the commands at work
+    recorded in the session: the name, process number, folder (not on Windows) and any TCP port listened on, with the commands at work
     when it began; then its end and, where the system tells Orunmila, how: its exit code or the signal that stopped it.
     `orunmila report` names each in a sentence. No command line and no environment is read, and no program but the
     agent's own. The listing uses the system's own tools (`ps`, `lsof` and Perl on macOS; `/proc` and Perl on Linux;
@@ -226,7 +226,8 @@ here.
   `skipped_failed` to `live_gate`, each only when a turn had one, as `skipped_writing` is. A report whose law gate
   skipped every turn says no law judged the session, never "N turns checked".
 - **`orunmila status`, with the judge off** (the default), says once that the install records sessions and judges
-  none, and how to turn the judge on, where hooks here record sessions. Where the intake's hooks are here, it names
+  none, and how to turn the judge on, where the intake's hooks are here. With Claude Code's own recording hooks alone, it
+  says that the judge reads what the intake records, and how to install both. Where the intake's hooks are here, it names
   them as the route this folder's sessions are recorded by, while the intake runs: with the intake's hooks alone, the
   lens rows read every lens off. Where a red line says Claude Code or Codex runs none of Orunmila's hooks here, or
   drops the intake's, neither is said for those hooks.
@@ -430,7 +431,8 @@ For scripts and settings:
 - A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
   as not a pass; one that checks marks against 1.2.0's `spec/mark.schema.json` takes 1.3.0's.
 - A script that matched `orunmila trail --marks --json`'s paths in lower case compares them in any case.
-- A script that reads `orunmila json` meets `untracked_writes` on a turn and `untracked_write` in the summaries.
+- A script that reads `orunmila json` meets `untracked_writes` on a turn and `untracked_write` in the summaries, where the
+  payload is the event log's (one read from the session logs names such changes in its verdicts).
 - Nothing else. A 1.2.0 record reads under 1.3.0. Every field and value 1.3.0 adds to a record is in spec/FIELDS.md.
 
 **What still works**
@@ -759,7 +761,7 @@ Every command of 1.2.0 keeps its name: `install`, `uninstall`, `agents`, `lenses
   `no-grep-as-basis`, one of the two laws that block, into advice, and nothing said so. **If you ran it before 1.3.0, run
   `orunmila laws`: where that law reads `warn` and you did not choose it, take the example out of your laws file.**
 - **`orunmila json` names each file changed on disk with no action behind it** (`untracked_writes`, and `untracked_write` in the
-  summaries). The text report and the page did; the JSON did not.
+  summaries), when it reads the event log. The text report and the page did; the JSON did not.
 - **`orunmila json` from the verdicts names what the agent did to a test command,** as the report does; it called
   `package.json` a test file.
 - **A finding names Protocol where Protocol recorded the change,** beside what the Glove and the Sentinel recorded.
@@ -770,6 +772,15 @@ Every command of 1.2.0 keeps its name: `install`, `uninstall`, `agents`, `lenses
 - **A folder outside the project says how it was looked at:** followed, or only while a command ran there.
 - **`orunmila archives` names the release that rescored the reports.**
 - **`orunmila log redact` reads the notes of variables the hooks' starter did not use** as it reads every other stored file.
+- **A command that only looks at tests no longer backs "tests pass".** `ls tests` or `cat test.log` read as a passing run on
+  the Stain Map. Such a claim is `unverifiable` now (`checked-not-run`), or names the earlier turn whose run it reads. Over 3,052
+  claims recorded on one machine (one user's work), 64 changed.
+- **`orunmila trailer` says when records came after the session's closeout**: the verdict it gives counts them, and the seal
+  it names is the closeout's.
+- **The new "I can't" law asks the agent to say it has not tried, and now takes that from the next sentence too.** "I can't
+  read the meter. I have not tried." was still called back, since only the same sentence was read.
+- **With strict proof on, the finding about a "tests pass" claim says why a command that exited zero did not count.** It said only
+  that none had.
 - **The measurement write-up said seven models that passed every test made up "a quarter to a third" of their claims.** Its own
   table reads 24% to 39%, and the sentence now says a quarter to two fifths.
 - **The rules file Orunmila writes (`.orunmila/rules`) and its messages carry no internal reference numbers.**

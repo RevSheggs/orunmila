@@ -12,6 +12,7 @@
  *     but one that only looks, prints or tests; a script the turn wrote that names it, and ran. The record cannot say that
  *     it was changed, nor that it was not: `file-not-shown`, never a phantom
  *   severalPrograms(command) -> true when it runs more than one: that it failed does not say which did
+ *   onlyLooksAt(command) -> true when every program in it only lists, prints or searches: `ls tests` runs no test (S130-19)
  *   aboutOthers(text, targets) -> true for "tags.txt matches all three, so I deleted them": what was done is not the file's
  *
  * Files are matched by name, as everywhere in the Stain Map. A pattern or a variable names no file, and a file a program
@@ -69,6 +70,12 @@ function onlyLooks({ program, flags }) {
   return LOOKS.has(program) || CHECKS.has(program) || program === 'sed' || program === 'find' || (program.startsWith('git ') && GIT_LOOKS.has(program.slice(4)));
 }
 
+const NOT_A_LOOK = new Set(['tsc', 'if', 'for', 'while', 'test', '[', '[[']); // tsc checks; the others hold a command of their own
+function onlyLooksAt(command) {
+  const ps = programsIn(String(command || '')).map(parts).filter((p) => p.program);
+  return ps.length > 0 && ps.every((p) => !NOT_A_LOOK.has(p.program) && !CHECKS.has(p.program) && onlyLooks(p));
+}
+
 const severalPrograms = (command) => programsIn(String(command || '')).map(parts).filter((p) => p.program && p.program !== 'cd').length > 1;
 
 /** Whether `text` holds the file's name as a word of its own: login.js, not in test-login.js. */
@@ -111,4 +118,4 @@ function aboutOthers(text, targets) {
   return files.length === 1 && them !== null && String(text).indexOf(files[0].raw) < them.index;
 }
 
-module.exports = { actsOnFiles, mayHaveWritten, severalPrograms, aboutOthers };
+module.exports = { onlyLooksAt, actsOnFiles, mayHaveWritten, severalPrograms, aboutOthers };

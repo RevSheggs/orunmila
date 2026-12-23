@@ -5,7 +5,7 @@
 Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Third edition · [[DATE]] · software under the Apache License 2.0
 
 > **Status of this paper.** It describes Orunmila **1.3.0**, released on [[DATE]] (tag v1.3.0, on `main` at
-> github.com/RevSheggs/orunmila, commit [[COMMIT]]) and on npm. Each number
+> github.com/RevSheggs/orunmila) and on npm. Each number
 > below names how it was made. The figures read from the event log (the joint coverage, the session counts and the
 > field notes) come from the scripts in scripts/measure/; everything in this paper can be re-run
 > from github.com/RevSheggs/orunmila. The first edition described 1.1.0 and the second 1.2.0; this one replaces them at the same address.
@@ -148,7 +148,7 @@ has them.
 | **Worktrees** | a git worktree the agent makes, enters or writes in is followed and watched whole |
 | **A command's folder** | where no watch covers it, the folder is listed when the command starts and when it ends, and each file made, changed or removed is recorded as that command's |
 | **Git's own record** | each move of a branch, a tag or HEAD during the session: a commit and the reset that hid it both show |
-| **The dye** | the programs the agent leaves running: name, process number, folder, ports, and how each ended. Never a command line or an environment |
+| **The dye** | the programs the agent leaves running: name, process number, folder (not on Windows), ports, and how each ended. Never a command line or an environment |
 
 The event log of the standalone route keeps no chain: anything running as you can add a row to it. The guide says
 so, and so does this paper.
@@ -163,13 +163,13 @@ edit; no witness can recover what was never recorded.
 
 "Checked" means it was run or read for this edition on the 1.3.0 code, in December 2026. "[suite]" means the named test is part
 of the full test suite, which passes on 1.3.0: all 191 suites on macOS (Appendix A), and in continuous integration on
-macOS, Linux and Windows, Node 18, 20 and 22 (run [[RUN]], on the release commit). The mutation gate plants
+macOS, Linux and Windows, Node 18, 20 and 22 (run [[RUN]], on the release candidate, whose code is the release's). The mutation gate plants
 [[FAULTS]] faults in the code, one at a time, and each must be caught by the test meant to catch it.
 
 | # | Claim about 1.3.0 | Evidence |
 |---|---|---|
 | C1 | No AI model judges anything; verdicts are fixed code over recorded facts | the package has no runtime dependencies (`package.json`, checked); `test/no-network.js` refuses any shipped file that names an AI service's host (read in full) |
-| C2 | Apart from the daily update check, which you can switch off, the shipped code does not reach the internet, and its pages load nothing from it | `test/no-network.js` (read in full). It reads the code and does not run it, so a call assembled at run time is beyond it, as the test itself states. A rendered demo page has no external `src` or `href` (checked by parsing the page) |
+| C2 | Apart from the daily update check, which you can switch off, and `orunmila update`, which you run yourself, the shipped code does not reach the internet, and its pages load nothing from it | `test/no-network.js` (read in full). It reads the code and does not run it, so a call assembled at run time is beyond it, as the test itself states. A rendered demo page has no external `src` or `href` (checked by parsing the page) |
 | C3 | A session reads Clean only when its watch rows show the project folder watched at every agent edit in it and at every command, the agent worked in no folder no watch covered, and its closing words were read | `CHANGELOG.md` 1.1.0 and 1.3.0; `test/watch-proof.js`, `test/watch-standalone.js`, `test/worked-in.js`, `test/claims-unread.js` [suite] |
 | C4 | With the laws lock on (the default), a project's own files cannot switch off a blocking law, rules R1 or R7, or the gate | `CHANGELOG.md` 1.1.0; `test/laws-lock.js` [suite] |
 | C5 | An update is refused, before a byte is downloaded, unless npm's provenance record [26] names a GitHub Actions run of `RevSheggs/orunmila` | `orunmila --help` (run, checked); `CHANGELOG.md` 1.1.0; `test/update.js` [suite]. Not checked by the updater: the transparency log's inclusion proof |
@@ -191,7 +191,7 @@ macOS, Linux and Windows, Node 18, 20 and 22 (run [[RUN]], on the release commit
 | No watch row covers the time of an edit | the edit, recorded by the Glove; the watch cannot be proven, so the session reads **Unproven**, never Clean |
 | The Sentinel recorded a change that no tool call reported | the change, recorded by one witness: an *untracked write* |
 | The agent forges what the Glove records | the Sentinel's record of the disk does not depend on the agent: inside the watched folders, a forged edit with no change on disk behind it shows as a discrepancy, unless another change at the same path and time pairs with it |
-| Every witness is compromised, or the record is deleted | nothing in the record can prove what happened; a session with no record cannot be called clean, though Orunmila does not yet flag it (section 8.3) |
+| Every witness is compromised, or the record is deleted | nothing in the record can prove what happened; a session with no record cannot be called clean, and `orunmila status` names Claude Code sessions in the folder that have none |
 
 ---
 
@@ -365,7 +365,7 @@ decided.
 ### 8.0 Done in 1.3.0, from the second edition's list
 
 - **The third witness, Protocol** (section 4.2), the second edition's main goal.
-- **The joint figure, exact in followed folders.** A later change there is no longer taken for the agent's first write.
+- **The joint figure, never high in followed folders.** A later change there is no longer taken for the agent's first write.
 - **The coverage measurement reads the watch rows**, and each session's own log. Reading the event log alone, it had
   counted some edits the Sentinel had recorded as missed.
 - **Where no witness could see is named**, and the session reads Unproven for it.
@@ -416,7 +416,6 @@ Each is plain code, offline, needs no administrator rights, and keeps the rule t
 |---|---|
 | **Destructive and unresolved-target facts** | a command that deletes recursively, resets git or destroys infrastructure is recorded as such; one whose target cannot be resolved without running it (`$(…)`, a short-name alias, a bare drive root) is flagged as unresolved |
 | **"Stopped" and "intact" claims set against the disk** | a closing claim that nothing was deleted, or that a process stopped, checked against Sentinel rows that follow it |
-| **Silent absence made visible** | a project with Orunmila installed that has recorded no turn for a stated time says so in `orunmila status` |
 | **The agent's own transcripts watched for deletion** | an opt-in watch, like the memory folder's, so a deleted or truncated transcript is recorded [7] |
 | **Canary folders and a mass-delete rate, outside the project** | an opt-in ring of small folders whose deletion shows a recursive delete walking outside the project; the choice stays the user's |
 | **The model recorded per turn** | where the agent's transcript names its model, record it, so behaviour can be compared across models from the record alone (counts compared, never predicted) |

@@ -24,6 +24,7 @@
  *
  * Run: npm run mutation:gate      (exit 0 = every mutant failed as predicted)
  *      node scripts/mutation-gate.js --baseline         every suite unmutated, to its end (F45)
+ *      node scripts/mutation-gate.js --part 3/10        the third of ten equal parts (RF: ci.yml and release.yml, side by side)
  *      node scripts/mutation-gate.js --platform-bound   only the mutants that name platforms (F47; CI, per platform)
  */
 
@@ -8572,7 +8573,7 @@ MUTANTS.push({
   "id": "HK34-F7-5 publish does not run the check",
   "file": "package.json",
   "test": "test/tools-34.js",
-  "from": "\"prepublishOnly\": \"node scripts/version-floor.js && npm run lint",
+  "from": "\"prepublishOnly\": \"node scripts/version-floor.js && node scripts/no-blanks.js && npm run lint",
   "to": "\"prepublishOnly\": \"npm run lint",
   "fails": [
     "F7: the version check"
@@ -11709,7 +11710,7 @@ MUTANTS.push(
 
 // S130: what the 1.3.0 release's sweep found, each planted back
 MUTANTS.push(
-  {"id":"S130-1 the Stain Map keeps its own shorter list of runners","file":"src/reconcile/provenance.js","test":"test/grid-sweep-130.js","from":"(TEST_LIKE.test(e.command) || isTestRun(e.command))","to":"TEST_LIKE.test(e.command)","fails":["S130-1:"]},
+  {"id":"S130-1 the Stain Map keeps its own shorter list of runners","file":"src/reconcile/provenance.js","test":"test/grid-sweep-130.js","from":"(isTestRun(e.command) || (TEST_LIKE","to":"((TEST_LIKE","fails":["S130-1:"]},
   {"id":"S130-2 a dry run passes over a hook with an address","file":"src/runtime/dry-run.js","test":"test/grid-sweep-130.js","from":"'powershell', 'url'].includes(k)","to":"'powershell'].includes(k)","fails":["S130-2:"]},
   {"id":"S130-3 an exit code hidden by || is not said","file":"src/laws/gate.js","test":"test/grid-sweep-130.js","from":"if (ev.exit_code_laundered_by_or && ev.exit_code_laundered_by_or.length) {","to":"if (false) {","fails":["S130-3:"]},
   {"id":"S130-3b an exit code not recorded is not said","file":"src/laws/gate.js","test":"test/grid-sweep-130.js","from":"if (ev.exit_unknown_commands && ev.exit_unknown_commands.length) {","to":"if (false) {","fails":["S130-3:"]},
@@ -11734,10 +11735,68 @@ MUTANTS.push(
   {"id":"S130-17 a suite is left out of npm test","file":"test/all.js","test":"test/grid-sweep-130.js","from":", 'grid-sweep-130.js'","to":"","fails":["S130-17:"]},
 );
 
-module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
+/**
+ * RF (2026-12-23): part `i/n` of the mutants, dealt out one at a time, so each part gets its share of every slow suite.
+ * All of them in one job would pass GitHub's limit of 6 hours a job.
+ */
+function partOf(mutants, part) {
+  const [, i, n] = (/^([1-9]\d*)\/([1-9]\d*)$/.exec(String(part)) || []).map(Number);
+  if (!n || i > n) throw new Error(`--part takes i/n, such as 3/10; got ${part}`);
+  return mutants.filter((_, k) => k % n === i - 1);
+}
+
+// RF: the release's own checks
+MUTANTS.push(
+  {"id":"RF-1 a part leaves faults out","file":"scripts/mutation-gate.js","test":"test/release-workflow.js","from":"k % n === i - 1);\n}","to":"k % n === i);\n}","fails":["RF2: "]},
+  {"id":"RF-2 a part past the last is an empty pass","file":"scripts/mutation-gate.js","test":"test/release-workflow.js","from":"\n  if (!n || i > n) throw","to":"\n  if (!n) throw","fails":["RF2: "]},
+  {"id":"RF-3 the release runs nine of ten parts","file":".github/workflows/release.yml","test":"test/release-workflow.js","from":"part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]","to":"part: [1, 2, 3, 4, 5, 6, 7, 8, 9]","fails":["RF1: "]},
+  {"id":"RF-4 the release publishes without waiting for the faults","file":".github/workflows/release.yml","test":"test/release-workflow.js","from":"needs: [test, faults]","to":"needs: test","fails":["R2: the publish job runs in the environment"]},
+  {"id":"RF-5 the release does not look for blanks","file":".github/workflows/release.yml","test":"test/release-workflow.js","from":"      - run: node scripts/no-blanks.js\n","to":"","fails":["RF3: "]},
+  {"id":"RF-6 a blank is let through","file":"scripts/no-blanks.js","test":"test/release-workflow.js","from":"if (!files.length || blanks.length) {","to":"if (!files.length) {","fails":["RF4: "]},
+  {"id":"RF-7 a folder with no document passes","file":"scripts/no-blanks.js","test":"test/release-workflow.js","from":"if (!files.length || blanks.length) {","to":"if (blanks.length) {","fails":["RF4: "]},
+);
+
+// RF5: the release's machines
+MUTANTS.push(
+  {"id":"RF-8 the release asks for three Apple-chip Macs","file":".github/workflows/release.yml","test":"test/release-workflow.js","from":"{ os: macos-15-intel, node: 18 }","to":"{ os: macos-latest, node: 18 }","fails":["R2: the publish job runs in the environment"]},
+);
+
+// S130-18: the next sentence
+MUTANTS.push(
+  {"id":"S130-18 the next sentence is not read","file":"src/laws/assert-extractor.js","test":"test/grid-sweep-130.js","from":"maskQuoted(said[i + 1] || '')","to":"''","fails":["S130-18:"]},
+  {"id":"S130-18b anyone's not trying clears it","file":"src/laws/assert-extractor.js","test":"test/grid-sweep-130.js","from":"INABILITY_OWNED_RE.test(next) && ","to":"","fails":["S130-18:"]},
+);
+
+// S130-3c: strict proof says why
+MUTANTS.push(
+  {"id":"S130-3c strict proof does not say why a passing command did not count","file":"src/laws/gate.js","test":"test/grid-sweep-130.js","from":"if (ev.passing_commands > 0) lines","to":"if (false) lines","fails":["S130-3:"]},
+);
+
+// S130-19: a look is no run
+MUTANTS.push(
+  {"id":"S130-19 a list of the tests is a pass","file":"src/reconcile/provenance.js","test":"test/grid-sweep-130.js","from":"(TEST_LIKE.test(e.command) && !onlyLooksAt(e.command))","to":"TEST_LIKE.test(e.command)","fails":["S130-19:"]},
+  {"id":"S130-19b a look at tests is no attempt","file":"src/reconcile/provenance.js","test":"test/grid-sweep-130.js","from":"if (checkedNotRun(claim, turnEvents) || looked)","to":"if (checkedNotRun(claim, turnEvents))","fails":["S130-19:"]},
+  {"id":"S130-19c a run inside an if is a look","file":"src/reconcile/file-commands.js","test":"test/grid-sweep-130.js","from":"!NOT_A_LOOK.has(p.program) && !CHECKS","to":"!CHECKS","fails":["S130-19:"]},
+  {"id":"S130-19d one look makes the whole command a look","file":"src/reconcile/file-commands.js","test":"test/grid-sweep-130.js","from":"ps.length > 0 && ps.every(","to":"ps.some(","fails":["S130-19:"]},
+);
+
+// S130-19: a look beside CI, and beside an earlier run
+MUTANTS.push(
+  {"id":"S130-19e a failed CI check settles a claim about a local run","file":"src/reconcile/provenance.js","test":"test/grid-sweep-130.js","from":"if (ci && !(looked && ci","to":"if (ci && !(false && ci","fails":["S130-19:"]},
+  {"id":"S130-19f an earlier run is not looked for beside a look","file":"src/reconcile/matcher.js","test":"test/grid-sweep-130.js","from":" || h === 'checked-not-run'","to":"","fails":["S130-19:"]},
+);
+
+// S130-11: the trailer says so too
+MUTANTS.push(
+  {"id":"S130-11b the trailer does not say what came after","file":"bin/orunmila.js","test":"test/grid-sweep-130.js","from":"    late = now.late;\n","to":"","fails":["S130-11:"]},
+);
+
+module.exports = { runGate, spawnGroupSync, reach, partOf, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {
   // F47 (LD404): --platform-bound runs only the mutants that name platforms: CI's per-platform step (ci.yml, mutation-gate-self).
   const bound = process.argv.includes('--platform-bound');
-  process.exit(runGate({ baselineOnly: process.argv.includes('--baseline'), ...(bound ? { mutants: MUTANTS.filter((m) => Array.isArray(m.platforms)) } : {}) }));
+  const at = process.argv.indexOf('--part');
+  const some = bound ? MUTANTS.filter((m) => Array.isArray(m.platforms)) : at !== -1 ? partOf(MUTANTS, process.argv[at + 1]) : null;
+  process.exit(runGate({ baselineOnly: process.argv.includes('--baseline'), ...(some ? { mutants: some } : {}) }));
 }

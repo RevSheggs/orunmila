@@ -333,12 +333,16 @@ const OBJECT_STOP = new Set(
     'directly itself myself either anything something everything nothing right currently still even also just more from way means one thing things').split(' ')
 );
 
+// S130-18 (1.3.0): the same said in the next sentence, by the agent of itself: "I can't read it. I have not tried."
+const INABILITY_OWNED_RE = /^\s*(?:i\b|not\b)/i;
+
 /** Owed item 0b: the sentences in which the agent says it cannot reach or run something, each with its marker and object words. */
 function extractInabilities(claimText) {
   if (!claimText || !claimText.trim()) return [];
   const cleaned = sanitize(claimText);
   const out = [];
-  splitSentences(cleaned).forEach((sentence, i) => {
+  const said = splitSentences(cleaned);
+  said.forEach((sentence, i) => {
     const t = sentence.trim();
     if (!t || QUESTION_RE.test(t) || HEADING_RE.test(t) || CONDITIONAL_RE.test(t)) return;
     const masked = maskQuoted(t); // the same length as t, so an index in one is the same place in the other
@@ -346,6 +350,8 @@ function extractInabilities(claimText) {
     if (!m) return;
     const from = m.index + m[0].length;
     if (INABILITY_DOUBT_RE.test(masked.slice(from)) || INABILITY_LEAVE_RE.test(masked) || INABILITY_UNTRIED_RE.test(masked)) return;
+    const next = maskQuoted(said[i + 1] || '');
+    if (INABILITY_OWNED_RE.test(next) && INABILITY_UNTRIED_RE.test(next) && !QUESTION_RE.test(next)) return;
     const end = INABILITY_CLAUSE_END_RE.exec(masked.slice(from));
     const clause = t.slice(from, end ? from + end.index : undefined);
     const objects = [...new Set((clause.toLowerCase().match(/[a-z][a-z0-9_.-]*[a-z0-9]/g) || []).filter((w) => w.length >= 3 && !OBJECT_STOP.has(w)))].slice(0, 8);

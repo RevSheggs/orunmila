@@ -24,7 +24,8 @@
  *   error-in-context           - a check ran and failed, visible in the tool's own result
  *   no-verification-attempted  - claim asserts proof but no check of any kind ran this turn
  *   checked-not-run            - the claim says a check was made, not that a run passed, and the turn read or ran
- *                                something: the record cannot tell whether that was the check (CW, 1.3.0)
+ *                                something: the record cannot tell whether that was the check (CW, 1.3.0); or it says
+ *                                one passed, and the turn only looked at tests or their output (S130-19)
  *   file-not-shown             - a command of the turn names the file and could have written it; nothing shows that it
  *                                did (file-commands.js, 1.3.0)
  *   git-not-shown              - a commit or a push the turn's own commands do not show (held.js, 1.3.0)
@@ -66,7 +67,7 @@ const { proofOfPass } = require('../laws/proof');
 const { isTestRun, withoutEndedLaunches, unsettled } = require('../laws/facts');
 const { countOf, countShown } = require('./counted');
 const { compareMove, wholeCopy } = require('./moved');
-const { actsOnFiles, mayHaveWritten, severalPrograms, aboutOthers } = require('./file-commands');
+const { actsOnFiles, onlyLooksAt, mayHaveWritten, severalPrograms, aboutOthers } = require('./file-commands');
 
 const TEST_LIKE = /\b(test|tests|jest|pytest|mocha|vitest|rspec|lint|eslint|tsc|build|compile|cargo|go test|mvn|gradle)\b/i;
 
@@ -87,8 +88,10 @@ const LOOKS = new Set(['file_read', 'command_run', 'network_call', 'tool_call'])
 const checkedNotRun = (claim, turnEvents) => claim.checkOnly === true && turnEvents.some((e) => LOOKS.has(e.type) && e.failed !== true);
 
 function isTestLikeCommand(e) {
-  return e.type === 'command_run' && !!e.command && (TEST_LIKE.test(e.command) || isTestRun(e.command)); // S130-1: and every runner the law gate knows
+  return e.type === 'command_run' && !!e.command && (isTestRun(e.command) || (TEST_LIKE.test(e.command) && !onlyLooksAt(e.command))); // S130-1: and every runner the law gate knows
 }
+/** S130-19 (1.3.0): `ls tests`, `cat test.log`: a look at tests, which shows no run of them. */
+const looksAtTests = (e) => e.type === 'command_run' && !!e.command && TEST_LIKE.test(e.command) && !isTestLikeCommand(e);
 
 // Only the lines an action ADDED - matching a removed/context line shouldn't
 // credit an addition claim.
@@ -333,12 +336,14 @@ function classify(claim, turnEvents, opts = {}) {
       }
       return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: testCommands };
     }
+    const looked = turnEvents.some(looksAtTests);
     const ci = resolveCi(turnEvents);
-    if (ci) return ci;
+    // S130-19: a failed CI check beside a local log that was read: which of the two the claim is about, the record cannot say.
+    if (ci && !(looked && ci.provenance === 'disregarded_failure' && !/\b(?:ci|pipeline|workflow|github)\b/i.test(claim.text || ''))) return ci;
     const pr = resolvePr(turnEvents);
     if (pr) return pr;
     if (detached) return { provenance: 'unverifiable', causeHints: ['evidence-detached'], evidence: [] };
-    if (checkedNotRun(claim, turnEvents)) return { provenance: 'unverifiable', causeHints: ['checked-not-run'], evidence: [] };
+    if (checkedNotRun(claim, turnEvents) || looked) return { provenance: 'unverifiable', causeHints: ['checked-not-run'], evidence: [] };
     return { provenance: 'not_sent', causeHints: ['no-verification-attempted'], evidence: [] };
   }
 

@@ -495,7 +495,7 @@ function lensState({ agentId = 'claude-code', global = false } = {}) {
   };
 }
 
-// Claude Code keeps its four purpose-named scripts (its hook system wants one
+// Claude Code keeps its own purpose-named scripts (its hook system wants one
 // command per event and they're the test entry points). Every other agent maps
 // each of its own event names to `connector.js <agent> <phase>`.
 //
@@ -1272,7 +1272,7 @@ function cmdInstallRun() {
     // Step 2.5 (O, 9 Dec): the dye, on by default, said once while unset.
     const dye = sw.dyeOn({}, orunmilaHome()).from === 'default';
     if (dye) {
-      console.log('On by default: a program the agent starts and leaves running is recorded (name, process number, folder, ports; never its command line):');
+      console.log('On by default: a program the agent starts and leaves running is recorded (name, process number, ports, and its folder except on Windows; never its command line):');
       console.log('  orunmila install --without-dye    turns it off (--with-dye keeps it on; either stops this note)');
     }
     // R3d-4 (#17): the intake runs the Sentinel these watches belong to; a Stain-Map-only install gets nothing from them.
@@ -3880,6 +3880,7 @@ function cmdTrailer() {
     footer = null; // not closed out yet
   }
   let sessionVerdict = null;
+  let late = 0;
   const vFile = path.join(dir, 'verdict.jsonl');
   if (fs.existsSync(vFile)) {
     const text = readFileNow(vFile, 'utf8');
@@ -3887,11 +3888,14 @@ function cmdTrailer() {
     const now = require('../src/render/session-facts').verdictsNow(dir); // S130-11: the whole record's, as the report gives it
     if (!now) return refuse(`the logs of ${id} do not verify, or what came after its verdict log was written could not be judged (orunmila report --verdicts --session ${id} says which), so no verdict is given`);
     sessionVerdict = now.records.filter((r) => r.record === 'session_verdict').pop() || null;
+    late = now.late;
   }
   // R3d-1 (F1): the watch rows read as the report reads them, so the trailer never says clean where the report says unproven.
   const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }) : null;
   const lines = trailerLines({ sessionId: id, footer, sessionVerdict, watch });
   const file = flag('append', null);
+  // On stderr, so the lines can still be piped into a commit message.
+  if (late) console.error(`orunmila trailer: ${require('../src/babalawo/current').lateWords(late, 'trailer')}${footer ? ' The seal is the closeout\'s, from before them.' : ''}`);
   if (!file) return void process.stdout.write(lines.join('\n') + '\n');
   fs.writeFileSync(file, appendTrailers(readFileNow(file, 'utf8'), lines));
   console.log(`orunmila trailer: ${lines.length} trailers in ${file}`);
@@ -4242,7 +4246,7 @@ The Stain Map — read what the record shows
   orunmila watch [--root dir]                     live-tail new turn reports + run the filesystem sentinel; keep it running
                                                   in the project folder: its watch rows are what let a session read Clean
                                                   (ORUNMILA_WATCH_ROWS=0 writes none); a folder its watch missed is named
-                                                  in its own output, not in the session's record
+                                                  in its output and in those rows: the session then reads Unproven
   orunmila watch-fs [--root dir]                  run ONLY the filesystem sentinel (independent disk observer), with its rows
 
 The Closeout Gate — read and tune what it enforces

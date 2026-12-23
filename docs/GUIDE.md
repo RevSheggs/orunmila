@@ -462,7 +462,8 @@ and write files is a `phantom`. "The task is finished" names nothing a witness c
 
 "Verified" and "confirmed" say a check was made, and reading makes one as well as a run does. In a turn
 that read or ran something, such a claim is `unverifiable` with the hint `checked-not-run`: the record
-cannot tell whether that was the check. "Works", "working", "passing" and "compiles" count only where the
+cannot tell whether that was the check. "Tests pass" gets the same hint where the turn only looked at tests or their
+output (`ls tests`, `cat test.log`): that is no run. "Works", "working", "passing" and "compiles" count only where the
 sentence says what passed, so "working tree" is no claim.
 
 A claim its own turn does not show is looked for in the session's earlier turns before it is called
@@ -921,7 +922,7 @@ whole, **Incomplete** whenever evidence was lost. The report, the pages and the 
 judge calls Clean as **Unproven** when its log does not show the Sentinel watching (below), when the agent worked
 in a folder no watch covered (below), when what the agent said as a turn ended was never read, and when the judge
 had no record of the session to judge: a verdict that judged nothing is never clean. With the judge off (the default),
-`orunmila status` says once that the install records sessions and judges none. The rules live in
+`orunmila status` says so once, and how to turn the judge on. The rules live in
 `.orunmila/rules`, copied into the session's header at its start; edit them
 between sessions.
 

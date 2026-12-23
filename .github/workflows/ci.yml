@@ -177,6 +177,27 @@ jobs:
         if: success() || failure()
         run: node scripts/mutation-gate.js --platform-bound
 
+  # RF (2026-12-23): every planted fault, on Linux where the release publishes, in ten parts side by side. In one job
+  # 1.2.0's 1,908 took 3 h 42 min (run 48462420548); 1.3.0's 3,541 would pass GitHub's limit of 6 hours a job.
+  faults:
+    name: planted faults (part ${{ matrix.part }} of 10)
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/mutation-gate.js --part "$PART/10"
+        env:
+          PART: ${{ matrix.part }}
+
   # The coverage gate (c8 check-coverage in .c8rc.json) and the detection
   # accuracy gate are the two quality bars. They are deterministic on Linux;
   # we run them once on the primary OS/Node to keep the matrix fast and the

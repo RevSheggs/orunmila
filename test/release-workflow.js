@@ -9,7 +9,8 @@
  * time, by its YAML structure (key at an indent), never by a search of its words.
  */
 
-const { assert, fs, path, ROOT, it, runAll } = require('./helpers');
+const { spawnSync } = require('child_process');
+const { assert, fs, path, ROOT, tmpDir, rmrf, it, runAll } = require('./helpers');
 
 const FILE = path.join(ROOT, '.github', 'workflows', 'release.yml');
 const text = () => fs.readFileSync(FILE, 'utf8');
@@ -83,13 +84,15 @@ it('R2: the workflow may only read the code; the OIDC token (id-token: write) is
 it('R2: the publish job runs in the environment "npm", the one O registers on npmjs.com, after the tests pass on every OS', () => {
   const jobs = block('jobs');
   const names = keysAt(jobs, 2);
-  assert.deepStrictEqual(names.sort(), ['publish', 'test']);
+  assert.deepStrictEqual(names.sort(), ['faults', 'publish', 'ready', 'test']);
   const publish = block('publish', 2, jobs);
   assert.ok(publish.some((l) => l.trim() === 'environment: npm'), 'environment: npm');
-  assert.ok(publish.some((l) => l.trim() === 'needs: test'), 'needs: test');
-  const test = block('test', 2, jobs).map((l) => l.trim());
-  assert.ok(test.includes('os: [ubuntu-latest, macos-latest, windows-latest]'), 'all three OS');
-  assert.ok(test.includes('node: [18, 20, 22]'), 'every supported Node');
+  assert.ok(publish.some((l) => l.trim() === 'needs: [test, faults]'), 'needs: [test, faults]');
+  // RF5: the same nine machines a CI run tests on, so no more than two Apple-chip Macs are asked for (MQ2).
+  const machines = (ls) => block('include', 8, block('matrix', 6, block('strategy', 4, block('test', 2, block('jobs', 0, ls)))) || []) || [];
+  const mine = machines(lines()).map((l) => l.trim());
+  assert.deepStrictEqual(mine, machines(ciLines()).map((l) => l.trim()));
+  for (const os of ['ubuntu', 'macos', 'windows']) for (const node of [18, 20, 22]) assert.ok(mine.some((l) => l.startsWith(`- { os: ${os}-`) && l.endsWith(`node: ${node} }`)), `${os}, Node ${node}`);
 });
 
 it('R2: npm is new enough for trusted publishing (11.5.1 or later), pinned exactly, and no token is read anywhere', () => {
@@ -107,6 +110,59 @@ it('R2: the publish job runs the gates first, and package.json asks npm for prov
   for (const gate of ['npm ci', 'npm test', 'npm run lint', 'npm run accuracy:gate', 'npm run coverage']) assert.ok(steps.some((r) => r.split('\n').includes(gate)), gate);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.deepStrictEqual(pkg.publishConfig, { provenance: true, access: 'public' });
+});
+
+// RF (2026-12-23): inside npm publish the 1,908 planted faults of 1.2.0 took 3 h 42 min on GitHub (run 48462420548); the
+// 3,541 of 1.3.0 would take about 7 h, and GitHub stops a job at 6. So they run in parts, side by side, before publish.
+it('RF1: the planted faults run in parts, each in its own job, and every part is run', () => {
+  for (const [name, ls] of [['release.yml', lines()], ['ci.yml', ciLines()]]) {
+    const job = block('faults', 2, block('jobs', 0, ls));
+    assert.ok(job, `${name}: a faults job`);
+    const parts = flowList(job.find((l) => l.trim().startsWith('part:')).trim().slice('part:'.length).trim()).map(Number);
+    assert.ok(parts.length >= 8, `${name}: ${parts.length} parts`);
+    assert.deepStrictEqual(parts, parts.map((_, i) => i + 1), name);
+    assert.ok(job.some((l) => l.trim() === `- run: node scripts/mutation-gate.js --part "$PART/${parts.length}"`) && job.some((l) => l.trim() === 'PART: ${{ matrix.part }}'), `${name}: the parts it lists are all there are`);
+    assert.ok(job.some((l) => l.trim() === 'fail-fast: false'), `${name}: a part that fails hides no other`);
+  }
+  assert.ok(runs().some((r) => r.split('\n').includes('npm publish --ignore-scripts')), 'publish does not run them all again');
+});
+
+it('RF2: the parts of the planted faults together are every fault, each once', () => {
+  const { MUTANTS, partOf } = require('../scripts/mutation-gate.js');
+  for (const n of [1, 7, 10]) {
+    const all = Array.from({ length: n }, (_, i) => partOf(MUTANTS, `${i + 1}/${n}`));
+    assert.strictEqual(all.reduce((a, p) => a + p.length, 0), MUTANTS.length);
+    assert.strictEqual(new Set(all.flat()).size, MUTANTS.length);
+    assert.ok(all.every((p) => Math.abs(p.length - MUTANTS.length / n) < 1), all.map((p) => p.length).join(' '));
+  }
+  for (const bad of ['0/10', '11/10', '3', '', 'a/b', '1/0', undefined]) assert.throws(() => partOf(MUTANTS, bad), /--part/);
+});
+
+it('RF3: what prepublishOnly checks, the workflow checks itself, since its publish skips the package\'s scripts', () => {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const did = runs().flatMap((r) => r.split('\n'));
+  for (const c of scripts.prepublishOnly.split(' && ')) {
+    if (c !== 'npm run mutation:gate') assert.ok(did.includes(c), c);
+  }
+  for (const k of ['prepublish', 'prepare', 'prepack', 'postpack', 'publish', 'postpublish']) assert.strictEqual(scripts[k], undefined, `${k} would be skipped`);
+  const needs = (id) => block(id, 2, block('jobs')).some((l) => l.trim() === 'needs: ready');
+  assert.ok(needs('test') && needs('faults'), 'nothing long starts before the quick checks pass');
+});
+
+it('RF4: a release whose documents still hold a blank is refused, naming each one', () => {
+  const script = path.join(ROOT, 'scripts', 'no-blanks.js');
+  const dir = tmpDir();
+  const run = () => spawnSync(process.execPath, [script, '--root', dir], { encoding: 'utf8' });
+  fs.mkdirSync(path.join(dir, 'docs'));
+  fs.writeFileSync(path.join(dir, 'README.md'), 'a [[link]] and `[[ -f x ]]`\n');
+  fs.writeFileSync(path.join(dir, 'docs', 'P.md'), 'fine\n');
+  assert.strictEqual(run().status, 0, run().stderr);
+  fs.writeFileSync(path.join(dir, 'docs', 'P.md'), 'one\nout on [[DATE]], [[LINES]]\n');
+  const r = run();
+  assert.strictEqual(r.status, 1);
+  assert.ok(r.stderr.includes(`${path.join('docs', 'P.md')}:2: [[DATE]]`) && r.stderr.includes('[[LINES]]'), r.stderr);
+  assert.strictEqual(spawnSync(process.execPath, [script, '--root', path.join(dir, 'none')]).status, 1, 'a folder with no document is no pass');
+  rmrf(dir);
 });
 
 // MQ (O, 2026-12-10: "If GitHub keeps cancelling macOS Node 18... can you actually investigate and fix this?"): every

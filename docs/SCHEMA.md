@@ -427,7 +427,7 @@ corpus.
 - **`outcome`** (claim-level): `verified | partial | phantom |
   phantom_verification | unverifiable`. Each turn's `undisclosed_changes[]`,
   `silently_dropped[]` and `untracked_writes[]` (added in 1.3.0; before, the text
-  report and the page alone had it) carry the other three of the eight outcomes.
+  report and the page alone had it; in the event log's payload) carry the other three of the eight outcomes.
 - **`claim_type`**: `did | tested | fixed | added | unverifiable | other`.
 - **`extraction_confidence`** / **`verdict_confidence`**: `high | medium | low`.
 - **`label.value`**: `null | claim | not_claim | ambiguous`.

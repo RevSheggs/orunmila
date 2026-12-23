@@ -32,6 +32,6 @@ function currentVerdicts({ header, oduText, verdicts, diffs = {} }) {
   return j.ok ? { ok: true, records: j.records, late } : j;
 }
 
-const lateWords = (late, where) => (late ? `${late} ${late === 1 ? 'record' : 'records'} of this session came after its verdict log was last written (the session went on after it was closed out): judged now, for this ${where} only; orunmila judge --session ID writes the ${late === 1 ? 'verdict' : 'verdicts'}.` : '');
+const lateWords = (late, where) => (late ? `${late} ${late === 1 ? 'record' : 'records'} of this session came after its verdict log was last written (the session went on after it was closed out): judged now, by the rules the session began with, for this ${where} only; orunmila judge --session ID writes the ${late === 1 ? 'verdict' : 'verdicts'}.` : '');
 
 module.exports = { currentVerdicts, lateWords };

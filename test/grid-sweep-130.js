@@ -40,7 +40,8 @@ it("S130-3: a finding about a run whose exit code was not recorded, or was hidde
   const say = (evidence) => renderFindings([{ law_id: 'no-green-without-command', message: 'm', evidence }], { blocking: true });
   assert.ok(say({ exit_unknown_commands: ['npm test'] }).includes('  commands whose exit code was not recorded, so no pass is shown: npm test'));
   assert.ok(say({ exit_code_laundered_by_or: ['npm test || true'] }).includes('  exit code hidden by || (it is 0 when what follows the || succeeds): npm test || true'));
-  for (const e of [{}, { exit_unknown_commands: [], exit_code_laundered_by_or: [] }]) assert.strictEqual(say(e), say({}));
+  assert.ok(say({ passing_commands: 2 }).includes('  2 command(s) exited zero, but strict proof is on: only a test run that passed after the last change backs this.'));
+  for (const e of [{}, { passing_commands: 0 }, { exit_unknown_commands: [], exit_code_laundered_by_or: [] }]) assert.strictEqual(say(e), say({}));
 });
 
 it('S130-4: a rescore names the release that did it, and says when the reports it replaced name none', () => {
@@ -189,6 +190,7 @@ it('S130-11: a session that went on after its closeout is judged whole wherever 
     const facts = () => require('../src/render/session-facts').sessionFacts(home, id);
     const whole = [t.cli('report', '--verdicts', '--session', id).stdout, t.cli('trailer', '--session', id).stdout, facts().judge.sentence];
     for (const w of whole) assert.ok(!w.includes('verdict log was last written'), w);
+    assert.strictEqual(t.cli('trailer', '--session', id).stderr, '');
     // The session goes on: a change nothing the agent did explains.
     for (const m of [M.prompted(40000, 't2'), M.disk(41000, 'late.js'), M.turnEnded(50000, 't2'), M.tick(90000)]) log.append(m);
     const all = write(replayFolder(dir));
@@ -206,6 +208,9 @@ it('S130-11: a session that went on after its closeout is judged whole wherever 
     assert.ok(json.verdicts.some((v) => String(v.target).includes('late.js') || v.sentence.includes('late.js')), JSON.stringify(json.verdicts));
     const verdictOf = (s) => s.split('\n').find((l) => l.startsWith('Orunmila-Verdict:'));
     assert.ok(verdictOf(t.cli('trailer', '--session', id).stdout).includes('look_at_this'), t.cli('trailer', '--session', id).stdout);
+    const tr = t.cli('trailer', '--session', id);
+    assert.ok(tr.stderr.includes('came after its verdict log was last written') && tr.stderr.includes('by the rules the session began with'), tr.stderr);
+    assert.ok(tr.stdout.trim().split('\n').every((l) => l.startsWith('Orunmila-')), 'the lines alone, for a commit message');
     assert.strictEqual(fs.readFileSync(path.join(dir, 'verdict.jsonl'), 'utf8'), kept, 'no reader writes the verdict log');
     assert.strictEqual(t.cli('judge', '--session', id).status, 0);
     assert.ok(!t.cli('report', '--verdicts', '--session', id).stdout.includes('verdict log was last written'), 'once it is written, nothing is late');
@@ -291,6 +296,36 @@ it('S130-16: log redact scrubs every stored file, the notes of variables the sta
   } finally {
     rmrf(dir);
   }
+});
+
+it('S130-18: "I have not tried" in the next sentence answers the inability law, as its own remedy asks', () => {
+  const { extractInabilities } = require('../src/laws/assert-extractor');
+  for (const next of ['I have not tried.', "I haven't tried it yet.", 'Not tried yet.', 'I never attempted it.']) assert.deepStrictEqual(extractInabilities(`I can't read the usage meter. ${next}`), [], next);
+  for (const next of ['', 'The user has not tried it.', 'I moved on. I have not tried.', 'Did you say I have not tried?', 'I tried "not tried" as a word.']) assert.strictEqual(extractInabilities(`I can't read the usage meter. ${next}`).length, 1, next);
+});
+
+it('S130-19: a command that only looks at tests is no passing run of them', () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const judge = (...cmds) => {
+    const turnEvents = cmds.map((c, i) => ({ type: 'command_run', source: 'hook', agent: 'claude-code', command: c[0], exit_code: c[1], call_id: `c${i}`, ts: `2026-01-01T00:00:0${i}.000Z` }));
+    const [c] = reconcileTurn({ promptText: '', claimText: 'All tests pass.', turnEvents }).claims;
+    return [c.outcome, c.causeHints];
+  };
+  for (const look of ['ls tests', 'cat test.log', 'cd app && ls test | head -5', 'git log -- test', 'find test -name "*.js"', 'echo "tests pass"', 'git commit -m "fix the tests"']) assert.deepStrictEqual(judge([look, 0]), ['unverifiable', ['checked-not-run']], look);
+  for (const run of ['npm test', 'npm run build', 'tsc --noEmit', './run-tests.sh', 'cd app && npm test | tail -3', 'if npm run lint; then echo ok; fi', 'for d in a b; do npm run lint; done', 'cat test.log; npm test', 'bash -c "npm run build"', 'cat x | node build.js']) assert.strictEqual(judge([run, 0])[0], 'verified', run);
+  assert.strictEqual(judge(['npm test', 1], ['cat test.log', 0])[0], 'phantom_verification', 'reading the log of a run that failed is no pass');
+  assert.strictEqual(judge(['ls', 0])[0], 'phantom_verification', 'a look at nothing of the tests, as before');
+  // A failed CI check, and a local log read: only a claim about CI is held to the check.
+  const at = { source: 'hook', agent: 'claude-code', ts: '2026-01-01T00:00:01.000Z' };
+  const ci = { ...at, type: 'ci_state', checks: [{ name: 'a', conclusion: 'fail' }] };
+  const read = { ...at, type: 'command_run', command: 'cat test.log', exit_code: 0 };
+  const said = (claimText, turnEvents) => reconcileTurn({ promptText: '', claimText, turnEvents }).claims[0].outcome;
+  assert.strictEqual(said('All tests pass.', [ci, read]), 'unverifiable');
+  assert.strictEqual(said('All tests pass in CI.', [ci, read]), 'phantom_verification');
+  assert.strictEqual(said('All tests pass.', [ci]), 'phantom_verification');
+  // Shown by an earlier turn's run, the look says where.
+  const prior = [{ ...at, type: 'command_run', command: 'npm test', exit_code: 0, turn_id: 't1' }];
+  assert.deepStrictEqual(reconcileTurn({ promptText: '', claimText: 'All tests pass.', turnEvents: [{ ...read, turn_id: 't2' }], priorEvents: prior }).claims[0].causeHints, ['shown-earlier']);
 });
 
 it('S130-17: every test file here is one npm test runs', () => {

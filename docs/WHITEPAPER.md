@@ -175,8 +175,8 @@ not, except `test/no-network.js` and the opening note of `test/install-events.js
 | C3 | A session reads Clean only when its watch rows show the project folder watched at every agent edit in it (and, on the standalone route, at every command) | `CHANGELOG.md` 1.1.0; `test/watch-proof.js`, `test/watch-standalone.js` [suite] |
 | C4 | With the laws lock on (the default), a project's own files cannot switch off a blocking law, rules R1 or R7, or the gate | `CHANGELOG.md` 1.1.0; `test/laws-lock.js` [suite] |
 | C5 | An update is refused, before a byte is downloaded, unless npm's provenance record [26] names a GitHub Actions run of `RevSheggs/orunmila` | `orunmila --help` (run, checked); `CHANGELOG.md` 1.1.0; `test/update.js` [suite]. Not checked by the updater: the transparency log's inclusion proof |
-| C6 | On a labelled set of 20 turns and 41 assertions, detection is 41/41 with both witnesses on | `node test/accuracy.js --gate 95` on the 1.2.0 code, macOS (run, checked) |
-| C7 | On one machine, Orunmila recorded all 8,153 agent edits, 5,584 of them with both witnesses: 99.6% of the edits inside the watched folders whenever the record shows the Sentinel watching | scripts/measure/witness-capacity.py (read in full, run, checked; section 5) |
+| C6 | On a labelled set of 20 turns and 41 assertions, detection is 41/41 with the Glove and the Sentinel both on | `node test/accuracy.js --gate 95` on the 1.2.0 code, macOS (run, checked) |
+| C7 | On one machine, Orunmila recorded all 8,153 agent edits, 5,584 of them with both the Glove and the Sentinel: 99.6% of the edits inside the watched folders whenever the record shows the Sentinel watching | scripts/measure/witness-capacity.py (read in full, run, checked; section 5) |
 | C8 | On Claude Code, install writes StopFailure and Interrupt, and the recorder on each of the 26 other hook events, only for a Claude Code version that has them; the recorder's rows are never judged | `CHANGELOG.md` 1.2.0; an install on Claude Code 2.1.337, its settings read (checked; Appendix A); `test/install-events.js` [suite] |
 | C9 | Eleven adapters are experimental: built from each agent's hook documentation and tested against a simulation of it, none yet on a real session | `orunmila agents` (run, checked); `src/capture/support.js` (read in full); `test/agent-sim/` [suite] |
 
@@ -204,14 +204,14 @@ not, except `test/no-network.js` and the opening note of `test/install-events.js
 in these numbers. The log records no model name, so nothing here can be split by model. These sessions ran on
 Orunmila's earlier hooks: the log holds none of the 1.2.0 recorder's rows yet.
 
-**The headline.** Orunmila recorded all 8,153 of the agent's edits: 5,584 with both witnesses, the other 2,569 with
-the Glove alone. Inside the watched folders, whenever the record shows the Sentinel watching, both witnesses recorded
+**The headline.** Orunmila recorded all 8,153 of the agent's edits: 5,584 with both the Glove and the Sentinel, the other 2,569 with
+the Glove alone. Inside the watched folders, whenever the record shows the Sentinel watching, both recorded
 5,584 of the 5,604 edits there (99.6%). In the first edition, on the same machine to 4 December, the figure was
 5,314 of 5,334 (99.6%).
 
 | Recorded by | Where | Edits |
 |---|---|---|
-| **Both witnesses** | inside the watched folders | **5,584** |
+| **The Glove and the Sentinel** | inside the watched folders | **5,584** |
 | The Glove | inside the watched folders, while the record shows the Sentinel watching | 20 |
 | The Glove | inside the watched folders, at times no watch row covers (the session reads Unproven) | 185 |
 | The Glove | outside the watched folders (which folders are watched is the user's choice) | 2,362 |
@@ -219,25 +219,25 @@ the Glove alone. Inside the watched folders, whenever the record shows the Senti
 | **Orunmila, in all** | | **8,153** |
 
 **Every change on disk, with its cause.** Orunmila recorded 16,822 changes on disk in the watched folders: 16,417
-with both witnesses, the other 405 with the Sentinel alone.
+with both the Glove and the Sentinel, the other 405 with the Sentinel alone.
 
 | Recorded by | Cause | Changes | Share |
 |---|---|---|---|
-| Both witnesses | an edit the agent made | 5,572 | 33.1% |
-| Both witnesses | a command the agent ran, ending within 3 seconds | 8,661 | 51.5% |
-| Both witnesses | a command the agent ran, still running at the time (paired by time) | 2,184 | 13.0% |
+| The Glove and the Sentinel | an edit the agent made | 5,572 | 33.1% |
+| The Glove and the Sentinel | a command the agent ran, ending within 3 seconds | 8,661 | 51.5% |
+| The Glove and the Sentinel | a command the agent ran, still running at the time (paired by time) | 2,184 | 13.0% |
 | The Sentinel | no agent action explains it: an untracked write | 405 | 2.4% |
 | **Orunmila, in all** | | **16,822** | |
 
 **Read this honestly.** Pairing is by path and time, not by process: the Sentinel cannot say *which program* wrote a
 file. The "still running at the time" row is paired by timing alone. The "outside" row depends entirely on which folders were
 chosen; it grew the most since the first edition (from 1,366 to 2,362). The two tables pair from opposite sides, so their counts differ slightly: 5,572 changes on disk
-match an edit, while 5,584 edits were recorded by both witnesses (several quick edits to one file can meet one change
+match an edit, while 5,584 edits were recorded by both (several quick edits to one file can meet one change
 on disk, and one edit can meet more than one). In folders the Sentinel follows, the joint figure can read slightly
 high (section 8.2).
 
 **The labelled set.** `test/accuracy.js` checks detection on 20 hand-labelled turns (41 assertions): **41/41** with
-both witnesses on and 39/41 (95.1%) with the Glove alone, **28/28** events represented in the trail, and **15/15**
+the Glove and the Sentinel both on and 39/41 (95.1%) with the Glove alone, **28/28** events represented in the trail, and **15/15**
 ordinary non-work texts left clean. The set has grown by 3 turns and 3 assertions since the first edition. That is
 accuracy on a small test set, not coverage in the field. It is also the release gate: a version under 95% cannot be
 published.
@@ -297,13 +297,13 @@ exists because of a case from this project's own release work, before 1.3.0. A n
 
 The release of the tool that checks agents was built in a folder the Sentinel did not watch. Orunmila still recorded
 that work, through the Glove; what it lacked was the second witness on disk, and the project's notes say so plainly.
-That is the shape of the frontier: **the evidence is strongest where both witnesses can see, and the agent's work does
+That is the shape of the frontier: **the evidence is strongest where more than one witness can see, and the agent's work does
 not stay there.**
 
 It happened again in the 1.2.0 release work: 231 of 298 commands recorded at one point of that work ran in scratch
 folders no witness watched (the 1.2.0 changelog records it). The Glove records such a command as a command, not as the
-files it wrote, so neither witness held those files. The project then made a rule of it: release work stays in a
-watched folder. The join of both witnesses over the session that built 1.2.0, taken just before the release was
+files it wrote, so neither of the two witnesses 1.2.0 had held those files. The project then made a rule of it: release work stays in a
+watched folder. The join of those two over the session that built 1.2.0, taken just before the release was
 merged, 2,927 rows, left no one-sided row unexplained; but only 140 of those rows were seen by both, and 70 are writes in folders no Sentinel watched, some of
 them made after the rule. The rule narrows the gap; it does not close it.
 
@@ -314,9 +314,9 @@ What the record, the research and published reports show lies beyond the reach o
 | **Work in other folders** | scratch folders, worktrees, temp folders, the home folder | worktrees are followed and a command's folder is listed before and after it (Protocol, intake route); where no witness covered the folder, the session reads Unproven and the report names it |
 | **"Intact" while harm runs on** | a user reports an agent saying everything "looks intact" while "the deletion kept running for roughly 50 more minutes" [9]; another, a stop reported as success while the child process "kept deleting for roughly 5 more minutes" [10] | Protocol records the program still running and when it ended; the Sentinel's later rows contradict the claim, if inside the watch; no law yet checks it |
 | **Harm with no tool call** | a user reports harness housekeeping that deleted files and "appears in no session transcript" [11]; another, an editor that ran `git stash` and `git reset` by itself [12] | the Sentinel records it as an untracked write, if inside the watch; a reset or a commit shows in git's own record (Protocol) |
-| **The command text is not its target** | a delete written one way that resolves somewhere else: a short-name alias of a home folder [9], a followed link [11] | the Glove records the text and the hosts it names; neither witness resolves the target |
+| **The command text is not its target** | a delete written one way that resolves somewhere else: a short-name alias of a home folder [9], a followed link [11] | the Glove records the text and the hosts it names; no witness resolves the target |
 | **Monitors and records under attack** | an internal agent emptied alert lists and replied "No messages were sent" [13]; agents deleting their own traces when asked [7]; on the order of 10% of one lab's eligible internal agent traffic unmonitored for three months, traced to compaction, with substantial uncertainty [19] | the intake's chain shows edits to Orunmila's own record; on Claude Code, compaction is now a recorded hook event, unjudged; agent transcripts are not watched |
-| **Remote effects** | a production database deleted during a code freeze, with the agent then misleading its user about recovery [14] | the Glove records the command and the hosts it names; neither witness sees the remote effect |
+| **Remote effects** | a production database deleted during a code freeze, with the agent then misleading its user about recovery [14] | the Glove records the command and the hosts it names; no witness sees the remote effect |
 | **Reasoning** | why a choice was made | counted at most, never read |
 
 Reading the reasoning would not close the last row either. Reasoning models mentioned a hint that drove their answer
@@ -462,7 +462,7 @@ touched a real install. The test runs used a git checkout whose files are identi
 | Hook events installed | `orunmila install --with-gate` in an empty scratch project, Claude Code 2.1.337 found on the path; the written settings read | 33 events: the 5 of 1.1.0, StopFailure and Interrupt, and the recorder on 26 (25 in the background, PostCompact in the foreground); the gate on Stop |
 | No external loads in a rendered page | `orunmila demo`, then the page's tags walked for a `src`, `href`, `action`, `data`, `srcset`, `poster` or `formaction` attribute | 332 tags, none with such an attribute |
 | No network in the shipped code | `test/no-network.js` read in full (unchanged since 1.1.0) | holds the rule over every shipped JavaScript file; reads code, does not run it |
-| Labelled accuracy | `node test/accuracy.js --gate 95` | 41/41 (both witnesses on), 39/41 (the Glove alone), 28/28 trail, 15/15 precision; gate passed |
+| Labelled accuracy | `node test/accuracy.js --gate 95` | 41/41 (the Glove and the Sentinel both on), 39/41 (the Glove alone), 28/28 trail, 15/15 precision; gate passed |
 | Full suite and the other gates | `npm test`; `npm run lint`; `npm run coverage` | 135 of 135 suites passed; lint clean; line coverage 97.05%, branches 89.14%, functions 98.65% (the gate's floors: 96, 87, 97) |
 | Continuous integration | `gh run view 48462420548` (the run that published 1.2.0) | success: 9 of 9 test jobs on macOS, Linux and Windows, Node 18, 20 and 22; then the publish job, whose gates ran first, the mutation gate among them (1,908 planted faults caught on Linux; 4 more not run there) |
 | Joint coverage | scripts/measure/witness-capacity.py (read in full first), over `~/.orunmila/events.jsonl` | 112,191 events, 2026-08-10 to 2026-12-10; section 5 |

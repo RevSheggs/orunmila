@@ -62,15 +62,15 @@ function version(root, m) {
     child.stderr.on('data', (d) => (out += d));
     const exited = new Promise((ok) => child.on('exit', ok));
     try {
-      const { sock } = intakePaths(m.home);
-      if (!(await until(async () => (await statusOf(sock, 300)) !== null, 15000))) throw new Error(`${name}'s intake did not start: ${out.slice(-500)}`);
+      const at = intakePaths(m.home); // `sock` read at each use: on Windows a start publishes its pipe's name
+      if (!(await until(async () => (await statusOf(at.sock, 300)) !== null, 15000))) throw new Error(`${name}'s intake did not start: ${out.slice(-500)}`);
       const send = async (event, p) => {
         const payload = { session_id: SID, transcript_path: path.join(m.user, 'none.jsonl'), cwd: m.project, hook_event_name: event, ...p };
         const hook = spawnSync(process.execPath, [path.join(root, 'src', 'capture', 'claude-code', HOOKS[event])], { cwd: m.project, env, input: JSON.stringify(payload), encoding: 'utf8', timeout: 30000 });
         if (hook.status !== 0) throw new Error(`${name}'s ${event} hook: exit ${hook.status}: ${hook.stderr}`);
         const before = marks().length;
         await new Promise((ok, no) => {
-          const c = net.createConnection(sock);
+          const c = net.createConnection(at.sock);
           c.on('error', no);
           c.on('close', ok);
           c.on('connect', () => c.end(JSON.stringify({ op: 'payload', payload }) + '\n'));

@@ -18,6 +18,7 @@
  *   DT12 one gone from the listing before the system said how it ended is waited for, briefly
  *   DT10 a session let go and back is told only what changed meanwhile
  *   DT9  a command that ended before any look saw what it began is still named with it
+ *   DT13 a command that begins while a listing is being made is named with what that listing shows
  *   DT8  after a restart, a program the record says was left running is still the agent's, though its parent has ended
  */
 
@@ -91,6 +92,20 @@ it("DT2: a command's short programs are not told; one it left running is, with t
   w.rows = [...BASE, p(31, 1, 'node', 30)];
   await w.at(30000);
   assert.deepStrictEqual(w.take(), []);
+});
+
+it('DT13: a command that begins while the listing is being made is named with what the listing shows (on Windows one takes a second)', async () => {
+  const w = rig();
+  let answer;
+  w.hold = new Promise((r) => (answer = r));
+  w.details.set(30, { folder: null, ports: [3000] });
+  w.dye.poll('s', []); // the first look, asked for by the prompt
+  w.rows = [...BASE, p(30, AGENT, 'node')];
+  w.dye.ask('s', ['c1']);
+  w.dye.ask('s', []); // and c1 has ended before the listing answers
+  answer();
+  await w.dye.settled();
+  assert.deepStrictEqual(w.take(), [{ id: 's', says: 'started', programs: [{ name: 'node', pid: 30, parent: AGENT, folder: null, ports: [3000], calls: ['c1'] }] }]);
 });
 
 it('DT3: a port is told at once, and one opened later in a row of its own', async () => {

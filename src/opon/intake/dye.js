@@ -90,9 +90,12 @@ function createDye({ agentOf, emit, list = listPrograms, details = detailsOf, en
 
   async function look(id, d, agent) {
     const began = nowMs();
-    const during = [...d.since]; // each command at work at any time since the last look: any of them may have begun what is new
+    const since = d.since;
     d.since = new Set(d.calls);
     const got = await list();
+    // Each command at work at any time since the last look, one that began while the listing was made included (on Windows
+    // it takes a second): any of them may have begun what is new.
+    const during = [...new Set([...since, ...d.since])];
     if (sessions.get(id) !== d) return;
     if (!got.rows) {
       d.first = false; // what is there when it answers again is not known to have been there before

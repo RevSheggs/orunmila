@@ -10855,6 +10855,7 @@ MUTANTS.push(
   {"id":"GL-4 the help counts six laws","file":"bin/orunmila.js","test":"test/grid-sweep-122.js","from":"2 of its 8 laws block; the rest advise","to":"2 of its 6 laws block; the rest advise","fails":["GS122-2"]},
   {"id":"SK-1 the main skill counts six laws","file":"SKILL.md","test":"test/docs-surfaces.js","from":"2 of its 8 laws block","to":"2 of its 6 laws block","fails":["SK1:"]},
   {"id":"SK-2 the contributing guide has two witnesses","file":"CONTRIBUTING.md","test":"test/docs-surfaces.js","from":"Three witnesses, joined in one record","to":"Two witnesses, joined in one record","fails":["SK2:"]},
+  {"id":"EN-13 a command that begins while the listing is made is not named with what it shows","file":"src/opon/intake/dye.js","test":"test/dye.js","from":"[...new Set([...since, ...d.since])]","to":"[...since]","fails":["DT13: "]},
   // NR (2026-12-23): the files a command's words read.
   {"id":"NR-1 a pattern taken for a file","file":"src/trail/reads.js","test":"test/trail-json.js","from":"given.slice(1).forEach(take)","to":"given.forEach(take)","fails":["NR1:"]},
   {"id":"NR-2 a script's arguments taken for files it read","file":"src/trail/reads.js","test":"test/trail-json.js","from":"given.slice(0, 1).forEach(take)","to":"given.forEach(take)","fails":["NR1:"]},

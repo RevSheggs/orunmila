@@ -33,7 +33,7 @@
  */
 
 const { extractSubtasks, basename } = require('./task-extractor');
-const { extractClaims } = require('./claim-extractor');
+const { readClaims } = require('./claim-extractor');
 const { substanceStats } = require('./difftool');
 const provenance = require('./provenance');
 const { strictProofEnabled } = require('../laws/proof');
@@ -346,7 +346,7 @@ function claimsNotRead(claimEvent) {
 function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evidenceDetached = false, strictProof = strictProofEnabled(), gradedRoots = null, priorEvents = null }) {
   const infra = { graded: gradedRoots };
   const subtasks = extractSubtasks(promptText);
-  const claims = extractClaims(claimText);
+  const { claims, sentences } = readClaims(claimText);
 
   // The sentinel cross-check (PRD 6.4). Done first so its paths can be excluded
   // from the ordinary undisclosed bucket — an untracked_write is strictly more
@@ -450,6 +450,7 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
     undisclosed,
     untracked,
     ...(state ? { code_state: state } : {}),
+    ...(sentences.total ? { sentences } : {}), // SN (1.3.0)
     // 'receipted' = tool events were captured, so absence of a receipt is
     // meaningful. 'evidence-detached' = none were, so no-evidence findings are
     // suppressed and every render path inherits the caveat from this one field.

@@ -13,6 +13,7 @@
 const { missingWords, differsWords } = require('../reconcile/moved');
 const { laterWords } = require('../promises/words');
 const { codeStateWords } = require('../reconcile/code-state');
+const { notReadWords } = require('../reconcile/claim-extractor');
 const { earlierWords } = require('../reconcile/earlier');
 const { alsoWords } = require('../reconcile/held');
 
@@ -83,6 +84,9 @@ function renderTurn(report) {
       lines.push(paint(`     evidence signals: ${c.causeHints.join(', ')} (inference, not a verdict)`, C.gray));
     }
   }
+
+  const unread = report.claims_not_read ? null : notReadWords(report.sentences); // SN (1.3.0)
+  if (unread) lines.push(paint(`  ${unread}`, C.dim));
 
   const tested = codeStateWords(report.code_state); // CS (1.3.0)
   if (tested) lines.push(paint('\nThe code as it now stands:', C.bold), `  ${tested}`);

@@ -275,16 +275,21 @@ function isAssertiveAboutWork(sentence) {
 const COPIED_TO_RE = /(?:^\s*(?:[-*•]\s*)?|\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:(?:also|then|just)\s+)*|\b(?:is|are|was|were|been)\s+)(?:copied|duplicated)\b(?!\s+(?:by|from|word)\b).*\bto\b/i;
 const copyClaim = (sentence) => COPIED_TO_RE.test(maskQuoted(sentence)) && extractTargets(sentence).some((t) => t.kind === 'path');
 
-function extractClaims(claimText) {
-  if (!claimText || !claimText.trim()) return [];
+const extractClaims = (claimText) => readClaims(claimText).claims;
+
+/** { claims, sentences }: `sentences`, SN (1.3.0), is { total, read }, how many the text holds and how many were claims. */
+function readClaims(claimText) {
+  const none = { claims: [], sentences: { total: 0, read: 0 } };
+  if (!claimText || !claimText.trim()) return none;
 
   // Strip wrapper tags, code fences, table rows, runner stdout *before*
   // sentence splitting. Without this, table rows and code-block contents
   // come through as sentences.
   const cleaned = sanitize(claimText);
-  if (!cleaned.trim()) return [];
+  if (!cleaned.trim()) return none;
 
-  const claims = splitSentences(cleaned)
+  const parts = splitSentences(cleaned);
+  const claims = parts
     .map(({ text: sentence, promise }, i) => {
       if (promise) {
         return { id: `claim${i + 1}`, text: sentence, verbs: [], targets: extractTargets(sentence), keywords: [], hedged: false, hedgeWords: [], verificationClaim: false, verificationWords: [], promise: true };
@@ -342,11 +347,22 @@ function extractClaims(claimText) {
     }
   }
 
-  return markTold(claims); // MVN (1.3.0)
+  // A heading and a line of signs alone are no sentence.
+  const total = parts.filter((p) => !HEADING_RE.test(p.text) && /\p{L}/u.test(p.text)).length;
+  return { claims: markTold(claims), sentences: { total, read: claims.length } }; // MVN (1.3.0)
+}
+
+/** SN: the line a person reads, or null where every sentence was a claim. */
+function notReadWords(s) {
+  const n = s ? s.total - s.read : 0;
+  if (n <= 0) return null;
+  return `${n} of ${s.total} sentence${s.total === 1 ? '' : 's'} ${n === 1 ? 'was not read as a claim: nothing here checked it.' : 'were not read as claims: nothing here checked them.'}`;
 }
 
 module.exports = {
   extractClaims,
+  readClaims,
+  notReadWords,
   HEDGE_WORDS,
   VERIFICATION_WORDS,
   ACTION_VERBS,

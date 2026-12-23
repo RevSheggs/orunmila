@@ -143,6 +143,10 @@ optional → they will never break 1.x. Downstream consumers should pin to
   that test ended, `"passed"`, `"failed"` or `"unknown"`; `files` is how many code
   files changed; `since`, on `"tested_before"`, is the last file changed, a
   sanitized path. No verdict and no count rests on it.
+- **`sentences`** (optional, on a turn; added in 1.3.0) — how much of the agent's
+  message was read: `total`, its sentences (code, tables and headings left out),
+  and `read`, how many of them were read as claims. The rest were not checked by
+  anything here. No verdict and no count rests on it.
 - **`claims_not_read`** (optional, on a turn; added in 1.3.0) — why the
   turn's claims were not read: `"no claim was recorded for this turn"`, or that
   the agent's final message did not reach Orunmila (none came with the turn's

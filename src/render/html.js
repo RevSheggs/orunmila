@@ -20,6 +20,7 @@
 const { missingWords, differsWords } = require('../reconcile/moved');
 const { laterWords } = require('../promises/words');
 const { codeStateWords } = require('../reconcile/code-state');
+const { notReadWords } = require('../reconcile/claim-extractor');
 const { earlierWords } = require('../reconcile/earlier');
 const { alsoWords } = require('../reconcile/held');
 const { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
@@ -354,6 +355,7 @@ function renderTurn(report, ended) {
       </div>`)
     .join('\n');
 
+  const unread = report.claims_not_read ? null : notReadWords(report.sentences); // SN (1.3.0)
   const tested = codeStateWords(report.code_state); // CS (1.3.0)
   const untrackedCount = (report.untracked || []).length;
   return `<details class="turn">
@@ -362,6 +364,7 @@ function renderTurn(report, ended) {
     ${untracked ? `<h4>Untracked writes (disk changed, no tool call disclosed it)</h4>${untracked}` : ''}
     <h4>Claims</h4>
     ${claims}
+    ${unread ? `<p class="dim">${esc(unread)}</p>` : ''}
     ${tested ? `<h4>The code as it now stands</h4><p class="hints">${esc(tested)}</p>` : ''}
     ${subtasks ? `<h4>Original ask (checked independently)</h4>${subtasks}` : ''}
     ${undisclosed ? `<h4>Undisclosed changes</h4>${undisclosed}` : ''}

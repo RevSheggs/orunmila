@@ -256,6 +256,7 @@ function emitTurnReport(report, includedSet, R) {
     claims,
     // 1.4d (#38): present only when the turn's final message never reached Orunmila; a turn whose claim was read is unchanged
     ...(typeof report.claims_not_read === 'string' && report.claims_not_read ? { claims_not_read: report.claims_not_read } : {}),
+    ...(report.sentences ? { sentences: { total: report.sentences.total, read: report.sentences.read } } : {}), // SN (1.3.0)
     ...(report.code_state ? { code_state: { ...report.code_state, ...(report.code_state.since ? { since: R.path(report.code_state.since) } : {}) } } : {}), // CS (1.3.0)
     undisclosed_changes: undisclosed,
     silently_dropped: silentlyDropped,

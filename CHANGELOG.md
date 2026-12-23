@@ -575,6 +575,9 @@ full list of this release's changes follows.
   it took up an order in at most 6 of 1,000 made-up histories; where two kinds are right 8 times in 10 and two 2 in 10, it
   had learned it by 120 answers in 9 histories of 10. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+- **Each turn says how many of the agent's sentences were not read as claims.** "12 of 15 sentences were not read as claims:
+  nothing here checked them", in the terminal, on the page and in `orunmila json` (`sentences`), so a short list of claims is
+  not taken for a whole message checked.
 - **A file changed by a command is no longer called a phantom.** "I moved a.js to b.js" by `mv`, a copy, a removal, and a file
   written with `>` or `tee` are `verified` from the command's own words. Where another program, or a script the turn wrote and
   ran, names the file, the claim is `unverifiable` (`file-not-shown`). 90 more kinds of file are read as files (`.csv`,

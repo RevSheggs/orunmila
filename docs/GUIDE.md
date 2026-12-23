@@ -468,6 +468,13 @@ Reconciliation runs against **two** sources, not one:
 - the *original user prompt*, independently (catches things the agent just
   never mentioned again - the more common and harder-to-spot failure mode)
 
+### How much of the message was not read
+
+Orunmila reads as claims only sentences that say work was done, with fixed patterns, so most of what an
+agent writes is not checked: an explanation, an opinion, a claim worded some other way. Each turn says how
+many: "12 of 15 sentences were not read as claims: nothing here checked them." Code, tables and headings are
+not counted. It is a count, not a finding.
+
 ### Was the code tested as it now stands?
 
 Every outcome above starts from a sentence, so a turn that says nothing about tests is never

@@ -11471,6 +11471,16 @@ MUTANTS.push(
   {"id":"FC-21 cp changed what it read","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"p.given.slice(-1) : p.given)","to":"p.given : p.given)","fails":["FC4: "]},
 );
 
+// SN (1.3.0): sentences not read as claims.
+MUTANTS.push(
+  {"id":"SN-1 a heading is a sentence","file":"src/reconcile/claim-extractor.js","test":"test/not-read.js","from":"!HEADING_RE.test(p.text) && /\\p{L}/u","to":"/\\p{L}/u","fails":["SN2: "]},
+  {"id":"SN-2 a rule is a sentence","file":"src/reconcile/claim-extractor.js","test":"test/not-read.js","from":" && /\\p{L}/u.test(p.text)).length","to":").length","fails":["SN2: "]},
+  {"id":"SN-3 the terminal is silent","file":"src/render/terminal.js","test":"test/not-read.js","from":"if (unread) lines.push","to":"if (false) lines.push","fails":["SN3: "]},
+  {"id":"SN-4 the page is silent","file":"src/render/html.js","test":"test/not-read.js","from":"${unread ? `<p","to":"${false ? `<p","fails":["SN3: "]},
+  {"id":"SN-5 the JSON lacks it","file":"src/render/json.js","test":"test/not-read.js","from":"...(report.sentences ? {","to":"...(false ? {","fails":["SN3: "]},
+  {"id":"SN-6 said where nothing was read","file":"src/render/terminal.js","test":"test/not-read.js","from":"report.claims_not_read ? null : notReadWords","to":"notReadWords","fails":["SN4: "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

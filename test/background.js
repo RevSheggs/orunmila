@@ -471,4 +471,24 @@ it('BG24 the intake: what a background install did to the lock file is measured 
   }
 });
 
+it("BG25 the shell's own & mid-line, by default too: the line's code is the next step's, so the tests it left running are no pass anywhere", () => {
+  const { buildReceiptsFromMarks } = require('../src/opon/gate/receipts');
+  const CLAIMED = { claimText: 'The tests pass.', laws: GREEN };
+  for (const c of ['npm test & echo started', 'cd a && npm test & sleep 1', 'npm test | tee out.txt & echo x', 'CI=1 npm test &\necho x']) {
+    const e = row({ command: c, exit_code: 0 });
+    const res = evaluateTurn({ ...CLAIMED, turnEvents: [e] });
+    assert.deepStrictEqual(res.findings.length && res.findings[0].evidence.still_running_commands, [c], c);
+    assert.strictEqual(status(e), 'left running in the background', c);
+    assert.deepStrictEqual((({ provenance, causeHints }) => [provenance, causeHints])(classify(CLAIM, [e], {})), ['unverifiable', ['still-running']], c);
+    const m = buildReceiptsFromMarks([mark({ exit_status: 'pass' }, { target: { kind: 'command', text: c } })]);
+    assert.deepStrictEqual([m.passingCommands.length, m.runningCommands.length], [0, 1], c + ', on the marks');
+  }
+  for (const c of ['npm test', 'npm start & npm test', 'npm test 2>&1', 'npm test &> out.txt', 'npm test & wait $!', 'npm test & wait', 'node server.js & echo x', 'echo "npm test & x"', 'npm test & npm test']) {
+    const e = row({ command: c, exit_code: 0 });
+    assert.strictEqual(evaluateTurn({ ...CLAIMED, turnEvents: [e] }).findings.length, 0, c + ': as before');
+    assert.strictEqual(status(e), 'pass', c);
+  }
+  assert.strictEqual(status(row({ command: 'npm test & false', exit_code: 1, failed: true })), 'fail, exit 1', 'a code that says fail stays one');
+});
+
 runAll('background');

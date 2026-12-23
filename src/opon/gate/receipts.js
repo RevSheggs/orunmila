@@ -83,6 +83,7 @@ function receiptFor({ files, dirs }, p) {
  */
 function buildReceiptsFromMarks(marks) {
   const { classifyShellLine, hasUnguardedPipe } = require('../../laws/evaluate');
+  const { unsettled } = require('../../laws/facts');
   const full = [];
   const weak = [];
   const passingCommands = [];
@@ -100,13 +101,14 @@ function buildReceiptsFromMarks(marks) {
       const command = String(t.text || '');
       const out = String(d.output_excerpt || '');
       const laundered = hasUnguardedPipe(command);
+      const open = unsettled(commandEventOf(m)); // BG: one reading of a run with no end, or cut short, for every route
       if (d.background === true && ended.has(m.cause_hint)) {
         // BG: read by its end; its words are receipts below, as any command's
       } else if (d.exit_status === 'blocked') blockedCommands.push({ command, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null });
-      else if (d.exit_status === 'pass' && !laundered) passingCommands.push({ command, out });
       else if (d.exit_status === 'fail') failedCommands.push({ command, exit_code: Number.isInteger(d.exit_code) ? d.exit_code : null });
-      else if (d.background === true) runningCommands.push({ command });
-      else if (d.interrupted === true) interruptedCommands.push({ command });
+      else if (open === 'still-running') runningCommands.push({ command });
+      else if (open === 'run-interrupted') interruptedCommands.push({ command });
+      else if (d.exit_status === 'pass' && !laundered) passingCommands.push({ command, out });
       else unreliableCommands.push({ command });
       if (d.background_end === true) continue; // BG: its launch gave the receipts; the notice of its end showed no output
       const segments = classifyShellLine(command);

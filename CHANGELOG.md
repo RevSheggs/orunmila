@@ -521,12 +521,12 @@ full list of this release's changes follows.
   recorded a command started in the background as one that had passed: the green law was satisfied, strict proof said
   proven, the Stain Map said verified and the facts line said `pass`, all before the tests had ended, and nothing recorded
   how they did end. That covered a command the agent asked to run in the background, one Claude Code moved there at its
-  time limit, one interrupted, and a command line ending in `&`. Such a run is now never a pass, and its end is recorded
-  with its exit code when Claude Code tells the agent of it: the claim is judged on that. A file the agent wrote while the
+  time limit, one interrupted, a command line ending in `&`, and one whose tests a mid-line `&` left
+  behind (`npm test & echo started`). Such a run is now never a pass, and its end is recorded with its exit code when Claude Code tells the agent of it: the claim is judged on that. A file the agent wrote while the
   tests ran makes their pass stale under strict proof. In the intake, the end also says when the command stopped working in
   its folder: files it made there, an install's lock file and git's moves are read then, a session waiting on it can read
   idle again, and it is never taken as the cause of a change something else made. A record made by an earlier version still
-  reads as it did. Checked against what Claude Code sent in one real run on macOS; not yet run on Windows or Linux.
+  reads as it did, but for tests an `&` left behind: those are read from the command's own words, in any record. Checked against what Claude Code sent in one real run on macOS; not yet run on Windows or Linux.
 - **The masking for shared pages passed over a law finding's lists of commands.** One command in a claim's evidence was
   masked by your redact list; the lists beside it (failed, piped, sandbox-blocked and other runs) and a stale pass's command
   and file were not. All are now masked the same way.

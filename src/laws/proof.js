@@ -36,20 +36,9 @@
  * project's own test command is later work (plan item 10).
  */
 
-const { isRunnerStep, status, unquoted, withoutEndedLaunches } = require('./facts');
+const { isRunnerStep, status, steps, withoutEndedLaunches } = require('./facts');
 
-const OPERATOR = /(\|\||&&|\|&|;|\||\n|(?<![&|<>])&(?![&>]))/;
 const PIPEFAIL_STEP = /^(?:set\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*o\s+pipefail|setopt\s+pipefail)\b/;
-
-/** One line as steps, each with the operator before and after it. */
-function steps(command) {
-  const parts = unquoted(command).split(OPERATOR);
-  const out = [];
-  for (let i = 0; i < parts.length; i += 2) {
-    out.push({ text: parts[i].trim(), before: i ? parts[i - 1] : null, after: i + 1 < parts.length ? parts[i + 1] : null });
-  }
-  return out;
-}
 
 /**
  * The verdict on one test-run line: 'proof', 'failed', 'unknown', 'masked'
@@ -96,7 +85,7 @@ function proofOfPass(turnEvents) {
       continue;
     }
     if (e.type !== 'command_run' || typeof e.command !== 'string') continue;
-    if (!unquoted(e.command).split(OPERATOR).some(isRunnerStep)) continue;
+    if (!steps(e.command).some((st) => isRunnerStep(st.text))) continue;
     const run = { command: e.command, verdict: verdict(e), event: e };
     runs.push(run);
     if (run.verdict === 'proof' || run.verdict === 'failed') {

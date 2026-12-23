@@ -81,6 +81,33 @@ function isPiped(command) {
   return unquoted(command).replace(/\|\|/g, '').includes('|');
 }
 
+// A command line's operators, kept as the odd items of a split; a lone `&` as in SEPARATORS.
+const OPERATOR = /(\|\||&&|\|&|;|\||\n|(?<![&|<>])&(?![&>]))/;
+
+/** One line as steps, each with the operator before and after it. */
+function steps(command) {
+  const parts = unquoted(command).split(OPERATOR);
+  const out = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    out.push({ text: parts[i].trim(), before: i ? parts[i - 1] : null, after: i + 1 < parts.length ? parts[i + 1] : null });
+  }
+  return out;
+}
+
+/**
+ * BG (1.3.0): does the line leave its last test run going behind the shell's own `&` (`npm test & echo started`)? Its
+ * code is then a later step's. A `wait` after it means the tests ended; what their code then proves is strict proof's.
+ */
+function leavesTestsRunning(command) {
+  if (typeof command !== 'string') return false;
+  const list = steps(command);
+  const last = list.map((st) => isRunnerStep(st.text)).lastIndexOf(true);
+  if (last === -1) return false;
+  let end = last; // the `&` takes the whole list before it: `npm test && echo ok &`
+  while (['&&', '||', '|', '|&'].includes(list[end].after)) end += 1;
+  return list[end].after === '&' && !list.slice(end + 1).some((st) => /^wait\b/.test(st.text));
+}
+
 /**
  * The exit status as the record holds it. A number is the code. A missing code
  * is a failure when capture flagged one; otherwise it is a pass only for an agent
@@ -97,8 +124,10 @@ function status(e) {
   // BG (1.3.0): a launch says only that the command started, and one cut short never ended: no pass, whatever code it gave.
   if (e.background === true) return 'left running in the background';
   if (e.interrupted === true) return e.background_end === true ? 'stopped before it ended' : 'interrupted';
-  if (typeof e.exit_code === 'number') return e.exit_code === 0 ? 'pass' : `fail, exit ${e.exit_code}`;
-  if (e.failed === true) return 'fail';
+  if (typeof e.exit_code === 'number' && e.exit_code !== 0) return `fail, exit ${e.exit_code}`;
+  if (e.failed === true && e.exit_code !== 0) return 'fail';
+  if (leavesTestsRunning(e.command)) return 'left running in the background';
+  if (e.exit_code === 0) return 'pass';
   if (e.background_end === true) return 'status unknown'; // its notice gave no code: never the success hook's pass
   return passSignalOf(e.agent) === 'hook' ? 'pass' : 'status unknown';
 }
@@ -119,6 +148,7 @@ function withoutEndedLaunches(events) {
 function unsettled(e) {
   if (e.background === true) return 'still-running';
   if (e.interrupted === true) return 'run-interrupted';
+  if (e.failed !== true && !e.exit_code && leavesTestsRunning(e.command)) return 'still-running';
   return e.background_end === true && typeof e.exit_code !== 'number' && e.failed !== true ? 'unknown' : null;
 }
 
@@ -202,4 +232,4 @@ function factsLine(turnEvents, { root, sentinelWrites = [] } = {}) {
   );
 }
 
-module.exports = { factsLine, isTestRun, isRunnerStep, isTestFile, status, unquoted, withoutEndedLaunches, unsettled, RUNNERS };
+module.exports = { factsLine, isTestRun, isRunnerStep, isTestFile, status, unquoted, steps, withoutEndedLaunches, unsettled, RUNNERS };

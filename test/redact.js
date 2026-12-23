@@ -522,7 +522,7 @@ it('R3d-3 (F5): `orunmila html` reads the session facts as `trail` does: the Wat
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     const page = fs.readFileSync(out, 'utf8');
     assert.ok(page.includes('shows the Sentinel watching its project folder'), 'the Watcher line, from the session log');
-    assert.ok(page.includes('Seen by both witnesses:'), 'the joint figure');
+    assert.ok(page.includes('Seen by the Glove and the Sentinel:'), 'the joint figure');
     assert.ok(page.includes('Outside the project the agent wrote in'), 'the outside sentence');
     assert.deepStrictEqual(named(page, forms), [], 'redacted, as the trail page is');
     const none = path.join(base, 'none.html');

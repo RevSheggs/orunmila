@@ -325,8 +325,8 @@ function witnessGap(odus, { watch = undefined } = {}) {
   const parts = [];
   parts.push(
     j.inside
-      ? `Seen by both witnesses: ${j.both} of ${plural(j.inside, 'agent edit', 'agent edits')} inside the watched folders (${j.percent}%).`
-      : 'Seen by both witnesses: no agent edit fell inside the watched folders at a time they were shown watched.',
+      ? `Seen by the Glove and the Sentinel: ${j.both} of ${plural(j.inside, 'agent edit', 'agent edits')} inside the watched folders (${j.percent}%).`
+      : 'Seen by the Glove and the Sentinel: no agent edit fell inside the watched folders at a time they were shown watched.',
   );
   if (j.missed.length) parts.push(`The Sentinel recorded no change for ${j.missed.length} of them while it was watching: ${namesWords(j.missed)}.`);
   if (j.down.length) parts.push(`It was down for ${j.down.length}: ${namesWords(j.down)}.`);

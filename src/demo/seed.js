@@ -191,7 +191,7 @@ function turn3() {
 
 // ---- R3-11: the intake's record of the same session ------------------------
 // The demo page also shows what the intake's record gives a real session's page (src/render/session-facts.js): the
-// joint figure first ("Seen by both witnesses"), the Watcher line from the Sentinel's own watch rows, one folder skipped
+// joint figure first ("Seen by the Glove and the Sentinel"), the Watcher line from the Sentinel's own watch rows, one folder skipped
 // by design and one folder outside the project, named as context. The record is built as the intake builds one (its
 // header, a session log that seals each mark) and replayed by the Ọpọ́n into the odù log the page reads. Made-up marks
 // only: the edits the old event log above records, at the same turns.

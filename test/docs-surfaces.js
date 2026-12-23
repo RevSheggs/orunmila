@@ -198,7 +198,7 @@ it('DOC7 (N1): every adapter in the registry is in the support table by its labe
 
 it("SW4 (the close-out's sweep): the help names both agents the Closeout Gate runs for", () => {
   const help = require('child_process').spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'help'], { encoding: 'utf8' }).stdout;
-  assert.ok(help.includes('claude-code and cursor. 2 of its 6 laws block'), help);
+  assert.ok(help.includes('claude-code and cursor. 2 of its 8 laws block'), help);
   assert.ok(!help.includes('claude-code only. 2 of'), 'the old words are gone');
 });
 

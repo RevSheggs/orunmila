@@ -41,11 +41,11 @@ const WATCH = { proven: false, why: 'edits_outside_watch', unproven_edits: ['src
 it('R3-6: the witness gap leads with the joint figure inside the watched folders; outside and skipped come after it, as context; unexplained changes are named', () => {
   const g = witnessGap(ODUS, { watch: WATCH });
   assert.deepStrictEqual(g.joint, { inside: 5, both: 3, percent: 60, compared: 0, matched: 0, missed: ['src/c.js'], down: ['src/d.js'], unproven: ['src/e.js'], outside: 2, skipped: 1, other_scope: 0, unexplained: ['src/mystery.js'] });
-  assert.ok(g.sentence.startsWith('Seen by both witnesses: 3 of 5 agent edits inside the watched folders (60%).'), g.sentence);
+  assert.ok(g.sentence.startsWith('Seen by the Glove and the Sentinel: 3 of 5 agent edits inside the watched folders (60%).'), g.sentence);
   const at = (s) => g.sentence.indexOf(s);
   for (const s of ['while it was watching: src/c.js', 'down for 1: src/d.js', 'Unproven, not counted', "By the odù's attribution", 'Outside the folders the Sentinel watches', 'skips by design', 'No agent action explains this change: src/mystery.js']) assert.ok(at(s) > 0, `${s}: ${g.sentence}`);
-  assert.ok(at('Outside the folders the Sentinel watches') > at('Seen by both witnesses'), 'outside never first');
-  assert.ok(at("By the odù's attribution") > at('Seen by both witnesses'), 'the attribution is a breakdown, after');
+  assert.ok(at('Outside the folders the Sentinel watches') > at('Seen by the Glove and the Sentinel'), 'outside never first');
+  assert.ok(at("By the odù's attribution") > at('Seen by the Glove and the Sentinel'), 'the attribution is a breakdown, after');
   assert.ok(!g.sentence.includes('src/undone.js'), 'a change undone is no change');
   assert.strictEqual(g.changes, 10, 'the old counts stay for the JSON');
 });
@@ -55,7 +55,7 @@ it('R3-6: with no watch row at all, an inside edit the Sentinel did not record i
   assert.deepStrictEqual([g.joint.inside, g.joint.both, g.joint.percent, g.joint.unproven.length], [3, 3, 100, 3]);
   const none = witnessGap([ODUS[5]], { watch: WATCH });
   assert.strictEqual(none.joint.percent, null);
-  assert.ok(none.sentence.startsWith('Seen by both witnesses: no agent edit fell inside the watched folders'), none.sentence);
+  assert.ok(none.sentence.startsWith('Seen by the Glove and the Sentinel: no agent edit fell inside the watched folders'), none.sentence);
   assert.ok(none.sentence.includes('Outside the folders the Sentinel watches'), none.sentence);
   const floor = witnessGap([odu('a', 'saw', 'saw'), odu('b', 'saw', 'saw'), odu('c', 'saw', 'saw_nothing')], {});
   assert.strictEqual(floor.joint.percent, 66.6, 'rounded down, never up');
@@ -65,9 +65,9 @@ it('R3-6: the report states it second in text, HTML and JSON, from the watch row
   const header = { session_id: 's', project_root: '/made/up/project', config: { exclusions: [] } };
   const rep = buildReport({ header, marks: [], odus: ODUS, verdicts: [] });
   const text = renderText(rep).split('\n');
-  assert.ok(text[1].startsWith('Seen by both witnesses: '), text[1]);
+  assert.ok(text[1].startsWith('Seen by the Glove and the Sentinel: '), text[1]);
   assert.ok(text[1].includes('Unproven, not counted'), 'no rows: what the Sentinel did not record inside is unproven');
-  assert.ok(renderHtml(rep).includes('<p class="gap">Seen by both witnesses: '), 'HTML');
+  assert.ok(renderHtml(rep).includes('<p class="gap">Seen by the Glove and the Sentinel: '), 'HTML');
   const json = JSON.parse(renderJson(rep));
   assert.strictEqual(json.witnesses.joint.both, 3);
   // Cold check C3: in JSON too the joint figure comes first; the old counts (glove_only_outside among them) follow.
@@ -93,7 +93,7 @@ it('R3-6: the trail page and the dashboard read it through session-facts, with t
     const facts = sessionFacts(home, path.basename(s.dir));
     assert.ok(facts.witnesses && facts.witnesses.joint, JSON.stringify(facts));
     assert.deepStrictEqual(facts.witnesses.joint.unproven, ['src/a.js'], 'no watch row in this log: the edit the Sentinel did not record is unproven');
-    assert.ok(facts.witnesses.sentence.startsWith('Seen by both witnesses: no agent edit fell inside the watched folders'), facts.witnesses.sentence);
+    assert.ok(facts.witnesses.sentence.startsWith('Seen by the Glove and the Sentinel: no agent edit fell inside the watched folders'), facts.witnesses.sentence);
   } finally {
     rmrf(home);
   }

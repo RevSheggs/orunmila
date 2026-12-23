@@ -78,7 +78,7 @@ real work). Its findings are of the kinds a real session shows.
 
 ```
 Incomplete record
-Seen by both witnesses: 2 of 2 agent edits inside the watched folders (100%). By fingerprint: the Sentinel read exactly the text the tool left in 2 of 2 edits made with an edit tool. By the odù's attribution, of the 2 both recorded: 2 by an agent edit tool. No agent action explains these 2 changes: docs/plan.md, .DS_Store (the Sentinel alone recorded them; it may have been you, a formatter or another program). In all, 4 file changes on disk.
+Seen by the Glove and the Sentinel: 2 of 2 agent edits inside the watched folders (100%). By fingerprint: the Sentinel read exactly the text the tool left in 2 of 2 edits made with an edit tool. By the odù's attribution, of the 2 both recorded: 2 by an agent edit tool. No agent action explains these 2 changes: docs/plan.md, .DS_Store (the Sentinel alone recorded them; it may have been you, a formatter or another program). In all, 4 file changes on disk.
 Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it or ran a command (1 heartbeat).
 In all: 1 reason the record is incomplete, 3 things to look at.
 
@@ -100,8 +100,8 @@ How to read it:
   edited a file or ran a command, so a quiet record cannot be told from a blind
   one (a session recorded with neither the intake nor `orunmila watch` running
   reads Unproven), or that the agent worked in a folder no watch covered (it ran
-  commands or wrote files there), or that the judge had no record of the session
-  to judge.
+  commands or wrote files there), or that what the agent said as a turn ended was
+  never read, or that the judge had no record of the session to judge.
 - **The second line is the joint figure:** of the agent's edits inside the
   folders the Sentinel watched, the share both the Glove and the Sentinel recorded. "Both" is the
   normal case. **By fingerprint** says how many of the agent's own edits left a

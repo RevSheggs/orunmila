@@ -850,8 +850,8 @@ hash-chained log, `verdict.jsonl`: each event **Clean**, **Look at this** or
 **Violation**, citing the rule and the marks behind it, and the session as a
 whole, **Incomplete** whenever evidence was lost. The report, the pages and the trailer read a session the
 judge calls Clean as **Unproven** when its log does not show the Sentinel watching (below), when the agent worked
-in a folder no watch covered (below), and when the judge had no record of the session to judge: a verdict that
-judged nothing is never clean. With the judge off (the default),
+in a folder no watch covered (below), when what the agent said as a turn ended was never read, and when the judge
+had no record of the session to judge: a verdict that judged nothing is never clean. With the judge off (the default),
 `orunmila status` says once that the install records sessions and judges none. The rules live in
 `.orunmila/rules`, copied into the session's header at its start; edit them
 between sessions.
@@ -865,7 +865,7 @@ orunmila verify ~/.orunmila/sessions/<id>               # checks the verdict log
 
 The report's second line is the **witness gap**, and it opens with the joint
 figure: of the agent's edits inside the folders the Sentinel watched, the share
-the Glove and the Sentinel both recorded, "Seen by both witnesses: B
+the Glove and the Sentinel both recorded, "Seen by the Glove and the Sentinel: B
 of I agent edits inside the watched folders (P%)". An edit there at a time no
 watch row shows the Sentinel watching is named as unproven and not counted.
 After it come the edits the Sentinel did not record while watching, by name; how

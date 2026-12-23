@@ -109,13 +109,13 @@ it('R3-11: the demo page shows what the intake\'s record gives a real session: t
     assert.strictEqual(res.status, 0, res.stderr || 'demo exits 0');
     const text = fs.readFileSync(out, 'utf8').replace(/<[^>]*>/g, ' ');
     const at = (s) => text.indexOf(s);
-    assert.ok(at('Seen by both witnesses: 4 of 4 agent edits inside the watched folders (100%).') > 0, 'the joint figure');
+    assert.ok(at('Seen by the Glove and the Sentinel: 4 of 4 agent edits inside the watched folders (100%).') > 0, 'the joint figure');
     assert.ok(at('Watcher: proven on') > 0, 'the Watcher line, from the watch rows');
     assert.ok(at('Skipped by design') > 0 && text.includes('node_modules/left-pad/index.js'), 'a folder skipped by design, with the edit there');
     assert.ok(at('Outside the project the agent wrote in 1 folder: /home/you/notes') > 0, 'a folder outside the project, named');
     assert.ok(at('No agent action explains this change: src/cache.bin') > 0, 'the untracked write named in the figure too');
     for (const later of ['Outside the folders the Sentinel watches', 'Outside the project the agent wrote in', 'Skipped by design', 'Watcher:']) {
-      assert.ok(at(later) > at('Seen by both witnesses'), `the joint figure comes before "${later}"`);
+      assert.ok(at(later) > at('Seen by the Glove and the Sentinel'), `the joint figure comes before "${later}"`);
     }
     assert.ok(!fs.existsSync(path.join(home, 'sessions')), 'the demo\'s record stays in its own temporary home');
   } finally {

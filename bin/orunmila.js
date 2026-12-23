@@ -1238,7 +1238,7 @@ function cmdInstallRun() {
   {
     const sw = require('../src/opon/intake/switches');
     if (sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
-      console.log("Offer (recommended): watch the agent's memory folder too, so a change to what it remembers is seen by both witnesses:");
+      console.log("Offer (recommended): watch the agent's memory folder too, so a change to what it remembers is seen by the Glove and the Sentinel:");
       console.log('  orunmila install --with-watch-memory      (no, and stop this offer: --without-watch-memory)');
     }
     const follow = sw.followOutsideOn({}, orunmilaHome()).from === 'default';
@@ -2169,7 +2169,7 @@ function loadReportsForRead(sessionId) {
 /**
  * `orunmila report --verdicts [--session ID] [--html FILE] [--json]` (Phase 6 slice BB8, LD272; brief v4 lines 688-693):
  * the session report from the session's logs in <home>/sessions/<id>/: top line first, each finding one sentence naming
- * both witnesses, the law gate's counts. With no verdict log (the judge was off at its closeout) the odù log is judged
+ * the Glove and the Sentinel, the law gate's counts. With no verdict log (the judge was off at its closeout) the odù log is judged
  * for this report only, and the report says so. Exit 0 reported, 1 no session or its logs do not verify, 2 usage.
  */
 function cmdReportVerdicts() {
@@ -2312,8 +2312,8 @@ function sessionFactsOf(sessionId) {
 
 /**
  * F32 (brief v4 line 747): the trail a kept command shows: the old event log's, or, when that has no touch for the
- * session and the session log is there, the session log's (src/trail/from-marks.js, the same model, both witnesses on
- * every row), with a notice through `say` (stderr for JSON, so stdout stays JSON).
+ * session and the session log is there, the session log's (src/trail/from-marks.js, the same model, the Glove and
+ * the Sentinel on every row), with a notice through `say` (stderr for JSON, so stdout stays JSON).
  */
 function keptTrail(sessionId, say) {
   const old = trailForSession(sessionId);
@@ -2362,7 +2362,7 @@ function sayRawIntegrity(integrity, say) {
 
 function cmdTrail() {
   // --marks (slice B7, LD149): the trail from the intake's session log in
-  // <home>/sessions/<id>/, both witnesses on every row. --json only.
+  // <home>/sessions/<id>/, the Glove and the Sentinel on every row. --json only.
   if (args.includes('--marks')) return cmdTrailMarks();
   // The unified report: orunmila's skeptical stain PLUS the glove's complete
   // trail + lineage, both built from the one events.jsonl, the record the hooks and the Sentinel wrote.
@@ -3974,7 +3974,7 @@ THREE LENSES, installed separately (orunmila lenses — which do I have?):
 
   The Stain Map      records + reports. Never refuses. Every agent with hooks (orunmila agents).
   The Closeout Gate  refuses a turn whose claims its evidence doesn't support.
-                     claude-code and cursor. 2 of its 6 laws block; the rest advise.
+                     claude-code and cursor. 2 of its 8 laws block; the rest advise.
   The Babaláwo       judges each session's record at its closeout. Never refuses. Off until you turn it on.
 
 Install
@@ -4024,7 +4024,8 @@ The Stain Map — read what the record shows
                                                   in); --facts-only drops the inferred lineage layer and the folders
                                                   known only from a command's words
   orunmila trail --json --marks [--facts-only] [--session ID]
-                                                  the same, from the intake's session log: both witnesses on every row
+                                                  the same, from the intake's session log: the Glove and
+                                                  the Sentinel on every row
                                                   (each trail exits 1 when the record is broken, as verify does;
                                                   what it finds never changes the exit code)
   orunmila report [--session ID] [--turn ID] [--archive STAMP]   terminal stain report (live, or a pinned snapshot)
@@ -4101,9 +4102,10 @@ Both lenses
   orunmila report --verdicts --session ID [--html FILE] [--json] [--no-redact-home]
                                                   the session report: top line (Unproven when the log does not show the
                                                   Sentinel watching, when the agent worked in a folder no watch covered,
-                                                  or when the judge had no record of the session to judge), the share
-                                                  of the agent's edits inside the watched folders both witnesses
-                                                  recorded, each finding naming both witnesses
+                                                  when what the agent said as a turn ended was never read, or when the
+                                                  judge had no record of the session to judge), the share of the agent's
+                                                  edits inside the watched folders both the Glove and the Sentinel
+                                                  recorded, each finding naming what each of the two saw
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify checks the record)
 

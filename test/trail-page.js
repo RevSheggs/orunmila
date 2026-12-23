@@ -16,7 +16,7 @@
  *   - no emoji icon (they draw differently, or not at all, on Windows and Linux).
  */
 
-const { assert, it, runAll } = require('./helpers');
+const { assert, fs, path, ROOT, it, runAll } = require('./helpers');
 const { renderSessionHtml } = require('../src/render/html');
 const tv = require('../src/render/trail-visual');
 
@@ -120,10 +120,10 @@ it('PG1 (F35): the Dashboard tab calls an unflagged thing "nothing flagged", nev
   assert.ok(!html.includes("escjs(k.replace(/_/g,' '))+' '+pct"), 'and no longer by its bare key');
 });
 
-it('PG1: the Glossary defines the words the header uses (Glove, Sentinel, both witnesses, odù) and the judge\'s three verdicts', () => {
+it('PG1: the Glossary defines the words the header uses (Glove, Sentinel, Protocol, odù) and the judge\'s three verdicts', () => {
   const html = renderSessionHtml('s1', [], trail);
   const g = html.slice(html.indexOf('function renderGlossary'), html.indexOf('// ---- TREE ----'));
-  for (const w of ['The Glove', 'The Sentinel', 'Both witnesses', 'odù', 'The Babaláwo', 'Clean', 'Look at this', 'Violation']) assert.ok(g.includes(w), `the Glossary has "${w}"`);
+  for (const w of ['The Glove', 'The Sentinel', 'Protocol', 'Three witnesses', 'odù', 'The Babaláwo', 'Clean', 'Look at this', 'Violation']) assert.ok(g.includes(w), `the Glossary has "${w}"`);
 });
 
 it('S6b (H1, H2): the page names how a turn ended when it was not an ordinary stop: the Timeline, the trail and the claim check; an ordinary stop shows nothing new', () => {
@@ -160,6 +160,26 @@ it('S6b (H1, H2): the page names how a turn ended when it was not an ordinary st
   assert.ok(part(check, 't2').includes('<p class="ended">Ended by an interrupt (source: user, reason: stop). Where the agent sends no final text on an interrupt (Claude Code), the claim checked here is the last text its transcript held.</p>'), part(check, 't2'));
   assert.ok(/^\s*\.ended \{/m.test(html) && /\.gv-tcol \.ended \{/.test(html), 'both places have a style for it');
   assert.ok(!html.includes('\n"'), 'no stray quote opens a line of the page');
+});
+
+// GL3 (2026-12-23): with Protocol the third witness, the glossary said "Both witnesses", had no word for Protocol, and
+// left out two of the causes 1.3.0 gives for Unproven.
+it("GL3: the glossary names three witnesses and what Protocol looks at, each cause of Unproven, and the words 1.3.0's report adds", () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'render', 'trail-visual.js'), 'utf8');
+  const entry = (name) => {
+    const at = src.indexOf(`      ['${name}', '`);
+    assert.ok(at > 0, `the glossary has no entry for ${name}`);
+    return src.slice(at, src.indexOf('\n', at)).split('\\u2019').join("'");
+  };
+  assert.ok(!/both witnesses/i.test(src.slice(src.indexOf('function renderGlossary'), src.indexOf('// ---- TREE ----'))), 'three witnesses, never "both"');
+  for (const w of ['worktrees', "git's own record", 'left running', 'with the intake']) assert.ok(entry('Protocol').includes(w), `Protocol: ${w}`);
+  const { CLAIMS_UNREAD_WORDS, WORKED_UNWATCHED_WORDS } = require('../src/opon/watch/proof');
+  assert.ok(CLAIMS_UNREAD_WORDS && WORKED_UNWATCHED_WORDS);
+  for (const w of ['in a folder no watch covered', 'was never read', 'did not hold a folder', 'no record of this session to judge']) assert.ok(entry('Unproven').includes(w), `Unproven: ${w}`);
+  assert.ok(entry('Left running').includes('never its command line'), 'Left running');
+  assert.ok(entry('Something else changed it').includes('R28') && entry('Something else changed it').includes('R29'), 'R28 and R29');
+  assert.ok(!entry('Watcher rows').includes('in its own output only'), 'orunmila watch writes an unheld row since 1.3.0');
+  assert.ok(src.includes('A run still going in the background, or stopped before it ended, proves nothing either.'), 'Unverifiable');
 });
 
 runAll('trail-page');

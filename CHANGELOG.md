@@ -154,6 +154,10 @@ here.
   read the file is no longer credited to the read.
 - **Unexplained changes are reported in groups,** one finding for the changes that share a likely source, every file named;
   each had a finding of its own. The verdict log still judges each one.
+- **The joint figure names its two witnesses.** The report, the trail page and the dashboard say "Seen by the Glove and the
+  Sentinel: 9 of 9 agent edits …"; they said "Seen by both witnesses", and there are three now. A script that matched the
+  words reads `witnesses.joint` in `orunmila report --verdicts --json` instead. The page's glossary defines Protocol, and
+  the words this release adds.
 - **The witness sentence has a second part,** "By fingerprint: the Sentinel read exactly the text the tool left in M of
   N edits made with an edit tool", on the report, the trail page and the dashboard.
 - **With the judge on, a session can read Look at this where the agent changed the project's test command.** `"test":

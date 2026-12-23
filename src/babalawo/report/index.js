@@ -28,6 +28,7 @@
  */
 
 const { weakening } = require('../weakened');
+const { steeredBy, groupsOf } = require('../suspects'); // Protocol 2.7
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
 const { watchProof, provenVerdict, unprovenWhy, judgedOf, WORKED_UNWATCHED_WORDS } = require('../../opon/watch/proof');
@@ -123,6 +124,16 @@ function callsWords(ids, bySeq) {
   for (const m of bySeq.values()) if (m.source === 'hook' && m.cause_hint && m.target) text.set(m.cause_hint, m.target.kind === 'command' ? m.target.text : (m.detail || {}).tool);
   const list = ids.slice(0, 3).map((id) => `\`${quoted(text.get(id))}\` (tool call ${id})`).join(', ');
   return `the agent's own ${list}${ids.length > 3 ? ` and ${ids.length - 3} more` : ''} ${ids.length === 1 ? 'was' : 'were'} running or had just run, so it cannot be told which made it`;
+}
+
+/** 2.7: R29's sentence: the file, and the agent's calls that read it after something else changed it. */
+function steeredWords(s, t, bySeq) {
+  const ids = (seqs) => {
+    const all = [...new Set(seqs.map((n) => (bySeq.get(n) || {}).cause_hint).filter(Boolean))];
+    return `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`;
+  };
+  const how = s.reads.length ? `the agent then read it (tool call ${ids(s.reads)})` : `a command of the agent's then named it (tool call ${ids(s.commands)}, inferred from the command's words)`;
+  return `${t} ${s.altered ? 'was changed by something else after the agent wrote it' : 'changed with no agent call behind it'}, and ${how}: what it read there was not its own work, and may have steered it.`;
 }
 
 /** The finding's own words, by the rule that decided it. */
@@ -249,6 +260,7 @@ function witnessGap(odus, { watch = undefined } = {}) {
     if (o.record === 'odu' && o.state === 'sealed' && CHANGE_VERBS.includes(o.action) && o.target && o.target.kind === 'file' && !byListing(o) && ((o.witness_status || {}).glove || {}).status === 'saw') toolChanged.add(String(o.target.path));
   }
   const byCommand = new Map(); // key -> the path as written
+  let byTool = false; // 2.7: one of them by an MCP tool's time
   const listed = []; // 2.3
   const moved = { all: 0, credited: 0 }; // 2.4
   let unsure = 0; // 2.3: found with more than one command at work there
@@ -280,7 +292,10 @@ function witnessGap(odus, { watch = undefined } = {}) {
     else c.neither++;
     const name = String(o.target.path); // the key: folded where the file system ignores case
     const shown = typeof o.target.as_written === 'string' && o.target.as_written ? o.target.as_written : name; // CASE16
-    if (cause === 'agent_command' && !toolChanged.has(name) && !byCommand.has(name)) byCommand.set(name, shown); // 1.6
+    if ((cause === 'agent_command' || cause === 'time_match') && !toolChanged.has(name)) {
+      if (!byCommand.has(name)) byCommand.set(name, shown); // 1.6
+      if (cause === 'time_match') byTool = true;
+    }
     if (!g && !cause) {
       j.unexplained.push(shown);
       continue;
@@ -328,7 +343,7 @@ function witnessGap(odus, { watch = undefined } = {}) {
   }
   if (byCommand.size) {
     const them = byCommand.size === 1 ? 'it' : 'them';
-    parts.push(`Credited to a command the agent ran only because it was running then: ${namesWords([...byCommand.values()])}. The agent's own tools never changed ${them}, so another program running at that time could have made ${them}.`);
+    parts.push(`Credited to a command ${byTool ? 'or tool ' : ''}the agent ran only because it was running then: ${namesWords([...byCommand.values()])}. The agent's own ${byTool ? 'edit ' : ''}tools never changed ${them}, so another program running at that time could have made ${them}.`);
   }
   if (j.outside) parts.push(`Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded ${plural(j.outside, 'agent edit', 'agent edits')}.`);
   if (j.skipped) parts.push(`In folders the Sentinel skips by design, the Glove alone recorded ${plural(j.skipped, 'agent edit', 'agent edits')}.`);
@@ -387,6 +402,8 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
   }
   const findings = [];
   const silent = [];
+  const suspects = []; // 2.7: the unexplained changes, grouped below
+  const steered = steeredBy(odus.filter((o) => o.record === 'odu' && o.state === 'sealed'), header);
   const looks = []; // BB12: the agent's looks at Orunmila's record, one calm line for the session (LD262)
   for (const o of odus.filter((x) => x.record === 'odu')) {
     const v = latest.get(o.odu_id);
@@ -397,6 +414,8 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     // one grouped finding does not say that something else changed the file.
     if (v.rule === 'R28' || v.also.includes('R28')) findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R28', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords({ ...v, rule: 'R28' }, o, bySeq)}. ${witnessWords(v.witness_status, bySeq)}` });
     if (v.rule === 'R28') continue;
+    if ((v.rule === 'R29' || v.also.includes('R29')) && steered.has(o.odu_id)) findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R29', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${steeredWords(steered.get(o.odu_id), targetOf(o), bySeq)} ${witnessWords(v.witness_status, bySeq)}` }); // 2.7
+    if (v.rule === 'R29') continue;
     // A parent raised only by a child: the child's own finding says it (line 660).
     if (v.opened.length && !v.also.length && v.opened.every((c) => latest.get(c) && latest.get(c).rule === v.rule)) continue;
     if (v.rule === 'R2') {
@@ -407,9 +426,30 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
       looks.push({ v, o });
       continue;
     }
+    if (v.rule === 'R6') {
+      suspects.push({ v, o });
+      continue;
+    }
     if (v.rule === 'R21') continue; // Q40: a block is the law gate's own finding, below
     if (v.rule === 'R22') continue;
     findings.push({ kind: 'verdict', verdict: v.verdict, rule: v.rule, odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, sentinelGap(v, o, bySeq))}` });
+  }
+  const groups = groupsOf(suspects, marks, header && header.project_root);
+  for (const g of groups) {
+    const [{ v, o }] = g.items;
+    const one = g.items.length === 1;
+    const why = [
+      g.programs.length ? ` ${g.programs.map((x) => `${x.name} (process ${x.pid})`).join(' and ')}, which the agent left running, ${g.programs.length === 1 ? 'was' : 'were'} at work in that folder then, so it may have been the agent's own doing.` : '',
+      g.likely ? ` ${one ? 'It is, by its name' : 'They are, by their names'}, likely ${g.likely}; a name is no proof.` : '',
+    ].join('');
+    const by = new Map(); // what the witnesses recorded -> the files it is so for, every one named
+    for (const x of g.items) {
+      const w = witnessWords(x.v.witness_status, bySeq).slice(0, -1);
+      by.set(w, [...(by.get(w) || []), targetOf(x.o)]);
+    }
+    const each = [...by].map(([w, names]) => `${names.join(', ')} (${w})`);
+    const sentence = one ? `${ruleWords(v, o, bySeq)}.${why} ${witnessWords(v.witness_status, bySeq)}` : `${g.items.length} files changed${g.seconds !== null && !g.programs.length && !g.likely ? ` within ${plural(g.seconds || 1, 'second', 'seconds')}` : ''} and no agent tool call or command explains them (it may have been you, a formatter or another program).${why} ${each.join('; ')}.`;
+    findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R6', odu_id: v.odu_id, ...(one ? {} : { odu_ids: g.items.map((x) => x.v.odu_id) }), target: g.items.map((x) => targetOf(x.o)).join(', '), mark_seqs: g.items.flatMap((x) => x.v.mark_seqs), sentence });
   }
   for (const { v, o } of weakened) {
     findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R27', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${weakenedWords(o, diffs[o.odu_id] || [], bySeq, marks)}. ${witnessWords(v.witness_status, bySeq)}` });
@@ -544,6 +584,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     judged_now: judgedNow,
     witnesses: witnessGap(odus, { watch }), // R3-6: the joint figure, its watched times from the rows
     watch,
+    suspects: { groups: groups.map((g) => ({ odu_ids: g.items.map((x) => x.v.odu_id), programs: g.programs, likely: g.likely })) }, // 2.7
     programs, // 2.5: the programs the agent started and left running, or null when no row names one
     unproven_why, // 1.4b: why a judge's clean is shown as unproven: 'nothing_judged', 'unwatched', 'worked_unwatched' (2.1); empty when it is not
     findings,

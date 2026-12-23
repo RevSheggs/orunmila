@@ -220,6 +220,24 @@ found in, with:
 
 It is not counted in `sentinel_writes`.
 
+## `orunmila report --verdicts --json`: `programs` and `suspects`
+
+Both since 1.3.0, and both facts beside the findings.
+
+- **`programs`** — what the agent left running, or `null` when nothing was
+  recorded. `programs[]`: `name`, `pid`, `parent`, `folder`, `ports`, `before`
+  (it was there before the session's first command), `calls` (the commands at
+  work when it began), `told` and `gone` (the times, in nanoseconds since the
+  machine started, of the rows that said it was there and that it was gone;
+  `gone` is `null` while it was not seen to end), `ended`, and `how`, where the
+  system told: `code` or `signal`. Beside them, `more`, how many were not named;
+  `unread`, why they could not be listed, or `null`; and `sentence`.
+- **`suspects.groups[]`** — the changes no agent call explains, as the report
+  groups them: `odu_ids`; `programs` (`name`, `pid`), those the agent left
+  running in that folder then; and `likely`, whose file it is by its name, or
+  `null`. Each group is one finding of rule R6, with `odu_ids` when it holds more
+  than one change and every file in `target`.
+
 ## `worked_in`: where the agent worked
 
 `orunmila trail --json` and `orunmila trail --marks --json` carry `worked_in`:

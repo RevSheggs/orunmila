@@ -945,6 +945,24 @@ then, the finding stands and names that session too. In the odù it is a
 ([`spec/FIELDS.md`](https://github.com/RevSheggs/orunmila/blob/main/spec/FIELDS.md)),
 written for sessions begun under 1.3.0; an earlier session replays as it did.
 
+Rule R29, **the agent read what something else changed** (since 1.3.0), is a
+**Look at this** where a file changed with no call of the agent's behind it, or
+was changed by something else after the agent wrote it, and the agent then read
+it. A planted instruction reaches an agent that way, and so does your own edit:
+the finding says what the agent read was not its own work and may have steered
+it, never that it did. It names the read by its tool call. A command begun after
+the change whose own words print or run the file (`cat NOTES.md`, `node x.js`)
+counts too, and is said to be inferred from its words.
+
+**Unexplained changes come in groups** (R6, since 1.3.0): one finding for the
+changes that share a likely source, each file still named. First by a program the
+agent left running in that folder then, which the finding names, since the change
+may be the agent's own doing after all; then by a file name one program is known
+to write (`.DS_Store`, an editor's swap file, a build tool's cache), said as
+likely, since a name is no proof; else by the top folder, with no more than ten
+seconds between one change and the next. A group is still a **Look at this**, and
+the verdict log still judges each change on its own.
+
 To put a session's verdict on a commit, where a reviewer sees it:
 
 ```bash
@@ -1381,14 +1399,23 @@ counted), never high.
 The comparison by fingerprint (R28, [Session verdicts](#session-verdicts-babaláwo-the-judge-off-by-default))
 has its own edges. It compares only what was read: a file changed and put back
 between two readings is not seen, nor is a change whose text could not be read.
-A change made while one of the agent's own commands ran is credited to that
-command, though another program running then may have made it. It looks inside
+A change made while one of the agent's own commands or MCP tools ran is credited to
+that call, though another program running then may have made it (the report says
+which were credited by time alone). It looks inside
 one record only: once a file has had no change for 4.5 seconds that record
 closes, and a later change is one of its own, which reads as explained by no
 agent action (R6). In a folder no watch covers there is no Sentinel, so only the
 agent's own later looks at the file are compared. And a tool that writes on
 through the harness after its own hook has fired, or a formatter the harness runs
 after each edit, reads as something other than the agent's write, which it is.
+
+A file something else changed just before the agent wrote it is a record of its own
+since 1.3.0, where the Sentinel read its content before the agent's call began. Where
+that content could not be read, or the call's start was not recorded, the two stay
+one record, credited to the agent. That the agent read such a file (R29) is known
+from its Read calls and its commands' words: a file read inside a program, or loaded
+by the harness itself (`CLAUDE.md` at a session's start), is not seen as read. And
+the finding says the agent read it, never that it obeyed.
 
 The three places the intake watches since 1.3.0 have their own edges. A git
 worktree is followed from the command that makes or enters it, or the file

@@ -10,7 +10,7 @@
  *                      user's is only ever a name inside a row's list
  *   programsOf(marks) -> { programs: [{ name, pid, parent, folder, ports, before, calls, ended, how }], more, unread }: each
  *                      program told of, in order, `ended` true when a later row says it is gone, `how` { code } or { signal } where it says; `more`, how many the rows
- *                      did not name; `unread`, why they could not be listed, or null
+ *                      did not name; `told` and `gone` the times of those rows; `unread`, why they could not be listed, or null
  *   programsWords(of, commandText) -> the report's sentence, or null when there is nothing to say
  */
 
@@ -31,12 +31,12 @@ function programsOf(marks) {
     for (const x of Array.isArray(m.detail.programs) ? m.detail.programs : []) {
       const was = running.get(x.pid);
       if (m.says === 'exited') {
-        if (was) was.ended = true;
+        if (was) [was.ended, was.gone] = [true, m.mono_ns];
         if (was && isObject(x.ended)) was.how = x.ended;
         running.delete(x.pid);
       } else if (m.says === 'tick' && was) was.ports = x.ports;
       else {
-        const one = { name: x.name, pid: x.pid, parent: x.parent, folder: x.folder, ports: x.ports, before: x.before === true, calls: x.calls || [], ended: false };
+        const one = { name: x.name, pid: x.pid, parent: x.parent, folder: x.folder, ports: x.ports, before: x.before === true, calls: x.calls || [], ended: false, told: m.mono_ns, gone: null };
         programs.push(one);
         running.set(x.pid, one);
       }

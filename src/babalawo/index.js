@@ -32,7 +32,7 @@ const { loadRules, DEFAULT_RULES } = require('./rules');
 const { judgeOdus } = require('./verdict');
 
 const NAME = 'babalawo';
-const VERSION = '1.3.0'; // 1.3.0 (Protocol 2.6): R28, something else changed a file after the agent wrote it. 1.2.0 (MR2, LD317): R27, tests weakened. 1.1.0 (Q40, LD284): the law gate's results judged (R21, R22) and counted in the session verdict; R26 (TE2)
+const VERSION = '1.3.0'; // 1.3.0 (Protocol 2.6, 2.7): R28, something else changed a file after the agent wrote it; R29, the agent then read such a change. 1.2.0 (MR2, LD317): R27, tests weakened. 1.1.0 (Q40, LD284): the law gate's results judged (R21, R22) and counted in the session verdict; R26 (TE2)
 const vid = (n) => `v_${String(n).padStart(4, '0')}`;
 const same = (a, b) => canonicalize(a) === canonicalize(b);
 

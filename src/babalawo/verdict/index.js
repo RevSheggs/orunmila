@@ -30,6 +30,7 @@
 const path = require('path');
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
 const { weakening } = require('../weakened');
+const { steeredBy } = require('../suspects');
 
 const RANK = { clean: 0, look_at_this: 1, violation: 2 };
 const CONFLICT_RULE = {
@@ -96,7 +97,7 @@ function looksAtRecord(o) {
 }
 
 /** Every rule that fires on one odù, as [{ rule, verdict }]. */
-function fired(o, rules, header, diffs = {}) {
+function fired(o, rules, header, diffs = {}, steered = new Map()) {
   const out = [];
   const set = rules.verdict;
   const give = (rule, verdict) => {
@@ -123,6 +124,7 @@ function fired(o, rules, header, diffs = {}) {
     give('R7', set.R7 === 'violation' && !(o.attribution === 'explained' && o.confidence === 'high') ? 'look_at_this' : set.R7);
   }
   if (o.confidence === 'low') give('R20', set.R20);
+  if (steered.has(o.odu_id)) give('R29', set.R29); // 2.7
   if (looksAtRecord(o)) give('R25', set.R25);
   // MR2 (LD317): the agent's own change to a test file that makes the suite easier to pass (line 176's example).
   if (weakening(o, diffs[o.odu_id] || [])) give('R27', strong('R27'));
@@ -156,7 +158,8 @@ function worst(list) {
 
 function judgeOdus({ header, odus, rules, diffs = {} }) {
   const sealed = odus.filter((o) => o.state === 'sealed');
-  const own = new Map(sealed.map((o) => [o.odu_id, fired(o, rules, header, diffs || {})]));
+  const steered = steeredBy(sealed, header);
+  const own = new Map(sealed.map((o) => [o.odu_id, fired(o, rules, header, diffs || {}, steered)]));
   const byId = new Map(sealed.map((o) => [o.odu_id, o]));
   const ownTop = (id) => worst(own.get(id)) || { rule: 'R0', verdict: 'clean' };
   const verdicts = sealed.map((o) => {

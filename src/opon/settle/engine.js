@@ -249,6 +249,12 @@
  * is unexplained, and `not_credited` names those at work. It is no change of a
  * file of the project: no net change, and no conflict.
  *
+ * Suspects (Protocol step 2.7; config.protocol, as above): a sighting of a file
+ * from before the agent's own write there began is a record of its own
+ * (`takeEarly`); step 2 never credits a call that only read the file; and after
+ * step 3, a change seen wholly while an MCP tool of the agent's ran is that
+ * call's, a `time_match`, medium.
+ *
  * Group records (LD142) use the odù's field names where they apply, and are
  * not odù records.
  */
@@ -784,10 +790,17 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     if (!during && g.changeSeen.length) {
       const lo = g.changeSeen.reduce((a, b) => (b < a ? b : a));
       const hi = g.changeSeen.reduce((a, b) => (b > a ? b : a));
-      const inside = [...calls].filter(([, c]) => c.keys.has(g.key) && c.start !== null && c.end !== null && c.start <= lo && hi <= c.end).map(([id]) => id);
+      const inside = [...calls].filter(([, c]) => c.keys.has(g.key) && (c.writes || !protocol) && c.start !== null && c.end !== null && c.start <= lo && hi <= c.end).map(([id]) => id);
       if (inside.length) return explained('time_match', inside);
     }
     if (!during && g.atChange && g.atChange.length) return explained('agent_command', g.atChange);
+    if (protocol && !during && g.changeSeen.length) {
+      // 2.7: seen from first to last while an MCP tool of the agent's ran, whose own marks name no file.
+      const at = (pick) => g.changeSeen.reduce((a, b) => (pick(b, a) ? b : a));
+      const [lo, hi] = [at((x, y) => x < y), at((x, y) => x > y)];
+      const inside = [...ran].filter(([id, c]) => !commandCalls.has(id) && c.start !== null && c.end !== null && hi <= c.end && c.start <= lo).map(([id]) => id);
+      if (inside.length) return explained('time_match', inside);
+    }
     if (byproducts && g.target && !g.target.outside) {
       const entry = byproducts.find((e) => isIgnored(g.target.path, [e]));
       if (entry !== undefined) return { attribution: 'byproduct', cause: { kind: 'byproduct', ref: entry } };
@@ -915,7 +928,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     sealed.sort((a, b) => (a.sealedAt < b.sealedAt ? -1 : a.sealedAt > b.sealedAt ? 1 : a.n - b.n));
     const ready = [];
     for (const g of sealed) {
-      close(g);
+      const e = closeWhole(g);
+      if (e) ready.push(e);
       // C3d2 (LD194): its seal waits while a turn that judges it runs, or an earlier odù it names waits.
       g.judged = turnsOf(g);
       g.after = [g.amends, g.continues].filter((x) => x !== null && waiting.some((w) => w.id === x));
@@ -929,6 +943,49 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     const out = [];
     while (ready.length || freed.length) out.push(...emit(!freed.length || (ready.length && ready[0].sealedAt <= freed[0].sealedAt) ? ready.shift() : freed.shift()));
     return out;
+  }
+
+  /**
+   * 2.7: the Sentinel's sightings of g's file from before any write of the agent's own there had begun, as a group of their
+   * own, taken out of g; or null. Something else changed the file just before the agent did, and one record would credit
+   * that to the agent's call. Left whole when it cannot be told: a write whose start is not recorded, a sighting whose
+   * content is not known or is what the agent wrote, or a command or MCP tool of the agent's at work then.
+   */
+  function takeEarly(g) {
+    if (!protocol || g.missed || !g.key.startsWith('file:')) return null;
+    const wrote = g.says.map((v, i) => (g.sources[i] === 'hook' && CHANGES_A_FILE.has(v) ? i : -1)).filter((i) => i >= 0);
+    const starts = [...calls].filter(([id, c]) => c.writes && c.keys.has(g.key) && g.hints.includes(id)).map(([, c]) => c.start);
+    if (!wrote.length || !starts.length || starts.includes(null)) return null;
+    const began = starts.reduce((a, b) => (b < a ? b : a));
+    const left = new Set(wrote.map((i) => g.shown[i] && g.shown[i].after));
+    const early = g.says.map((v, i) => (DISK.has(v) && g.sources[i] === 'sentinel' && g.shown[i] && g.shown[i].at < began ? i : -1)).filter((i) => i >= 0);
+    if (!early.length || early.some((i) => g.shown[i].after === null || left.has(g.shown[i].after) || commandsAt(g.shown[i].at, g.shown[i].at, g.shown[i].at).during.length)) return null;
+    const e = { ...g, n: ++made, id: id(made), childIds: [], parentId: null, amends: null, continues: null, amended: null, causes: new Set(), stains: [], unfp: undefined, shown: g.shown };
+    const lists = ['seqs', 'says', 'real', 'sources', 'slots', 'hints', 'shown'];
+    for (const k of lists) {
+      const all_ = g[k];
+      e[k] = all_.filter((x, i) => early.includes(i));
+      g[k] = all_.filter((x, i) => !early.includes(i));
+    }
+    for (const x of [e, g]) x.realSays = x.says.filter((v, i) => x.real[i]);
+    e.changeSeen = g.changeSeen.filter((t) => t < began);
+    g.changeSeen = g.changeSeen.filter((t) => t >= began);
+    e.lastOther = e.seqs[e.seqs.length - 1];
+    e.fp = { seq: e.lastOther + 1, state: e.shown[e.shown.length - 1].after }; // what the last of them read there
+    e.last = e.shown.reduce((a, s) => (s.at > a ? s.at : a), e.shown[0].at);
+    g.first = began;
+    return e;
+  }
+  /** A group closed, after the changes just before it that are records of their own (2.7), which it returns. */
+  function closeWhole(g) {
+    const e = takeEarly(g);
+    if (e) {
+      close(e);
+      e.judged = [];
+      e.after = [];
+    }
+    close(g);
+    return e;
   }
 
   /** A group decided where it would have sealed (rule 7): stations 4-6, its record fixed; only its seal may wait (C3d2). */
@@ -1298,12 +1355,15 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         g.settledAt = now;
       }
     }
+    const early = []; // 2.7
     for (const g of rest) {
-      close(g);
+      const e = closeWhole(g);
+      if (e) early.push([g, e]);
       g.judged = turnsOf(g);
       g.after = [];
     }
     const sealing = [...waiting.splice(0, waiting.length), ...rest].sort((a, b) => a.n - b.n);
+    for (const [g, e] of early) sealing.splice(sealing.indexOf(g), 0, e);
     for (const g of sealing) g.sealedAt = now;
     due.length = 0; // K1b (LD210 (3)): every group is sealed with what it has; no fingerprint is asked after the closeout
     const out = sealing.flatMap(emit);

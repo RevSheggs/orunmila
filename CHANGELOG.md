@@ -94,6 +94,12 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 - **With the judge on, a session can read Look at this where something else changed a file right after the agent wrote
   it** (rule R28; see Added). It read Clean before, or as the agent's own change, because the two fell in one record. A
   formatter that runs after each edit gives one such finding for each edit it changes.
+- **With the judge on, a file something else changed just before the agent wrote it is judged on its own.** The two were
+  one record, credited to the agent; the first is now an unexplained change (R6). A file changed while one of the agent's
+  MCP tools ran is credited to that tool by time, where it read as unexplained, and a change seen while the agent only
+  read the file is no longer credited to the read.
+- **Unexplained changes are reported in groups,** one finding for the changes that share a likely source, every file named;
+  each had a finding of its own. The verdict log still judges each one.
 - **The witness sentence has a second part,** "By fingerprint: the Sentinel read exactly the text the tool left in M of
   N edits made with an edit tool", on the report, the trail page and the dashboard.
 - **The canon has a seventh law, `no-inability-without-attempt`, a warning.** A turn whose answer says the agent cannot
@@ -138,6 +144,9 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   where there were any, `commands` and `sessions`; a session's header holds `config.protocol: true`; and
   `orunmila report --verdicts --json` has `compared` and `matched` in `witnesses.joint`. To switch the finding off, set
   R28 to off in `.orunmila/rules`.
+- A script that reads `orunmila report --verdicts --json` meets, on a finding of rule R6 for more than one file, `odu_ids`
+  and every file in `target`; and `suspects.groups`, each with `odu_ids`, `programs` (`name`, `pid`) and `likely`. Rule R29
+  is new; set it to off in `.orunmila/rules` to switch it off.
 - A script that reads law findings (`orunmila laws --check --json`) meets the law id `no-inability-without-attempt` and
   its evidence: `inability_marker`, `object_words` and `attempts`. To switch it off, or make it block, name its id in a
   laws file (`~/.orunmila/laws.json` or the project's `.orunmila/laws.json`).
@@ -174,6 +183,13 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   "What it cannot see"). Measured on 22 Dec over one user's 132 recorded sessions: both witnesses had a fingerprint for
   2,349 of the files the agent wrote, and they agreed on 2,348; 3 files held something else afterwards, each while another
   session was active. Not yet run on Windows or Linux.
+- **Suspects: who may have made a change the agent did not, and whether the agent then read it.** Rule R29, a Look at this,
+  names a file that something other than the agent changed and the agent then read, with the read's tool call: a planted
+  instruction reaches an agent that way. The unexplained changes themselves are grouped by a program the agent left running
+  in that folder, by a file name one program is known to write, or by folder and time (docs/GUIDE.md, "Session verdicts").
+  Measured on 23 Dec over one user's 131 recorded sessions: 8,827 unexplained changes became 2,991 groups, 202 of the files
+  changed were read afterwards by the agent, in 21 sessions, and no change was credited differently. The hijack was acted
+  out in a hand-built session, not with a live agent.
 - **What the agent left running, and how it ended.** A server or a job the agent began and left was in no record once
   its command ended. The intake now lists the agent's own programs and records each one left running, and asks the
   system, while it runs, to be told how it ends: "since ended normally (code 0)", "since ended with code 7", "since

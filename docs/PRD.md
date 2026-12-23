@@ -15,8 +15,8 @@
 > and compliance features), never a paid record format or verifier. Windsurf has no adapter. The tool can now
 > refuse a turn (the Closeout Gate), which §4 ruled out for v1. Its sentences about other tools date from its writing
 > and were not re-checked. §6.4's closing paragraph calls the agent's hooks the "claimed" layer and the Sentinel the
-> "actual" one: today both are witnesses, the Glove (the hooks) and the Sentinel, and what either records, Orunmila
-> has recorded. Its own header lines "Status: draft, ready to build from" and "License target: MIT, fully free, no
+> "actual" one: today both are witnesses, the Glove (the hooks) and the Sentinel, with Protocol a third since 1.3.0,
+> and what any of them records, Orunmila has recorded. Its own header lines "Status: draft, ready to build from" and "License target: MIT, fully free, no
 > paid tier" are from its writing too: it is design history, the licence is Apache 2.0 (above), and paid products sit
 > beside the free tool. Where it calls a record "ground truth", read it as one witness's record. §6.4's line that the
 > Sentinel makes "catches ALL writes" true is from its writing too: the Sentinel records the changes it sees, and a gap

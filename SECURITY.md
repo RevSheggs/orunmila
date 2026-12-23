@@ -182,10 +182,13 @@ opt-in `.orunmila/redact` list) — see "Sharing a report (privacy)" in `docs/GU
 
 ### Known limits
 
-Orunmila has two witnesses: the hooks (the Glove), which record what the agent
-does, and the Filesystem Sentinel, which watches the disk. Both redact the whole
-text before they cut an excerpt or make a diff, so Orunmila never splits a
-complete key itself.
+Orunmila has three witnesses: the hooks (the Glove), which record what the agent
+does; the Filesystem Sentinel, which watches the disk; and, since 1.3.0 and with
+the intake, Protocol, which looks where those two cannot (worktrees, a command's
+own folder, git's record of its moves, the programs left running). The Glove and
+the Sentinel redact the whole text before they cut an excerpt or make a diff, so
+Orunmila never splits a complete key itself. The table names those two, which
+record the text of files and commands.
 
 | Case | Witness | What happens |
 |---|---|---|

@@ -326,7 +326,7 @@ it('CR1: the guide, the gate skill, gate.js and the PRD say what Orunmila does, 
     'src/laws/gate.js': ['first and only path'],
   };
   const there = {
-    'docs/GUIDE.md': ['Orunmila checks those three things. It sits on top of activity logging, not in place of it.', "Orunmila's way is a second witness the agent does not control"],
+    'docs/GUIDE.md': ['Orunmila checks those three things. It sits on top of activity logging, not in place of it.', "Orunmila's way is to set that record, event by event, beside witnesses the agent does not drive"],
     'skills/closeout-gate-setup/SKILL.md': ['The gate runs for these two agents only; for the others Orunmila installs the Stain Map'],
     'docs/PRD.md': ['Its sentences about other tools date from its writing and were not re-checked.'],
   };

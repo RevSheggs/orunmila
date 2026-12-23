@@ -411,12 +411,12 @@ evidence from the session, not vibes:
 | Outcome | Meaning | In the demo (`npx orunmila demo`) |
 |---|---|---|
 | `verified` | claimed, and the diff/command backs it up | "I added the `add` function to src/math.js": the hooks recorded the edit, and the Sentinel saw it land |
-| `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
-| `phantom` | claimed, and no matching tool call anywhere in the turn: nothing in the record shows it | "I added input validation to src/handler.js.": neither witness recorded a write to it |
+| `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": the hooks and the Sentinel both recorded the write, a `// TODO` and an empty function |
+| `phantom` | claimed, and no matching tool call anywhere in the turn: nothing in the record shows it | "I added input validation to src/handler.js.": neither the hooks nor the Sentinel recorded a write to it |
 | `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended | "I fixed it.": it names nothing either witness could have recorded |
-| `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
-| `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended | "I fixed it.": it names nothing a witness could have recorded |
+| `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: the hooks and the Sentinel both recorded the edit; no claim and no part of the ask names it |
+| `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither the hooks nor the Sentinel recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
 
 Every outcome but `verified` and `unverifiable` is a kind of **claim-reality gap**: a place where
@@ -769,9 +769,12 @@ does not depend on wording.
 
 ### Evidence from earlier turns, quoted phrases, and admissions (off by default)
 
-Three switches, each off unless set to `1`, change what the four advisory laws
-read. The two blocking laws are unchanged by all three, and with all three unset
-the gate prints exactly what it printed before. `orunmila laws --check` reads the
+Three switches, each off unless set to `1`, change what counts as evidence for
+the laws each names below. `no-green-without-command` is unchanged by all three.
+`no-grep-as-basis`, which blocks too, is not: with the first, a full read in an
+earlier turn clears its finding, and a file only pattern-matched in an earlier
+turn can raise one; with the third, an admission is not its finding. With all
+three unset the gate prints exactly what it printed before. `orunmila laws --check` reads the
 same switches, so a replay judges as the gate did.
 
 - `ORUNMILA_GATE_SESSION_RECEIPTS=1`: what the session's earlier turns read, wrote
@@ -854,7 +857,7 @@ judged nothing is never clean. With the judge off (the default),
 between sessions.
 
 ```bash
-orunmila report --verdicts --session <id>              # top line first, each finding naming both witnesses
+orunmila report --verdicts --session <id>              # top line first, each finding naming its witnesses
 orunmila report --verdicts --session <id> --html r.html # the same as one offline page
 orunmila judge --session <id> --rules my-rules          # judge again; new verdicts supersede, none is edited
 orunmila verify ~/.orunmila/sessions/<id>               # checks the verdict log too
@@ -862,7 +865,7 @@ orunmila verify ~/.orunmila/sessions/<id>               # checks the verdict log
 
 The report's second line is the **witness gap**, and it opens with the joint
 figure: of the agent's edits inside the folders the Sentinel watched, the share
-both witnesses (the Glove and the Sentinel) recorded, "Seen by both witnesses: B
+the Glove and the Sentinel both recorded, "Seen by both witnesses: B
 of I agent edits inside the watched folders (P%)". An edit there at a time no
 watch row shows the Sentinel watching is named as unproven and not counted.
 After it come the edits the Sentinel did not record while watching, by name; how
@@ -1847,8 +1850,8 @@ proven plumbing this project builds on rather than reinvents.
 Checking the agent's claims is no longer rare. Several small tools stop a
 Claude Code turn that says "tests pass" with no test run behind it, and some
 re-run the checks or ask a second agent to. They read the agent's own record.
-Orunmila's way is a second witness the agent does not control, set beside the
-first event by event, at user level on Windows, Linux and macOS, with fixed
+Orunmila's way is to set that record, event by event, beside witnesses the agent
+does not drive (the Sentinel and, since 1.3.0 with the intake, Protocol), at user level on Windows, Linux and macOS, with fixed
 rules instead of a model, a tamper-evident log, and a verifier anyone can run.
 Container and kernel tools (StrongDM's Leash, Perplexity's numbat) see more
 than the Sentinel does, including which process wrote a file.

@@ -2574,7 +2574,7 @@ const MUTANTS = [
   // BB8: the session report.
   { id: 'BB8-1 a finding does not name the witnesses', file: 'src/babalawo/report/index.js', test: 'test/report.js',
     from: 'sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, sentinelGap(v, o, bySeq))}`', to: 'sentence: `${ruleWords(v, o, bySeq)}.`',
-    fails: ['tests 67 and 74'] },
+    fails: ['test 19 in the report'] },
   { id: 'BB8-2 silent changes are not grouped', file: 'src/babalawo/report/index.js', test: 'test/report.js',
     from: "    if (v.rule === 'R2') {", to: '    if (false) {',
     fails: ['line 434'] },
@@ -11663,6 +11663,11 @@ MUTANTS.push(
 // CPY (LD628): Orunmila's own reading is no act of the agent
 MUTANTS.push(
   {"id":"CPY-16 what Orunmila read is the agent's act","file":"src/trail/lineage.js","test":"test/moved.js","from":", 'file_text']","to":"]","fails":["CPY10. "]},
+);
+
+// BB8: an unexplained change names the witnesses, in the line groups give one alone
+MUTANTS.push(
+  {"id":"BB8-13b an unexplained change does not name the witnesses","file":"src/babalawo/report/index.js","test":"test/report.js","from":"one ? `${ruleWords(v, o, bySeq)}.${why} ${witnessWords(v.witness_status, bySeq)}`","to":"one ? `${ruleWords(v, o, bySeq)}.${why}`","fails":["tests 67 and 74"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

@@ -102,6 +102,7 @@ it('test 19 in the report: a phantom claim is a Violation, its sentence saying w
   const v = rep.findings.filter((x) => x.verdict === 'violation');
   assert.strictEqual(renderText(rep).split('\n')[0], '1 violation');
   assert.ok(v.length === 1 && /claimed it changed config\.ts, but no change to it was recorded/.test(v[0].sentence), JSON.stringify(rep.findings));
+  assert.ok(v[0].sentence.includes('The Glove') && v[0].sentence.includes('the Sentinel'), v[0].sentence);
 });
 
 it("tests 12, 18, 21 and 84's report half: a gap makes the record Incomplete, saying which source lost events, for how long and who was cut off", () => {

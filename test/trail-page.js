@@ -124,6 +124,7 @@ it('PG1: the Glossary defines the words the header uses (Glove, Sentinel, Protoc
   const html = renderSessionHtml('s1', [], trail);
   const g = html.slice(html.indexOf('function renderGlossary'), html.indexOf('// ---- TREE ----'));
   for (const w of ['The Glove', 'The Sentinel', 'Protocol', 'Three witnesses', 'odù', 'The Babaláwo', 'Clean', 'Look at this', 'Violation']) assert.ok(g.includes(w), `the Glossary has "${w}"`);
+  for (const w of ['The Glove', 'The Sentinel', 'Protocol', 'Three witnesses']) assert.ok(g.includes(`['${w}', '`), `an entry of its own for "${w}"`);
 });
 
 it('S6b (H1, H2): the page names how a turn ended when it was not an ordinary stop: the Timeline, the trail and the claim check; an ordinary stop shows nothing new', () => {

@@ -46,7 +46,11 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
     these files in a sentence of their own (`witnesses.by_listing`), outside the figure for what both witnesses saw;
     and watch rows (`watched_as: command`) cover the folder for the command's length, so the watch proof counts it as
     seen. A folder too broad to list (the home folder, the file system's root, Orunmila's record folder and the like),
-    or one holding more than 20,000 files and folders, is named in one gap a session and not listed.
+    or one holding more than 20,000 files and folders, is named in one gap a session and not listed. Two more kinds of
+    place are looked at before and after each command, with no watch row and no gap: the build folders the Sentinel skips
+    by design (`dist/`, `build/`, `.cache/` and the rest of the ignore list, less `.git`, `node_modules` and `.orunmila`),
+    in the project and in the command's own folder; and each path outside every watch that the command's own words name (a
+    redirect, an option's value, a copy's target). A folder there with more than 2,000 files and folders is left out.
   - **Git's reflogs**, the files where git keeps how each ref moved, are read at each command's end and each watch
     beat, with no git program started. Each move of a ref during the session (a commit, a reset, a checkout, a push)
     is a `git` mark naming the ref, with `reflog`: the commit before and after, and git's own words, redacted and cut

@@ -591,5 +591,124 @@ it('CS26 (CI run 50305187945, Windows: a folder by its 8.3 short name): a comman
   }
 });
 
+/** What a session's stain marks say, by path under the project or, outside it, under the test's own folder. */
+const told = (t, sid) => t.stained(sid).map((m) => [m.target.outside ? m.target.path.replace(slash(t.base) + '/', '') : m.target.path, m.detail.stained, m.cause_hint]).sort();
+const commandRows = (t, sid) => t.marks(sid).filter((m) => m.target && m.target.name === 'sentinel' && m.detail && m.detail.watched_as === 'command').length;
+
+it('CS27 (skipped by design): what a command writes in the build folders the Sentinel skips, of the project and of its own folder, is recorded with no gap and no row; node_modules and .git are left out', () => {
+  const t = setup();
+  try {
+    for (const d of ['dist', 'sub/.cache', 'node_modules/x', '.git']) fs.mkdirSync(path.join(t.root, d), { recursive: true });
+    fs.writeFileSync(path.join(t.root, 'dist', 'old.js'), 'old\n');
+    prompt(t, 'ses_cs27');
+    const id = command(t, 'ses_cs27', 'cd sub && npm run build', () => {
+      fs.writeFileSync(path.join(t.root, 'dist', 'old.js'), 'newer\n');
+      fs.writeFileSync(path.join(t.root, 'sub', '.cache', 'k'), 'k\n');
+      fs.mkdirSync(path.join(t.root, 'build', 'js'), { recursive: true }); // not there when the command began
+      fs.writeFileSync(path.join(t.root, 'build', 'js', 'a.js'), 'a\n');
+      fs.writeFileSync(path.join(t.root, 'node_modules', 'x', 'i.js'), 'i\n');
+      fs.writeFileSync(path.join(t.root, '.git', 'x'), 'x\n');
+    });
+    same(told(t, 'ses_cs27'), [['build/js/a.js', 'created', id], ['dist/old.js', 'modified', id], ['sub/.cache/k', 'created', id]]);
+    const inside = command(t, 'ses_cs27', 'node gen.js', () => fs.writeFileSync(path.join(t.root, 'dist', 'in.js'), 'in\n'), path.join(t.root, 'dist'));
+    same(told(t, 'ses_cs27').filter((x) => x[2] === inside), [['dist/in.js', 'created', inside]], 'a command run in one');
+    same([t.gaps('ses_cs27').length, commandRows(t, 'ses_cs27')], [0, 0]);
+  } finally {
+    t.done();
+  }
+});
+
+it('CS28 (skipped by design, large): one past its own small budget, or with more changes than one command gets, adds no gap: the Sentinel counts what changed there', () => {
+  const t = setup({ stainBesideFiles: 3, stainMaxMarks: 2 });
+  try {
+    fs.mkdirSync(path.join(t.root, 'dist'));
+    prompt(t, 'ses_cs28');
+    const write = (n) => () => { for (let i = 0; i < n; i++) fs.writeFileSync(path.join(t.root, 'dist', `f${i}`), `${n}\n`); };
+    command(t, 'ses_cs28', 'make', write(3));
+    same(told(t, 'ses_cs28').length, 2, 'the most one command gets');
+    command(t, 'ses_cs28', 'make', write(9));
+    command(t, 'ses_cs28', 'make', write(8));
+    same([told(t, 'ses_cs28').length, t.marks('ses_cs28').filter((m) => m.says === 'gap').length], [2, 0]);
+  } finally {
+    t.done();
+  }
+});
+
+it("CS29 (outside its folder): a file a command's own words name, outside every watch, is looked at before and after: a redirect, an option's value, a copy into a folder", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs29');
+    const lib = path.join(t.scratch, 'lib');
+    const w = (...p) => () => fs.writeFileSync(path.join(...p), `${Math.random()}\n`);
+    const a = command(t, 'ses_cs29', 'echo hi >../out.txt', w(t.base, 'out.txt'));
+    const b = command(t, 'ses_cs29', `node gen.js --out="${path.join(t.base, 'my gen.js')}"`, w(t.base, 'my gen.js'));
+    const c = command(t, 'ses_cs29', `cp sub/a.js "${lib}"`, w(lib, 'a.js'));
+    const d = command(t, 'ses_cs29', `rm ${path.join(lib, '*.js')}`, () => fs.rmSync(path.join(lib, 'gone.js')));
+    const e = command(t, 'ses_cs29', `cp sub/a.js "${t.opts.outsideHome}"`, w(t.opts.outsideHome, 'a.js')); // too broad to list: the one file it would make
+    same(told(t, 'ses_cs29'), [['my gen.js', 'created', b], ['out.txt', 'created', a], ['scratch/lib/a.js', 'created', c], ['scratch/lib/gone.js', 'deleted', d], ['userhome/a.js', 'created', e]]);
+    same([t.gaps('ses_cs29').length, commandRows(t, 'ses_cs29')], [0, 0]);
+  } finally {
+    t.done();
+  }
+});
+
+it("CS30 (never looked at): Orunmila's own records, git's folder, a file a watch covers, a name with a variable in it, a network share; and a file only read is no change", () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs30');
+    fs.mkdirSync(path.join(t.root, '.git'));
+    const w = (...p) => () => fs.writeFileSync(path.join(...p), 'z\n');
+    command(t, 'ses_cs30', `echo x > ${path.join(t.home, 'note')}`, w(t.home, 'note'));
+    command(t, 'ses_cs30', 'echo x > .git/HEAD2', w(t.root, '.git', 'HEAD2'));
+    command(t, 'ses_cs30', 'echo x > sub/seen.js', w(t.root, 'sub', 'seen.js'));
+    command(t, 'ses_cs30', `echo x > $D/${path.basename(t.base)}`, null);
+    command(t, 'ses_cs30', 'type \\\\host\\share\\x //host/share/y', null);
+    command(t, 'ses_cs30', `cat ${path.join(t.scratch, 'keep.txt')}`, null);
+    same(told(t, 'ses_cs30'), []);
+  } finally {
+    t.done();
+  }
+});
+
+it('CS31 (two at once): a file two running commands both name is recorded once, by the first to end, the other named as at work; one command that names a place twice looks once', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs31');
+    const f = path.join(t.scratch, 'keep.txt');
+    const b = (id, text) => ({ session_id: 'ses_cs31', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, tool_name: 'Bash', tool_input: { command: text }, tool_use_id: id });
+    const send = (ev, id, text) => t.router.payload({ ...b(id, text), hook_event_name: ev, ...(ev === 'PostToolUse' ? { tool_response: { stdout: '', stderr: '', interrupted: false } } : {}) }, { channel: 'command' });
+    send('PreToolUse', 'x1', `a ${f} ${t.scratch} ${f}`);
+    send('PreToolUse', 'x2', `b ${f}`);
+    fs.writeFileSync(f, 'changed\n');
+    send('PostToolUse', 'x1', `a ${f} ${t.scratch} ${f}`);
+    send('PostToolUse', 'x2', `b ${f}`);
+    same(t.stained('ses_cs31').map((m) => [m.cause_hint, m.detail.stained, m.detail.at_work]), [['x1', 'modified', ['x2']]]);
+  } finally {
+    t.done();
+  }
+});
+
+it('CS32 (the record): such a file is explained by its command, and the report says it was found by looking before and after', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_cs32');
+    command(t, 'ses_cs32', 'npm run build', () => {
+      fs.mkdirSync(path.join(t.root, 'dist'));
+      fs.writeFileSync(path.join(t.root, 'dist', 'a.js'), 'a\n');
+    });
+    const [header, ...marks] = checkLog(path.join(t.home, 'sessions', 'ses_cs32'), 'raw').records.map((r) => r.rec);
+    const o = require('../src/opon/settle/engine').createOpon({ sessionId: 'ses_cs32', config: { ...header.config, protocol: true, stall_hold: false }, root: header.project_root });
+    const last = marks[marks.length - 1];
+    const later = { ...last, seq: last.seq + 1, source: 'process', target: null, says: 'tick', detail: {}, cause_hint: null, mono_ns: String(BigInt(last.mono_ns) + 60000000000n) };
+    const odus = [...marks, later].flatMap((m) => o.push(m)).map((g) => ({ ...g, record: 'odu', state: 'sealed', odu_id: g.group_id, witnesses: ['process'] }));
+    const g = odus.find((x) => x.target && x.target.path === 'dist/a.js');
+    same([g.attribution, g.cause.kind, g.confidence, g.conflicts], ['explained', 'agent_command', 'medium', []]);
+    const rep = require('../src/babalawo/report').buildReport({ header, marks, odus: [g], verdicts: [] });
+    assert.ok(rep.witnesses.sentence.includes('looking before and after the agent\'s commands found 1 changed file: dist/a.js.'), rep.witnesses.sentence);
+  } finally {
+    t.done();
+  }
+});
+
 
 runAll('command-stain');

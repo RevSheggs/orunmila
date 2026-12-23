@@ -354,7 +354,7 @@ function witnessGap(odus, { watch = undefined } = {}) {
   }
   if (listed.length) {
     c.by_listing = listed.length;
-    parts.push(`In folders no watch covered, listing them before and after the agent's commands found ${plural(listed.length, 'changed file', 'changed files')}: ${namesWords(listed)}.${unsure ? ` For ${unsure} of them more than one command was at work, so none is credited.` : ''}`);
+    parts.push(`Where no watch reads, looking before and after the agent's commands found ${plural(listed.length, 'changed file', 'changed files')}: ${namesWords(listed)}.${unsure ? ` For ${unsure} of them more than one command was at work, so none is credited.` : ''}`);
   }
   const total = c.changes + listed.length;
   c.sentence = total ? `${parts.join(' ')} In all, ${plural(total, 'file change', 'file changes')} on disk.` : 'What changed on disk: neither witness recorded a change to a file in this session.';

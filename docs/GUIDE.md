@@ -1422,7 +1422,13 @@ worktree is followed from the command that makes or enters it, or the file
 tool's write into it: a change there before that is not seen live. A command's
 folder no watch covers is listed when the command starts and again when it ends,
 so a file made and removed in between is not seen; a folder too broad to list, or
-holding more than 20,000 files and folders, is named in a gap and not listed. What
+holding more than 20,000 files and folders, is named in a gap and not listed. The
+build folders the Sentinel skips (`dist/`, `build/`, `.cache/` and the like) and each
+path outside every watch that a command's own words name are looked at the same way,
+but one with more than 2,000 files and folders is left out with no gap (for a skipped
+folder the report still counts what changed), and `node_modules` is not looked in. A
+file a command writes outside its folder to a path its words do not name, or name
+through a variable (`$OUT/x`), is not seen. What
 the listings find is credited to the command, though another program, or another
 session, working there then may have made it; where another of this session's
 commands was still running there, both are named and neither is credited.

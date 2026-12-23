@@ -170,7 +170,7 @@ it('SC8: the report counts these files on their own, never among the edits the G
   for (const k of ['changes', 'neither', 'glove_only_outside', 'glove_only_inside', 'both_command']) assert.strictEqual(gap[k], base[k], k);
   assert.strictEqual('by_listing' in base, false);
   assert.strictEqual(gap.by_listing, 3);
-  assert.ok(gap.sentence.includes('In folders no watch covered, listing them before and after the agent\'s commands found 3 changed files: src/b.ts, /elsewhere/out.js, /elsewhere/two.js. For 1 of them more than one command was at work, so none is credited.'), gap.sentence);
+  assert.ok(gap.sentence.includes('Where no watch reads, looking before and after the agent\'s commands found 3 changed files: src/b.ts, /elsewhere/out.js, /elsewhere/two.js. For 1 of them more than one command was at work, so none is credited.'), gap.sentence);
   assert.ok(gap.sentence.endsWith('In all, 4 file changes on disk.'), gap.sentence);
   const only = witnessGap(replay([...ran(100, 500, 'c1'), stained(501, 'c1', 'created')]).list);
   assert.ok(only.sentence.endsWith('In all, 1 file change on disk.'), only.sentence);

@@ -21,6 +21,7 @@ const { targetMatchesEvent } = require('./provenance');
 const { changesOf } = require('./code-state');
 const { steps, isTestRun, unsettled, withoutEndedLaunches } = require('../laws/facts');
 const { testCounts } = require('../capture/test-counts');
+const { closeHeld } = require('./closed');
 
 const DID = '(committed|pushed)';
 const NOT_GIT = String.raw`(?!\s+(?:back|for|through|hard|past|aside|by|nothing|yesterday|on\s+(?:it|them|this|that))\b)`;
@@ -110,6 +111,11 @@ function heldToRecord(claim, prov, turnEvents, scratch) {
     const g = gitHeld(claim, turnEvents);
     if (!claim.verificationClaim && !(claim.verbs || []).length) return g;
     if (g.provenance !== 'receipt_matches' && prov.provenance === 'receipt_matches') return { provenance: 'unverifiable', causeHints: ['git-not-shown'], evidence: prov.evidence };
+  }
+  if (claim.closed) { // CLO: closed.js
+    const c = closeHeld(claim.closed, turnEvents);
+    if (!claim.git && !claim.verificationClaim && !(claim.verbs || []).length) return c;
+    if (c.provenance !== 'receipt_matches' && prov.provenance === 'receipt_matches') return { provenance: 'unverifiable', causeHints: ['close-not-shown'], evidence: prov.evidence };
   }
   if (prov.provenance !== 'receipt_matches') return prov;
   if (claim.verificationClaim) return testsShown(claim.text, turnEvents) ? prov : { provenance: 'unverifiable', causeHints: ['count-not-shown'], evidence: prov.evidence };

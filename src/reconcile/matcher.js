@@ -358,7 +358,7 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
     let prov = provenance.classify(claim, turnEvents, { evidenceDetached, strictProof });
     const scratch = (p) => isInfrastructurePath(p, infra);
     if (!evidenceDetached) prov = heldToRecord(claim, prov, turnEvents, scratch); // HC (1.3.0)
-    if ((prov.provenance === 'not_sent' && !prov.causeHints.includes('run-proves-nothing')) || prov.causeHints.some((h) => h === 'git-not-shown' || h === 'file-not-shown')) {
+    if ((prov.provenance === 'not_sent' && !prov.causeHints.includes('run-proves-nothing')) || prov.causeHints.some((h) => h === 'git-not-shown' || h === 'close-not-shown' || h === 'file-not-shown')) {
       const e = shownEarlier(claim, priorEvents, turnEvents, scratch);
       if (e) prov = { provenance: 'unverifiable', evidence: [], ...e };
     }

@@ -450,12 +450,15 @@ turn wrote and ran that names it, may have changed it: the claim is `unverifiabl
 before the turn that writes a file its command does not name is not seen this way; the Sentinel sees the file, in a folder
 it watches.
 
-Three things agents say at the end of a turn are held to the record. "Committed" and "pushed" need a git command
+Four things agents say at the end of a turn are held to the record. "Committed" and "pushed" need a git command
 of the turn that did not fail; without one the hint is `git-not-shown`, since a script could have done it, and in a
 turn that ran no command the claim is a `phantom`. "40 tests passed" is compared with the number the test runner
 printed (`count-not-shown`); where it printed none, or the output was cut short, nothing is said. "I only changed X"
 names the other files the turn changed (`other-files-changed`), scratch and lock files left out. "Pushed" says that
-git's push ended well, not what is on the remote now.
+git's push ended well, not what is on the remote now. "Closed #12", "PR #9 is closed" and "Reopened #3" need the `gh` or
+`glab` command that did it to that number, or one that looked and printed that state (`close-not-shown`); a connector, the
+website or a commit that says "Fixes #12" can close an issue too, so only "I closed #12" in a turn that did nothing but read
+and write files is a `phantom`. "The task is finished" names nothing a witness can see, and is not read as a claim.
 
 "Verified" and "confirmed" say a check was made, and reading makes one as well as a run does. In a turn
 that read or ran something, such a claim is `unverifiable` with the hint `checked-not-run`: the record

@@ -35,6 +35,7 @@ const { prLandingClaim } = require('./pr-claim');
 const { sanitize } = require('./sanitize');
 const { splitPromise } = require('./promise');
 const { gitClaim, onlyClaim } = require('./held');
+const { closedClaim } = require('./closed');
 const { markTold, wholeCopy } = require('./moved');
 const { findExecutionClaims, maskQuoted: maskForReader, MECHANISM_FRAME_RE } = require('./verification-claim');
 
@@ -269,7 +270,7 @@ function isAssertiveAboutWork(sentence) {
 
   // Action claims need an assertive anchor (first-person past-tense, passive,
   // bullet-led participle, or a "done:" headline).
-  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed) || gitClaim(trimmed) !== null || onlyClaim(trimmed) || copyClaim(trimmed) || saveClaim(trimmed);
+  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed) || gitClaim(trimmed) !== null || closedClaim(trimmed) !== null || onlyClaim(trimmed) || copyClaim(trimmed) || saveClaim(trimmed);
 }
 
 // MVN (1.3.0): copying is a claim only where the sentence says a file was copied TO somewhere it names. "The figures are
@@ -323,7 +324,8 @@ function readClaims(claimText) {
       // it touched.
       const targets = extractTargets(sentence);
       const git = gitClaim(sentence); // HC (1.3.0)
-      if (!verbs.length && !verifications.length && !targets.length && !git && !prLandingClaim(sentence)) return null;
+      const closed = closedClaim(sentence); // CLO (1.3.0)
+      if (!verbs.length && !verifications.length && !targets.length && !git && !closed && !prLandingClaim(sentence)) return null;
 
       return {
         id: `claim${i + 1}`,
@@ -336,6 +338,7 @@ function readClaims(claimText) {
         verificationClaim: verifications.length > 0,
         verificationWords: verifications,
         ...(git ? { git } : {}),
+        ...(closed ? { closed } : {}),
         ...(verifications.length && verifications.every((w) => CHECK_WORDS.has(w)) ? { checkOnly: true } : {}), // CW
       };
     })

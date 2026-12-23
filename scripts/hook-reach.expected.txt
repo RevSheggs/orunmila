@@ -25,6 +25,7 @@ src/laws/schema.js
 src/opon/intake/paths.js
 src/promises/words.js
 src/reconcile/claim-extractor.js
+src/reconcile/closed.js
 src/reconcile/code-state.js
 src/reconcile/counted.js
 src/reconcile/difftool.js

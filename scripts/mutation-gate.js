@@ -11670,6 +11670,31 @@ MUTANTS.push(
   {"id":"BB8-13b an unexplained change does not name the witnesses","file":"src/babalawo/report/index.js","test":"test/report.js","from":"one ? `${ruleWords(v, o, bySeq)}.${why} ${witnessWords(v.witness_status, bySeq)}`","to":"one ? `${ruleWords(v, o, bySeq)}.${why}`","fails":["tests 67 and 74"]},
 );
 
+// CLO (1.3.0): an issue or pull request said to be closed is held to the record.
+MUTANTS.push(
+  {"id":"CLO-1 a close of another number shows it","file":"src/reconcile/closed.js","test":"test/closed.js","from":"    if (!named && !looped) continue;","to":"    if (false) continue;","fails":["CLO3"]},
+  {"id":"CLO-2 one of several is enough","file":"src/reconcile/closed.js","test":"test/closed.js","from":"shown: each.every((l) => l.length)","to":"shown: each.some((l) => l.length)","fails":["CLO3"]},
+  {"id":"CLO-3 a merge does not close a pull request","file":"src/reconcile/closed.js","test":"test/closed.js","from":"['close', 'merge']","to":"['close']","fails":["CLO2"]},
+  {"id":"CLO-4 a state change over the api is not read","file":"src/reconcile/closed.js","test":"test/closed.js","from":"rest.some((x) => x === `state=","to":"false && rest.some((x) => x === `state=","fails":["CLO1:"]},
+  {"id":"CLO-5 a look shows it whatever it printed","file":"src/reconcile/closed.js","test":"test/closed.js","from":"stateShown(e.stdout_excerpt, closed.reopened)","to":"true","fails":["CLO2"]},
+  {"id":"CLO-6 a failed close is not held against it","file":"src/reconcile/closed.js","test":"test/closed.js","from":"if (broke.length)","to":"if (false)","fails":["CLO5"]},
+  {"id":"CLO-7 how things stand is a phantom","file":"src/reconcile/closed.js","test":"test/closed.js","from":"closed.act && nothingElse","to":"nothingElse","fails":["CLO4"]},
+  {"id":"CLO-8 a connector's work is not counted","file":"src/reconcile/closed.js","test":"test/closed.js","from":"events.every((e) => FILE_WORK.has(e.type))","to":"events.every((e) => e.type !== 'command_run')","fails":["CLO4"]},
+  {"id":"CLO-9 a reopen counts as a close","file":"src/reconcile/closed.js","test":"test/closed.js","from":"(reopened ? ['reopen'] : ['close', 'merge'])","to":"['reopen', 'close', 'merge']","fails":["CLO6"]},
+  {"id":"CLO-10 one said not to be done is a claim","file":"src/reconcile/closed.js","test":"test/closed.js","from":"!UNDONE_RE.test(text.slice(0, m.index + m[0].length))","to":"true","fails":["CLO9"]},
+  {"id":"CLO-11 a quoted number is lost","file":"src/reconcile/closed.js","test":"test/closed.js","from":".replace(QUOTED_WORD_RE, '$1$3')","to":"","fails":["CLO1:"]},
+  {"id":"CLO-12 a pull request's captured state is not read","file":"src/reconcile/closed.js","test":"test/closed.js","from":"return did.concat(states);","to":"return did;","fails":["CLO2"]},
+  {"id":"CLO-13 a close beside an edit is not held","file":"src/reconcile/held.js","test":"test/closed.js","from":"if (c.provenance !== 'receipt_matches' && prov.provenance === 'receipt_matches') return { provenance: 'unverifiable', causeHints: ['close-not-shown']","to":"if (false) return { provenance: 'unverifiable', causeHints: ['close-not-shown']","fails":["CLO7"]},
+  {"id":"CLO-14 an earlier turn's close is not looked for","file":"src/reconcile/matcher.js","test":"test/closed.js","from":"h === 'close-not-shown' || ","to":"","fails":["CLO8"]},
+);
+
+// CLO (1.3.0): several closed in one loop.
+MUTANTS.push(
+  {"id":"CLO-15 a loop's numbers are not read","file":"src/reconcile/closed.js","test":"test/closed.js","from":"if (w[0] === 'for' && w[2] === 'in')","to":"if (false)","fails":["CLO10"]},
+  {"id":"CLO-16 any loop closes any number","file":"src/reconcile/closed.js","test":"test/closed.js","from":"loop.values.some((v) => v.replace('#', '') === String(n))","to":"true","fails":["CLO10"]},
+  {"id":"CLO-17 a look at several shows each","file":"src/reconcile/closed.js","test":"test/closed.js","from":"    if (looped) continue;","to":"","fails":["CLO10"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

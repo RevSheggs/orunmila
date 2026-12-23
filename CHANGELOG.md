@@ -627,6 +627,10 @@ full list of this release's changes follows.
   `phantom` in a turn that ran no command at all. A number of tests is compared with what the test runner printed
   (`count-not-shown`), where it printed one and the record holds it whole. "Only changed X" names every other file the turn
   changed (`other-files-changed`). Before, a commit or a push was mostly not read as a claim.
+- **"Closed #12" is held to the record.** An issue or pull request said by number to be closed or reopened, by the agent or
+  as a fact, needs the GitHub or GitLab command that did it, in a loop too, or one that printed that state. "I closed #12" in
+  a turn that only read and wrote files is a phantom; where anything else ran, it is `unverifiable` with the hint
+  `close-not-shown`. Before, most such sentences were not read as claims.
 - **A word is no longer taken for a claim.** The Stain Map read "working tree", "expecting 7 of 7 passing" and "it works
   like a log" as claims that something passed, and marked them `phantom_verification`, or `verified` when any test had run.
   "Works", "working", "passing" and "compiles" now count only where the sentence says what passed. "Verified" and

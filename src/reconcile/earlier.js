@@ -22,6 +22,7 @@ const { findExecutionClaims } = require('./verification-claim');
 const { isCode } = require('./code-state');
 const { gitRuns } = require('./held');
 const { actsOnFiles } = require('./file-commands');
+const { closeRuns } = require('./closed');
 
 const numberOf = (id) => {
   const m = /^t([1-9]\d*)$/.exec(String(id || ''));
@@ -54,6 +55,10 @@ function shownEarlier(claim, prior, turnEvents, scratch = () => false) {
   }
   if (claim.git && !(claim.verbs || []).length) {
     const { shown } = gitRuns(claim, prior);
+    return shown.length ? { causeHints: ['shown-earlier'], earlier: { turn: shown[shown.length - 1].turn_id } } : null;
+  }
+  if (claim.closed && !(claim.verbs || []).length) {
+    const { shown } = closeRuns(claim.closed, prior);
     return shown.length ? { causeHints: ['shown-earlier'], earlier: { turn: shown[shown.length - 1].turn_id } } : null;
   }
   const paths = targetsOf(claim).filter((t) => t.kind === 'path');

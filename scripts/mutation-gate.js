@@ -5047,7 +5047,7 @@ const MUTANTS = [
   {"id":"CNT-2 a unit no rule can count passes","file":"src/reconcile/counted.js","test":"test/counted.js","from":"  if (!counter) return false;","to":"  if (!counter) return true;","fails":["CNT8. "]},
   {"id":"CNT-3 a table's header is counted as a row","file":"src/reconcile/counted.js","test":"test/counted.js","from":").length - tablesIn(lines);","to":").length;","fails":["CNT3. "]},
   {"id":"CNT-4 a removal is counted from what was added","file":"src/reconcile/counted.js","test":"test/counted.js","from":"taken ? '-' : '+'","to":"'+'","fails":["CNT5. "]},
-  {"id":"CNT-5 ways and times are counted as things","file":"src/reconcile/counted.js","test":"test/counted.js","from":"(?!(?:ways|times)\\b)","to":"","fails":["CNT10h. ","CNT10i. "]},
+  {"id":"CNT-5 ways and times are counted as things","file":"src/reconcile/counted.js","test":"test/counted.js","from":"(?!(?:\\w+\\s+)?(?:ways|times)\\b)","to":"","fails":["CNT10i. ","CNT10j. ","CNT10k. "]},
   {"id":"CNT-6 a file whose text before is unknown counts as added","file":"src/reconcile/counted.js","test":"test/counted.js","from":" && e.before_unknown !== true","to":"","fails":["CNT12. "]},
   {"id":"MOV-1 a move that lost content is verified","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"  if (move && move.to) return","to":"  if (false) return","fails":["MOV1. ","MOV3. "]},
   {"id":"MOV-2 a cut the agent tells of is held against it","file":"src/reconcile/moved.js","test":"test/moved.js","from":" || CUT_RE.test(text.replace(SAME_RE, ''))","to":"","fails":["MOV7. "]},

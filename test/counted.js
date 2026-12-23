@@ -49,8 +49,8 @@ it('CNT9. files are counted over the turn', () => {
   shown(judge('I updated 2 files, src/a.js and src/b.js.', ...two), 'verified');
   shown(judge('I updated 3 files, src/a.js among them.', ...two), 'unverifiable');
 });
-for (const [n, text] of ['I updated src/a.js for the 8 rows it reads.', 'I added about 40 lines to src/a.js.', 'I updated src/a.js, which has 300 lines.', 'I added a check to src/a.js at line 42.', 'I added version 2 support to src/a.js.', 'I added 2-space indents to src/a.js.', 'I added a 30 second wait to src/a.js.', 'I fixed it three ways in src/a.js.', 'Fixed three ways in src/a.js.'].entries()) {
-  it(`CNT10${'abcdefghi'[n]}. a number that is not what was done is left alone: ${text}`, () => shown(judge(text, write('src/a.js', ['x'])), 'verified'));
+for (const [n, text] of ['I updated src/a.js for the 8 rows it reads.', 'I added about 40 lines to src/a.js.', 'I updated src/a.js, which has 300 lines.', 'I added a check to src/a.js at line 42.', 'I added version 2 support to src/a.js.', 'I added 2-space indents to src/a.js.', 'I added a 30 second wait to src/a.js.', 'I fixed it three ways in src/a.js.', 'Fixed three ways in src/a.js.', 'I fixed two ways it fails in src/a.js.', 'I replaced four times as many in src/a.js.'].entries()) {
+  it(`CNT10${'abcdefghijk'[n]}. a number that is not what was done is left alone: ${text}`, () => shown(judge(text, write('src/a.js', ['x'])), 'verified'));
 }
 it('CNT11. a claim with no write stays a phantom', () => assert.strictEqual(judge('I moved all 8 rows to docs/new.md.', { type: 'command_run', command: 'ls', exit_code: 0 }).outcome, 'phantom'));
 it('CNT12. a write whose text before is unknown shows the whole file, so it shows no count', () => shown(judge('I added 8 rows to docs/new.md.', { ...write('docs/new.md', table(8)), before_unknown: true }), 'unverifiable'));

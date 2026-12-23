@@ -16,7 +16,7 @@ const WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, 
 const NUMBER = String.raw`(\d{1,6}|${Object.keys(WORDS).join('|')})`;
 const TAKEN = String.raw`(?:removed|deleted)`;
 const DONE = String.raw`(?:added|created|implemented|wrote|fixed|updated|refactored|renamed|moved|copied|migrated|imported|replaced|extracted|introduced|${TAKEN})`;
-const COUNT_RE = new RegExp(String.raw`\b(${DONE})\s+(?:(?:all|exactly|the)\s+){0,2}${NUMBER}\s+((?:[a-z][\w-]*\s+){0,2}?)(?!(?:ways|times)\b)([a-z][a-z-]*s)\b`, 'i');
+const COUNT_RE = new RegExp(String.raw`\b(${DONE})\s+(?:(?:all|exactly|the)\s+){0,2}${NUMBER}\s+(?!(?:\w+\s+)?(?:ways|times)\b)((?:[a-z][\w-]*\s+){0,2}?)([a-z][a-z-]*s)\b`, 'i');
 
 const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
 const isRule = (l) => /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/.test(l);

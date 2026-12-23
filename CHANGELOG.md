@@ -300,6 +300,9 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   from when to when. An agent's edit there then reads "the Sentinel was down", not "saw nothing". A folder you yourself may
   not look into is named, and leaves the session proven: the agent runs as you.
 - **A skip added to a test file was counted twice** in the report's line for R27 where both witnesses kept a diff of it.
+- **A tool's outcome that arrives very late is no longer called unconfirmed.** Where something else had changed the file
+  since, the late outcome was compared with that later record alone, so an edit the Sentinel had seen read "unconfirmed by
+  the filesystem" (rule R11, with the judge on). It is now set against its own call's record.
 - **A folder that became unreadable while it was watched is named.** The sweep every minute passed over it in silence, so
   files made there after that had no row and no word said why. It is named once, in a gap, and a session that joins the
   watch later is told too.

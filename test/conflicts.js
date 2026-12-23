@@ -105,6 +105,28 @@ it('C3a2 (line 438): a late Glove edit amending an odù of its own call whose Se
   assert.deepStrictEqual([witnesses(unseen), unseen.conflicts.map((c) => c.kind)], [['saw', 'saw_nothing'], ['unconfirmed_by_filesystem']]);
 });
 
+it("C3a3 (1.3.0): a very late outcome of a call whose change the Sentinel saw is not unconfirmed_by_filesystem where another record of the file came between, and amends its own call's odù; one no witness saw still is", () => {
+  const odus = replay((append) => {
+    append(M.started(0, 'e1', { kind: 'file', path: 'src/seen.ts' }));
+    append(M.disk(100, 'src/seen.ts'));
+    append(M.started(0, 'e2', { kind: 'file', path: 'src/unseen.ts' }));
+    append(M.turnEnded(200));
+    append(M.tick(8000));
+    append(M.disk(9000, 'src/seen.ts')); // another change of each file, no call's
+    append(M.disk(9000, 'src/unseen.ts'));
+    append(M.tick(20000));
+    append(M.edited(21000, 'e1', 'src/seen.ts'));
+    append(M.edited(21100, 'e2', 'src/unseen.ts'));
+    append(M.tick(40000));
+  });
+  const all = (p) => odus.filter(file(p));
+  const [first, between, late] = all('src/seen.ts');
+  assert.strictEqual(all('src/seen.ts').length, 3);
+  assert.deepStrictEqual([late.conflicts, late.amends], [[], first.odu_id]);
+  assert.notStrictEqual(between.odu_id, first.odu_id);
+  assert.deepStrictEqual(all('src/unseen.ts').at(-1).conflicts.map((c) => c.kind), ['unconfirmed_by_filesystem']);
+});
+
 const DOWN = (fromMs, toMs) => ({ ...M.gap(toMs, 'every mark sent to intake while it was not running'), detail: { lost: 'every mark sent to intake while it was not running', since: { mono_ns: ns(fromMs), observed_at: wall(fromMs) }, until: { mono_ns: ns(toMs), observed_at: wall(toMs) }, sessions: ['ses_replay_test'] } });
 const missing = (ref, why, said = { hook: ['started'] }) => ({ kind: 'outcome_missing', sources: Object.keys(said).sort(), said, ref, why });
 

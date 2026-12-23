@@ -373,6 +373,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   const unsealed = new Map(); // id -> group, in the order they opened
   const forcedLast = new Map(); // key -> { id, at }: the last group of the key force-settled at its ceiling
   const sealedLast = new Map(); // key -> { id, at, causes }: the key's last sealed group (rule 8)
+  const sealedBy = new Map(); // C3a3 (1.3.0): key -> call id -> that key's last sealed group holding a mark of the call, as sealedLast has it
   const gaps = []; // { from, to, who: 'both' | 'sentinel' | 'glove' } (G1)
   const unheld = []; // UH (1.3.0): the folders a watch did not hold, and when: { from, to | null, covers } (../watch/unheld.js)
   const lastState = new Map(); // key -> the target's state at its last sealed group, or after a rename (N2)
@@ -1013,7 +1014,10 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     g.notCredited = (disk || g.stains.length || g.moved) && g.attr.attribution === 'unexplained' ? notCreditedOf(g) : undefined;
     if (g.net !== undefined || g.stains.length) changes.push({ path: g.target.path, first: g.first, attr: g.attr, changed: g.net ? g.net.changed : null, rows: g.seqs.map((s, k) => ({ seq: s, says: g.says[k], source: g.sources[k], slot: g.slots[k], hint: g.hints[k] })), sessions: g.conflicts.filter((c) => c.kind === 'concurrent_sessions').flatMap((c) => c.sessions) }); // C3d1
     const seen = g.says.some((v, i) => DISK.has(v) && (g.sources[i] === 'sentinel' || g.sources[i] === 'git')); // C3a2
-    sealedLast.set(g.key, { id: g.id, at: g.sealedAt, causes: g.causes, seen });
+    const sealed = { id: g.id, at: g.sealedAt, causes: g.causes, seen };
+    sealedLast.set(g.key, sealed);
+    if (g.causes.size && !sealedBy.has(g.key)) sealedBy.set(g.key, new Map());
+    for (const c of g.causes) sealedBy.get(g.key).set(c, sealed);
     if (live.get(g.key) === g) live.delete(g.key);
     unsealed.delete(g.id);
     g.extra = g.isTurn ? phantomsOf(g) : []; // C3c: a phantom claim right after the group holding it
@@ -1197,7 +1201,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       const f = forcedLast.get(key);
       forcedLast.delete(key);
       const continues = f && (f.held || now - f.at < quiet) ? f.id : null;
-      const s = sealedLast.get(key);
+      // C3a3: a call's late outcome amends its own call's odù, whatever was sealed for the file since.
+      const s = (m.cause_hint && sealedBy.has(key) && sealedBy.get(key).get(m.cause_hint)) || sealedLast.get(key);
       const amends = s && ((m.cause_hint && s.causes.has(m.cause_hint)) || BigInt(m.mono_ns) <= s.at) ? s.id : null;
       const amended = amends ? s : null; // C3a2: what the odù it amends saw
       g = { n: ++made, id: id(made), key, state: 'open', parentId: null, childIds: [], startAt: null, exitAt: null, lost: false, target, seqs: [], says: [], real: [], realSays: [], sources: [], slots: [], first: now, last: now, settledAt: null, sealedAt: null, forced: false, continues, amends, amended, causes: new Set(), isCommand: key.startsWith('command:'), isTurn: key.startsWith('turn:'), turnEnded: false, fp: null, lastOther: 0, net: undefined, hints: [], shown: [], changeSeen: [], atChange: null, besideExit: null, overlap: null, stains: [], moved: null, attr: null, confidence: null, conflicts: null, notCredited: undefined };

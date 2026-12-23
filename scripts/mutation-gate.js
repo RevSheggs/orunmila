@@ -10633,6 +10633,7 @@ MUTANTS.push(
   {"id":"TCH-9 another package's script is taken for one the test command runs","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":"o.target.path === 'package.json' ? runByTests(header) : new Set()","to":"runByTests(header)","fails":["TC6: "]},
   {"id":"TCH-10 the report says no command","file":"src/babalawo/report/index.js","test":"test/weakened.js","from":"  for (const s of w.scripts) did.push(","to":"  for (const s of []) did.push(","fails":["TC1: ","TC2: "]},
   {"id":"DC-1 a thing nothing uses is offered","file":"src/reconcile/task-extractor.js","test":"test/dead-code.js","from":"module.exports = { extractSubtasks, extractTargets,","to":"const nothingUsesThis = () => 1;\nmodule.exports = { nothingUsesThis, extractSubtasks, extractTargets,","fails":["DC2: "]},
+  {"id":"C3A3-1 a late outcome is set against the file's last record alone","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":"(m.cause_hint && sealedBy.has(key) && sealedBy.get(key).get(m.cause_hint)) || sealedLast.get(key)","to":"sealedLast.get(key)","fails":["C3a3"]},
 );
 
 // 1.2.2 step 1.10, N5 (Fable's cold check of round 3, LD545): R9's two sentences, words only.

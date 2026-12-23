@@ -106,7 +106,7 @@ function setup() {
   t.run = (sid, cwd, text) => t.begin(sid, cwd, text)();
   t.end = (sid, cwd) => send(sid, cwd, { hook_event_name: 'SessionEnd', reason: 'other' });
   t.marks = (sid) => checkLog(path.join(home, 'sessions', sid), 'raw').records.map((r) => r.rec).slice(1);
-  t.notes = (sid) => t.marks(sid).filter((m) => m.says === 'overlapped').map((m) => [m.detail.session, m.detail.root === slash(a) ? 'a' : 'b', (m.detail.shared || []).map((x) => path.basename(x)), m.detail.ended]);
+  t.notes = (sid) => t.marks(sid).filter((m) => m.says === 'overlapped').map((m) => [m.detail.session, slash(m.detail.root) === slash(a) ? 'a' : 'b', (m.detail.shared || []).map((x) => path.basename(x)), m.detail.ended]);
   t.done = () => {
     try {
       t.router.stop('test');

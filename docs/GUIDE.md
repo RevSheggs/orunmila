@@ -787,7 +787,10 @@ its time limit, and when the command line ends in `&`. When it ends, Claude Code
 tells the agent in a message of its own, and Orunmila records the end then, with
 its exit code, in the turn that message opens: that end is what proves or
 disproves a claim. If no message comes (a command line's own `&`, or a session
-that closed first), the run is never a pass.
+that closed first), the run is never a pass. Nor is it with any other agent, for which
+Orunmila reads no such end: the hook pages of GitHub Copilot, Gemini CLI and Qwen Code (read
+23 December 2026) describe none that gives a background command's result. Have the agent run
+the tests in the foreground there.
 
 **With `ORUNMILA_STRICT_PROOF=1`** (off by default, and not yet recommended),
 the gate and the Stain Map take only a test run that proves a pass (in a turn

@@ -1413,8 +1413,12 @@ that call, though another program running then may have made it (the report says
 which were credited by time alone). It looks inside
 one record only: once a file has had no change for 4.5 seconds that record
 closes, and a later change is one of its own, which reads as explained by no
-agent action (R6). In a folder no watch covers there is no Sentinel, so only the
-agent's own later looks at the file are compared. And a tool that writes on
+agent action (R6). In a folder no watch covers there is no Sentinel, so Protocol
+compares: it keeps what the agent last left in each file there (the latest 200),
+looks again as each command or edit of the agent's begins, as a turn ends or
+begins and as the session ends, and names a file that no longer holds it (R28), once
+for each write. A change put back between two looks is not seen, and one made while
+a command of the agent's ran is credited to that command. And a tool that writes on
 through the harness after its own hook has fired, or a formatter the harness runs
 after each edit, reads as something other than the agent's write, which it is.
 

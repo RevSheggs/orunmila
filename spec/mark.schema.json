@@ -865,7 +865,7 @@
           "type": "boolean"
         },
         "stained": {
-          "description": "On a fingerprinted mark of the command stain (Protocol step 2.3): what happened to the file between the command's start and its end, from the folder's two listings. `cause_hint` names the command. Absent on every other mark.",
+          "description": "On a fingerprinted mark of the command stain (Protocol step 2.3): what happened to the file between the command's start and its end, from the folder's two listings, `cause_hint` naming the command; or, with `left_by`, since that call left it. Absent on every other mark.",
           "$comment": "agent's choice, step 2.3 (1.3.0)",
           "enum": [
             "created",
@@ -912,6 +912,12 @@
           "description": "On a `tick` of the dye, once a session: why the programs the agent started could not be listed: `no_tool` (no tool to read them with), `timed_out`, `failed`, or `no_agent` (which process the agent is, is not known). A program left running may then not be named.",
           "$comment": "agent's choice: step 2.5, D-2.5a",
           "enum": ["no_tool", "timed_out", "failed", "no_agent"]
+        },
+        "left_by": {
+          "description": "On a fingerprinted mark of Protocol's own, with no `cause_hint`: the file, which no watch covers, no longer holds what this tool call left there, found as a command or an edit of the agent's began, a turn ended or began, or the session ended. Nothing of the agent's accounts for the change.",
+          "$comment": "agent's choice, Protocol 1.3.0 (O, 23 Dec 2026: the three witnesses are compared)",
+          "type": "string",
+          "minLength": 1
         },
         "at_work": {
           "description": "On a fingerprinted mark of the command stain: the tool call ids of the agent's other commands still running, when it was found, in a folder that holds the file, so any of them may have made the change. On a git mark of the ref stain: the tool call ids of the agent's commands and MCP tools running in the second git gives the move; on an `unlogged` or `untimed` move, of every one running since the reflogs were last read. Absent when there was none.",

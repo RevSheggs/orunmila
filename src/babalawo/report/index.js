@@ -264,6 +264,7 @@ function witnessGap(odus, { watch = undefined } = {}) {
   const listed = []; // 2.3
   const moved = { all: 0, credited: 0 }; // 2.4
   let unsure = 0; // 2.3: found with more than one command at work there
+  let notLeft = 0; // PC: no longer what the agent's call left there
   for (const o of odus) {
     if (o.record !== 'odu' || o.state !== 'sealed' || !CHANGE_VERBS.includes(o.action) || !o.target || o.target.kind !== 'file') continue;
     if (o.net_change && o.net_change.changed === false) continue;
@@ -274,7 +275,8 @@ function witnessGap(odus, { watch = undefined } = {}) {
     }
     if (byListing(o)) {
       listed.push(typeof o.target.as_written === 'string' && o.target.as_written ? o.target.as_written : String(o.target.path));
-      if (o.attribution !== 'explained') unsure++;
+      if ((o.conflicts || []).some((x) => x.kind === 'fingerprint_mismatch')) notLeft++;
+      else if (o.attribution !== 'explained') unsure++;
       continue;
     }
     c.changes++;
@@ -354,7 +356,7 @@ function witnessGap(odus, { watch = undefined } = {}) {
   }
   if (listed.length) {
     c.by_listing = listed.length;
-    parts.push(`Where no watch reads, looking before and after the agent's commands found ${plural(listed.length, 'changed file', 'changed files')}: ${namesWords(listed)}.${unsure ? ` For ${unsure} of them more than one command was at work, so none is credited.` : ''}`);
+    parts.push(`Where no watch reads, looking before and after the agent's commands found ${plural(listed.length, 'changed file', 'changed files')}: ${namesWords(listed)}.${unsure ? ` For ${unsure} of them more than one command was at work, so none is credited.` : ''}${notLeft ? ` ${notLeft} of them no longer held what the agent had left there, and nothing of its own accounts for that.` : ''}`);
   }
   const total = c.changes + listed.length;
   c.sentence = total ? `${parts.join(' ')} In all, ${plural(total, 'file change', 'file changes')} on disk.` : 'What changed on disk: neither witness recorded a change to a file in this session.';

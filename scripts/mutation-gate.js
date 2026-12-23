@@ -4971,7 +4971,7 @@ const MUTANTS = [
   // SC (1.3.0, step 2.3): what a command changed where no watch looked is credited and shown (test/stain-credit.js).
   {"id":"SC-1 the listing's find credits no command","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"if (protocol && fingerprint && key.startsWith('file:')","to":"if (false && key.startsWith('file:')","fails":["SC1"]},
   {"id":"SC-2 a record from before Protocol replays otherwise","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"if (protocol && fingerprint && key.startsWith('file:')","to":"if (fingerprint && key.startsWith('file:')","fails":["SC5"]},
-  {"id":"SC-3 two commands at work: the first is credited","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"g.stains.some((x) => x.refs.length > 1) ? UNEXPLAINED : ","to":"","fails":["SC2"]},
+  {"id":"SC-3 two commands at work: the first is credited","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"g.stains.some((x) => x.refs.length !== 1) ? UNEXPLAINED : ","to":"","fails":["SC2"]},
   {"id":"SC-4 two commands at work: neither named","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"(disk || g.stains.length || g.moved) && g.attr","to":"(disk || g.moved) && g.attr","fails":["SC2"]},
   {"id":"SC-5 the change does not back a claim","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"if (g.net !== undefined || g.stains.length) changes","to":"if (g.net !== undefined) changes","fails":["SC4"]},
   {"id":"SC-6 the record does not say what happened to the file","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"g.stains.length && !g.realSays.some((v) => DISK.has(v)) ? actionOf(g.stains.map((x) => x.says)) : ","to":"","fails":["SC1"]},
@@ -4986,7 +4986,7 @@ const MUTANTS = [
   {"id":"SC-15 its row does not say what happened, nor who was at work","file":"src/trail/lineage.js","test":"test/stain-credit.js","from":"found by the listings of its command's folder\n      if (e.at_work) trailEntry.at_work = e.at_work;\n","to":"found by the listings of its command's folder\n","fails":["SC7"]},
   {"id":"SC-16 the page does not say how it was found","file":"src/render/html.js","test":"test/stain-credit.js","from":"  if (t.source === 'command-stain') {","to":"  if (false) {","fails":["SC7"]},
   {"id":"SC-17 a file only the listings found counted among the witnesses' edits","file":"src/babalawo/report/index.js","test":"test/stain-credit.js","from":"    if (byListing(o)) {","to":"    if (false) {","fails":["SC8"]},
-  {"id":"SC-18 the report does not say more than one command was at work","file":"src/babalawo/report/index.js","test":"test/stain-credit.js","from":"      if (o.attribution !== 'explained') unsure++;\n","to":"","fails":["SC8"]},
+  {"id":"SC-18 the report does not say more than one command was at work","file":"src/babalawo/report/index.js","test":"test/stain-credit.js","from":"      else if (o.attribution !== 'explained') unsure++;\n","to":"","fails":["SC8"]},
   // RM (1.3.0, step 2.4): git's moves credited and shown (test/ref-moves.js).
   {"id":"RM-1 a git move makes no record","file":"src/opon/settle/engine.js","test":"test/ref-moves.js","from":"if (reflog) key = `ref:${m.seq}`;","to":"","fails":["RM1"]},
   {"id":"RM-2 two moves of one ref are one record","file":"src/opon/settle/engine.js","test":"test/ref-moves.js","from":"key = `ref:${m.seq}`","to":"key = `ref:${m.target.path}`","fails":["RM1"]},
@@ -10852,7 +10852,7 @@ MUTANTS.push(
   {"id":"WT-79 a worktree made again with the old .git file's inode read as the same (Linux reuses it)","file":"src/opon/intake/router.js","test":"test/worktree-stain.js","platforms":["linux"],"from":"      return `${st.dev}:${st.ino}:${st.birthtimeMs}`;","to":"      return `${st.dev}:${st.ino}`;","fails":["WT26 ("]},
   {"id":"WT-80 the walker's forget closes nothing","file":"src/capture/fs-sentinel/walker.js","test":"test/worktree-stain.js","from":"  const forget = () => detachTree(root);","to":"  const forget = () => {};","fails":["WT28c ("]},
   {"id":"CS-1 no command is fingerprinted: the stain never runs","file":"src/opon/intake/router.js","test":"test/command-stain.js","from":"    const stained = o.commandStain !== true ? [] : kind === 'command' ? commandStainAt(","to":"    const stained = true ? [] : kind === 'command' ? commandStainAt(","fails":["CS1 (","CS2 (","CS8 (","CS10 ("]},
-  {"id":"CS-2 the stain's marks never written","file":"src/opon/intake/router.js","test":"test/command-stain.js","from":"    for (const m of stained) results.push(engine.receive(m, {})); // step 2.3","to":"    // step 2.3: dropped","fails":["CS1 (","CS4 (","CS5 ("]},
+  {"id":"CS-2 the stain's marks never written","file":"src/opon/intake/router.js","test":"test/command-stain.js","from":"      results.push(engine.receive(m, {})); // step 2.3","to":"      // step 2.3: dropped","fails":["CS1 (","CS4 (","CS5 ("]},
   {"id":"CS-3 the stain runs with its switch off","file":"src/opon/intake/router.js","test":"test/command-stain.js","from":"    const stained = o.commandStain !== true ? [] : kind","to":"    const stained = false ? [] : kind","fails":["CS6 ("]},
   {"id":"CS-4 a covered folder fingerprinted too: the project twice","file":"src/opon/intake/router.js","test":"test/command-stain.js","from":"      if (stainCovered(s, dir)) {","to":"      if (false) {","fails":["CS3 ("]},
   {"id":"CS-5 a command's leading cd not read for the stain","file":"src/opon/intake/router.js","test":"test/command-stain.js","from":"      const dir = realNative(commandFolder(s, command, cwd));","to":"      const dir = realNative(typeof cwd === \"string\" && cwd ? cwd : s.root);","fails":["CS2 ("]},
@@ -11227,6 +11227,18 @@ MUTANTS.push(
 MUTANTS.push(
   {"id":"GSF-1 a filter with an empty name left on","file":"src/opon/intake/router.js","test":"test/git-safe.js","from":"if (last >= 7) names","to":"if (last > 7) names","fails":["GSF1: a filter with an empty name"]},
   {"id":"GSF-2 a missing object fetched","file":"src/opon/intake/router.js","test":"test/git-safe.js","from":", GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' }","to":" }","fails":["GSF2: a missing object is not fetched with the program","GSF2: a missing object is not fetched with its own ssh"]},
+);
+
+MUTANTS.push(
+  {"id":"PCO-1 what the agent's tool left is not kept","file":"src/opon/intake/router.js","test":"test/protocol-compare.js","from":"if (o.commandStain === true && WROTE.has(m.says)) leftKeep(s, m); // PC\n","to":"\n","fails":["PC1: a file outside every watch, changed at once","PC1: a file outside every watch, changed ten"]},
+  {"id":"PCO-2 what a command left is not kept","file":"src/opon/intake/router.js","test":"test/protocol-compare.js","from":"      if (m.detail.stained) leftKeep(s, m); // PC\n","to":"","fails":["PC3b: ","PC4: "]},
+  {"id":"PCO-3 not looked at as a turn or the session ends","file":"src/opon/intake/router.js","test":"test/protocol-compare.js","from":"const looks = o.commandStain === true && (turnEnds || ev === 'UserPromptSubmit' || ev === 'SessionEnd' || ","to":"const looks = o.commandStain === true && (","fails":["PC2: "]},
+  {"id":"PCO-4 a command elsewhere not credited with a file its words do not name","file":"src/opon/intake/router.js","test":"test/protocol-compare.js","from":"        places.push({ dir: abs, skip: new Set(), ignore: []","to":"        if (max < 0) places.push({ dir: abs, skip: new Set(), ignore: []","fails":["PC5: "]},
+  {"id":"PCO-5 the agent's edit claimed by a command that ran beside it","file":"src/opon/intake/router.js","test":"test/protocol-compare.js","from":"        leftWrote(s, abs);\n","to":"","fails":["PC6: "]},
+  {"id":"PCO-6 a file told of again and again","file":"src/opon/intake/router.js","test":"test/protocol-compare.js","from":"      s.left.delete(abs);\n      const stained","to":"      const stained","fails":["PC1: a file outside every watch, changed at once","PC1: a file outside every watch, changed ten"]},
+  {"id":"PCO-7 forgotten when the intake starts again","file":"src/opon/intake/router.js","test":"test/protocol-compare.js","from":"n: t.n, left: t.left,","to":"n: t.n,","fails":["PC9: "]},
+  {"id":"PCO-8 the finding not made","file":"src/opon/settle/engine.js","test":"test/protocol-compare.js","from":"handshakeOf(g) || leftOf(g)","to":"handshakeOf(g)","fails":["PC1: a file outside every watch, changed ten","PC3: a file removed is found gone (10000","PC3b: ","PC4: ","PC9: ","PC10: "]},
+  {"id":"PCO-9 read as a doubt between commands","file":"src/babalawo/report/index.js","test":"test/protocol-compare.js","from":"some((x) => x.kind === 'fingerprint_mismatch')) notLeft++;\n      else if","to":"some((x) => x.kind === 'none')) notLeft++;\n      else if","fails":["PC10: "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

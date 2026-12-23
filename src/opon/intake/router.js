@@ -226,6 +226,7 @@ const STAIN_MARKS = 1000;
 const STAIN_PENDING = 64;
 // The places beside a command's folder (stainBeside): the most files listed in one, and the most names read from its words.
 const STAIN_BESIDE_FILES = 2000;
+const LEFT_FILES = 200; // PC: how many files outside every watch Protocol keeps the agent's last content of, the latest first
 const STAIN_BESIDE_NAMES = 32;
 const STAIN_ENDED = 'the command ended';
 // Fable's cold check (18 Dec), finding 6: a command whose end never came is listed again when the turn, the session, the
@@ -328,7 +329,18 @@ function turnsFrom(dir) {
   const atWork = new Map(); // step 2.4
   for (const r of recs) noteAtWork(atWork, r);
   const programs = programsOf(recs).programs.filter((x) => !x.ended); // step 2.5: told of and not gone
-  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees], running, atWork, programs };
+  // PC: what the agent last left in each file outside the project; `sig` not known, so each is read again at the next look.
+  const left = new Map();
+  for (const r of recs) {
+    if (!isObject(r.target) || r.target.kind !== 'file' || !r.target.outside || !isObject(r.detail)) continue;
+    const by = (r.source === 'hook' && WROTE.has(r.says)) || (r.source === 'process' && r.detail.stained);
+    if (!by) continue;
+    const abs = path.resolve(r.target.path);
+    left.delete(abs);
+    const fp = r.says === 'deleted' || r.detail.exists === false ? 'absent' : r.detail.fingerprint;
+    if (r.cause_hint && typeof fp === 'string') left.set(abs, { fp, ref: r.cause_hint, sig: undefined });
+  }
+  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees], running, atWork, programs, left };
 }
 
 /**
@@ -983,6 +995,12 @@ function createRouter(o) {
       }
       const listed = places.length > 0;
       stainBeside(s, command, dir, places);
+      // PC: and each file the agent left outside every watch, so one this command writes, its words not naming it, is its.
+      for (const abs of (s.left || new Map()).keys()) {
+        if (places.some((p) => stainHolds(s, p, abs)) || stainCovered(s, abs)) continue;
+        const sig = stainSig(abs);
+        places.push({ dir: abs, skip: new Set(), ignore: [], max, beside: true, files: new Map(sig === null ? [] : [[abs, sig]]), unreadable: [] });
+      }
       if (!places.length) return out;
       s.csPre.set(callId, { places, background });
       if (listed && s.lv) live.share(s.lv, dir);
@@ -1084,6 +1102,64 @@ function createRouter(o) {
     const written = d.outside ? null : d.path === '.' ? name : `${d.as_written || d.path}/${name}`;
     if (written && written !== target.path && written.toLowerCase() === target.path) target.as_written = written; // CASE16
     return { ...m, target };
+  }
+
+  /**
+   * PC (Protocol 1.3.0; O, 23 Dec: "will protocol be compared?"): what the agent last left in each file no watch covers,
+   * by path: `fp` (a fingerprint, or `absent`), the call that left it, and the file's size and times then (`sig`), so a
+   * file nothing touched costs one stat. The Sentinel's reading is compared where it watches (2.6); here Protocol's is.
+   */
+  function leftKeep(s, m) {
+    const abs = isObject(m.target) && m.target.kind === 'file' && typeof m.target.path === 'string' ? path.resolve(s.root, m.target.path) : null;
+    if (!abs || !m.cause_hint || !isObject(m.detail)) return;
+    const fp = m.says === 'deleted' || m.detail.exists === false ? 'absent' : m.detail.fingerprint;
+    s.left = s.left || new Map();
+    s.left.delete(abs);
+    if (typeof fp !== 'string' || stainCovered(s, abs)) return;
+    s.left.set(abs, { fp, ref: m.cause_hint, sig: stainSig(abs) });
+    const max = Number.isInteger(o.leftMax) ? o.leftMax : LEFT_FILES;
+    while (s.left.size > max) s.left.delete(s.left.keys().next().value);
+  }
+  /**
+   * PC: each of those files looked at now, before what is about to begin: one that no longer holds what the agent left is
+   * a `fingerprinted` mark of Orunmila's own naming that call (`left_by`), once, with no cause: nothing of the agent's
+   * accounts for it. Passed over: a file one of its commands still at work is held for (its end tells, stainClose), one a
+   * file tool of its own is writing now, one a watch covers since, and one that cannot be read.
+   */
+  function leftLook(id, s) {
+    const out = [];
+    const held = [...(s.csPre || new Map()).values()].flatMap((h) => h.places);
+    for (const [abs, was] of s.left || []) {
+      if (held.some((p) => stainHolds(s, p, abs)) || (s.writing && [...s.writing.values()].includes(abs))) continue;
+      const sig = stainSig(abs);
+      if (sig === was.sig && was.sig !== undefined) continue;
+      if (stainCovered(s, abs)) {
+        s.left.delete(abs);
+        continue;
+      }
+      const n = snap(abs, o.installKey, s.limit);
+      const now = !n.exists ? 'absent' : n.regular ? n.fingerprint : null;
+      if (now === null) continue;
+      if (now === was.fp) {
+        was.sig = sig;
+        continue;
+      }
+      s.left.delete(abs);
+      const stained = now === 'absent' ? 'deleted' : was.fp === 'absent' ? 'created' : 'modified';
+      out.push(normalise(s, stainMark(id, abs, { ...(n.exists ? { exists: true, size: n.size, fingerprint: now } : { exists: false }), stained, left_by: was.ref }, null)));
+    }
+    return out;
+  }
+  /** PC: a file tool of the agent's wrote `abs`: each command still at work takes it as it is now, so its end does not claim it. */
+  function leftWrote(s, abs) {
+    const sig = stainSig(abs);
+    for (const { places } of (s.csPre || new Map()).values()) {
+      for (const p of places) {
+        if (!stainHolds(s, p, abs)) continue;
+        if (sig === null) p.files.delete(abs);
+        else p.files.set(abs, sig);
+      }
+    }
   }
 
   /** Step 2.3 (Fable 6): each command still waiting for its end listed again now, `reason` saying why (`all`: a background one too). */
@@ -2032,7 +2108,7 @@ function createRouter(o) {
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
     const ci = isCaseInsensitive(root);
-    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), running: t.running, atWork: t.atWork, atWorkPast: new Map(), programs: t.programs, ...facts };
+    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, left: t.left, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), running: t.running, atWork: t.atWork, atWorkPast: new Map(), programs: t.programs, ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -2322,6 +2398,18 @@ function createRouter(o) {
     const left = kind === 'command' && ev !== 'PostToolUseFailure' && CC.fields.leftRunning(input, CC.fields.toolResponse(p));
     const ended = ev === 'UserPromptSubmit' ? CC.fields.taskEnds(p).filter((e) => s.running.has(e.call)).map((e) => ({ ...s.running.get(e.call), ...e })) : [];
     const turnEnds = ev === 'Stop' || ev === 'StopFailure' || ev === 'Interrupt';
+    // PC: before what this hook tells of: a file outside every watch that no longer holds what the agent left there.
+    const looks = o.commandStain === true && (turnEnds || ev === 'UserPromptSubmit' || ev === 'SessionEnd' || (ev === 'PreToolUse' && (kind === 'command' || kind === 'write')));
+    const leftNow = looks ? leftLook(id, s) : [];
+    if (abs && kind === 'write') {
+      s.writing = s.writing || new Map();
+      if (ev === 'PreToolUse') s.writing.set(callId, abs);
+      else if (ev === 'PostToolUse' || ev === 'PostToolUseFailure') {
+        s.writing.delete(callId);
+        leftWrote(s, abs);
+      }
+      if (turnEnds) s.writing.clear();
+    }
     const stained = o.commandStain !== true ? [] : kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd, left) : turnEnds ? stainPendingEnd(id, s, STAIN_TURN, false) : [];
     for (const { call } of o.commandStain === true ? ended : []) {
       const pre = s.csPre && s.csPre.get(call);
@@ -2366,8 +2454,10 @@ function createRouter(o) {
     const read = ev === 'Interrupt' ? (item ? item.snap : turnTextNow(p)) : null; // S5a (H1)
     const t = translatePayload(p, { turn, observedAt: now.wall, monoNs: from.monoNs !== undefined ? from.monoNs : item ? item.at.mono : undefined, facts: o.commandFacts === true, packages, file, ended, vcs: o.vcsMarks === true, turnText: read ? read.turnText : undefined });
     const results = [];
+    for (const m of leftNow) results.push(engine.receive(m, {})); // PC
     for (const { mark, keep } of t.marks) {
       const m = normalise(s, mark);
+      if (o.commandStain === true && WROTE.has(m.says)) leftKeep(s, m); // PC
       noteRunning(s.running, m); // BG (1.3.0)
       noteAtWork(s.atWork, m, s.atWorkPast); // step 2.4
       results.push(engine.receive(m, from, keep));
@@ -2378,7 +2468,10 @@ function createRouter(o) {
       s.programs = null;
       if (kind === 'command' || turnEnds || ev === 'UserPromptSubmit') dye.ask(id, waitedFor(s));
     }
-    for (const m of stained) results.push(engine.receive(m, {})); // step 2.3
+    for (const m of stained) {
+      results.push(engine.receive(m, {})); // step 2.3
+      if (m.detail.stained) leftKeep(s, m); // PC
+    }
     for (const m of refMoves) results.push(engine.receive(m, {})); // step 2.4
     // WT28 (O, 18 Dec): a watched folder the command removed whole: each file the watch held there, deleted, after its marks.
     if (sentinels && s.watched && kind === 'command' && (ev === 'PostToolUse' || ev === 'PostToolUseFailure')) sentinels.replaced(replacedRoots(s));

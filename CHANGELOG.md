@@ -13,7 +13,7 @@ A minor release, 1.3.0: Orunmila checks where the agent worked, not only the pro
 ran commands or wrote files in a folder no watch covered no longer reads Clean, and the Sentinel's reading of the
 folders it follows outside the project is corrected. Protocol, Orunmila's third witness beside the Glove (the agent's
 hooks) and the Sentinel (the disk), is new in the intake: it watches four places an agent could act unseen, each on by default: the git worktrees it makes or enters, a folder its command runs in that no watch covers, git's
-own record of how refs moved, and the programs it leaves running. The three are joined in one record. And the Glove and the Sentinel now check each other by content: where a file held something else
+own record of how refs moved, and the programs it leaves running. The three are joined in one record and compared by content, the Glove with the Sentinel where a watch reads and with Protocol where none does: where a file held something else
 right after the agent wrote it, and nothing the agent did accounts for that, the record says something else changed it. It holds 1.2.2's changes too, given after its own.
 
 ### Upgrading from 1.2.2
@@ -203,6 +203,11 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 
 ### Added
 
+- **Protocol is compared with the Glove by content.** In a folder no watch covers, Protocol keeps what the agent's tools
+  and commands last left in each file, looks again as each command or edit begins, as a turn ends or begins and as the
+  session ends, and records a file that no longer holds it: a `fingerprinted` mark with `left_by`, the call that left it.
+  With the judge on it is Look at this (R28), "the agent's write left it as …, and it was then found as …". A file one of
+  the agent's commands changed, though the command's words do not name it, is recorded as that command's.
 - **Where the agent worked.** `orunmila trail --json` and `--marks --json` carry `worked_in`: each folder the agent
   worked in, how it is known (`cwd`, a working folder the hooks recorded; `cd` and `path_in_command`, read from a
   command's words: quotes, and a backslash before a space outside a Windows path, are read, other shell quoting is not;

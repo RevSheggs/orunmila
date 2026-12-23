@@ -257,4 +257,66 @@ it('G5 (1.2.2 final review, S-7): trail --json names a broken session log its se
   }
 });
 
+// NR (Protocol 2.3's own row in the plan: "reads by a command, to be named as inferred"). A command that prints or runs a
+// file reads it, and only its words say so: no hook and no disk watch records a read.
+it('NR1: the files a command\'s words print, run or take in are named, as written; words that are no file never are', () => {
+  const { readsNamed } = require('../src/trail/reads');
+  const yes = [
+    ['cat src/a.js', ['src/a.js']],
+    ['head -n 5 ./docs/plan.md | sort', ['docs/plan.md']],
+    ['cd app && node scripts/seed.js out.json', ['scripts/seed.js']],
+    ['sed -n 1,20p README.md && cat README.md package.json', ['README.md', 'package.json']],
+    ['grep -n "a b" src/a.js src/b.ts', ['src/a.js', 'src/b.ts']],
+    ['jq .version package.json', ['package.json']],
+    ['./run.sh --fast', ['run.sh']],
+    ['wc -l < notes.txt', ['notes.txt']],
+    ['npm test 2>&1 | tail -5; cat log.txt 2>/dev/null', ['log.txt']],
+    ["cat <<'E' > x.js\ncat secret.js\nE\ncat after.js", ['after.js']],
+    ['FOO=1 python3 -I tools/x.py', ['tools/x.py']],
+    ['type C:\\p\\a.txt', ['C:/p/a.txt']],
+    ["cat 'src/a.js'", ['src/a.js']],
+  ];
+  for (const [text, want] of yes) assert.deepStrictEqual(readsNamed(text), want, text);
+  const no = ['npm test', 'echo hello.js', 'node -e "console.log(require(\'./x.js\').y)"', 'cat > out.txt', 'cat *.js', 'cat $FILE.js', 'rm src/a.js', 'curl https://a.example/x.js', 'git add src/a.js', '/usr/bin/true', "cat <<'E' > x.js\ncat secret.js\nE", 'grep foo.bar', 'cat my\\ notes.txt', ''];
+  for (const text of no) assert.deepStrictEqual(readsNamed(text), [], text);
+  assert.deepStrictEqual(readsNamed('cat Makefile', new Set(['Makefile'])), ['Makefile'], 'a name with no ending counts when the session holds that file');
+  assert.deepStrictEqual(readsNamed('cat Makefile'), [], 'and is left out when nothing says it is a file');
+  const t0 = Date.now();
+  for (const long of ['"'.repeat(50001), "cat <<E\n".repeat(20000), 'a\\ '.repeat(50000), '<'.repeat(100000), 'a.'.repeat(50000), '\\'.repeat(100000), 'x '.repeat(50000), `cat ${'a/'.repeat(50000)}b.js`]) readsNamed(long);
+  assert.ok(Date.now() - t0 < 3000, `a very long command takes no time to speak of: ${Date.now() - t0} ms`);
+});
+
+it('NR2: a command\'s row in the trail names them as inferred, a facts-only trail leaves them out, and redaction covers them', () => {
+  const { lineageForTurn } = require('../src/trail/lineage');
+  const { buildRedactor, redactTrail } = require('../src/render/redact');
+  const { artifacts, trail } = lineageForTurn([
+    { type: 'command_run', command: 'cat /made/up/home/p/a.js secret/k.js', ts: '1', turn_id: 't', exit_code: 0 },
+    { type: 'command_run', command: 'npm test', ts: '2', turn_id: 't', exit_code: 0 },
+  ]);
+  assert.deepStrictEqual(trail[0].reads_named, ['/made/up/home/p/a.js', 'secret/k.js']);
+  assert.ok(!('reads_named' in trail[1]), 'a command that names none has no such field');
+  const model = { session_id: 's', turns: [{ turn_id: 't', trail, edges: [], artifacts }], artifacts: [] };
+  const facts = renderTrailJson(model, { factsOnly: true });
+  assert.ok(!facts.includes('reads_named'), 'known from words alone: no recording');
+  assert.ok(renderTrailJson(model).includes('reads_named'));
+  const root = tmpHome();
+  try {
+    const { fs, path } = require('./helpers');
+    fs.mkdirSync(path.join(root, '.orunmila'));
+    fs.writeFileSync(path.join(root, '.orunmila', 'redact'), 'secret/\n');
+    const safe = redactTrail(model, buildRedactor({ root, homeDir: '/made/up/home' }));
+    assert.deepStrictEqual(safe.turns[0].trail[0].reads_named, ['~/p/a.js', '[redacted]']);
+    assert.deepStrictEqual(safe.turns[0].artifacts[0].touches[0].reads_named, ['~/p/a.js', '[redacted]']);
+  } finally {
+    rmrf(root);
+  }
+});
+
+it('NR3: the page shows them on the command\'s row, worded as inferred, a long list cut and counted', () => {
+  const { renderSessionHtml } = require('../src/render/html');
+  const row = { key: 'cmd:cat', type: 'command_run', channel: 'command', command: 'cat a.js b.js c.js d.js e.js f.js', reads_named: ['a.js', 'b.js', 'c.js', 'd.js', 'e.js', 'f.js'] };
+  const page = renderSessionHtml('s', [], { session_id: 's', turns: [{ turn_id: 't', prompt: '', trail: [row], edges: [], artifacts: [] }], artifacts: [], totals: {}, hook_events: [] });
+  assert.ok(page.includes('its words read a.js, b.js, c.js, d.js and 2 more: inferred'), 'the row');
+});
+
 runAll('trail-json');

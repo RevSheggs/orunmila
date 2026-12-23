@@ -35,19 +35,25 @@ const SCHEMA_VERSION = '1.0';
 // Strip the one inferred field-set off a single artifact record (session-level
 // or per-turn). Keeps every recording: touches, touch_count, channels,
 // sub_agents, any_failed, path/key/label, and (per-turn) the ordered touches[].
+// NR (1.3.0): the files a command's words name as read are an inference too.
+function factsOnlyRow(row) {
+  const { reads_named: _, ...out } = row;
+  return out;
+}
+
 function factsOnlyArtifact(a) {
   const out = {};
   for (const k of Object.keys(a)) {
     if (k === 'touched_by' || k === 'touched') continue; // the inferred lineage layer
-    out[k] = a[k];
+    out[k] = k === 'touches' && Array.isArray(a[k]) ? a[k].map(factsOnlyRow) : a[k];
   }
   return out;
 }
 
 // Facts-only projection of the whole trail: drop per-turn `edges`, and the
 // `touched_by`/`touched` arrays on every artifact (both the per-turn artifacts
-// and the session-level roll-up). The chronological `trail[]` rows are already
-// pure recordings and are kept as-is.
+// and the session-level roll-up). The chronological `trail[]` rows are
+// recordings, kept less `reads_named` (NR), which a command's words alone say.
 function toFactsOnly(trail) {
   return {
     ...trail,
@@ -59,7 +65,7 @@ function toFactsOnly(trail) {
           out.artifacts = (t.artifacts || []).map(factsOnlyArtifact);
           continue;
         }
-        out[k] = t[k];
+        out[k] = k === 'trail' && Array.isArray(t[k]) ? t[k].map(factsOnlyRow) : t[k];
       }
       return out;
     }),

@@ -186,6 +186,7 @@ function renderTrailEntry(t) {
   if (t.background) meta.push('left running in the background: no pass');
   else if (t.interrupted) meta.push('stopped before it ended: no pass');
   else if (t.background_end) meta.push('the end of a command left running');
+  if (Array.isArray(t.reads_named) && t.reads_named.length) meta.push(`its words read ${t.reads_named.slice(0, 4).join(', ')}${t.reads_named.length > 4 ? ` and ${t.reads_named.length - 4} more` : ''}: inferred`); // NR
   if (t.wrote_since) meta.push(`${baseLabel(t.wrote_since)} was written while it ran`);
   if (typeof t.diff_volume === 'number') meta.push(`${t.diff_volume} line${t.diff_volume === 1 ? '' : 's'}`); // L3
   if (t.text_unread) meta.push('there, but its text could not be read'); // UR

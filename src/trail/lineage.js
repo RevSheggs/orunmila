@@ -29,6 +29,7 @@
  */
 
 const { basename } = require('../reconcile/task-extractor');
+const { readsNamed } = require('./reads');
 
 // Event types we treat as "the dye lands here" (a sink that inherits taint).
 const SINK_TYPES = new Set(['file_write', 'command_run', 'network_call']);
@@ -102,6 +103,7 @@ function lineageForTurn(turnEvents) {
   const edgeSeen = new Set();
   const sourceSeen = new Set();
   const seenKey = (...parts) => JSON.stringify(parts);
+  const known = new Set(ordered.flatMap((e) => [e.path, e.rel_path]).filter((p) => typeof p === 'string').map((p) => p.replace(/\\/g, '/')));
 
   for (const e of ordered) {
     const key = artifactKey(e);
@@ -118,6 +120,10 @@ function lineageForTurn(turnEvents) {
     };
     if (e.path || e.rel_path) trailEntry.path = e.rel_path || e.path;
     if (e.command) trailEntry.command = e.command;
+    if (e.type === 'command_run' && e.background_end !== true) {
+      const named = readsNamed(e.command, known); // NR: an inference from its words, dropped by --facts-only
+      if (named.length) trailEntry.reads_named = named;
+    }
     if (e.host) trailEntry.host = e.host;
     if (e.source === 'command-stain') {
       trailEntry.change_kind = e.change_kind; // 2.3: found by the listings of its command's folder

@@ -265,7 +265,8 @@ node test/accuracy.js --gate 95           # the labelled set
   it [21], and under heavy bursts they can coalesce or drop events [21–23] (how the Sentinel recovers from each
   case was not checked for this paper);
 - what a command does to remote systems: a database, a cloud account, a `git push`;
-- file *reads* on disk (only the reads the agent's tools report).
+- file *reads* on disk (only the reads the agent's tools report, and, marked inferred, the files a command's own words
+  print or run).
 
 **It does not:**
 - judge whether code is good: a green mark means the receipt checks out, not that the code is right;

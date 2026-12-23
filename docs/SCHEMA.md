@@ -200,6 +200,16 @@ It stands in the command's turn, on the `disk` channel, with:
 It is not counted in `sentinel_writes`. Its lines are not known: the file was
 not read before the command.
 
+## `orunmila trail --json`: the files a command's words read
+
+Since 1.3.0 a `command_run` row can carry `reads_named`: the files the command's
+own words print, run or take in (`cat a.js`, `node b.js`, `< c.txt`), as written.
+No hook and no watch records such a read, so it is an inference: `--facts-only`
+leaves the field out, and a row whose words name none has no such field. A
+pattern, a variable, a URL, text in quotes that holds a space or a bracket, a
+here-document, a script's own arguments and the files of any other program
+(`cp`, `git`) are not named.
+
 ## `orunmila trail --marks --json`: a move of a branch, HEAD or a tag
 
 Since 1.3.0 a row can have the type `ref_move`: a move git's own record holds

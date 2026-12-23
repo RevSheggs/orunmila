@@ -1343,7 +1343,7 @@ replace the look.
 
 | It **can** see | It **cannot** see |
 |---|---|
-| Every file read/write/command/network call the agent's hooks report | Anything done through a channel with no hook — unless the Filesystem Sentinel catches the disk write |
+| Every file read/write/command/network call the agent's hooks report; since 1.3.0 the files a command's own words print or run, marked inferred | A file read inside a program, or by one the words do not show reading (`cp`, `git`). Anything done through a channel with no hook — unless the Filesystem Sentinel catches the disk write |
 | Writes that land on disk the agent never announced (via `watch-fs`) | *Why* a file changed — it sees the diff, not the intent |
 | Whether a claimed command actually ran, and its exit code | Whether that command tested the right thing — exit 0 ≠ correct |
 | That a claim has zero matching tool call (phantom) | Subtle semantic claims ("proper error handling") against the code — that needs the unbuilt deep-verify |

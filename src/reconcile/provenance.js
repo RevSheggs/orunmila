@@ -63,7 +63,7 @@ const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
 const { withoutEndedLaunches, unsettled } = require('../laws/facts');
 const { countOf, countShown } = require('./counted');
-const { compareMove } = require('./moved');
+const { compareMove, wholeCopy } = require('./moved');
 const { actsOnFiles, mayHaveWritten, severalPrograms, aboutOthers } = require('./file-commands');
 
 const TEST_LIKE = /\b(test|tests|jest|pytest|mocha|vitest|rspec|lint|eslint|tsc|build|compile|cargo|go test|mvn|gradle)\b/i;
@@ -186,7 +186,7 @@ function eventsMentioning(turnEvents, claim) {
   const effective = pathTargets.length === 0 || anyPathMatched ? targets : pathTargets;
 
   // FC (1.3.0): and a command that moved, copied, made or removed every file the claim names.
-  return turnEvents.filter((e) => effective.some((t) => targetMatchesEvent(t, e)) || (e.type === 'command_run' && actsOnFiles(claim.text, targets, e.command)));
+  return turnEvents.filter((e) => e.type !== 'file_text').filter((e) => effective.some((t) => targetMatchesEvent(t, e)) || (e.type === 'command_run' && actsOnFiles(claim.text, targets, e.command)));
 }
 
 // PR numbers are scoped to a repository and host. A qualified claim needs a
@@ -352,7 +352,13 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'unverifiable', causeHints: ['vague-hedge'], evidence: [] };
   }
 
-  const matches = eventsMentioning(turnEvents, claim);
+  const mentions = eventsMentioning(turnEvents, claim);
+  // CPY (1.3.0): "I copied a.md to b.md" is about b.md: a look at a.md is no receipt for it. An original that left its place
+  // went somewhere, though no witness may watch where.
+  const copy = wholeCopy(claim);
+  const arrives = copy && claim.targets.find((t) => t.kind === 'path' && String(t.raw) === copy.to);
+  const made = (e) => e.type === 'command_run' || e.change_kind === 'delete' || (e.type !== 'file_read' && targetMatchesEvent(arrives, e));
+  const matches = !arrives || mentions.some(made) ? mentions : [];
 
   if (!matches.length) {
     const ci = resolveCi(turnEvents);
@@ -375,7 +381,7 @@ function classify(claim, turnEvents, opts = {}) {
   }
 
   // MOV (1.3.0): a move is compared with its original, before any count: it names what is missing.
-  const move = matches.some((e) => e.type === 'file_write') ? compareMove(claim, turnEvents) : null;
+  const move = matches.some((e) => e.type === 'file_write') || copy ? compareMove(claim, turnEvents) : null;
   if (move && move.to) return { provenance: 'unverifiable', causeHints: ['content-missing'], evidence: matches, missing: move };
   if (move && (move.silent || (move.same && (move.differs || !move.compared)))) return { provenance: 'unverifiable', causeHints: [move.differs ? 'content-differs' : 'original-not-compared'], evidence: matches, ...(move.differs ? { differs: move.differs } : {}) };
 

@@ -308,4 +308,107 @@ it('MVD9. the terminal, the page and the JSON say it; what is made to be shared 
   }
 });
 
+// CPY (1.3.0; Dechive): a page republished keeps its original, so no witness holds the original's text.
+const { extractClaims } = require('../src/reconcile/claim-extractor');
+const { wholeCopy } = require('../src/reconcile/moved');
+const text = (named, lines) => ({ type: 'file_text', source: 'hook', path: `/p/${named}`, named, text: `${lines.join('\n')}\n` });
+const flat = ['# Checklist', '', 'See [the guide](g.md).', 'Step State', ...Array.from({ length: 8 }, (_, i) => `step ${i + 1} done`)];
+const put = (claim, from, to) => judge(claim, write('docs/b.md', to), text('docs/a.md', from), text('docs/b.md', to));
+it('CPY1. a copy whose original stays is compared, whichever word tells it', () => {
+  for (const claim of ['I copied docs/a.md to docs/b.md.', 'I republished docs/a.md as docs/b.md.', 'Imported `docs/a.md` into `docs/b.md`.', "I've published the article docs/a.md to docs/b.md.", 'docs/a.md was republished as docs/b.md.', 'I moved docs/a.md to docs/b.md.']) {
+    assert.deepStrictEqual(lost(put(claim, doc(8), doc(1))), { from: 'docs/a.md', to: 'docs/b.md', lines: 7, rows: 7 }, claim);
+    assert.strictEqual(lost(put(claim, doc(8), flat)).flattened, 9, claim);
+    assert.strictEqual(lost(put(claim, ['1. a', '2. b', '3. c'], ['1. a', '3. b', '5. c'])).renumbered, 2, claim);
+    const whole = put(claim, doc(8), doc(8));
+    kept(whole);
+    assert.deepStrictEqual(whole.causeHints, [], claim);
+  }
+});
+it('CPY2. a part of a file, code that uses another, and a cut the agent tells of are no copy of the whole', () => {
+  for (const claim of ['I copied the header from docs/a.md to docs/b.md.', 'I imported src/a.js into src/b.js.', 'I published docs/a.md and docs/b.md.', 'I copied docs/a.md to docs/b.md without the finished rows.', 'I will republish docs/a.md as docs/b.md.', 'I copied docs/a.md to docs/b.md and docs/c.md.']) {
+    for (const c of extractClaims(claim)) assert.strictEqual(wholeCopy(c), null, claim);
+  }
+  assert.deepStrictEqual(extractClaims('The team republished docs/a.md as docs/b.md.'), []);
+  assert.deepStrictEqual(extractClaims('I ran two versions of one sentence, "I copied docs/a.md to docs/b.md.", and it answered both times.'), [], 'a sentence quoted');
+});
+it('CPY3. a copy put into a longer page is whole; the page as it was before is not taken for the copy', () => {
+  kept(put('I imported docs/a.md into docs/b.md.', doc(8), ['# Home', ...doc(8), 'the end']));
+  assert.deepStrictEqual(judge('I copied docs/a.md to docs/b.md.', write('docs/b.md', doc(1))).causeHints, ['original-not-compared'], 'neither was read');
+});
+/** The real hooks: a write, then the turn's end, in a project of its own. */
+function turnOf(setup, claim) {
+  const { fs, path, tmpDir, tmpHome, rmrf } = require('./helpers');
+  const [home, root] = [tmpHome(), fs.realpathSync.native(tmpDir())];
+  try {
+    const { handleStop, handlePreTool, handlePostTool } = require('../src/capture/core');
+    const adapter = require('../src/capture/agents').getAdapter('claude-code');
+    const { readTurn } = require('../src/store/eventlog');
+    const { listSessionReports } = require('../src/reconcile');
+    const file = path.join(root, 'b.md');
+    const s = setup(root, fs, path);
+    const call = { session_id: 's', cwd: root, tool_name: 'Write', tool_use_id: 'u1', tool_input: { file_path: file, content: s.copy } };
+    handlePreTool({ ...call, hook_event_name: 'PreToolUse' }, adapter);
+    fs.writeFileSync(file, s.copy);
+    handlePostTool({ ...call, hook_event_name: 'PostToolUse', tool_response: { success: true } }, adapter);
+    handleStop({ session_id: 's', cwd: root, hook_event_name: 'Stop', last_assistant_message: claim }, adapter);
+    const [r] = listSessionReports('s');
+    return { claim: r.claims[0], rows: readTurn('s', r.turn_id).filter((e) => e.type === 'file_text') };
+  } finally {
+    delete process.env.ORUNMILA_HOME;
+    rmrf(home);
+    rmrf(root);
+  }
+}
+it("CPY4. through the real hooks: the original is read at the turn's end, and the seven rows are named", () => {
+  const { claim, rows } = turnOf((root, fs, path) => (fs.writeFileSync(path.join(root, 'a.md'), doc(8).join('\n')), { copy: doc(1).join('\n') }), 'I republished a.md as b.md.');
+  assert.deepStrictEqual([lost(claim).rows, rows.map((r) => r.named)], [7, ['a.md', 'b.md']]);
+});
+it('CPY5. never read: a file outside the project, a .env by another name, one that is too large or no text, one that is not there', () => {
+  const big = require('../src/capture/originals').MAX_BYTES + 1;
+  const cases = [
+    ['../out.md', (root, fs, path) => fs.writeFileSync(path.join(root, '..', 'out.md'), 'x')],
+    ...(process.platform === 'win32' ? [] : [['notes.md', (root, fs, path) => (fs.writeFileSync(path.join(root, '.env'), 'KEY=x'), fs.symlinkSync('.env', path.join(root, 'notes.md')))]]), // a link needs a right there
+    ['a.md', (root, fs, path) => fs.writeFileSync(path.join(root, 'a.md'), 'x'.repeat(big))],
+    ['a.md', (root, fs, path) => fs.writeFileSync(path.join(root, 'a.md'), 'x\0y')],
+    ['a.md', (root, fs, path) => fs.mkdirSync(path.join(root, 'a.md'))],
+    ['a.md', () => undefined],
+  ];
+  for (const [name, make] of cases) {
+    const { claim, rows } = turnOf((root, fs, path) => (make(root, fs, path), { copy: 'y\n' }), `I copied ${name} to b.md.`);
+    assert.deepStrictEqual([rows.length, claim.causeHints], [0, ['original-not-compared']], name);
+  }
+  const { fs, path } = require('./helpers');
+  fs.rmSync(path.join(fs.realpathSync.native(require('os').tmpdir()), 'out.md'), { force: true });
+});
+it('CPY6. a secret in either file is not kept', () => {
+  const key = `AKIA${'ABCDEFGHIJKLMNOP'}`;
+  const { rows } = turnOf((root, fs, path) => (fs.writeFileSync(path.join(root, 'a.md'), `one\n${key}\n`), { copy: 'one\n' }), 'I copied a.md to b.md.');
+  assert.ok(rows.length === 2 && !JSON.stringify(rows).includes(key));
+});
+
+it('CPY7. a copy made by a command, with the hooks alone, is compared too', () => {
+  const cp = { type: 'command_run', source: 'hook', command: 'cp docs/a.md docs/b.md', exit_code: 0, failed: false };
+  assert.strictEqual(lost(judge('I copied docs/a.md to docs/b.md.', cp, text('docs/a.md', doc(8)), text('docs/b.md', doc(1)))).rows, 7);
+});
+
+it('CPY8. a copy nothing shows was made is not verified by a look at its original', () => {
+  const read = { type: 'file_read', source: 'hook', path: '/p/docs/a.md' };
+  for (const claim of ['I copied docs/a.md to docs/b.md.', 'I republished docs/a.md as docs/b.md.', 'I moved docs/a.md to docs/b.md.']) {
+    assert.strictEqual(judge(claim, read).outcome, 'phantom', claim);
+    assert.strictEqual(judge(claim, read, { type: 'file_read', source: 'hook', path: '/p/docs/b.md' }).outcome, 'phantom', claim);
+    assert.deepStrictEqual(judge(claim, read, { type: 'command_run', source: 'hook', command: 'node publish.js docs/a.md docs/b.md', exit_code: 0, failed: false }).causeHints, ['file-not-shown'], claim);
+  }
+  assert.strictEqual(judge('I moved docs/a.md to docs/b.md.', gone('docs/a.md', doc(8))).outcome, 'verified', 'the original left: it went somewhere no witness watches');
+});
+it('CPY9. the text kept for the comparison is no evidence of the claim, and is not copied into the report', () => {
+  const c = put('I copied docs/a.md to docs/b.md.', doc(8), doc(8));
+  assert.deepStrictEqual(c.evidence.map((e) => e.type), ['file_write']);
+});
+
+it("CPY10. what Orunmila reads for the comparison is no act of the agent's: the trail does not hold it", () => {
+  const { lineageForTurn } = require('../src/trail/lineage');
+  const t = lineageForTurn([{ ...write('docs/b.md', doc(1)), ts: '1' }, { ...text('docs/a.md', doc(8)), ts: '2' }, { ...text('docs/b.md', doc(1)), ts: '2' }]);
+  assert.deepStrictEqual([t.trail.map((x) => x.type), t.artifacts.map((a) => a.touch_count)], [['file_write'], [1]]);
+});
+
 runAll('moved content (MOV)');

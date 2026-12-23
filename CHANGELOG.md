@@ -586,6 +586,12 @@ full list of this release's changes follows.
   (with outer pipes or without) and HTML, and lists in both, are now read in one form. A table flattened to plain text is
   named as that ("9 table rows of docs/old.md turned into plain text"), a list that lost its bullets or numbers likewise, and
   a table written whole in the other form, or only aligned anew, is no loss.
+- **A copy whose original stays is compared too** ([#42](https://github.com/RevSheggs/orunmila/issues/42)). "I copied
+  a.md to b.md" was verified by any write to b.md, since nothing records the text of a file nobody changed. The two files
+  are now read as the turn ends, kept in the record as two `file_text` rows (redacted; text only, up to 256 KiB each, in
+  the project or touched by the turn, never a `.env`), and compared as a move is. "Imported", "republished", "published"
+  and "transferred" one named file to another are read as the same claim. And "I copied a.md to b.md" in a turn that only
+  read a.md was verified by that read; nothing shows b.md was made, so it is a `phantom`.
 - **A promise can be given a day, and Orunmila checks it then.** `orunmila promise ID --by 2027-01-15 --check "npm test"`:
   on that day the intake runs the command, not the agent, and "held when checked on" or "did not hold" stands beside
   the claim in the terminal, on the page and in the JSON (`later`). One no command can check waits for your word. Only a person can set a

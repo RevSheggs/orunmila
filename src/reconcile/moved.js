@@ -39,6 +39,9 @@ const SAME_RE = /\b(?:unchanged|identical(?:ly)?|verbatim|word[ -]for[ -]word|li
 // A change the claim tells of is not a silent one.
 const TOLD_RE = /\b(?:updat|chang|edit|fix|correct|adjust|modif|reword|revis|reformat|replac|convert|translat|sort|re-?order|re-?number|tick|untick|refactor|clean|tid)(?:e|ed|ied|ing|ying|s|es|ting|ted)?\b/i;
 const RENUMBER_RE = /\b(?:re-?number(?:ed|ing)?|re-?order(?:ed|ing)?)\b/i;
+// CPY (1.3.0; Dechive): one whole file said to be put in another, the first left where it is: "republished a.md as b.md".
+const PUT_VERBS = '(?:copied|duplicated|moved|migrated|transferred|imported|republished|reposted|published)';
+const TEXT_FILE_RE = /\.(?:md|mdx|markdown|html?|txt|text|rst|adoc|csv|tsv)$/i; // "imported a.js into b.js" tells of code that uses it
 const WHOLE_RE = /\b(?:copied|duplicated|moved|migrated|renamed|relocated|imported|transferred)\s+(?:the|this|that|your|our)\s+(?:[\w-]+\s+)?(?:file|document|doc|page|article)\b/i;
 
 const PARTS = {
@@ -98,19 +101,54 @@ function lacking(a, b) {
   });
 }
 
+const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** { from, to } where the claim says that one whole file it names was put in the other it names, else null. "The rows from a.md to b.md" is a part. */
+function wholeCopy(claim) {
+  const named = [...new Set((claim.targets || []).filter((t) => t.kind === 'path').map((t) => String(t.raw)))];
+  if (named.length !== 2 || claim.promise) return null;
+  // A sentence quoted is not one said; quotes round one name alone are.
+  const text = String(claim.text || '').replace(/`[^`]*`|"[^"]*"|\u201C[^\u201D]*\u201D/g, (q) => (/\s/.test(q) ? ' ' : q)).replace(/[`*"[\]()]/g, '');
+  if (CUT_RE.test(named.reduce((s, n) => s.split(n).join(''), text).replace(SAME_RE, ''))) return null;
+  const lead = "(?:^\\s*(?:[-•]\\s*)?|\\b(?:i|we)(?:['’]ve|\\s+have)?\\s+(?:(?:also|then|just|now)\\s+)*)";
+  const what = '(?:over\\s+)?(?:(?:the|this|that|your|our)\\s+(?:(?!from\\b)[\\w-]+\\s+){0,2})?';
+  const into = `\\s+(?:over\\s+)?(?:to|into|as|onto)\\s+(?:the\\s+)?(?:new\\s+)?(?:file\\s+)?`;
+  for (const [from, to] of [named, [named[1], named[0]]]) {
+    const [a, b] = [escaped(from), escaped(to)];
+    const said = [`${lead}${PUT_VERBS}\\s+${what}${a}${into}${b}`, `${a}\\s+(?:is|was|has been)\\s+(?:now\\s+)?${PUT_VERBS}${into}${b}`].some((re) => new RegExp(re, 'i').test(text));
+    if (said && (!/\bimported\b/i.test(text) || (TEXT_FILE_RE.test(from) && TEXT_FILE_RE.test(to)))) return { from, to };
+  }
+  return null;
+}
+
 const pathsOf = (c) => (c.targets || []).filter((t) => t.kind === 'path').map((t) => t.value);
 /** Each claim of a move is marked `changeTold` where it, or a claim beside it that names no other file, tells of a change. */
 function markTold(claims) {
   const tells = (c) => !c.promise && TOLD_RE.test(maskQuoted(String(c.text || '')).replace(SAME_RE, ''));
   return claims.map((c, i) => {
-    if (!MOVE_RE.test(maskQuoted(String(c.text || '')))) return c;
+    if (!MOVE_RE.test(maskQuoted(String(c.text || ''))) && !wholeCopy(c)) return c;
     const mine = pathsOf(c);
     const near = [claims[i - 1], claims[i + 1]].filter(Boolean).filter((o) => pathsOf(o).every((p) => mine.includes(p)));
     return [c, ...near].some(tells) ? { ...c, changeTold: true } : c;
   });
 }
 
+/** The original from the turn's writes; where they do not hold it, both files as the turn's end found them (src/capture/originals.js). */
 function compareMove(claim, turnEvents) {
+  const written = fromWrites(claim, turnEvents);
+  const pair = written && written.compared !== false ? null : wholeCopy(claim);
+  if (!pair) return written;
+  const linesOf = (name) => {
+    const e = turnEvents.filter((x) => x.type === 'file_text' && x.named === name).pop();
+    return e && typeof e.text === 'string' ? e.text.split('\n').map((l) => l.trim()).filter(Boolean) : null;
+  };
+  const [out, now] = [linesOf(pair.from), linesOf(pair.to)];
+  const text = maskQuoted(String(claim.text || ''));
+  const same = SAME_RE.test(text) ? { same: true } : {};
+  if (!out || !now) return { compared: false, ...same };
+  return compared({ path: slashed(pair.from), out, writes: 1 }, { path: slashed(pair.to), in: now, writes: 1 }, text, same, claim.changeTold);
+}
+
+function fromWrites(claim, turnEvents) {
   const text = maskQuoted(String(claim.text || ''));
   if (!MOVE_RE.test(text) || CUT_RE.test(text.replace(SAME_RE, ''))) return null;
   const same = SAME_RE.test(text) ? { same: true } : {};
@@ -319,4 +357,4 @@ function differsWords({ from, to, lines, added, order, cut_short: cut, garbled, 
   return `${to} differs from ${from}: ${[lines ? `${n(lines, 'line is not as it was', 'lines are not as they were')}${named ? ` (${named})` : ''}` : null, n(added, 'line added', 'lines added'), rows ? 'table rows in another order' : order ? 'its lines are in another order' : null].filter(Boolean).join(', ')}`;
 }
 
-module.exports = { compareMove, markTold, missingWords, differsWords };
+module.exports = { compareMove, wholeCopy, markTold, missingWords, differsWords };

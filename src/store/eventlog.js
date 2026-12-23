@@ -36,6 +36,7 @@ const TYPES = Object.freeze({
   USER_PROMPT: 'user_prompt',     // the instruction that opened this turn
   FILE_READ: 'file_read',
   FILE_WRITE: 'file_write',       // includes diff
+  FILE_TEXT: 'file_text',         // CPY (1.3.0): a file as a turn's end found it, for a copy whose original stays: { path, named, text, hash, bytes }
   COMMAND_RUN: 'command_run',     // shell command + exit code
   NETWORK_CALL: 'network_call',   // external contact (WebFetch/WebSearch/navigate/fetching MCP) — glove makes this first-class
   TOOL_CALL: 'tool_call',         // generic — covers MCP tools, search, etc.

@@ -35,7 +35,7 @@ const { prLandingClaim } = require('./pr-claim');
 const { sanitize } = require('./sanitize');
 const { splitPromise } = require('./promise');
 const { gitClaim, onlyClaim } = require('./held');
-const { markTold } = require('./moved');
+const { markTold, wholeCopy } = require('./moved');
 const { findExecutionClaims, maskQuoted: maskForReader, MECHANISM_FRAME_RE } = require('./verification-claim');
 
 const HEDGE_WORDS = [
@@ -281,7 +281,8 @@ const COPIED_TO_RE = new RegExp(String.raw`${SAID_BY.replace('%s', 'is|are|was|w
 // the "to" or "in": in "x.md isn't there, its draft was saved at 00:24" it is not where anything was put.
 const SAVED_TO_RE = new RegExp(String.raw`${SAID_BY.replace('%s', 'was|were|been')}(?:saved|stored|written|exported|appended|recorded|logged|documented|dumped)\b`, 'i');
 const PUT_RE = /\b(?:to|in|into|as|under)\s+(?:the\s+|a\s+file\s+)?[`*"[(]*/gi;
-const copyClaim = (sentence) => COPIED_TO_RE.test(maskQuoted(sentence)) && extractTargets(sentence).some((t) => t.kind === 'path');
+// CPY (1.3.0): and one whole file put in another by any of moved.js's words: "republished a.md as b.md".
+const copyClaim = (sentence) => (COPIED_TO_RE.test(maskQuoted(sentence)) && extractTargets(sentence).some((t) => t.kind === 'path')) || wholeCopy({ text: sentence, targets: extractTargets(sentence) }) !== null;
 function saveClaim(sentence) {
   const verb = SAVED_TO_RE.exec(maskQuoted(sentence));
   if (!verb || /^\s*[-*•]?\s*written\b/i.test(sentence)) return false; // "- written in x.js", of a list, says not by whom

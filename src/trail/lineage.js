@@ -37,7 +37,7 @@ const SINK_TYPES = new Set(['file_write', 'command_run', 'network_call']);
 const SOURCE_TYPES = new Set(['file_read', 'command_run']);
 // Bookkeeping events that bracket a turn but aren't a TOUCH of anything — they
 // must never show up as artifacts/nodes in the trail or they drown the real map.
-const BOOKKEEPING_TYPES = new Set(['user_prompt', 'turn_claim', 'turn_end', 'session_end']);
+const BOOKKEEPING_TYPES = new Set(['user_prompt', 'turn_claim', 'turn_end', 'session_end', 'file_text']); // file_text: Orunmila's own reading (CPY, 1.3.0)
 
 function isTouch(e) {
   return !BOOKKEEPING_TYPES.has(e.type);

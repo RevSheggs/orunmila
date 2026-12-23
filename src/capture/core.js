@@ -579,7 +579,16 @@ function handleStop(payload, adapter) {
 
   append(Object.assign({ session_id: sessionId, turn_id: turn, agent: adapter.id, type: TYPES.TURN_END }, ending ? ending.fields : {}));
 
-  const report = reconcileAndPersist(sessionId, turn);
+  let report = reconcileAndPersist(sessionId, turn);
+  // CPY (1.3.0): a copy whose original stays where it is: both files are read now, and the turn judged with them.
+  if (report.claims.some((c) => c.causeHints.includes('original-not-compared'))) {
+    try {
+      const kept = require('./originals').keepOriginals({ report, events: readTurn(sessionId, turn), cwd: realCwd(payload, adapter), base: { session_id: sessionId, turn_id: turn, agent: adapter.id } });
+      if (kept) report = reconcileAndPersist(sessionId, turn);
+    } catch {
+      /* observe-only: the report stands, and says the original was not compared */
+    }
+  }
 
   // Mark the turn finished WITHOUT advancing the counter. The law gate is a
   // second Stop hook, run before or after this one (NF62), and it resolves its

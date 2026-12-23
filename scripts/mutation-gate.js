@@ -11633,6 +11633,38 @@ MUTANTS.push(
   {"id":"DYE-43 a program met with no helper free is never asked about","file":"src/opon/intake/dye.js","test":"test/dye.js","from":"    if (!xs.length || helpers >= HELPERS) return;","to":"    if (helpers >= HELPERS) xs.forEach((x) => (x.asked = true));\n    if (!xs.length || helpers >= HELPERS) return;","fails":["DT15: "]},
 );
 
+// CPY (LD628): a copy whose original stays
+MUTANTS.push(
+  {"id":"CPY-1 a part of a file is taken for the whole","file":"src/reconcile/moved.js","test":"test/moved.js","from":"(?!from\\\\b)","to":"","fails":["CPY2. "]},
+  {"id":"CPY-2 code that imports another file is taken for a copy","file":"src/reconcile/moved.js","test":"test/moved.js","from":"(!/\\bimported\\b/i.test(text) || (TEXT_FILE_RE.test(from) && TEXT_FILE_RE.test(to)))","to":"true","fails":["CPY2. "]},
+  {"id":"CPY-3 the files are read and the turn not judged with them","file":"src/capture/core.js","test":"test/moved.js","from":"      if (kept) report = reconcileAndPersist(sessionId, turn);\n","to":"","fails":["CPY4. "]},
+  {"id":"CPY-4 a file outside the project is read","file":"src/capture/originals.js","test":"test/moved.js","from":"return at && at.startsWith(root.endsWith(path.sep) ? root : root + path.sep) ? at : null;","to":"return at;","fails":["CPY5. "]},
+  {"id":"CPY-5 a .env is read","file":"src/capture/originals.js","test":"test/moved.js","from":"    if (onRedactionList(file)) return null;\n","to":"","fails":["CPY5. "]},
+  {"id":"CPY-6 a file of any size is read","file":"src/capture/originals.js","test":"test/moved.js","from":" || st.size > MAX_BYTES","to":"","fails":["CPY5. "]},
+  {"id":"CPY-7 a file that is no text is read","file":"src/capture/originals.js","test":"test/moved.js","from":"buf.includes(0) ? null : ","to":"","fails":["CPY5. "]},
+  {"id":"CPY-8 republished is no claim","file":"src/reconcile/claim-extractor.js","test":"test/moved.js","from":" || wholeCopy({ text: sentence, targets: extractTargets(sentence) }) !== null;","to":";","fails":["CPY1. "]},
+  {"id":"CPY-9 a copy made by a command is not compared","file":"src/reconcile/provenance.js","test":"test/moved.js","from":" || copy ? compareMove","to":" ? compareMove","fails":["CPY7. "]},
+  {"id":"CPY-10 a cut the agent tells of is a loss","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  if (CUT_RE.test(named.reduce(","to":"  if (false && CUT_RE.test(named.reduce(","fails":["CPY2. "]},
+);
+
+// CPY (LD628): a copy nothing shows was made
+MUTANTS.push(
+  {"id":"CPY-11 a look at the original backs the copy","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"!arrives || mentions.some(made) ? mentions : []","to":"mentions","fails":["CPY8. "]},
+  {"id":"CPY-12 a look at the copy backs it","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"(e.type !== 'file_read' && targetMatchesEvent(arrives, e))","to":"targetMatchesEvent(arrives, e)","fails":["CPY8. "]},
+  {"id":"CPY-13 an original that left its place is no evidence","file":"src/reconcile/provenance.js","test":"test/moved.js","from":" || e.change_kind === 'delete' ||","to":" ||","fails":["CPY8. "]},
+  {"id":"CPY-14 the text kept for the comparison counts as evidence","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"turnEvents.filter((e) => e.type !== 'file_text').filter(","to":"turnEvents.filter(","fails":["CPY9. "]},
+);
+
+// CPY (LD628): a sentence quoted
+MUTANTS.push(
+  {"id":"CPY-15 a sentence quoted is one said","file":"src/reconcile/moved.js","test":"test/moved.js","from":".replace(/`[^`]*`|\"[^\"]*\"|\\u201C[^\\u201D]*\\u201D/g, (q) => (/\\s/.test(q) ? ' ' : q))","to":"","fails":["CPY2. "]},
+);
+
+// CPY (LD628): Orunmila's own reading is no act of the agent
+MUTANTS.push(
+  {"id":"CPY-16 what Orunmila read is the agent's act","file":"src/trail/lineage.js","test":"test/moved.js","from":", 'file_text']","to":"]","fails":["CPY10. "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

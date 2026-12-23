@@ -436,8 +436,12 @@ images, headings and footnotes counted apart, and so are a heading left with not
 came through with other numbers (`content-missing`). Changes with a name are told by it: a line cut short, a value
 changed (a table's cell, or a number in a sentence), a box ticked or unticked, garbled accents, table rows in another
 order. One the agent did not tell of leaves the claim `unverifiable` (`content-differs`). Any other line that differs,
-was added or moved is told and the claim stands, unless it says nothing changed. A copy is compared the same way where
-the turn wrote its original; an original the record does not hold is said to be not compared.
+was added or moved is told and the claim stands, unless it says nothing changed. A copy is compared the same way ("I
+copied", "imported", "republished" one file to another): its original stays where it is, so where the turn did not write
+it, both files are read as the turn ends and kept in the record, redacted. Only files the claim names are read, in the
+project's folder or already touched by the turn, as text, up to 256 KiB each, and never a `.env`. An original that could
+not be read is said to be not compared. The two are read as they are at the turn's end: one changed since the copy was
+made differs for that reason.
 
 A file changed by a command is read from the command's own words. `mv`, `cp`, `rm`, `touch`, `>` and `tee` say what they
 did, and a claim of the same act on the same files is `verified`. Any other program that names the file, or a script the

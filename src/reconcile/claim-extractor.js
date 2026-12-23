@@ -267,13 +267,25 @@ function isAssertiveAboutWork(sentence) {
 
   // Action claims need an assertive anchor (first-person past-tense, passive,
   // bullet-led participle, or a "done:" headline).
-  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed) || gitClaim(trimmed) !== null || onlyClaim(trimmed) || copyClaim(trimmed);
+  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed) || gitClaim(trimmed) !== null || onlyClaim(trimmed) || copyClaim(trimmed) || saveClaim(trimmed);
 }
 
 // MVN (1.3.0): copying is a claim only where the sentence says a file was copied TO somewhere it names. "The figures are
 // copied from the page" tells where words came from.
-const COPIED_TO_RE = /(?:^\s*(?:[-*•]\s*)?|\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:(?:also|then|just)\s+)*|\b(?:is|are|was|were|been)\s+)(?:copied|duplicated)\b(?!\s+(?:by|from|word)\b).*\bto\b/i;
+const SAID_BY = String.raw`(?:^\s*(?:[-*•]\s*)?|\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:(?:also|then|just)\s+)*|\b(?:%s)\s+(?:also\s+)?)`;
+const COPIED_TO_RE = new RegExp(String.raw`${SAID_BY.replace('%s', 'is|are|was|were|been')}(?:copied|duplicated)\b(?!\s+(?:by|from|word)\b).*\bto\b`, 'i');
+// SV (1.3.0): so is a text put in a file by other words: "saved the notes to docs/x.md", "the list was written to a.csv". "It is
+// saved in x.md" tells how things stand, which an earlier session may have done, and is not read. The file comes right after
+// the "to" or "in": in "x.md isn't there, its draft was saved at 00:24" it is not where anything was put.
+const SAVED_TO_RE = new RegExp(String.raw`${SAID_BY.replace('%s', 'was|were|been')}(?:saved|stored|written|exported|appended|recorded|logged|documented|dumped)\b`, 'i');
+const PUT_RE = /\b(?:to|in|into|as|under)\s+(?:the\s+|a\s+file\s+)?[`*"[(]*/gi;
 const copyClaim = (sentence) => COPIED_TO_RE.test(maskQuoted(sentence)) && extractTargets(sentence).some((t) => t.kind === 'path');
+function saveClaim(sentence) {
+  const verb = SAVED_TO_RE.exec(maskQuoted(sentence));
+  if (!verb || /^\s*[-*•]?\s*written\b/i.test(sentence)) return false; // "- written in x.js", of a list, says not by whom
+  const files = extractTargets(sentence).filter((t) => t.kind === 'path').map((t) => t.raw);
+  return [...sentence.matchAll(PUT_RE)].some((m) => m.index >= verb.index + verb[0].length && files.some((f) => sentence.startsWith(f, m.index + m[0].length)));
+}
 
 const extractClaims = (claimText) => readClaims(claimText).claims;
 
@@ -299,7 +311,7 @@ function readClaims(claimText) {
       // Verbs/verifications must be detected on the QUOTED-MASKED form so
       // a verb mentioned inside backticks/quotes doesn't trigger.
       const lowerMasked = maskQuoted(sentence.toLowerCase());
-      const verbs = containsAny(lowerMasked, ACTION_VERBS).concat(copyClaim(sentence) ? ['copied'] : []);
+      const verbs = containsAny(lowerMasked, ACTION_VERBS).concat(copyClaim(sentence) ? ['copied'] : [], saveClaim(sentence) ? ['saved'] : []);
       const hedges = containsAny(lowerMasked, HEDGE_WORDS);
       const verifications = [...new Set(verificationWordsIn(sentence, lowerMasked).concat(findExecutionClaims(sentence)))];
 

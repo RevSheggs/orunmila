@@ -29,6 +29,7 @@ const GIT_RES = [
   String.raw`\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:(?:just|also|now|then|already)\s+)*${DID}\b${NOT_GIT}`,
   String.raw`\b(?:is|are|was|were|been)\s+(?:(?:all|now|also|both|already)\s+)*${DID}\b(?!\s+(?:to\s+(?!main\b|master\b|origin\b|the\s+branch\b)|by\b))`,
   String.raw`\band\s+(?:(?:then|also)\s+)?${DID}\b${NOT_GIT}`,
+  String.raw`\bcommit\s+[0-9a-f\s]*(?:,|—|-|\()\s*${DID}\b${NOT_GIT}`, // "commit 3f38615, pushed"
 ].map((r) => new RegExp(r, 'gi'));
 // Said before it, any of these makes it something not done, not known or not yet.
 const UNDONE_RE = /\b(?:not|never|nothing|none|neither|no|until|unless|once|if|when|before|after|whether|needs?|to be|will|would|should|can|could|might|may|waiting)\b|n['’]t\b/i;

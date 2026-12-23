@@ -23,7 +23,7 @@ const commit = run('git add a.js && git commit -m "x"', { stdout_excerpt: '[main
 const push = run('git -C /p push origin main');
 
 it('HC1: a commit or a push the record shows is verified', () => {
-  for (const [said, e] of [['I committed the change.', commit], ['Committed as `abc1234`.', commit], ['The work is committed.', commit], ['Everything has been pushed to main.', push], ['Pushed to origin.', push]]) assert.deepStrictEqual(judge(said, [e]), [['verified', []]], said);
+  for (const [said, e] of [['I committed the change.', commit], ['Committed as `abc1234`.', commit], ['The work is committed.', commit], ['Everything has been pushed to main.', push], ['Pushed to origin.', push], ['commit `3f38615`, pushed.', push]]) assert.deepStrictEqual(judge(said, [e]), [['verified', []]], said);
 });
 it('HC2: said in a turn that ran no command, it is a phantom; where other commands ran, a script may have done it', () => {
   assert.deepStrictEqual(judge('I committed the change.', [edit('/p/a.js')]), [['phantom', ['git-not-shown']]]);

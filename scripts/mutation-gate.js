@@ -11443,7 +11443,7 @@ MUTANTS.push(
 
 // MVN (1.3.0): 'copied' is a claim only with where to.
 MUTANTS.push(
-  {"id":"MVN-14 any copying is a claim","file":"src/reconcile/claim-extractor.js","test":"test/moved.js","from":"(?!\\s+(?:by|from|word)\\b).*\\bto\\b/i","to":"/i","fails":["MVN9. "]},
+  {"id":"MVN-14 any copying is a claim","file":"src/reconcile/claim-extractor.js","test":"test/moved.js","from":"(?!\\s+(?:by|from|word)\\b).*\\bto\\b`, 'i');","to":"`, 'i');","fails":["MVN9. "]},
 );
 
 // FC (1.3.0): a file changed by a command.
@@ -11479,6 +11479,14 @@ MUTANTS.push(
   {"id":"SN-4 the page is silent","file":"src/render/html.js","test":"test/not-read.js","from":"${unread ? `<p","to":"${false ? `<p","fails":["SN3: "]},
   {"id":"SN-5 the JSON lacks it","file":"src/render/json.js","test":"test/not-read.js","from":"...(report.sentences ? {","to":"...(false ? {","fails":["SN3: "]},
   {"id":"SN-6 said where nothing was read","file":"src/render/terminal.js","test":"test/not-read.js","from":"report.claims_not_read ? null : notReadWords","to":"notReadWords","fails":["SN4: "]},
+);
+
+// SV (1.3.0): saved to a file, and commit X, pushed.
+MUTANTS.push(
+  {"id":"SV-1 saved to is no claim","file":"src/reconcile/claim-extractor.js","test":"test/file-claims.js","from":"|| copyClaim(trimmed) || saveClaim(trimmed);","to":"|| copyClaim(trimmed);","fails":["FC13: "]},
+  {"id":"SV-2 how things stand is a claim","file":"src/reconcile/claim-extractor.js","test":"test/file-claims.js","from":"SAID_BY.replace('%s', 'was|were|been')","to":"SAID_BY.replace('%s', 'is|are|was|were|been')","fails":["FC13: "]},
+  {"id":"SV-3 the file may stand anywhere","file":"src/reconcile/claim-extractor.js","test":"test/file-claims.js","from":"files.some((f) => sentence.startsWith(f, m.index + m[0].length))","to":"files.length > 0","fails":["FC13: "]},
+  {"id":"SV-4 a list's \"written\" is a claim","file":"src/reconcile/claim-extractor.js","test":"test/file-claims.js","from":" || /^\\s*[-*•]?\\s*written\\b/i.test(sentence)","to":"","fails":["FC13: "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

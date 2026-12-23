@@ -25,7 +25,7 @@ const SENT = 'written to'; // what > , >> and tee do
 const ACTS = [
   { says: /\b(?:mov|renam|relocat|migrat|transferr?)(?:e|ed|ing)?\b/i, by: new Set(['mv', 'move', 'ren', 'rename', 'move-item', 'rename-item', 'git mv']) },
   { says: /\b(?:cop(?:y|ied|ying)|duplicat(?:e|ed|ing))\b/i, by: new Set(['cp', 'copy', 'xcopy', 'copy-item', 'rsync', 'scp', 'ditto', 'install']) },
-  { says: /\b(?:creat(?:e|ed|ing)|add(?:ed|ing)?|wrote|writ(?:e|ten)|generat(?:e|ed))\b/i, by: new Set(['touch', 'new-item', SENT]) },
+  { says: /\b(?:creat(?:e|ed|ing)|add(?:ed|ing)?|wrote|writ(?:e|ten)|generat(?:e|ed)|saved|stored|exported|appended|recorded|logged|documented|dumped)\b/i, by: new Set(['touch', 'new-item', SENT]) },
   { says: /\b(?:updat(?:e|ed)|replac(?:e|ed)|rewrote)\b/i, by: new Set([SENT]) },
   { says: /\b(?:delet(?:e|ed|ing)|remov(?:e|ed|ing)|clean(?:ed)? up)\b/i, by: new Set(['rm', 'del', 'erase', 'unlink', 'remove-item', 'git rm']) },
 ];

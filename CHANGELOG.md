@@ -582,7 +582,8 @@ full list of this release's changes follows.
   written with `>` or `tee` are `verified` from the command's own words. Where another program, or a script the turn wrote and
   ran, names the file, the claim is `unverifiable` (`file-not-shown`). 90 more kinds of file are read as files (`.csv`,
   `.txt`, `.mjs`, `.php`, `.kt`, `.vue`, `.png` and others). Over 2,950 claims recorded on one machine (one user's work), 16
-  phantoms went, 6 of them now `verified`, and none came.
+  phantoms went, 6 of them now `verified`, and none came. "Saved to", "written to", "logged in" and the like, with a file
+  named, are read as claims too.
 - **"Committed", "pushed", "40 tests passed" and "I only changed X" are each held to the record.** A commit or a push needs a
   `git commit` or `git push` of the turn that did not fail; without one the claim is `unverifiable` (`git-not-shown`), and
   `phantom` in a turn that ran no command at all. A number of tests is compared with what the test runner printed

@@ -106,4 +106,13 @@ it('FC12: "tags.txt matches all three, so I deleted them" is not said of tags.tx
   assert.deepStrictEqual(outcomes('I deleted them from tags.txt.', [ran('ls')]), ['phantom'], 'the file comes after');
 });
 
+it('FC13: saved to, written to, logged in a file: a claim that names it; how things stand, or where words came from, is none', () => {
+  for (const said of ['I saved the notes to docs/notes.md.', 'The list was written to docs/notes.md.', '- Logged in `docs/notes.md`.', "I've also recorded it in docs/notes.md.", 'The results have been exported to docs/notes.md.']) {
+    assert.deepStrictEqual(judge(said, [wrote('docs/notes.md')]), ['verified'], said);
+    assert.deepStrictEqual(outcomes(said, [wrote('src/other.js')]), ['phantom'], said);
+  }
+  assert.deepStrictEqual(judge('I saved the list to out.csv.', [ran('node gen.js > out.csv')]), ['verified']);
+  for (const said of ['The list is saved in docs/notes.md.', 'The rule was written by hand from docs/notes.md.', 'I saved the notes.', 'I saved the notes in the usual place.', '`docs/notes.md` is missing: its draft was saved at 00:24.', 'Saved in place, both it and `docs/notes.md`.', '- written the change in `docs/notes.md`, still uncommitted', '"Saved to docs/notes.md" is what it said.']) assert.deepStrictEqual(outcomes(said, [wrote('src/other.js')]), [], said);
+});
+
 runAll('claims about files (FC, 1.3.0)');

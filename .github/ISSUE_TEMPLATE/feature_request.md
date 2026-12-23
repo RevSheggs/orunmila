@@ -25,7 +25,7 @@ limits. Please confirm your idea fits (or explain why it's worth an exception):
 
 ## Adding a new agent?
 
-If you're asking for a new agent (Zed, Windsurf, ...), it's usually a
+If you're asking for a new agent (Zed, ...), it's usually a
 **registry entry**, not a code fork — see "Adding an agent" in CONTRIBUTING.md.
 PRs very welcome.
 

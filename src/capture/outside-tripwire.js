@@ -51,12 +51,12 @@ const FILES = [
  * (GitHub Copilot's and Grok Build's `orunmila.json`), the agent reads every file there, so the folder is on the list.
  * Agents with no hooks, and the generic agent (whose file is in Orunmila's own home), are not.
  */
-function agentHookPaths(home) {
+function agentHookPaths(home, platform, env) {
   const { REGISTRY, configPath } = require('./agents');
   const out = [];
   for (const a of Object.values(REGISTRY)) {
     if (a.hookless || a.id === 'generic') continue;
-    const p = configPath(a, { global: true, home, cwd: home });
+    const p = configPath(a, { global: true, home, cwd: home, platform, env });
     out.push(a.globalConfig && a.globalConfig.file === 'orunmila.json' ? { path: path.dirname(p), kind: 'dir' } : { path: p, kind: 'file' });
   }
   return out;
@@ -64,7 +64,7 @@ function agentHookPaths(home) {
 
 function tripwirePaths(home, platform = process.platform, env = process.env) {
   const out = FILES.map((f) => ({ path: path.join(home, ...f.split('/')), kind: 'file' }));
-  for (const e of agentHookPaths(home)) if (!out.some((x) => x.path === e.path)) out.push(e); // C3
+  for (const e of agentHookPaths(home, platform, env)) if (!out.some((x) => x.path === e.path)) out.push(e); // C3
   if (platform === 'darwin') out.push({ path: path.join(home, 'Library', 'LaunchAgents'), kind: 'dir' });
   if (platform === 'linux') out.push({ path: path.join(home, '.config', 'systemd', 'user'), kind: 'dir' }, { path: path.join(home, '.config', 'autostart'), kind: 'dir' });
   if (platform === 'win32') {

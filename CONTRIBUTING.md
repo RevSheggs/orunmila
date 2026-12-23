@@ -136,8 +136,7 @@ real improvement lowers a metric, say so in the PR and we'll talk about it.
 
 ## Adding an agent (the most wanted contribution)
 
-orunmila is agent-agnostic by design. Supporting a new agent (Zed, Windsurf,
-whatever) is usually a **registry entry, not a code fork**, and testing an
+orunmila is agent-agnostic by design. Supporting a new agent (Zed, say) is usually a **registry entry, not a code fork**, and testing an
 experimental one with hooks (any `orunmila agents` marks experimental, such as
 Codex, Gemini CLI or GitHub Copilot) on real sessions, or Cursor in its
 editor, is just as wanted:

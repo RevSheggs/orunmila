@@ -8,11 +8,13 @@
  * hook (capture's code is unchanged by it).
  *
  *   SUPPORT                 adapter id -> { status: 'supported' | 'experimental', words }
- *   supportOf(id)           that entry, or { status: 'none', words } for an agent with no adapter (Windsurf has none)
+ *   supportOf(id)           that entry, or { status: 'none', words } for an agent with no adapter
  *   experimentalNote(id, label)  the line a session report opens with for an experimental adapter's session, or null
  *
  * Cursor's line is set from the result of the brief's real-session tests (test 49, CU2).
  */
+
+const { renamedAgent } = require('./agents');
 
 const SAMPLE = 'experimental: built, tested only with sample data; results may be wrong';
 // AD3 (agent adapters round, 2026-12-07): an adapter rebuilt from its agent's hook docs and played through the imitation
@@ -44,18 +46,19 @@ const SUPPORT = {
   junie: { status: 'experimental', words: `${SIMULATED}; its install writes to your user file, so it reaches every project (orunmila uninstall --agent junie takes it out)` },
   factory: { status: 'experimental', words: SIMULATED },
   // DJ (1.3.0): from its hook docs (read 2026-12-07); the first real session settles both.
-  devin: { status: 'experimental', words: `${SIMULATED}; the adapter is for Devin's command-line tool, whose hooks give no closing message and no exit code, so a claim is not read and a passing test is not proven` },
+  devin: { status: 'experimental', words: `${SIMULATED}; the adapter is for Devin's command-line tool and for Devin Local in Devin Desktop (Windsurf's name since June 2026), which its docs say runs the same hooks (read 2026-12-23), though not while a workspace is open in Restricted Mode; those hooks give no closing message and no exit code, so a claim is not read and a passing test is not proven` },
   augment: { status: 'experimental', words: SIMULATED },
   copilot: { status: 'experimental', words: SIMULATED },
   'grok-build': { status: 'experimental', words: SIMULATED },
   generic: { status: 'experimental', words: SAMPLE },
   // AS4b (Fable's check): Continue's command-line tool has hooks in Claude Code's shape in its source, not its docs.
-  continue: { status: 'experimental', words: "experimental, sentinel only (Continue's editor extensions have no hooks, and the hooks in its command-line tool, cn, are not in its docs: cn reads Claude Code's hook files, so Claude Code's install may record it, not yet run; orunmila watch-fs records its file changes); results may be wrong" },
+  continue: { status: 'experimental', words: "experimental, sentinel only (Continue is no longer maintained, its repository says (read 2026-12-23); its editor extensions have no hooks, and the hooks in its command-line tool, cn, are not in its docs: cn reads Claude Code's hook files, so Claude Code's install may record it, not yet run; orunmila watch-fs records its file changes); results may be wrong" },
   aider: { status: 'experimental', words: SENTINEL_ONLY('Aider') },
 };
 
 function supportOf(id) {
-  return SUPPORT[String(id || '')] || { status: 'none', words: 'no adapter exists' };
+  if (Object.prototype.hasOwnProperty.call(SUPPORT, String(id || ''))) return SUPPORT[id];
+  return { status: 'none', words: renamedAgent(id) || 'no adapter exists' };
 }
 
 function experimentalNote(id, label = id) {

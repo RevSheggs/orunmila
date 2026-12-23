@@ -23,14 +23,14 @@ const MATCHED = new Set(['PreToolUse', 'PostToolUse', 'PermissionRequest']);
 
 /**
  * doc: .devin/hooks.v1.json (no wrapper key), .devin/config.json and .devin/config.local.json ("hooks" key), searched
- * from the working folder up to the repository root; the user's ~/.config/devin/config.json ("hooks" key). The .claude
+ * from the working folder up to the repository root; the user's ~/.config/devin/config.json, on Windows %APPDATA%\devin\config.json ("hooks" key; read 2026-12-23). The .claude
  * files are read too; Orunmila's Claude Code hooks are not installed in this simulation, so they are not played.
  */
 function readDevinHooks(w) {
   const handlers = [];
   const errors = [];
   const flatFile = path.join(w.project, '.devin', 'hooks.v1.json');
-  const keyed = [path.join(w.project, '.devin', 'config.json'), path.join(w.project, '.devin', 'config.local.json'), path.join(w.user, '.config', 'devin', 'config.json')];
+  const keyed = [path.join(w.project, '.devin', 'config.json'), path.join(w.project, '.devin', 'config.local.json'), process.platform === 'win32' ? path.join(w.env.APPDATA, 'devin', 'config.json') : path.join(w.user, '.config', 'devin', 'config.json')];
   const add = (list) => {
     for (const h of list) {
       if (h.hook && !['command', 'prompt'].includes(h.hook.type)) errors.push(`${h.event}: type must be "command" or "prompt"`);

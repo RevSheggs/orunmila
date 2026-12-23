@@ -46,7 +46,7 @@ function tmp(prefix) {
 /** A fresh world: Orunmila's home, the user's home folder, and the project. HOME and USERPROFILE point at the user's. */
 function world() {
   const w = { home: tmp('orunmila-sim-home-'), user: tmp('orunmila-sim-user-'), project: tmp('orunmila-sim-proj-') };
-  w.env = { ORUNMILA_HOME: w.home, HOME: w.user, USERPROFILE: w.user, ORUNMILA_UPDATES: '0', ORUNMILA_CLAUDE_VERSION: 'unknown' };
+  w.env = { ORUNMILA_HOME: w.home, HOME: w.user, USERPROFILE: w.user, APPDATA: path.join(w.user, 'AppData', 'Roaming'), ORUNMILA_UPDATES: '0', ORUNMILA_CLAUDE_VERSION: 'unknown' };
   return w;
 }
 

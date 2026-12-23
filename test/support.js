@@ -36,7 +36,18 @@ it('DOC6: every adapter has its support line, as the brief states it: Claude Cod
   assert.ok(supportOf('junie').words.includes('every project') && supportOf('junie').words.includes('orunmila uninstall --agent junie'), supportOf('junie').words);
   const start = fs.readFileSync(path.join(__dirname, '..', 'docs', 'START.md'), 'utf8').replace(/\s+/g, ' ');
   for (const w of ['Devin gives its hooks no closing message and no exit code', "Junie's install writes to your user file"]) assert.ok(start.includes(w), w);
-  assert.strictEqual(supportOf('windsurf').status, 'none', 'no Windsurf adapter exists');
+  // DW: Windsurf is Devin Desktop since June 2026; its local agent runs the hooks the Devin adapter writes.
+  assert.strictEqual(supportOf('windsurf').status, 'none');
+  for (const w of ['Devin Desktop', 'devin', 'Cascade']) assert.ok(supportOf('windsurf').words.includes(w), supportOf('windsurf').words);
+  assert.strictEqual(supportOf('constructor').words, 'no adapter exists');
+  for (const w of ['Devin Desktop', 'Restricted Mode', 'read 2026-12-23']) assert.ok(supportOf('devin').words.includes(w), `${w}: ${supportOf('devin').words}`);
+  assert.ok(supportOf('continue').words.includes('no longer maintained'), supportOf('continue').words);
+  for (const f of ['README.md', 'docs/GUIDE.md', 'docs/START.md']) {
+    const t = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    const row = (n) => t.split('\n').find((l) => l.startsWith(`| ${n} |`)) || '';
+    assert.ok(row('Windsurf').includes('Devin Desktop') && row('Windsurf').includes('--agent devin') && row('Windsurf').includes('Cascade'), `${f}: ${row('Windsurf')}`);
+    assert.ok(row('Aider, Continue').includes('no longer maintained'), `${f}: ${row('Aider, Continue')}`);
+  }
 });
 
 function report(agent) {

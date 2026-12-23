@@ -26,7 +26,7 @@ const { trailForSession } = require('../src/trail');
 const transcript = require('../src/capture/transcript');
 const { startSentinel } = require('../src/capture/fs-sentinel');
 const { effectiveIgnore } = require('../src/capture/fs-sentinel/ignore');
-const { getAdapter, listAgents, configPath } = require('../src/capture/agents');
+const { getAdapter, listAgents, configPath, earlierConfigPaths, renamedAgent } = require('../src/capture/agents');
 const { computeStats, formatStats } = require('../src/stats');
 const { readFileNow, writeFileNow, appendFileNow, openNow, openForWriteNow } = require('../src/store/no-wait');
 const { writeSettings } = require('../src/runtime/settings-write');
@@ -1127,6 +1127,11 @@ function cmdInstallRun() {
   const agentId = flag('agent', 'claude-code');
   const adapter = getAdapter(agentId);
   if (!adapter) {
+    const now = renamedAgent(agentId); // DW
+    if (now) {
+      console.error(now);
+      process.exit(1);
+    }
     console.error(`Unknown agent "${agentId}". Known agents:`);
     for (const a of listAgents()) console.error(`  ${a.id}\t${a.label}`);
     process.exit(1);
@@ -1614,19 +1619,21 @@ function cmdUninstall() {
     if (!asked && !global && adapter.userConfig) continue;
     const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
     left += sayLeftIn(adapter, p); // FV: Orunmila's hooks a user copied into Factory's hooks.json
-    if (!fs.existsSync(p)) continue;
-    const { settings, why } = configAt(p);
-    if (!settings) {
-      console.log(`${adapter.label}: ${p} ${why}, so it was left as it is; remove Orunmila's hooks from it by hand.`);
-      process.exitCode = 1;
-      continue;
+    for (const at of [p, ...earlierConfigPaths(adapter, { global, home: os.homedir() })]) {
+      if (!fs.existsSync(at)) continue;
+      const { settings, why } = configAt(at);
+      if (!settings) {
+        console.log(`${adapter.label}: ${at} ${why}, so it was left as it is; remove Orunmila's hooks from it by hand.`);
+        process.exitCode = 1;
+        continue;
+      }
+      const r = removeOurHooks(settings);
+      if (!r.removed.length) continue;
+      writeSettings(at, r.settings);
+      total += r.removed.length;
+      console.log(`${adapter.label}: removed ${r.removed.length} of Orunmila's hook ${r.removed.length === 1 ? 'entry' : 'entries'} from ${at}:`);
+      for (const x of r.removed) console.log(`  [${x.event}] ${x.command}`);
     }
-    const r = removeOurHooks(settings);
-    if (!r.removed.length) continue;
-    writeSettings(p, r.settings);
-    total += r.removed.length;
-    console.log(`${adapter.label}: removed ${r.removed.length} of Orunmila's hook ${r.removed.length === 1 ? 'entry' : 'entries'} from ${p}:`);
-    for (const x of r.removed) console.log(`  [${x.event}] ${x.command}`);
   }
   const inHome = global || Boolean(asked && getAdapter(asked).userConfig); // N3: Junie's hooks are only in the home folder
   if (!total && !left) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${inHome ? os.homedir() : process.cwd()}${inHome ? '' : ' (run with --global for the ones in your home folder)'}.`);

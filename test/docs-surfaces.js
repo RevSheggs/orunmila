@@ -162,7 +162,7 @@ it("DOC6 (lines 727-732): the support table is the same in START.md, the README 
   // CU2: Cursor's row from test 49's result, the same limits the report's source states; CG1 (LD394): its gate.
   for (const w of ['tested on real sessions', "Cursor's command-line agent", 'test 49', 'the Closeout Gate, whose block arrives as an automatic follow-up message', 'not yet run there']) assert.ok(start[1].includes(w) && supportOf('cursor').words.includes(w), `Cursor row: ${w}`);
   assert.ok(start[2].includes('tested against a simulation built from each one\'s hook documentation') && start[2].includes('not yet run on a real session'));
-  assert.ok(start[4].includes('sentinel only') && start[5].includes('No adapter exists'));
+  assert.ok(start[4].includes('sentinel only') && start[5].includes('Now named Devin Desktop') && start[5].includes('not yet run on a real session'));
 });
 
 // DOC7 (agent adapters round, N1, 2026-12-07): adding Qwen Code passed every suite before any document named it. One

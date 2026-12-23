@@ -1374,7 +1374,7 @@ it("N5 cli: install --agent devin writes .devin/config.json's hooks in groups in
   const home = tmpHome();
   const work = tmpDir();
   const fakeHome = tmpDir();
-  const env = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  const env = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome, APPDATA: path.join(fakeHome, 'AppData', 'Roaming') };
   fs.mkdirSync(path.join(work, '.devin'), { recursive: true });
   const theirs = { matcher: 'exec', hooks: [{ type: 'command', command: 'echo audit', timeout: 5 }] };
   fs.writeFileSync(path.join(work, '.devin', 'config.json'), JSON.stringify({ permissions: { allow: ['Read'] }, hooks: { PreToolUse: [theirs] } }));
@@ -1396,12 +1396,67 @@ it("N5 cli: install --agent devin writes .devin/config.json's hooks in groups in
   assert.ok(!fs.existsSync(path.join(work, '.devin', 'hooks.v1.json')));
   const g = run('bin/orunmila.js', { args: ['install', '--agent', 'devin', '--global'], env, cwd: work });
   assert.strictEqual(g.status, 0, g.stderr + g.stdout);
-  assert.ok(JSON.parse(fs.readFileSync(path.join(fakeHome, '.config', 'devin', 'config.json'), 'utf8')).hooks.Stop, 'the user file');
+  const user = process.platform === 'win32' ? path.join(fakeHome, 'AppData', 'Roaming', 'devin', 'config.json') : path.join(fakeHome, '.config', 'devin', 'config.json');
+  assert.ok(JSON.parse(fs.readFileSync(user, 'utf8')).hooks.Stop, 'the user file, where Devin reads it on this system');
   assert.strictEqual(run('bin/orunmila.js', { args: ['uninstall', '--agent', 'devin'], env, cwd: work }).status, 0);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(work, '.devin', 'config.json'), 'utf8')).hooks, { PreToolUse: [theirs] });
   rmrf(home);
   rmrf(work);
   rmrf(fakeHome);
+});
+
+// DW (1.3.0): Devin's docs (read 2026-12-23) give its user file on Windows as %APPDATA%\\devin\\config.json. Until 1.3.0 a
+// global install there wrote ~/.config/devin, which Devin never reads, and Orunmila's Claude Code hooks then stepped aside
+// for hooks that never ran, so the turn was not recorded.
+it("DW: Devin's user file is %APPDATA%\\devin on Windows and ~/.config/devin elsewhere; a project's file, and another agent's user file, are the same on every system", () => {
+  const devin = agents.getAdapter('devin');
+  const at = (a, o) => agents.configPath(a, { global: true, home: '/h', cwd: '/w', ...o }).replace(/\\/g, '/');
+  assert.strictEqual(at(devin, { platform: 'win32', env: { APPDATA: '/roam' } }), '/roam/devin/config.json');
+  for (const env of [{}, { APPDATA: 'relative' }]) assert.strictEqual(at(devin, { platform: 'win32', env }), '/h/AppData/Roaming/devin/config.json', JSON.stringify(env));
+  for (const platform of ['darwin', 'linux']) assert.strictEqual(at(devin, { platform, env: { APPDATA: '/roam' } }), '/h/.config/devin/config.json', platform);
+  assert.strictEqual(at(devin, { global: false, platform: 'win32', env: { APPDATA: '/roam' } }), '/w/.devin/config.json');
+  assert.strictEqual(at(agents.getAdapter('augment'), { platform: 'win32', env: { APPDATA: '/roam' } }), '/h/.augment/settings.json');
+  const old = (a, o) => agents.earlierConfigPaths(a, { global: true, home: '/h', ...o }).map((p) => p.replace(/\\/g, '/'));
+  assert.deepStrictEqual(old(devin, { platform: 'win32' }), ['/h/.config/devin/config.json']);
+  assert.deepStrictEqual([old(devin, { platform: 'linux' }), old(devin, { global: false, platform: 'win32' }), old(agents.getAdapter('augment'), { platform: 'win32' })], [[], [], []]);
+});
+
+it("DW: on Windows, uninstall --agent devin --global takes out the hooks an earlier version left where Devin never read them, and keeps the user's own", () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const fakeHome = tmpDir();
+  const env = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome, APPDATA: path.join(fakeHome, 'AppData', 'Roaming') };
+  const at = path.join(fakeHome, '.config', 'devin', 'config.json');
+  const roaming = path.join(env.APPDATA, 'devin', 'config.json');
+  const theirs = { hooks: [{ type: 'command', command: 'echo audit' }] };
+  assert.strictEqual(run('bin/orunmila.js', { args: ['install', '--agent', 'devin', '--global'], env, cwd: work }).status, 0);
+  if (process.platform === 'win32') {
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.copyFileSync(roaming, at);
+  }
+  const cfg = JSON.parse(fs.readFileSync(at, 'utf8'));
+  cfg.hooks.Stop.unshift(theirs);
+  fs.writeFileSync(at, JSON.stringify(cfg));
+  const r = run('bin/orunmila.js', { args: ['uninstall', '--agent', 'devin', '--global'], env, cwd: work });
+  assert.strictEqual(r.status, 0, r.stderr + r.stdout);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(at, 'utf8')).hooks, { Stop: [theirs] });
+  if (process.platform === 'win32') assert.deepStrictEqual(JSON.parse(fs.readFileSync(roaming, 'utf8')).hooks, {}, 'and where Devin reads them');
+  rmrf(home);
+  rmrf(work);
+  rmrf(fakeHome);
+});
+
+it('DW: install --agent windsurf says Windsurf is Devin Desktop now and names the install that records it, and writes nothing', () => {
+  const home = tmpHome();
+  const work = tmpDir();
+  const r = run('bin/orunmila.js', { args: ['install', '--agent', 'Windsurf'], env: { ORUNMILA_HOME: home, HOME: work, USERPROFILE: work }, cwd: work });
+  assert.strictEqual(r.status, 1);
+  for (const w of ['Windsurf is now Devin Desktop', 'orunmila install --agent devin', 'Cascade']) assert.ok(r.stderr.includes(w), `${w}: ${r.stderr}`);
+  assert.deepStrictEqual(fs.readdirSync(work), []);
+  const other = run('bin/orunmila.js', { args: ['install', '--agent', 'constructor'], env: { ORUNMILA_HOME: home, HOME: work, USERPROFILE: work }, cwd: work });
+  assert.ok(other.status === 1 && !other.stderr.includes('Devin Desktop') && !other.stderr.includes('undefined'), other.stderr);
+  rmrf(home);
+  rmrf(work);
 });
 
 it("N5 connector: Devin's write and edit are writes against their own before, apply_patch's files resolve against DEVIN_PROJECT_DIR; exec's success flag states no code, success false is a failure with its error; no hook prints", () => {
@@ -1449,7 +1504,7 @@ it("N5 connector: Orunmila's Claude Code hooks, run by Devin (which reads .claud
   const home = tmpHome();
   const work = tmpDir();
   const fakeHome = tmpDir();
-  const base = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome };
+  const base = { ORUNMILA_HOME: home, HOME: fakeHome, USERPROFILE: fakeHome, APPDATA: path.join(fakeHome, 'AppData', 'Roaming') };
   const prompt = (env, sid) => run('src/capture/claude-code/user-prompt-submit.js', { input: JSON.stringify({ session_id: sid, transcript_path: path.join(work, 'none.jsonl'), cwd: work, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }), env, cwd: work });
   const sessions = () => readEvents(home).filter((e) => e.type === 'user_prompt').map((e) => e.session_id);
   fs.mkdirSync(path.join(work, '.devin'));

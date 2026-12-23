@@ -38,12 +38,13 @@ it("C3: every hooked agent's user hook settings are on the list, from the agent 
   for (const platform of ['darwin', 'linux', 'win32']) {
     const got = tripwirePaths(home, platform, { APPDATA: '/h/AppData/Roaming' }).map((e) => `${e.kind} ${slash(e.path)}`);
     for (const a of Object.values(REGISTRY)) {
-      const p = configPath(a, { global: true, home, cwd: home });
+      const p = configPath(a, { global: true, home, cwd: home, platform, env: { APPDATA: '/h/AppData/Roaming' } });
       const want = a.globalConfig && a.globalConfig.file === 'orunmila.json' ? `dir ${slash(path.dirname(p))}` : `file ${slash(p)}`;
       if (a.hookless || a.id === 'generic') assert.ok(!got.includes(want), `${platform}: ${a.id} has no hooks: ${want} not on the list`);
       else assert.ok(got.includes(want), `${platform}: ${a.id}: ${want}`);
     }
     assert.strictEqual(new Set(got).size, got.length, `${platform}: no path twice`);
+    assert.strictEqual(got.includes('file /h/AppData/Roaming/devin/config.json'), platform === 'win32', `${platform}: Devin's user file, where Devin reads it`);
     assert.ok(got.includes('file /h/.codex/config.toml'), "Codex's older config stays on the list");
   }
 });

@@ -180,6 +180,13 @@ here.
   then loaded it as instructions (compact)". Run `orunmila install --intake` again to add the hook.
 - **What Devin and Junie do not give is said where their support is.** Devin's hooks carry no closing message and no exit code,
   so its claims are not read; Junie's install reaches every project. docs/START.md and a session's report say so.
+- **On Windows, Devin's hooks go where Devin reads them.** `orunmila install --agent devin --global` wrote
+  `~/.config/devin/config.json`, but on Windows Devin reads `%APPDATA%\devin\config.json` (its docs), so its hooks never ran,
+  and Orunmila's Claude Code hooks stepped aside for them: those turns were not recorded. Install now writes the right file,
+  and `orunmila uninstall --agent devin --global` clears the old one. **On Windows, run the global install again.**
+- **Windsurf is Devin Desktop now**, and its docs say its local agent runs the hooks the Devin adapter writes: `orunmila install
+  --agent windsurf` says so and names the command. Not yet run on a real session. Continue is no longer maintained, and its
+  support line says so. An `--agent` name such as `constructor` is refused as unknown; before, it crashed.
 - **A `package.json` that is there and cannot be read is named.** One that is not valid JSON, is over 1 MiB, is refused by the
   system, or whose scripts are no object read as a project with no `package.json`; the report now says the test command was not
   read, and why (`test_command.unread` in the session's header). One saved with a byte order mark, as some Windows editors do,

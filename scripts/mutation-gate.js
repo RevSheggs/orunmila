@@ -3318,7 +3318,7 @@ const MUTANTS = [
     from: "    config: { dir: '.devin', file: 'config.json' },\n", to: "    config: { dir: '.devin', file: 'hooks.json' },\n",
     fails: ["N5 cli: install --agent devin writes .devin/config.json's hooks in groups in seconds with an anchored write matcher, keeps the user's settings and hooks, --global writes ~/.config/devin/config.json, and names Claude Code's hooks Devin also runs"] },
   { id: "ASN5-2 Devin's --global hooks in the project", file: 'src/capture/agents.js', test: 'test/agents.js',
-    from: "    globalConfig: { dir: '.config/devin', file: 'config.json' },\n", to: '',
+    from: "    globalConfig: { dir: '.config/devin', file: 'config.json', appData: 'devin' },\n", to: "",
     fails: ["N5 cli: install --agent devin writes .devin/config.json's hooks in groups in seconds with an anchored write matcher, keeps the user's settings and hooks, --global writes ~/.config/devin/config.json, and names Claude Code's hooks Devin also runs", "N5 connector: Orunmila's Claude Code hooks, run by Devin (which reads .claude/settings.json), step aside where Devin has Orunmila's own hooks, so a Devin turn is recorded once; elsewhere they record as before"] },
   { id: "ASN5-3 Devin's success false not a failure", file: 'src/capture/agents.js', test: 'test/agents.js',
     from: "      toolFailed: (p) => Boolean(p && p.tool_response && typeof p.tool_response === 'object' && p.tool_response.success === false),\n", to: '',
@@ -5123,7 +5123,7 @@ const MUTANTS = [
   {"id":"IR-4 a list is taken for a settings object","file":"bin/orunmila.js","test":"test/install-events.js","from":"    if (v && typeof v === 'object' && !Array.isArray(v)) return { settings: v };\n","to":"    if (v && typeof v === 'object') return { settings: v };\n","fails":["IR1: a settings file install cannot read as JSON (a list)"]},
   {"id":"IR-5 an empty settings file is refused","file":"bin/orunmila.js","test":"test/install-events.js","from":"  if (!text.trim()) return { settings: {} };\n","to":"","fails":["IR3: "]},
   {"id":"IR-6 status reads a settings file it cannot parse as one with no hooks, and says nothing","file":"bin/orunmila.js","test":"test/install-events.js","from":"    const unread = ls.adapter.hookless ? null : configAt(ls.configPath).why;\n","to":"    const unread = null;\n","fails":["IR5: "]},
-  {"id":"IR-7 uninstall passes over a settings file it cannot read","file":"bin/orunmila.js","test":"test/install-events.js","from":"    const { settings, why } = configAt(p);\n    if (!settings) {\n      console.log(`${adapter.label}: ${p} ${why}, so it was left as it is; remove","to":"    const { why } = configAt(p);\n    const settings = readJson(p, {});\n    if (!settings) {\n      console.log(`${adapter.label}: ${p} ${why}, so it was left as it is; remove","fails":["IR4: "]},
+  {"id":"IR-7 uninstall passes over a settings file it cannot read","file":"bin/orunmila.js","test":"test/install-events.js","from":"      const { settings, why } = configAt(at);\n      if (!settings) {\n        console.log(`${adapter.label}: ${at} ${why}, so it was left as it is; remove","to":"      const { why } = configAt(at);\n      const settings = readJson(at, {});\n      if (!settings) {\n        console.log(`${adapter.label}: ${at} ${why}, so it was left as it is; remove","fails":["IR4: "]},
 ];
 
 function copyRepo(root) {
@@ -10444,10 +10444,10 @@ MUTANTS.push(
 // C3, C4 (deferred from the 1.2.0 grid sweep, taken into 1.2.0 at O's word, 2026-12-10): the tripwire reads every hooked
 // agent's user hook settings from the agent table; the launch agent copies every switch the intake reads at its start
 MUTANTS.push(
-  {"id": "C3-1 the tripwire watches only the four agents it named", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "  for (const e of agentHookPaths(home)) if (!out.some((x) => x.path === e.path)) out.push(e); // C3\n", "to": "", "fails": ["C3: every hooked agent's"]},
+  {"id": "C3-1 the tripwire watches only the four agents it named", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "  for (const e of agentHookPaths(home, platform, env)) if (!out.some((x) => x.path === e.path)) out.push(e); // C3\n", "to": "", "fails": ["C3: every hooked agent's"]},
   {"id": "C3-2 the generic agent's file, in Orunmila's own home, is fingerprinted", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "if (a.hookless || a.id === 'generic') continue;", "to": "if (a.hookless) continue;", "fails": ["C3: every hooked agent's"]},
   {"id": "C3-3 a folder of hooks is read as Orunmila's one file in it", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "a.globalConfig && a.globalConfig.file === 'orunmila.json' ? { path: path.dirname(p), kind: 'dir' }", "to": "false ? { path: path.dirname(p), kind: 'dir' }", "fails": ["C3: every hooked agent's"]},
-  {"id": "C3-4 a file named twice is fingerprinted twice", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "for (const e of agentHookPaths(home)) if (!out.some((x) => x.path === e.path)) out.push(e);", "to": "for (const e of agentHookPaths(home)) out.push(e);", "fails": ["C3: every hooked agent's"]},
+  {"id": "C3-4 a file named twice is fingerprinted twice", "file": "src/capture/outside-tripwire.js", "test": "test/outside-tripwire.js", "from": "for (const e of agentHookPaths(home, platform, env)) if (!out.some((x) => x.path === e.path)) out.push(e);", "to": "for (const e of agentHookPaths(home, platform, env)) out.push(e);", "fails": ["C3: every hooked agent's"]},
   {"id": "C4-1 the launch agent drops the switches added after LA3 again", "file": "src/opon/intake/launch-agent.js", "test": "test/launch-agent.js", "from": "  'ORUNMILA_WATCH_ROWS', 'ORUNMILA_FOLLOW_OUTSIDE', 'ORUNMILA_WATCH_MEMORY', 'ORUNMILA_EDIT_VERBS', 'ORUNMILA_RUNNER_CLAIMS', 'ORUNMILA_LAWS_LOCK', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_GUARD_UNRESTORED',\n", "to": "", "fails": ["C4: every ORUNMILA_ variable", "C4: the plist carries"]},
   {"id": "C4-2 the launch agent drops the laws lock's switch", "file": "src/opon/intake/launch-agent.js", "test": "test/launch-agent.js", "from": "'ORUNMILA_RUNNER_CLAIMS', 'ORUNMILA_LAWS_LOCK', ", "to": "'ORUNMILA_RUNNER_CLAIMS', ", "fails": ["C4: every ORUNMILA_ variable", "C4: the plist carries"]},
 );
@@ -11575,6 +11575,27 @@ MUTANTS.push(
   {"id":"LW-3 what is never told is not read","file":"src/laws/assert-extractor.js","test":"test/limit-law.js","from":"\\b(?:is|are) never (?:","to":"\\b(?:is|are) zzz (?:","fails":["LW1 "]},
   {"id":"LW-4 what does not exist to ask is not read","file":"src/laws/assert-extractor.js","test":"test/limit-law.js","from":"no (?:api|hook|event|command","to":"no (?:api|hook|command","fails":["LW1 "]},
   {"id":"LW-5 a file and line is no basis","file":"src/laws/assert-extractor.js","test":"test/limit-law.js","from":"|\\.\\w{1,5}:\\d+/i;","to":"/i;","fails":["LW1 "]},
+);
+
+// DW (1.3.0): Devin's user file on Windows, and Windsurf's new name.
+MUTANTS.push(
+  {"id":"DW-1 Windows reads the other systems' user file","file":"src/capture/agents.js","test":"test/agents.js","from":"if (platform === 'win32' && adapter.globalConfig.appData) {","to":"if (false) {","fails":["DW: Devin's user file is"]},
+  {"id":"DW-2 APPDATA used on every system","file":"src/capture/agents.js","test":"test/agents.js","from":"if (platform === 'win32' && adapter.globalConfig.appData) {","to":"if (adapter.globalConfig.appData) {","fails":["DW: Devin's user file is"]},
+  {"id":"DW-3 a relative APPDATA taken","file":"src/capture/agents.js","test":"test/agents.js","from":"env.APPDATA && path.isAbsolute(env.APPDATA) ?","to":"env.APPDATA ?","fails":["DW: Devin's user file is"]},
+  {"id":"DW-4 the earlier file not named on Windows","file":"src/capture/agents.js","test":"test/agents.js","from":"  return [path.join(home, adapter.globalConfig.dir, adapter.globalConfig.file)];","to":"  return [];","fails":["DW: Devin's user file is"]},
+  {"id":"DW-5 the earlier file named on every system","file":"src/capture/agents.js","test":"test/agents.js","from":"if (!global || platform !== 'win32' || !adapter.globalConfig ||","to":"if (!global || !adapter.globalConfig ||","fails":["DW: Devin's user file is"]},
+  {"id":"DW-6 Windsurf an unknown agent like any other","file":"bin/orunmila.js","test":"test/agents.js","from":"const now = renamedAgent(agentId); // DW","to":"const now = null;","fails":["DW: install --agent windsurf says"]},
+  {"id":"DW-7 a prototype's name taken for an agent","file":"src/capture/agents.js","test":"test/agents.js","from":"return Object.prototype.hasOwnProperty.call(REGISTRY, key) ? REGISTRY[key] : null;","to":"return REGISTRY[key] || null;","fails":["DW: install --agent windsurf says"]},
+);
+
+// DW: the tripwire's list, and the support words.
+MUTANTS.push(
+  {"id":"DW-8 the tripwire's list built for the system it runs on","file":"src/capture/outside-tripwire.js","test":"test/outside-tripwire.js","from":"configPath(a, { global: true, home, cwd: home, platform, env })","to":"configPath(a, { global: true, home, cwd: home })","fails":["C3: every hooked agent's user hook settings"]},
+);
+
+// DW: what is said of a renamed agent.
+MUTANTS.push(
+  {"id":"DW-9 the support line forgets the new name","file":"src/capture/support.js","test":"test/support.js","from":"renamedAgent(id) || 'no adapter exists'","to":"'no adapter exists'","fails":["DOC6: every adapter has its support line"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

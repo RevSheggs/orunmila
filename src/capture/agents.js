@@ -573,7 +573,7 @@ const REGISTRY = {
     id: 'continue',
     label: 'Continue',
     config: { dir: '.continue', file: 'hooks.json' },
-    hookless: 'Continue\'s editor extensions have no hooks, and the hooks in its command-line tool (cn) are not in its docs',
+    hookless: 'Continue is no longer maintained (its repository, read 2026-12-23); its editor extensions have no hooks, and the hooks in its command-line tool (cn) are not in its docs',
     hooklessNote: 'Continue\'s command-line tool (cn) reads Claude Code\'s hook files too (its source, not its docs), so a plain `orunmila install` (Claude Code\'s hooks) may record cn sessions, stamped claude-code. Not yet run on a cn session.',
     events: {},
   }),
@@ -928,7 +928,8 @@ const REGISTRY = {
     id: 'devin',
     label: 'Devin',
     config: { dir: '.devin', file: 'config.json' },
-    globalConfig: { dir: '.config/devin', file: 'config.json' },
+    // DW (1.3.0): on Windows Devin reads %APPDATA%\\devin\\config.json (its docs, read 2026-12-23), never ~/.config.
+    globalConfig: { dir: '.config/devin', file: 'config.json', appData: 'devin' },
     layout: 'groups',
     timeout: 30,
     silent: true,
@@ -947,7 +948,7 @@ const REGISTRY = {
     // Anchored: Devin's matcher is an unanchored regular expression ("exec" matches any name holding it).
     preToolMatcher: '^(write|edit|apply_patch|notebook_edit)$',
     transcriptClaimUnconfirmed: true,
-    installNote: "Devin also runs the hooks in this project's .claude/settings.json. Where Orunmila's Claude Code hooks are there too, they step aside while Devin runs them, so a Devin turn is recorded once, as Devin's. Orunmila's Closeout Gate and intake hooks there are not told apart yet (not run under Devin).",
+    installNote: "Devin also runs the hooks in this project's .claude/settings.json. Where Orunmila's Claude Code hooks are there too, they step aside while Devin runs them, so a Devin turn is recorded once, as Devin's. Orunmila's Closeout Gate and intake hooks there are not told apart yet (not run under Devin). In Devin Desktop, hooks do not run while a workspace is open in Restricted Mode: trust the folder.",
     fields: {
       toolFailed: (p) => Boolean(p && p.tool_response && typeof p.tool_response === 'object' && p.tool_response.success === false),
       exitCode: (response) => (typeof response.exit_code === 'number' ? response.exit_code : null),
@@ -1175,7 +1176,7 @@ function passSignalOf(agentId) {
 
 function getAdapter(agentId) {
   const key = String(agentId || 'claude-code').toLowerCase();
-  return REGISTRY[key] || null;
+  return Object.prototype.hasOwnProperty.call(REGISTRY, key) ? REGISTRY[key] : null; // DW: `constructor` is no agent
 }
 
 function listAgents() {
@@ -1199,8 +1200,12 @@ function agentOf(events, header = null) {
 }
 
 /** Resolve where `install` should write this agent's hook config. */
-function configPath(adapter, { global, home, cwd }) {
+function configPath(adapter, { global, home, cwd, platform = process.platform, env = process.env }) {
   if (global && adapter.globalConfig) {
+    if (platform === 'win32' && adapter.globalConfig.appData) {
+      const roaming = env.APPDATA && path.isAbsolute(env.APPDATA) ? env.APPDATA : path.join(home, 'AppData', 'Roaming');
+      return path.join(roaming, adapter.globalConfig.appData, adapter.globalConfig.file);
+    }
     return path.join(home, adapter.globalConfig.dir, adapter.globalConfig.file);
   }
   // N3: an agent that takes its hooks from the user's file alone (Junie ignores a project's by default) is written there.
@@ -1208,11 +1213,26 @@ function configPath(adapter, { global, home, cwd }) {
   return path.join(base, adapter.config.dir, adapter.config.file);
 }
 
+/** DW (1.3.0): where an earlier version's global install wrote and the agent never read: uninstall clears it too. */
+function earlierConfigPaths(adapter, { global, home, platform = process.platform }) {
+  if (!global || platform !== 'win32' || !adapter.globalConfig || !adapter.globalConfig.appData) return [];
+  return [path.join(home, adapter.globalConfig.dir, adapter.globalConfig.file)];
+}
+
+/** DW: an agent that goes by another name now: what to say when a user asks for the old one, or null. */
+function renamedAgent(id) {
+  return String(id || '').toLowerCase() === 'windsurf'
+    ? "Windsurf is now Devin Desktop. Its local agent, Devin Local, runs the hooks of Devin's command-line tool (its docs, read 2026-12-23), so install it as Devin: orunmila install --agent devin. Not yet run on a real session. Its older agent, Cascade, has no adapter; orunmila watch-fs records its file changes."
+    : null;
+}
+
 module.exports = {
   REGISTRY,
   getAdapter,
   listAgents,
   agentOf,
+  earlierConfigPaths,
+  renamedAgent,
   passSignalOf,
   configPath,
   defaultFields,

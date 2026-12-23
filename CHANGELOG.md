@@ -11,9 +11,9 @@ change in what one means is named in this file first, in its release's upgrading
 
 A minor release, 1.3.0: Orunmila checks where the agent worked, not only the project folder. A session where the agent
 ran commands or wrote files in a folder no watch covered no longer reads Clean, and the Sentinel's reading of the
-folders it follows outside the project is corrected. The intake also watches three places an agent could act unseen,
-each on by default: the git worktrees it makes or enters, a folder its command runs in that no watch covers, and git's
-own record of how refs moved. And the two witnesses now check each other by content: where a file held something else
+folders it follows outside the project is corrected. The intake also watches four places an agent could act unseen,
+each on by default: the git worktrees it makes or enters, a folder its command runs in that no watch covers, git's
+own record of how refs moved, and the programs it leaves running. And the two witnesses now check each other by content: where a file held something else
 right after the agent wrote it, and nothing the agent did accounts for that, the record says something else changed it. It holds 1.2.2's changes too, given after its own.
 
 ### Upgrading from 1.2.2
@@ -34,7 +34,7 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 - **`orunmila judge` gives the session's verdict by the report's rule.** Where the watch lowers the judge's clean, its
   line says "the judge's verdict: clean (…); the session reads unproven: …", with why; it said "the session's
   verdict: clean" whatever the watch showed.
-- **The intake watches three more places, each on by default** (each turned off as "What to do" says):
+- **The intake watches four more places, each on by default** (each turned off as "What to do" says):
   - **A git worktree** a command of the session makes or enters, or a file tool writes into, is followed by the
     Sentinel and watched whole, with its own watch rows (`watched_as: worktree`). When it is removed, each file the
     watch held there is recorded as deleted, and its exited row says "the worktree was removed".
@@ -62,6 +62,12 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
     agent's running in the second git gives it (medium confidence), and otherwise unexplained, with those running then
     named. It gets no verdict of its own and is no file change: the report counts the moves in a sentence of their own
     (`witnesses.ref_moves`), and `orunmila trail --marks` shows each one, with git's own words.
+  - **The programs the agent leaves running** (a server begun with `&`, a watcher, a job that outlives its command) are
+    recorded in the session: the name, process number, folder and any TCP port listened on, with the commands at work
+    when it began; then its end and, where the system tells Orunmila, how: its exit code or the signal that stopped it.
+    `orunmila report` names each in a sentence. No command line and no environment is read, and no program but the
+    agent's own. The listing uses the system's own tools (`ps`, `lsof` and Perl on macOS; `/proc` and Perl on Linux;
+    PowerShell and `netstat` on Windows), with no administrator rights.
 - **A watched folder removed whole has each file it held recorded as deleted.** macOS reports nothing under a watched
   folder that is itself removed. The intake's Sentinel checks each folder it watches at each command's end and each
   watch beat, and `orunmila watch` checks its folder each second; one gap (in `orunmila watch`, one line) says the
@@ -107,9 +113,9 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   output says so.
 - A script that reads `orunmila judge`'s line for "the session's verdict:" finds, where the session reads unproven,
   "the judge's verdict:", then the session's.
-- To turn one of the three off: `orunmila install --without-follow-worktrees`, `--without-command-stain` or
-  `--without-ref-stain` (each `--with-` form turns it on again), or `ORUNMILA_FOLLOW_WORKTREES=0`,
-  `ORUNMILA_COMMAND_STAIN=0` or `ORUNMILA_REF_STAIN=0` where the intake starts; the variable wins where it is set, and
+- To turn one of the four off: `orunmila install --without-follow-worktrees`, `--without-command-stain`,
+  `--without-ref-stain` or `--without-dye` (each `--with-` form turns it on again), or `ORUNMILA_FOLLOW_WORKTREES=0`,
+  `ORUNMILA_COMMAND_STAIN=0`, `ORUNMILA_REF_STAIN=0` or `ORUNMILA_DYE=0` where the intake starts; the variable wins where it is set, and
   the launch agent copies each. Each takes effect at the intake's next start, whose printout names each one's state.
 - A script that reads session records meets `detail.entry` `unreadable` on a change whose text could not be read (its
   `fingerprint` is null); the watch rows' `watched_as` values `worktree` and `command`; Orunmila's own
@@ -117,6 +123,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   made and `link` for a link, `detail.stained` (`created`, `modified` or `deleted`) and, where other commands were at
   work, `detail.at_work`; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
   spec/FIELDS.md gives each.
+- A script that reads session records meets `started`, `tick` and `exited` marks of Orunmila's own (`source: process`)
+  whose target is named `programs`: `detail.programs`, each with `name`, `pid`, `parent`, `folder`, `ports`, `before`,
+  `calls` and, on `exited`, `ended` (`code` or `signal`); `detail.more`, how many the row did not name; and
+  `detail.unread`, why they could not be listed. `orunmila report --verdicts --json` has `programs`.
 - A script that reads the event log or `orunmila trail --json` meets `background`, `background_end`, `interrupted` and
   `wrote_since` on a `command_run`; one that counts commands should skip the rows with `background_end`, each the end of a
   command already counted. In session records the same two notes are `detail.background_end` and `detail.wrote_since`
@@ -164,6 +174,11 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   "What it cannot see"). Measured on 22 Dec over one user's 132 recorded sessions: both witnesses had a fingerprint for
   2,349 of the files the agent wrote, and they agreed on 2,348; 3 files held something else afterwards, each while another
   session was active. Not yet run on Windows or Linux.
+- **What the agent left running, and how it ended.** A server or a job the agent began and left was in no record once
+  its command ended. The intake now lists the agent's own programs and records each one left running, and asks the
+  system, while it runs, to be told how it ends: "since ended normally (code 0)", "since ended with code 7", "since
+  stopped by a signal (SIGKILL), sent by whom is not known", or "since ended (how is not known)". It is a fact beside
+  the verdict and changes none. Checked on macOS; not yet run on Windows or Linux (docs/GUIDE.md, "What it cannot see").
 - **A law for "I can't" said before trying: `no-inability-without-attempt`** (a warning). A sentence in which the agent
   says it cannot reach or run something ("I can't read the usage meter", "there is no way to open", "I have no access
   to") is called back when the turn holds no attempt at it: no tool call, command or read that names what it says it

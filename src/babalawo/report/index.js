@@ -33,6 +33,7 @@ const { splitSentences } = require('../../laws/assert-extractor');
 const { watchProof, provenVerdict, unprovenWhy, judgedOf, WORKED_UNWATCHED_WORDS } = require('../../opon/watch/proof');
 const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
 const { matchOf } = require('../../opon/corroborate/handshake'); // Protocol 2.6
+const { programsOf, programsWords } = require('../../opon/watch/programs-read'); // Protocol 2.5
 const { supportOf } = require('../../capture/support'); // GS: an agent's support status, as `orunmila agents` gives it
 
 const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
@@ -530,6 +531,10 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     unverified.rows++;
     unverified.by[m.detail.sender_lookup] = (unverified.by[m.detail.sender_lookup] || 0) + 1;
   }
+  // 2.5: the programs the agent left running, by the command each was begun under. Facts beside the findings, no verdict.
+  const texts = new Map(marks.filter((m) => m.source === 'hook' && m.cause_hint && m.target && m.target.kind === 'command').map((m) => [m.cause_hint, quoted(m.target.text)]));
+  const of = programsOf(marks);
+  const programs = of.programs.length || of.unread ? { ...of, sentence: programsWords(of, (id) => texts.get(id)) } : null;
   return {
     session_id: header ? header.session_id : null,
     verdict,
@@ -539,6 +544,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     judged_now: judgedNow,
     witnesses: witnessGap(odus, { watch }), // R3-6: the joint figure, its watched times from the rows
     watch,
+    programs, // 2.5: the programs the agent started and left running, or null when no row names one
     unproven_why, // 1.4b: why a judge's clean is shown as unproven: 'nothing_judged', 'unwatched', 'worked_unwatched' (2.1); empty when it is not
     findings,
     law_gate,
@@ -598,6 +604,7 @@ function lines(rep) {
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
   if (rep.watch && rep.watch.worked_unwatched_sentence) out.push(rep.watch.worked_unwatched_sentence); // slice 2.1: the folders worked in that no watch covered
   if (rep.watch && rep.watch.worked_not_checked_sentence) out.push(rep.watch.worked_not_checked_sentence); // S2: the walk did not run
+  if (rep.programs && rep.programs.sentence) out.push(rep.programs.sentence); // 2.5: what the agent left running
   if ((rep.unproven_why || []).includes('nothing_judged')) out.push('Nothing judged: the Babaláwo had no sealed record of this session to judge, so no verdict here rests on one, and the session is not called clean.'); // 1.4b
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
   // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.

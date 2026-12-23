@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Olusegun Oluwatosin Ayoade
+'use strict';
+
+/**
+ * test/endings.js: Protocol 1.3.0, step 2.5 (the dye): how a program Orunmila did not start ended (O, 23 Dec: "is this
+ * in our purview? if yes, find a way"), read as an ordinary user (src/opon/watch/endings.js). Seen red first.
+ *
+ *   EN1  real programs that are nobody's child here: exit 0, exit 7, a kill, each told as it was; where this system does
+ *        not say (Linux before 6.15), null, never a guess
+ *   EN2  a program already gone, or a helper that cannot run, is null, and stop() ends the helper
+ */
+
+const { assert, os, it, runAll } = require('./helpers');
+const { spawn, spawnSync } = require('child_process');
+const { watchEndings, linuxTells } = require('../src/opon/watch/endings');
+const osm = os || require('os');
+const WIN = process.platform === 'win32';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A program started by a program that then ends, so it is not this one's child. Its number. */
+function orphan(code) {
+  const mid = `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(code)}],{detached:true,stdio:'ignore',windowsHide:true});c.unref();console.log(c.pid)`;
+  return Number(spawnSync(process.execPath, ['-e', mid], { encoding: 'utf8' }).stdout);
+}
+const tells = process.platform === 'darwin' || WIN || linuxTells(osm.release());
+
+it('EN1: exit 0, exit 7 and a kill are told as they were, or null where this system does not say', async () => {
+  const ok = orphan('setTimeout(()=>process.exit(0),4000)');
+  const seven = orphan('setTimeout(()=>process.exit(7),4000)');
+  const killed = orphan('setTimeout(()=>{},60000)');
+  const got = new Map();
+  const w = watchEndings([ok, seven, killed], (pid, how) => got.set(pid, how));
+  try {
+    await sleep(3000);
+    process.kill(killed, 'SIGKILL');
+    for (let i = 0; i < 200 && got.size < 3; i++) await sleep(50);
+  } finally {
+    w.stop();
+  }
+  const all = [got.get(ok), got.get(seven), got.get(killed)];
+  if (tells) assert.deepStrictEqual(all, [{ code: 0 }, { code: 7 }, WIN ? { code: 1 } : { signal: 'SIGKILL' }]);
+  else assert.deepStrictEqual(all, [null, null, null]);
+});
+
+it('EN2: a program already gone, or a helper that cannot run, is null; stop() ends the helper', async () => {
+  const gone = spawn(process.execPath, ['-e', '0']);
+  await new Promise((r) => gone.on('exit', r));
+  const got = [];
+  const w = watchEndings([gone.pid], (pid, how) => got.push([pid, how]));
+  for (let i = 0; i < 200 && !got.length; i++) await sleep(50);
+  w.stop();
+  assert.deepStrictEqual(got, [[gone.pid, null]]);
+  const none = [];
+  watchEndings([1, 2], (pid, how) => none.push([pid, how]), { platform: 'aix' });
+  await sleep(20);
+  assert.deepStrictEqual(none, [[1, null], [2, null]]);
+  const long = orphan('setTimeout(()=>{},20000)');
+  const late = [];
+  const v = watchEndings([long], (pid, how) => late.push([pid, how]));
+  await sleep(300);
+  v.stop();
+  await sleep(300);
+  process.kill(long, 'SIGKILL');
+  await sleep(500);
+  assert.deepStrictEqual(late, []);
+});
+
+runAll('endings');

@@ -275,6 +275,19 @@
           "detail": { "required": ["root", "watchers"] }
         }
       }
+    },
+    {
+      "$comment": "agent's choice: Protocol 1.3.0 step 2.5, the dye (D-2.5a): its rows each name programs, and are only started, tick or exited",
+      "if": {
+        "properties": { "target": { "type": "object", "required": ["name"], "properties": { "kind": { "const": "process" }, "name": { "const": "programs" } } } }
+      },
+      "then": {
+        "properties": {
+          "source": { "const": "process" },
+          "says": { "enum": ["started", "tick", "exited"] },
+          "detail": { "required": ["programs"] }
+        }
+      }
     }
   ],
   "definitions": {
@@ -371,7 +384,7 @@
           "minLength": 1
         },
         "name": {
-          "description": "Any other tool targets `{ \"kind\": \"tool\", \"name\": ... }`. A process target may name the process: `intake` for Orunmila's own intake, `closeout` for the closeout's sweep, `sentinel` for the Sentinel's own watch rows (`started` when it begins watching a folder for the session, `tick` for its heartbeat, `exited` when it stops; each names the folder in `detail.root`).",
+          "description": "Any other tool targets `{ \"kind\": \"tool\", \"name\": ... }`. A process target may name the process: `intake` for Orunmila's own intake, `closeout` for the closeout's sweep, `sentinel` for the Sentinel's own watch rows (`started` when it begins watching a folder for the session, `tick` for its heartbeat, `exited` when it stops; each names the folder in `detail.root`), `programs` for the dye's rows of the programs the agent started (each names them in `detail.programs`).",
           "$comment": "brief v3 line 259; the process name is the agent's choice, LD56",
           "type": "string",
           "minLength": 1
@@ -859,6 +872,46 @@
             "modified",
             "deleted"
           ]
+        },
+        "programs": {
+          "description": "On a row of the dye (target `{ \"kind\": \"process\", \"name\": \"programs\" }`): the programs it names, at most 50. On `started`, programs of the agent's found left running, or listening on a port, for the first time; on `tick`, programs named before that listen on another port since (or none, with `unread`); on `exited`, programs named before that are gone. Each is a program the session's agent started, at any depth. Never its command line, never its environment.",
+          "$comment": "agent's choice: Protocol 1.3.0 step 2.5, the dye (O, 22 Dec: name, process number, folder, a port opened); a format change, D-2.5a",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "pid"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "description": "The program's own short name, as the system lists it (on Windows without `.exe`).", "$comment": "agent's choice: step 2.5, D-2.5a", "type": "string", "minLength": 1 },
+              "pid": { "description": "Its process number, which the system uses again once it has ended.", "$comment": "agent's choice: step 2.5, D-2.5a", "type": "integer", "minimum": 0 },
+              "parent": { "description": "The process number of the program that began it, or of the one the system gave it to when that one ended.", "$comment": "agent's choice: step 2.5, D-2.5a", "type": "integer", "minimum": 0 },
+              "folder": { "description": "The folder it works in, as an absolute path with `/` between names; null where an ordinary user cannot read it (Windows).", "$comment": "agent's choice: step 2.5, D-2.5a", "type": ["string", "null"] },
+              "ports": { "description": "The TCP ports it listens on; null when they could not be read.", "$comment": "agent's choice: step 2.5, D-2.5a", "type": ["array", "null"], "items": { "type": "integer", "minimum": 0 } },
+              "before": { "description": "True when it was there before the agent's first command: a helper of the agent's own, such as an MCP server. Absent otherwise.", "$comment": "agent's choice: step 2.5, D-2.5a", "type": "boolean", "enum": [true] },
+              "ended": {
+                "description": "On `exited`, how it ended, where the system told Orunmila, which asked while it ran: its exit `code`, or the `signal` that stopped it (never who sent it). Absent when that is not known.",
+                "$comment": "agent's choice: step 2.5, D-2.5b (O, 23 Dec: \"is this in our purview? if yes, find a way\")",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": { "description": "Its exit code: 0 is a normal end.", "$comment": "agent's choice: step 2.5, D-2.5b", "type": "integer", "minimum": 0 },
+                  "signal": { "description": "The signal's name, such as SIGKILL (macOS and Linux).", "$comment": "agent's choice: step 2.5, D-2.5b", "type": "string", "minLength": 1 }
+                }
+              },
+              "calls": { "description": "The tool call ids of the agent's commands and MCP tools at work between the look before and the look that first saw it: any of them may have begun it. Absent when there was none.", "$comment": "agent's choice: step 2.5, D-2.5a", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+            }
+          }
+        },
+        "more": {
+          "description": "On a row of the dye: how many more programs it would have named, past the 50 a row names.",
+          "$comment": "agent's choice: step 2.5, D-2.5a",
+          "type": "integer",
+          "minimum": 1
+        },
+        "unread": {
+          "description": "On a `tick` of the dye, once a session: why the programs the agent started could not be listed: `no_tool` (no tool to read them with), `timed_out`, `failed`, or `no_agent` (which process the agent is, is not known). A program left running may then not be named.",
+          "$comment": "agent's choice: step 2.5, D-2.5a",
+          "enum": ["no_tool", "timed_out", "failed", "no_agent"]
         },
         "at_work": {
           "description": "On a fingerprinted mark of the command stain: the tool call ids of the agent's other commands still running, when it was found, in a folder that holds the file, so any of them may have made the change. On a git mark of the ref stain: the tool call ids of the agent's commands and MCP tools running in the second git gives the move; on an `unlogged` or `untimed` move, of every one running since the reflogs were last read. Absent when there was none.",

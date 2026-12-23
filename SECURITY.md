@@ -123,6 +123,14 @@ orunmila is designed to minimise its own attack surface:
   writes into the repository's config is not run as you. Before 1.2.2 a filter
   the repository named ran under it. A filter of your own global or system config
   (git-lfs) still runs.
+- **The agent's own programs, and nothing else about them** — since 1.3.0 the
+  intake lists the programs the agent's process started, with the system's own
+  tools by their full paths (macOS: `ps`, `lsof`, Perl; Linux: `/proc` and Perl;
+  Windows: PowerShell and `netstat`), as your user, with no administrator rights.
+  The system's list names every program; Orunmila keeps only the agent's: name,
+  process number, parent, folder, ports, and how it ended. It never reads a
+  command line or an environment, where secrets are often passed.
+  `ORUNMILA_DYE=0` where the intake starts turns it off.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.
   It writes to its own data dir and to report files you explicitly ask for.
   Anywhere else, it writes only when you run the command that does, and only

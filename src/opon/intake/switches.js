@@ -200,7 +200,7 @@ function writeSwitches(home, next) {
  * --without-watch-memory`). ORUNMILA_FOLLOW_OUTSIDE and ORUNMILA_WATCH_MEMORY, 1 or 0, win where set.
  *   setFollowOutside(home, on), setWatchMemory(home, on) -> file
  *   followOutsideOn(env, home), watchMemoryOn(env, home) -> { on, from: 'environment' | 'switch' | 'default' }
- * choice() takes the default it falls back to: off for these two, on for Protocol's three below (steps 2.2, 2.3, 2.4).
+ * choice() takes the default it falls back to: off for these two, on for Protocol's four below (steps 2.2 to 2.5).
  */
 function choice(env, home, variable, key, byDefault = false) {
   const v = env && env[variable];
@@ -248,6 +248,17 @@ function refStainWords(sw, file) {
   const from = sw.from === 'environment' ? `ORUNMILA_REF_STAIN=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-ref-stain turns it off';
   return `git's own record of how a session's refs moved (its reflogs) is ${sw.on ? 'read, each move recorded' : 'not read'} (${from})`;
 }
+/**
+ * Protocol 1.3.0, step 2.5 (O, 9 Dec: every witness on by default): the programs the agent started, each one left running
+ * named, unless the user turns it off: `dye` in this file, or ORUNMILA_DYE, 1 or 0, which wins where set (`orunmila
+ * install --with-dye | --without-dye`).
+ */
+const dyeOn = (env, home) => choice(env, home, 'ORUNMILA_DYE', 'dye', true);
+const setDye = (home, on) => setChoice(home, 'dye', on);
+function dyeWords(sw, file) {
+  const from = sw.from === 'environment' ? `ORUNMILA_DYE=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-dye turns it off';
+  return `the programs the agent starts are ${sw.on ? 'looked at, and each one left running is recorded: its name, process number, folder and ports, never its command line' : 'not looked at'} (${from})`;
+}
 /** Step 2.3: the intake's start line for the command stain: its state, and where that came from (`file`: switchesFile). */
 function commandStainWords(sw, file) {
   const from = sw.from === 'environment' ? `ORUNMILA_COMMAND_STAIN=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-command-stain turns it off';
@@ -271,4 +282,4 @@ function registryFor(env, home, { auto = false } = {}) {
   return { url: DEFAULT_REGISTRY, from: 'default' };
 }
 
-module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, setFollowOutside, setWatchMemory, setFollowWorktrees, followWorktreesWords, commandStainOn, setCommandStain, commandStainWords, refStainOn, setRefStain, refStainWords, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };
+module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, followWorktreesOn, setFollowOutside, setWatchMemory, setFollowWorktrees, followWorktreesWords, commandStainOn, setCommandStain, commandStainWords, refStainOn, setRefStain, refStainWords, dyeOn, setDye, dyeWords, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };

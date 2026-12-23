@@ -186,6 +186,8 @@ const { appendFileNow, readFileNow, chunksNow, saysGone } = require('../../store
 const { runsUnseen } = require('../corroborate/handshake');
 const { leavesWorkRunning } = require('./overlap');
 const { refusedBy } = require('../../capture/fs-sentinel/unread');
+const { createDye } = require('./dye');
+const { programsOf } = require('../watch/programs-read');
 
 /**
  * W2 (fix round 3): a folder too broad for the Sentinel to follow: the file system's root (a drive's on Windows), the
@@ -321,7 +323,8 @@ function turnsFrom(dir) {
   for (const r of recs) noteRunning(running, r);
   const atWork = new Map(); // step 2.4
   for (const r of recs) noteAtWork(atWork, r);
-  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees], running, atWork };
+  const programs = programsOf(recs).programs.filter((x) => !x.ended); // step 2.5: told of and not gone
+  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees], running, atWork, programs };
 }
 
 /**
@@ -545,6 +548,18 @@ function createRouter(o) {
     const now = clock();
     return { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'sentinel' }, says, detail, cause_hint: null };
   }
+  // Step 2.5 (the dye): the programs each session's agent started, followed off the intake's thread's time (dye.js).
+  const dye = o.dye !== true ? null : createDye({
+    ...(o.dyeRead || {}),
+    agentOf: (id) => engine.pinOf(id),
+    emit: (id, says, detail) => {
+      const now = clock();
+      const shown = detail.programs.map((x) => (x.folder ? { ...x, folder: x.folder.split(path.sep).join('/') } : x));
+      engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'programs' }, says, detail: { ...detail, programs: shown }, cause_hint: null }, {});
+    },
+  });
+  /** Step 2.5: this session's commands and MCP tools at work and waited for: one left running has been let go. */
+  const waitedFor = (s) => [...s.atWork].filter(([, c]) => c.to === null && !c.stays).map(([k]) => k);
   function rowsStart(id, s) {
     if (!watchRows || !s.watched || s.rows || s.ended) return;
     s.rows = { beat: BigInt(clock().mono) };
@@ -1906,7 +1921,7 @@ function createRouter(o) {
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
     const ci = isCaseInsensitive(root);
-    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), running: t.running, atWork: t.atWork, atWorkPast: new Map(), ...facts };
+    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), running: t.running, atWork: t.atWork, atWorkPast: new Map(), programs: t.programs, ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -2246,6 +2261,11 @@ function createRouter(o) {
       results.push(engine.receive(m, from, keep));
     }
     for (const r of t.rejects) results.push(engine.receive({ session_id: id, adapter_reject: r.reason, payload: p }, from));
+    if (dye && !s.ended && !s.endHeld && ev !== 'SessionEnd') {
+      if (s.programs && s.programs.length) dye.restore(id, s.programs); // after a restart
+      s.programs = null;
+      if (kind === 'command' || turnEnds || ev === 'UserPromptSubmit') dye.ask(id, waitedFor(s));
+    }
     for (const m of stained) results.push(engine.receive(m, {})); // step 2.3
     for (const m of refMoves) results.push(engine.receive(m, {})); // step 2.4
     // WT28 (O, 18 Dec): a watched folder the command removed whole: each file the watch held there, deleted, after its marks.
@@ -2315,6 +2335,7 @@ function createRouter(o) {
 
   /** The session's end (LD55, W1, K5): its watch rows end, it is not ticked, and its closeout comes after a lag grace. */
   function endSession(id, s) {
+    if (dye) dye.drop(id); // step 2.5: none of its rows after the end
     if (!s.prompts && !s.silenceNamed) nameSilence(id, s); // step 1.7 (item 2)
     refEnd(id, s); // step 2.4
     for (const m of stainPendingEnd(id, s, STAIN_SESSION, true)) engine.receive(m, {}); // step 2.3 (Fable 6)
@@ -2329,6 +2350,13 @@ function createRouter(o) {
   }
   const pinGone = o.pinGone || (() => false);
   const endCheckNs = 1000n * NS_PER_MS; // a held end's pinned process is looked at once a second
+
+  /** Step 2.5, at each poll: a look at the session's programs when one is due. */
+  function dyeBeat(id, s) {
+    if (s.programs && s.programs.length) dye.restore(id, s.programs); // after a restart, before any payload
+    s.programs = null;
+    dye.poll(id, waitedFor(s));
+  }
 
   function poll() {
     if (o.guard) for (const s of states.values()) s.log.guard(); // TE1: a change to a log is found by the next heartbeat at the latest
@@ -2351,6 +2379,7 @@ function createRouter(o) {
       s.rtBeat = now;
       sentinels.replaced(replacedRoots(s));
     }
+    if (dye) for (const [id, s] of states) if (!s.sweeping && !s.ended) dyeBeat(id, s); // step 2.5
     // Step 2.4: a session whose reflogs are read (Fable 8: refEnd stops that at its end, its release and the intake's stop).
     if (o.refStain === true) for (const [id, s] of states) if (!s.sweeping && s.rsReady) refBeat(id, s, now);
     for (const [id, s] of states) if (!s.sweeping) rowsBeat(id, s, now); // W1: each watch's heartbeat (SN2: never inside a sweep's marks)
@@ -2380,6 +2409,7 @@ function createRouter(o) {
             if (s.sweeping) continue;
           } else sweep(id, s);
         }
+        if (dye) dye.drop(id); // step 2.5
         refEnd(id, s); // step 2.4
         for (const m of stainPendingEnd(id, s, STAIN_RELEASED, true)) engine.receive(m, {}); // step 2.3 (Fable 6)
         rowsEnd(id, s, 'released: the intake let the session go'); // W1: before the release note
@@ -2441,6 +2471,7 @@ function createRouter(o) {
     if (sentinels) sentinels.flush(); // SG1: a change still in its debounce is recorded before the watch rows end
     for (const [id, s] of states) {
       if (!held.has(id)) continue;
+      if (dye) dye.drop(id); // step 2.5
       refEnd(id, s); // step 2.4
       for (const m of stainPendingEnd(id, s, STAIN_STOPPED, true)) engine.receive(m, {}); // step 2.3 (Fable 6)
       rowsEnd(id, s, 'the intake stopped'); // W1: before the closing note
@@ -2506,7 +2537,9 @@ function createRouter(o) {
   // R3c-1: the Sentinel's health of one watched folder (sentinel.js health), so a caller can wait on its state.
   const watchHealth = (root) => (sentinels ? sentinels.health(root) : { watchers: 0, pending: 0, dropping: false, raw: 0 });
 
-  return { payload, poll, resume, stop, error, gap, refusedStop, held: engine.held, watching, watchHealth };
+  const dyeSettled = () => (dye ? dye.settled() : Promise.resolve()); // step 2.5: every look under way has ended (the tests' wait)
+
+  return { payload, poll, resume, stop, error, gap, refusedStop, held: engine.held, watching, watchHealth, dyeSettled };
 }
 
 module.exports = { createRouter, RELEASE_MS, gitChanged, tooBroad, snapNow: snap };

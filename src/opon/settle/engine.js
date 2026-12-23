@@ -262,6 +262,7 @@ const { differs, runsUnseen, mayWrite } = require('../corroborate/handshake');
 const { isTestRun } = require('../../laws/facts');
 const { hasUnguardedPipe } = require('../../laws/evaluate');
 const { isRow: isWatchRow } = require('../watch/proof');
+const { isProgramsRow } = require('../watch/programs-read');
 
 const NS_PER_MS = 1000000n;
 const DISK = new Set(['created', 'modified', 'deleted', 'renamed']);
@@ -1060,7 +1061,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       rowWatch(m); // W2: which folders beyond the project were watched, and when; WB1: its heartbeat rows too
       return out; // W1 (fix round 3): the Sentinel's own watch rows move time, as ticks do, and are no event
     }
-    if (m.says === 'tick') return out;
+    if (m.says === 'tick' || isProgramsRow(m)) return out; // 2.5: the dye's rows move time and are no event
     let key = keyOf(m);
     let target = m.target;
     let real = true;

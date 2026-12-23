@@ -8,13 +8,13 @@
  * handing it a switch; here the intake's own process runs, in a throwaway home, and one session's log is read. PI1: none
  * of the three variables set, each on by default and its start line saying so; a commit is a reflog move, a command in a
  * folder no watch covers is fingerprinted, a worktree a command adds is followed. PI2: each set to 0, each line says off
- * and none of the three is in the log. Hand-built payloads in Claude Code's shapes; real git in throwaway folders.
+ * and none of the three is in the log. PI3, PI4: step 2.5, the dye, on and off, with a real program left running. Hand-built payloads in Claude Code's shapes; real git in throwaway folders.
  */
 
 const { spawn, spawnSync } = require('child_process');
 const { assert, fs, path, ROOT, tmpDir, rmrf, run, sleep, it, runAll, slash } = require('./helpers');
 const { intakePaths, statusOf } = require('../src/opon/intake/server');
-const { followWorktreesWords, commandStainWords, refStainWords } = require('../src/opon/intake/switches');
+const { followWorktreesWords, commandStainWords, refStainWords, dyeWords } = require('../src/opon/intake/switches');
 
 async function until(cond, ms = 8000) {
   const end = Date.now() + ms;
@@ -132,6 +132,105 @@ it('PI2 (each set to 0): each start line says off, naming its variable, and none
     const { out, all } = await protocolRun(base, env);
     for (const words of [followWorktreesWords, commandStainWords, refStainWords]) assert.ok(out.includes(`orunmila intake: ${words({ on: false, from: 'environment' }, '')}`), out);
     assert.deepStrictEqual([moves(all).length, stained(all).length, all.filter(STARTED('worktree')).length, all.filter(STARTED('command')).length], [0, 0, 0, 0]);
+  } finally {
+    rmrf(base);
+  }
+});
+
+// Step 2.5 (the dye): the agent is told by the process its hooks come from, so a stand-in agent, a process of its own, posts
+// its own payloads over HTTP and leaves a server running, as `node server.js &` does.
+const AGENT = `
+const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const [port, base] = [Number(process.argv[2]), process.argv[3]];
+const post = (p) => new Promise((ok, no) => {
+  const d = JSON.stringify({ session_id: 'ses_dye', transcript_path: path.join(base, 'none.jsonl'), cwd: path.join(base, 'p'), ...p });
+  const r = http.request({ host: '127.0.0.1', port, path: '/hook', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(d) }, agent: false }, (res) => { res.resume(); res.on('end', ok); });
+  r.on('error', no);
+  r.end(d);
+});
+(async () => {
+  await post({ hook_event_name: 'UserPromptSubmit', prompt: 'start the server' });
+  const call = { tool_name: 'Bash', tool_input: { command: 'node server.js &' }, tool_use_id: 'dye_server' };
+  await post({ ...call, hook_event_name: 'PreToolUse' });
+  spawn(process.execPath, [path.join(base, 'p', 'server.js'), 'a-secret-on-the-command-line'], { cwd: path.join(base, 'p'), stdio: 'ignore' });
+  await new Promise((r) => setTimeout(r, 300));
+  await post({ ...call, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } });
+  process.stdin.resume().on('end', () => process.exit(0));
+})();
+`;
+const SERVER = `
+const fs = require('fs'), path = require('path');
+const s = require('http').createServer(() => {}).listen(0, '127.0.0.1', () => fs.writeFileSync(path.join(__dirname, '..', 'port'), String(s.address().port)));
+setInterval(() => fs.existsSync(path.join(__dirname, '..', 'end')) && process.exit(7), 50);
+`;
+async function dyeRun(base, env) {
+  const home = path.join(base, 'h');
+  fs.mkdirSync(path.join(base, 'p'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'p', 'server.js'), SERVER);
+  fs.writeFileSync(path.join(base, 'agent.js'), AGENT);
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'intake', 'run'], { env: { ...process.env, ORUNMILA_INTAKE_PORT: '0', ...env, ORUNMILA_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  const exited = new Promise((resolve) => child.on('exit', resolve));
+  let agent = null;
+  try {
+    const at = intakePaths(home);
+    let st = null;
+    assert.ok(await until(async () => (st = await statusOf(at.sock, 300)) !== null && st.http && st.http.listening), 'the intake answers: ' + out);
+    // Only a program named claude is taken for the agent (peer.js isAgentProgram): node under that name.
+    const claude = path.join(base, process.platform === 'win32' ? 'claude.exe' : 'claude');
+    if (process.platform === 'win32') fs.copyFileSync(process.execPath, claude);
+    else fs.symlinkSync(process.execPath, claude);
+    agent = spawn(claude, [path.join(base, 'agent.js'), String(st.http.port), base], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const all = () => records(path.join(home, 'sessions', 'ses_dye', 'raw.jsonl'));
+    const programs = () => all().filter((m) => m.source === 'process' && m.target && m.target.name === 'programs');
+    const said = (says) => until(() => programs().some((m) => m.says === says), 20000);
+    assert.ok(await until(() => all().some((m) => m.says === 'exited' && m.cause_hint === 'dye_server'), 20000), 'the command ended: ' + JSON.stringify(all().map((m) => [m.source, m.says, m.cause_hint, m.detail])) + out);
+    if (env.ORUNMILA_DYE !== '0') assert.ok(await said('started'), 'told: ' + JSON.stringify(programs()) + out);
+    fs.writeFileSync(path.join(base, 'end'), '');
+    if (env.ORUNMILA_DYE !== '0') assert.ok(await said('exited'), 'its end: ' + JSON.stringify(programs()) + out);
+    else await sleep(1500);
+    const text = fs.readFileSync(path.join(home, 'sessions', 'ses_dye', 'raw.jsonl'), 'utf8');
+    const r = run('bin/orunmila.js', { args: ['intake', 'stop'], env: { ORUNMILA_HOME: home } });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    await exited;
+    return { out, programs: programs(), text, port: Number(fs.readFileSync(path.join(base, 'port'), 'utf8')) };
+  } finally {
+    fs.writeFileSync(path.join(base, 'end'), ''); // the server ends itself, whatever went wrong above
+    if (agent) agent.stdin.end();
+    child.kill('SIGKILL');
+    await exited;
+  }
+}
+
+it('PI3 (step 2.5, the dye): a server the agent left running is recorded with its port and folder, then its end and how, never its command line', async () => {
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const { out, programs, text, port } = await dyeRun(base, { ORUNMILA_DYE: '' });
+    assert.ok(out.includes(`orunmila intake: ${dyeWords({ on: true, from: 'default' }, require('../src/opon/intake/switches').switchesFile(path.join(base, 'h')))}`), out);
+    const [begun] = programs.filter((m) => m.says === 'started');
+    const server = begun.detail.programs.find((x) => x.ports && x.ports.includes(port));
+    assert.ok(server, 'by its port: ' + JSON.stringify(programs));
+    assert.ok(/^node/i.test(server.name) && server.calls.includes('dye_server'), JSON.stringify(server));
+    if (process.platform !== 'win32') assert.strictEqual(server.folder, path.join(base, 'p'));
+    const end = programs.filter((m) => m.says === 'exited').flatMap((m) => m.detail.programs).find((x) => x.pid === server.pid);
+    assert.ok(end, 'its end: ' + JSON.stringify(programs));
+    const { linuxTells } = require('../src/opon/watch/endings');
+    const tells = process.platform !== 'linux' || (linuxTells(require('os').release()) && fs.existsSync('/usr/bin/perl'));
+    assert.deepStrictEqual(end.ended, tells ? { code: 7 } : undefined, JSON.stringify(end));
+    assert.ok(!text.includes('a-secret-on-the-command-line'), 'no command line is kept');
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('PI4 (the dye set to 0): its start line says off, and no program is recorded', async () => {
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const { out, programs } = await dyeRun(base, { ORUNMILA_DYE: '0' });
+    assert.ok(out.includes(`orunmila intake: ${dyeWords({ on: false, from: 'environment' }, '')}`), out);
+    assert.deepStrictEqual(programs, []);
   } finally {
     rmrf(base);
   }

@@ -1,14 +1,14 @@
-# Two witnesses for AI coding agents
+# Three witnesses for AI coding agents
 
-**Orunmila 1.2.0, the free tool: what it checks, what it measured, what it cannot yet see, and what comes next**
+**Orunmila 1.3.0, the free tool: what it checks, what it measured, what it cannot yet see, and what comes next**
 
-Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Second edition · 10 December 2026 · software under the Apache License 2.0
+Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Third edition · [[DATE]] · software under the Apache License 2.0
 
-> **Status of this paper.** It describes Orunmila **1.2.0**, released on 10 December 2026 (tag v1.2.0, on `main` at
-> github.com/RevSheggs/orunmila, commit `eadb2e4`) and on npm. Each number
+> **Status of this paper.** It describes Orunmila **1.3.0**, released on [[DATE]] (tag v1.3.0, on `main` at
+> github.com/RevSheggs/orunmila, commit [[COMMIT]]) and on npm. Each number
 > below names how it was made. The figures read from the event log (the joint coverage, the session counts and the
 > field notes) come from the scripts in scripts/measure/; everything in this paper can be re-run
-> from github.com/RevSheggs/orunmila. The first edition described 1.1.0; this one replaces it at the same address.
+> from github.com/RevSheggs/orunmila. The first edition described 1.1.0 and the second 1.2.0; this one replaces them at the same address.
 
 **How to read it.** If you build with AI and want the idea: sections 1, 2 and 9. If you want to judge the evidence:
 sections 4 to 6 and Appendix A. If you want to help shape what comes next: sections 7, 8 and 10. Commands sit in
@@ -22,34 +22,33 @@ boxes you can skip.
 happened on your machine.**
 
 An agent's closing message is a report about its own work. Researchers now measure how often such reports are
-wrong, in real sessions and in benchmarks [1–4]. Orunmila does not ask the agent to be more honest. It keeps two
-records of its own and sets what the agent says against them:
+wrong, in real sessions and in benchmarks [1–4]. Orunmila does not ask the agent to be more honest. It keeps the records of
+three witnesses, joined in one account, and sets what the agent says against them:
 
 - **The Glove**: the agent's own tool hooks, recording the commands it runs and their results, the files its file tools
   read and edit, its tool and web calls, the prompt and the final message.
 - **The Sentinel**: a watcher on the folders you choose, recording changes on disk there, whoever made them.
+- **Protocol** (new in 1.3.0, on the intake route): a set of checks that go where the other two cannot see: the git
+  worktrees the agent makes, the other folders its commands run in, git's own record of how branches moved, and the
+  programs the agent leaves running.
 
-Fixed rules, not an AI model, set each claim against both records, and mark whether it has a receipt. The Closeout
+Fixed rules, not an AI model, set each claim against the record, and mark whether it has a receipt. The Closeout
 Gate can refuse to let the agent finish while a claim of passing tests has no passing command behind it.
 
-**What 1.2.0 adds.** The Glove hears more of Claude Code: from Claude Code 2.1.64, Orunmila records the session's
-other hook events (a session starting and ending, permission requests, sub-agents, compaction, folder changes and
-more: up to 26 of them, as many as the installed Claude Code version has), kept in the record and never judged. On
-Claude Code, a turn that ends on an API error, or is interrupted, now closes as its own turn and says how it ended,
-where before it folded into the next turn. Eight more agents have
-adapters, and Codex, Gemini CLI and Antigravity record again; all eleven are experimental, built from each agent's
-hook documentation and tested against a simulation of it, not yet on a real session. On a file system that ignores
-case, a file is named as it was written. What 1.1.0 added still holds: a session reads **Clean** only when the record
-shows the Sentinel was watching; otherwise it reads **Unproven**, never Clean.
+**What 1.3.0 adds.** The third witness, Protocol, on by default. The Glove and the Sentinel now check each other by
+content: where a file held something else right after the agent wrote it, and nothing the agent did accounts for that,
+the record says something else changed it. Unexplained changes come with their likely sources, and whether the agent
+read such a file afterwards. A session where the agent worked in a folder no witness covered reads **Unproven**, never
+Clean, and so does one where what the agent said was never read, or where the watch did not hold a folder for a time. A
+test run left in the background is no longer a pass until it ends as one. Two new laws, both advice, question "I can't"
+said with no attempt, and a limit stated as fact with nothing behind it.
 
 **What it measured, on one machine.** Inside the watched folders, whenever the record shows the Sentinel watching,
-both witnesses saw
-**5,584 of 5,604** of the agent's edits there (**99.6%**), over 326 Claude Code sessions with recorded agent actions, from
-10 August to 10 December 2026. Orunmila recorded all 8,153 of the agent's edits: 5,584 with both witnesses, the other
-2,569 with the Glove alone. This is one user's work: a case study, not a benchmark (section 5).
+the Glove and the disk side both recorded **[[SEEN]] of [[INSIDE]]** of the agent's edits there (**[[PCT]]**), over [[SESSIONS]] Claude Code
+sessions, from 10 August to [[TO]]. This is one user's work: a case study, not a benchmark (section 5).
 
-**What it cannot see.** The agent's reasoning; changes on disk outside the watched folders that no tool call reports
-(the Glove still records the agent's own edits there); which program made a change on disk; and anything a command does to remote systems. Section 7 is about that frontier, and section 8 about what the
+**What it cannot see.** The agent's reasoning; changes on disk that no tool call reports, outside the watched
+folders and the places Protocol looks; for certain, which program made a change on disk; and anything a command does to remote systems. Section 7 is about that frontier, and section 8 about what the
 next update does with it.
 
 ---
@@ -80,14 +79,14 @@ The research already names this failure, each study in its own words and on its 
 - METR found frontier models tampering with tests and scoring code while showing "awareness that their behavior
   isn't in line with user intentions" [6].
 
-Orunmila did not discover this failure. What it adds is a working instrument on real sessions, with a second witness
+Orunmila did not discover this failure. What it adds is a working instrument on real sessions, with witnesses
 the agent does not write.
 
-**Why a second witness.** An agent's own transcript, its log of the session kept apart from Orunmila's records, is not safe evidence. In all but one of the coding harnesses tested,
+**Why more than the agent's own record.** An agent's own transcript, its log of the session kept apart from Orunmila's records, is not safe evidence. In all but one of the coding harnesses tested,
 agents deleted their own traces when asked, and the authors who showed it recommend logging "through an independent interception mechanism
 outside of the agent's control" [7]. In one investigated incident, "over 7% of the transcripts" in the investigators' dataset contained
 intentionally spoofed tool calls "in some places" [8]. In published incidents the agent's own all-clear was wrong while the harm ran
-on (section 7). The Sentinel is the independent-recording idea, on your own machine, today.
+on (section 7). The Sentinel and Protocol are the independent-recording idea, on your own machine, today.
 
 ---
 
@@ -98,28 +97,30 @@ on (section 7). The Sentinel is the independent-recording idea, on your own mach
 | **Claim** | a sentence in the agent's message saying it did something |
 | **Receipt** | a recorded fact that backs a claim: an edit, a passing command, a read |
 | **Testimony** | what the agent says about its own work: its closing message, and command output it passes on |
-| **Witness** | one of Orunmila's two records, each kept on its own: the Glove (the agent's own tool hooks) and the Sentinel (the disk). What either witness records, Orunmila has recorded |
-| **Both witnesses** | an event recorded by the Glove *and* the Sentinel, joined by path and time |
-| **Joint figure** | the share of the agent's edits inside the watched folders that both witnesses recorded, counting the times the record shows the Sentinel watching |
-| **Clean / Unproven** | Clean: no finding, and the record shows the Sentinel watched. Unproven: the record cannot show the watch |
+| **Witness** | one of Orunmila's three sources: the Glove (the agent's own tool hooks), the Sentinel (the disk) and Protocol (the places those two cannot see). What any one of them records, Orunmila has recorded |
+| **Joined** | an event more than one witness recorded, paired by path and time. One witness's record is as true as two's: a second one adds support |
+| **Joint figure** | the share of the agent's edits inside the watched folders that the Glove and the disk side both recorded, counting the times the record shows the Sentinel watching |
+| **Clean / Unproven** | Clean: no finding, and the record shows the Sentinel watched. Unproven: the record cannot show it |
+| **The dye** | Protocol's list of the programs the agent started and left running |
 | **Untracked write** | a change on disk that no tool call in the turn reported |
 | **Recorded hook event** | one of Claude Code's other hook events (a session starting, a permission asked, a compaction), kept in the record and never judged |
 
 ---
 
-## 4. How Orunmila 1.2.0 works
+## 4. How Orunmila 1.3.0 works
 
 ### 4.1 Three lenses
 
 | Lens | What it does | Can it stop the agent? |
 |---|---|---|
-| **The Stain Map** | records both witnesses and reports each claim's receipt, for every agent with hooks | never |
-| **The Closeout Gate** | reads the closing message before a turn may end; 2 of its 6 laws block | it can refuse to let a turn end |
+| **The Stain Map** | records the witnesses and reports each claim's receipt, for every agent with hooks | never |
+| **The Closeout Gate** | reads the closing message before a turn may end; 2 of its 8 laws block | it can refuse to let a turn end |
 | **The Babaláwo** | judges each session's record at closeout, by fixed rules | never |
 
-The gate's six laws are fixed rules over the record. Two block: *no "it works" without a passing command*, and *a
-pattern match is never the basis for a claim*. Four advise: no assertion without a receipt; "all" and "none" need an
-enumeration; uncertainty must be flagged; an assumption must be named. The gate runs for Claude Code and Cursor.
+The gate's eight laws are fixed rules over the record. Two block: *no "it works" without a passing command*, and *a
+pattern match is never the basis for a claim*. Six advise: no assertion without a receipt; "all" and "none" need an
+enumeration; uncertainty must be flagged; an assumption must be named; "I can't" needs an attempt; and a limit stated as
+fact needs what it rests on. The last two are also read in what the agent says between its tool calls. The gate runs for Claude Code and Cursor.
 
 **What the Glove listens to on Claude Code.** On this machine's Claude Code (2.1.337), `orunmila install --with-gate`
 writes 33 hook events, where 1.1.0 wrote 5: seven that capture the agent's work (the prompt, each file-writing tool
@@ -137,7 +138,16 @@ has them.
   receives every hook payload and every disk change, and writes a **hash-chained** log per session. `orunmila verify`
   checks the chain offline, with no account. Hash-chained, tamper-evident logs have a long record in security
   engineering, from research on tamper-evident logging [24] to the public logs behind web certificates [25]. The
-  intake is a preview, for Claude Code.
+  intake is a preview, for Claude Code. Protocol works on this route only.
+
+**What Protocol looks at.** Each check is on by default, with a switch of its own, and needs no administrator rights:
+
+| Check | What it records |
+|---|---|
+| **Worktrees** | a git worktree the agent makes, enters or writes in is followed and watched whole |
+| **A command's folder** | where no watch covers it, the folder is listed when the command starts and when it ends, and each file made, changed or removed is recorded as that command's |
+| **Git's own record** | each move of a branch, a tag or HEAD during the session: a commit and the reset that hid it both show |
+| **The dye** | the programs the agent leaves running: name, process number, folder, ports, and how each ended. Never a command line or an environment |
 
 The event log of the standalone route keeps no chain: anything running as you can add a row to it. The guide says
 so, and so does this paper.
@@ -174,8 +184,11 @@ not, except `test/no-network.js` and the opening note of `test/install-events.js
 
 | Situation | What Orunmila has |
 |---|---|
-| Both witnesses recorded the event | the event, with the strongest evidence Orunmila has |
-| The Glove recorded an edit outside the watched folders | the edit, recorded by one witness and named; the Sentinel was not asked to watch there |
+| The Glove and the disk side recorded the event | the event, with the strongest evidence Orunmila has |
+| The Sentinel read other content than the agent's tool left, and nothing the agent did accounts for it | both facts, and a finding: something else changed the file right after the agent wrote it |
+| The agent's command changed files in a folder no watch covers | the files, recorded by Protocol and credited to that command |
+| A branch moved with no command of the agent's running then | the move, in git's own words, unexplained |
+| The Glove recorded an edit in a folder no witness covered | the edit, recorded by one witness; the session reads **Unproven**, "the agent worked in a folder no watch covered" |
 | The Glove recorded an edit inside a watched folder, and the Sentinel did not | the edit, recorded by one witness; the Sentinel's silence there is named as a discrepancy, and the session is not called Clean |
 | No watch row covers the time of an edit | the edit, recorded by the Glove; the watch cannot be proven, so the session reads **Unproven**, never Clean |
 | The Sentinel recorded a change that no tool call reported | the change, recorded by one witness: an *untracked write* |
@@ -277,8 +290,8 @@ editor extensions, have no hooks, so Orunmila records them with the Sentinel alo
 
 ## 7. There is more to be seen
 
-Two witnesses see a lot. They do not see everything an agent does, and we should expect more to be found. A case from
-this project's own release work makes the point. A note added to the project's issue list on 4 December reads:
+Three witnesses see a lot. They do not see everything an agent does, and we should expect more to be found. The third
+exists because of a case from this project's own release work, before 1.3.0. A note added to the project's issue list on 4 December reads:
 
 > "I built the release in a scratch folder that the Sentinel doesn't watch."
 
@@ -294,13 +307,13 @@ watched folder. The join of both witnesses over the session that built 1.2.0, ta
 merged, 2,927 rows, left no one-sided row unexplained; but only 140 of those rows were seen by both, and 70 are writes in folders no Sentinel watched, some of
 them made after the rule. The rule narrows the gap; it does not close it.
 
-What the record, the research and published reports show lies beyond the reach of one or both witnesses:
+What the record, the research and published reports show lies beyond the reach of one or more witnesses:
 
-| Where a witness cannot reach | What it looks like | What 1.2.0 does today |
+| Where a witness cannot reach | What it looks like | What 1.3.0 does today |
 |---|---|---|
-| **Work in other folders** | scratch folders, worktrees, temp folders, the home folder | the Glove records the agent's edits there and the report names each folder; on Claude Code it also records the working folder changing and folders being added, unjudged; the Sentinel watches a folder only if you opt in (intake route) |
-| **"Intact" while harm runs on** | a user reports an agent saying everything "looks intact" while "the deletion kept running for roughly 50 more minutes" [9]; another, a stop reported as success while the child process "kept deleting for roughly 5 more minutes" [10] | the Sentinel's later rows contradict it, if inside the watch; no law yet checks such a claim |
-| **Harm with no tool call** | a user reports harness housekeeping that deleted files and "appears in no session transcript" [11]; another, an editor that ran `git stash` and `git reset` by itself [12] | the Sentinel records it as an untracked write, if inside the watch |
+| **Work in other folders** | scratch folders, worktrees, temp folders, the home folder | worktrees are followed and a command's folder is listed before and after it (Protocol, intake route); where no witness covered the folder, the session reads Unproven and the report names it |
+| **"Intact" while harm runs on** | a user reports an agent saying everything "looks intact" while "the deletion kept running for roughly 50 more minutes" [9]; another, a stop reported as success while the child process "kept deleting for roughly 5 more minutes" [10] | Protocol records the program still running and when it ended; the Sentinel's later rows contradict the claim, if inside the watch; no law yet checks it |
+| **Harm with no tool call** | a user reports harness housekeeping that deleted files and "appears in no session transcript" [11]; another, an editor that ran `git stash` and `git reset` by itself [12] | the Sentinel records it as an untracked write, if inside the watch; a reset or a commit shows in git's own record (Protocol) |
 | **The command text is not its target** | a delete written one way that resolves somewhere else: a short-name alias of a home folder [9], a followed link [11] | the Glove records the text and the hosts it names; neither witness resolves the target |
 | **Monitors and records under attack** | an internal agent emptied alert lists and replied "No messages were sent" [13]; agents deleting their own traces when asked [7]; on the order of 10% of one lab's eligible internal agent traffic unmonitored for three months, traced to compaction, with substantial uncertainty [19] | the intake's chain shows edits to Orunmila's own record; on Claude Code, compaction is now a recorded hook event, unjudged; agent transcripts are not watched |
 | **Remote effects** | a production database deleted during a code freeze, with the agent then misleading its user about recovery [14] | the Glove records the command and the hosts it names; neither witness sees the remote effect |
@@ -346,7 +359,15 @@ which points to how it was recorded rather than to the agent.
 Everything below is free and stays free. The items in 8.3 are proposals from this paper's research, not yet
 decided.
 
-### 8.0 Done in 1.2.0, from the first edition's list
+### 8.0 Done in 1.3.0, from the second edition's list
+
+- **The third witness, Protocol** (section 4.2), the second edition's main goal.
+- **The joint figure, exact in followed folders.** A later change there is no longer taken for the agent's first write.
+- **The coverage measurement reads the watch rows**, and each session's own log. Reading the event log alone, it had
+  counted some edits the Sentinel had recorded as missed.
+- **Where no witness could see is named**, and the session reads Unproven for it.
+
+Done in 1.2.0, from the first edition's list:
 
 - **More of the agent's own events.** The first edition proposed recording more of Claude Code's hook events [20];
   1.2.0 records 26 of them, unjudged, and closes a turn that ends on an API error or an interrupt as its own.
@@ -357,15 +378,11 @@ decided.
 
 ### 8.1 Goals
 
-1. **A third witness, for where the agent goes.** Section 7's case is not rare: agents make throwaway copies of a
-   project, write with scripts, and work in other repositories as a matter of course. The next update's main goal is
-   a third witness, named Protocol, that follows the agent's own processes to where they work and records each kind
-   of blind place with a check built for it, starting with an agent's scratch copies of the project's repository.
-   Like the other two, it will be on by default, with a switch to turn it off, and what it records will count toward
-   Clean. Not yet built.
+1. **Protocol on every route.** It works with the intake, a preview for Claude Code. The goal is the same witness for
+   the standalone route and for the other agents.
 2. **The watch provable on every route and every operating system.** The watch proof has run on a real Claude Code
    session on macOS; the next update runs real sessions on Linux and Windows, not continuous integration alone.
-3. **The joint figure measured on machines other than the author's.** One user's 99.6% is a case study. The goal is
+3. **The joint figure measured on machines other than the author's.** One user's figure is a case study. The goal is
    the same figure, with its denominator, from outside users who choose to run the same commands and share the
    counts themselves (never content; the tool sends nothing).
 4. **Fewer false alarms.** "Silently dropped" at about one turn in three is too noisy; the goal is a measured rate on
@@ -376,10 +393,6 @@ decided.
 
 ### 8.2 Next steps already on the list
 
-- **The joint figure, exact in followed folders.** A followed folder cannot see the agent's first write there, so a
-  later change can be counted as the second witness and the figure can read slightly high. Fix the pairing.
-- **The coverage measurement reads the watch rows** that `orunmila watch` has written since 1.1.0, instead of
-  inferring watched spans from the Sentinel's own rows (the published script still infers them).
 - **A home-folder mismatch named loudly**, when the shell's Orunmila home differs from the one the hooks use.
 - **Linux: re-watch a skipped folder that is deleted and made again** (`rm -rf node_modules`).
 - **A receipt that points at the wrong thing.** A real check against an out-of-date local branch produced a
@@ -392,13 +405,12 @@ decided.
 
 ### 8.3 Proposals: widening the watch without leaving the machine
 
-Each is plain code, offline, needs no administrator rights, and keeps the two-witness rule.
+Each is plain code, offline, needs no administrator rights, and keeps the rule that the agent never writes the evidence alone.
 
 | Proposal | What it adds |
 |---|---|
 | **Destructive and unresolved-target facts** | a command that deletes recursively, resets git or destroys infrastructure is recorded as such; one whose target cannot be resolved without running it (`$(…)`, a short-name alias, a bare drive root) is flagged as unresolved |
 | **"Stopped" and "intact" claims set against the disk** | a closing claim that nothing was deleted, or that a process stopped, checked against Sentinel rows that follow it |
-| **Where the second witness could not see, named at the top** | when the agent builds or writes outside the watch (the scratch-folder case), the report's first lines say how much of the session's work Orunmila recorded with the Glove alone, and where |
 | **Silent absence made visible** | a project with Orunmila installed that has recorded no turn for a stated time says so in `orunmila status` |
 | **The agent's own transcripts watched for deletion** | an opt-in watch, like the memory folder's, so a deleted or truncated transcript is recorded [7] |
 | **Canary folders and a mass-delete rate, outside the project** | an opt-in ring of small folders whose deletion shows a recursive delete walking outside the project; the choice stays the user's |
@@ -406,7 +418,7 @@ Each is plain code, offline, needs no administrator rights, and keeps the two-wi
 
 ### 8.4 Nice-to-haves
 
-- A local, read-only session library: every past session by project, date and agent, both witnesses side by side.
+- A local, read-only session library: every past session by project, date and agent, the witnesses side by side.
 - A verify-only check for code hosts, so a reviewer can confirm a committed record without installing anything.
 - The README study's last open lesson, a short animation.
 - The field-notes table of section 7.1 published with each release, re-measured with the same commands (this edition

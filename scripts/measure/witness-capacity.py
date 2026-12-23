@@ -1,6 +1,6 @@
-"""witness-capacity: what Orunmila (Glove AND Sentinel, joined) recorded, over the whole log.
+"""witness-capacity: what Orunmila (Glove, Sentinel AND Protocol, joined) recorded, over the whole log.
 
-Usage: python3 -I review/witness-capacity.py [--wj review/witness-join.py] [--log EVENTS.jsonl] [--sessions DIR]
+Usage: python3 -I scripts/measure/witness-capacity.py [--wj scripts/measure/witness-join.py] [--log EVENTS.jsonl] [--sessions DIR]
 
 Report Orunmila's coverage with this, never one witness's rate alone (O, 2026-11-20).
 
@@ -13,11 +13,19 @@ Sentinel ever wrote a row for counted as watched for the whole log, so an agent 
 read as "Glove only: inside a watched folder" (a Sentinel miss) when the truth is that no one was watching. The times
 come from (1) each intake session log in --sessions (default ~/.orunmila/sessions): its header's project_root and
 config.watch_extra were watched from the header's observed_at to the log's last record (the router watches a session's
-root from its first payload until it is released); W1's watcher start/stop rows, once written, take their place; and
-(2) for the old event log's own Sentinel (orunmila watch / watch-fs, which wrote no start or stop), each run of its rows
-with no gap over --gap minutes (default 30) is taken as one watched span, from its first row to its last: an inference,
+root from its first payload until it is released); W1's watcher start/stop rows, once written, take their place;
+(2) the standalone watch's own `sentinel_watch` rows (orunmila watch / watch-fs, since 1.1.0): each run, by root and
+pid, from its `started` row to its `exited` row, or to its last `tick` when it wrote no exit; and (3) for the old
+Sentinel's rows before a root's first watch row (versions that wrote no start or stop), each run of its rows with no
+gap over --gap minutes (default 30) is taken as one watched span, from its first row to its last: an inference,
 labelled so. An edit inside a folder at a time no span covers is "unproven: no watch shown at that time", never a miss.
-Structured fields only (path, ts, observed_at, project_root); the session logs' first and last lines alone are read.
+The watch rows are the Sentinel's own, so they are not counted among the Glove's records.
+23 Dec 2026: the intake's Sentinel writes to each session's own log, and in part to the event log. This script read the
+event log alone, so an edit the Sentinel had recorded in a session log was counted "Glove only", a miss that never was
+(38 of 85 on that day's count). Now every session log is read whole: the Sentinel's file marks there, and Protocol's (its
+listing of a command's folder: `fingerprinted` with detail.stained, from 1.3.0), each by the folder it names and its time.
+Agent edits only: the first table (disk changes) still counts the event log's Sentinel rows.
+Structured fields only (path, ts, observed_at, project_root, type, says, source, root, stained, pid).
 """
 import argparse, bisect, collections, importlib.util, os
 
@@ -56,6 +64,22 @@ def first_last(f):
         h.seek(0, 2); size = h.tell(); h.seek(max(0, size - 65536))
         tail = [l for l in h.read().split(b"\n") if l.strip()]
     return json.loads(first), json.loads(tail[-1]) if tail else None
+# 23 Dec: absolute path (case folded, as macOS and Windows compare) -> times, from the session logs' own disk marks.
+own = {"sentinel": collections.defaultdict(list), "protocol": collections.defaultdict(list)}
+def disk_marks(f, project_root):
+    for line in open(f, encoding="utf-8"):
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        t, d = m.get("target"), m.get("detail") or {}
+        if not isinstance(t, dict) or t.get("kind") != "file" or not t.get("path") or not m.get("observed_at"):
+            continue
+        who = "sentinel" if m.get("source") == "sentinel" and m.get("says") in ("created", "modified", "deleted") else \
+              "protocol" if m.get("source") == "process" and m.get("says") == "fingerprinted" and d.get("stained") else None
+        if who:
+            base = d.get("root") or project_root or "/"
+            own[who][os.path.normpath(os.path.join(base, t["path"])).lower()].append(wj.t(m["observed_at"]))
 session_logs = 0
 if os.path.isdir(a.sessions):
     for name in sorted(os.listdir(a.sessions)):
@@ -69,14 +93,32 @@ if os.path.isdir(a.sessions):
         if not head or head.get("record") != "session_header" or not last or not head.get("observed_at") or not last.get("observed_at"):
             continue
         session_logs += 1
+        disk_marks(f, head.get("project_root"))
         cfg = head.get("config") or {}
         for r in [head.get("project_root")] + list(cfg.get("watch_extra") or []):
             if r:
                 spans[r.rstrip("/") + "/"].append((wj.t(head["observed_at"]), wj.t(last["observed_at"]), "session log"))
+# The standalone watch's own rows (`sentinel_watch`, since 1.1.0; src/store/eventlog.js SENTINEL_WATCH): each run, by
+# root and pid, was watching from its `started` row to its `exited` row, or to its last `tick` when it wrote no exit
+# (a run cut short proves only up to its last beat). From a root's first such row on, they take the place of the
+# inference below; the old Sentinel's rows before it are still inferred.
+runs = collections.defaultdict(list)
+for e in events:
+    if e.get("type") == "sentinel_watch" and isinstance(e.get("root"), str) and e.get("says") in ("started", "tick", "exited"):
+        runs[(e["root"].rstrip("/") + "/", e.get("pid"))].append(e)
+first_watch = {}
+for (r, _pid), rs in runs.items():
+    rs.sort(key=lambda e: e["_t"]); lo = None
+    first_watch[r] = min(first_watch.get(r, rs[0]["_t"]), rs[0]["_t"])
+    for i, e in enumerate(rs):
+        if lo is None:
+            lo = e["_t"]
+        if e["says"] == "exited" or i == len(rs) - 1 or rs[i + 1]["says"] == "started":
+            spans[r].append((lo, e["_t"], "watch rows")); lo = None
 by_root = collections.defaultdict(list)
 for s in sen:
     p, r = s.get("path") or "", s.get("rel_path") or ""
-    if r and p.endswith(r):
+    if r and p.endswith(r) and s["_t"] < first_watch.get(p[: len(p) - len(r)], float("inf")):
         by_root[p[: len(p) - len(r)]].append(s["_t"])
 for r, ts in by_root.items():
     ts.sort(); lo = prev = ts[0]
@@ -86,6 +128,9 @@ for r, ts in by_root.items():
         if x is not None:
             prev = x
 roots |= set(spans)
+for v in own.values():
+    for ts in v.values():
+        ts.sort()
 inroot = lambda p: bool(p) and any(p.startswith(r) for r in roots)
 def watched_at(p, t):
     return any(p.startswith(r) and any(lo - wj.W_BEFORE <= t <= hi + wj.W_AFTER for lo, hi, _ in sp) for r, sp in spans.items())
@@ -122,6 +167,10 @@ grow = collections.Counter()
 for w in gw:
     if near(sen_by_path.get(w.get("path"), []), w["_t"] - wj.W_BEFORE, w["_t"] + wj.W_AFTER):
         grow["both: Sentinel saw it"] += 1
+    elif near(own["sentinel"].get(os.path.normpath(w.get("path") or "").lower(), []), w["_t"] - wj.W_BEFORE, w["_t"] + wj.W_AFTER):
+        grow["both: Sentinel saw it (in the session's own log)"] += 1
+    elif near(own["protocol"].get(os.path.normpath(w.get("path") or "").lower(), []), w["_t"] - wj.W_BEFORE, w["_t"] + wj.W_AFTER):
+        grow["both: Protocol saw it"] += 1
     elif not inroot(w.get("path")):
         grow["Glove; Sentinel not watching (outside watched folders)"] += 1
     elif w.get("failed"):
@@ -132,7 +181,7 @@ for w in gw:
         grow["Glove only: inside a watched folder"] += 1
 
 other = collections.Counter(e.get("type") for e in events
-                            if e.get("source") != "fs-sentinel" and e.get("type") != "file_write")
+                            if e.get("source") != "fs-sentinel" and e.get("type") not in ("file_write", "sentinel_watch"))
 
 def show(title, c):
     n = sum(c.values()); print(f"\n{title}: {n}")
@@ -140,8 +189,13 @@ def show(title, c):
         print(f"  {v:7d}  {100*v/max(1,n):5.1f}%  {k}")
 
 print(f"rows read: {rows_read}; events with a time: {len(events)}; watched folders seen: {len(roots)}")
-print(f"watched spans: {sum(len(v) for v in spans.values())} ({sum(1 for v in spans.values() for x in v if x[2] == 'session log')} from {session_logs} intake session logs, the rest inferred from the old Sentinel's own rows, gap {a.gap:g} min)")
+print(f"watched spans: {sum(len(v) for v in spans.values())} ({sum(1 for v in spans.values() for x in v if x[2] == 'session log')} from {session_logs} intake session logs, {sum(1 for v in spans.values() for x in v if x[2] == 'watch rows')} from {len(runs)} runs of the standalone watch's own rows, the rest inferred from the old Sentinel's own rows, gap {a.gap:g} min)")
 print(f"from {min(e['ts'] for e in events)} to {max(e['ts'] for e in events)}")
 show("Disk changes (each with both witnesses' verdict)", srow)
 show("Agent edits (each with both witnesses' verdict)", grow)
 show("Other Glove records (a command's disk changes, if any, are in the first table; the rest has no disk side)", other)
+
+# The figure to lead with: agent edits inside a watched folder while it was watched, seen by the disk side too.
+seen = sum(v for k, v in grow.items() if k.startswith("both:")); missed = grow["Glove only: inside a watched folder"]
+if seen + missed:
+    print(f"\nInside watched folders, joined: {seen} of {seen + missed} = {100 * seen / (seen + missed):.1f}%")

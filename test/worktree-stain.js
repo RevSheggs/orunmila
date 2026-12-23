@@ -729,6 +729,62 @@ it("WT28 (O, 18 Dec: \"orunmila shouldnt miss anything\"; a removed root): a wat
   }
 });
 
+it("WT29 (1.3.0): a last look at a watched folder records each file changed, made or removed there that the watch had not reported, once, and reads no file that has not moved", async () => {
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const base = fs.realpathSync.native(tmpDir());
+  try {
+    const root = path.join(base, 'tree');
+    fs.mkdirSync(path.join(root, 'a'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'node_modules'));
+    for (const n of ['x', 'y', 'z']) fs.writeFileSync(path.join(root, 'a', `${n}.js`), n);
+    const got = [];
+    const diffs = [];
+    const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: Buffer.alloc(32, 3), diffOf: () => diffs.push(1) && 'd', debounceMs: 20, maxPending: 3, emit: (r, m) => got.push(m) });
+    s.watch(root, 1 << 20, null, { depth: 'tree' });
+    await sleep(200);
+    got.length = 0;
+    same(s.recheck([root, path.join(base, 'not-watched')]), 0, 'nothing moved');
+    // Changed and looked at in one breath, so no event has been handed over: what a watch that missed them would hold.
+    fs.writeFileSync(path.join(root, 'a', 'x.js'), 'changed');
+    fs.rmSync(path.join(root, 'a', 'y.js'));
+    fs.mkdirSync(path.join(root, 'b'));
+    fs.writeFileSync(path.join(root, 'b', 'new.js'), 'n');
+    fs.writeFileSync(path.join(root, 'node_modules', 'i.js'), 'skipped by design');
+    same(s.recheck([root]), 3);
+    const list = () => got.filter((m) => m.source === 'sentinel').map((m) => [m.says, m.target.path]).sort();
+    const want = [['created', 'b/new.js'], ['deleted', 'a/y.js'], ['modified', 'a/x.js']];
+    same(list(), want);
+    await sleep(400);
+    same(list(), want, 'and none again when the watch reports them');
+    fs.writeFileSync(path.join(root, 'a', 'x.js'), 'again');
+    for (const n of ['1', '2', '3']) fs.writeFileSync(path.join(root, 'a', `${n}.js`), n);
+    got.length = 0;
+    same(s.recheck([root]), 3, 'past the most it takes on at once');
+    same(got.filter((m) => m.says === 'gap').map((m) => /^1 more file changed under /.test(m.detail.lost)), [true], 'one gap names the rest');
+    s.stop();
+  } finally {
+    rmrf(base);
+  }
+});
+
+it("WT29b (1.3.0, in the router): a change in a followed worktree the watch had not reported is recorded as the session ends, before the worktree's last row", () => {
+  const t = wtSetup();
+  const wt = path.join(t.base, 'wt');
+  try {
+    wtPrompt(t, 'ses_wt29');
+    wtCommand(t, 'ses_wt29', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
+    rewrite(path.join(wt, 'sub', 'a.js'), 'changed late\n');
+    t.router.payload({ session_id: 'ses_wt29', transcript_path: path.join(t.base, 'no-transcript.jsonl'), cwd: t.root, hook_event_name: 'SessionEnd', reason: 'other' }, { channel: 'command' });
+    const file = slash(path.join(fs.realpathSync.native(wt), 'sub', 'a.js'));
+    const marks = t.marks('ses_wt29');
+    const at = marks.findIndex((m) => m.source === 'sentinel' && m.says === 'modified' && m.target.path === file);
+    const last = marks.findIndex((m) => m.says === 'exited' && m.detail.root === fs.realpathSync.native(wt));
+    assert.ok(at !== -1 && last !== -1 && at < last, `${at} ${last}`);
+  } finally {
+    t.done();
+  }
+});
+
 it('WT28b (a removed root, in the router): a folder outside the project the agent followed, removed by its command, has its files recorded as deleted at that command\'s end; one removed between commands, at the next beat', async () => {
   const t = wtSetup({ followOutside: true, watchBeatMs: 200 });
   const out = path.join(t.base, 'out');

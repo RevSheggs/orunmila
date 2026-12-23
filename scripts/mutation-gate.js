@@ -11115,6 +11115,12 @@ MUTANTS.push(
   {"id":"SF-9 the end of it not told","file":"src/opon/intake/router.js","test":"test/shared-folders.js","from":"    for (const p of held.places) if (!p.beside && s.lv) live.share(s.lv, p.dir, false);\n","to":"","fails":["SF5:"]},
   {"id":"SF-10 told again though nothing changed","file":"src/opon/intake/live.js","test":"test/shared-folders.js","from":"(known && open.join('\\n') !== both.join('\\n'))","to":"(known && both.length)","fails":["SF4:"]},
   {"id":"SF-11 a peer told of though it shares nothing","file":"src/opon/intake/live.js","test":"test/shared-folders.js","from":"(!known && near)","to":"!known","fails":["SF4:"]},
+  {"id":"RCK-1 no last look as the session ends","file":"src/opon/intake/router.js","test":"test/worktree-stain.js","from":"    if (sentinels && s.watched) sentinels.recheck(","to":"    if (false) sentinels.recheck(","fails":["WT29b"]},
+  {"id":"RCK-2 only the project looked at","file":"src/opon/intake/router.js","test":"test/worktree-stain.js","from":"([, as]) => as !== 'project' || !s.baseMap","to":"([, as]) => as === 'project'","fails":["WT29b"]},
+  {"id":"RCK-3 a file made and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"(!held || !st || held.mtimeMs","to":"held && (!st || held.mtimeMs","fails":["WT29 ("]},
+  {"id":"RCK-4 a file removed and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"      moved.push(...heldBy(w).filter(goneNow));\n      moved.sort();","to":"      moved.sort();","fails":["WT29 ("]},
+  {"id":"RCK-5 every file read again","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"held.mtimeMs !== st.mtimeMs || held.ctimeMs","to":"true || held.ctimeMs","fails":["WT29 ("]},
+  {"id":"RCK-6 the rest of a flood not named","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"      if (rest) gap(root,","to":"      if (false) gap(root,","fails":["WT29 ("]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

@@ -84,6 +84,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   green law and the Stain Map share the reader, so a turn that says one of these with no passing run behind it now gets
   their finding. Over 2,862 closing messages recorded on one machine (one user's work), 48 more sentences are read,
   each a claim that something passed.
+- **A change missed in a followed worktree is found as the session ends.** The look at the session's end read the project
+  only, so a change the live watch had missed in a worktree, or in a folder the agent wrote in, stayed missed. Each folder
+  watched for the session is now looked at once more, and each file that differs from what the watch held is recorded, as
+  that look found it. Files whose size and times have not moved are not read.
 - **More secrets in web addresses are masked before anything is written.** A token given alone as the user name
   (`https://<token>@host`, which git keeps in its record of a pull), a password with no user name before it, and a token
   in an address's query (`?private_token=...`) were written as they were. And git's own words for a move of a branch are

@@ -59,6 +59,8 @@
  *     .gone(root)           step 2.2: root was removed (a worktree git removed): what waits is recorded, then each file
  *                           the watch held that is not there now is recorded as deleted (macOS reports nothing under a
  *                           watched folder that is itself removed); past maxPending of them, one gap names the rest
+ *     .recheck(roots)       WT29: a last look at each root as a session ends: each file that differs from what its watch
+ *                           holds is recorded, so a change the watch missed is not lost; how many it looked at
  *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
  * Each content change it sees becomes one `sentinel` mark (created, modified or
@@ -615,6 +617,38 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   }
 
   /**
+   * WT29 (1.3.0): a last look at each root in `only`, as a session ends: what waits is recorded, then each file whose size
+   * or times are not those the watch holds, each it does not hold, and each it holds that is gone is looked at, and one
+   * that differs is recorded as this look found it, stamped now. A file that has not moved is not read. Past maxPending,
+   * the rest are named in one gap (T32's rule). Returns how many it looked at.
+   */
+  function recheck(only) {
+    let looked = 0;
+    for (const root of only) {
+      const w = watched.get(root);
+      if (!w || w.blind) continue;
+      flushRoot(root, w);
+      const refused = new Set(w.unread.paths()); // UR: these have looks of their own
+      const moved = [];
+      for (const f of w.walker.walk(root)) {
+        const held = w.store.get(f);
+        const st = fs.statSync(f, { throwIfNoEntry: false });
+        if (!refused.has(f) && (!held || !st || held.mtimeMs !== st.mtimeMs || held.ctimeMs !== st.ctimeMs || (held.size !== st.size))) moved.push(f);
+      }
+      if (w.blind) continue; // the walk went past its budget, and a gap said so
+      moved.push(...heldBy(w).filter(goneNow));
+      moved.sort();
+      const at = clock();
+      const take = moved.slice(0, maxPending);
+      for (const f of take) record(root, w, f, at);
+      const rest = moved.length - take.length;
+      if (rest) gap(root, `${rest} more file${rest === 1 ? '' : 's'} changed under ${root}: the last look at it, as the session ended, found more than ${maxPending} the watch had not reported, so the Sentinel recorded the first ${maxPending} and not the rest`, at);
+      looked += take.length;
+    }
+    return looked;
+  }
+
+  /**
    * WT28: the folder at root now, or null when there is none: its device and inode, and its birth time where the system
    * keeps one apart from its last change (Linux can give a folder made again the inode of the one removed, as CI run
    * 50305187945 showed for a file; without statx, a folder's birth time reads as its last change and equals it: BW1d,
@@ -669,7 +703,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, flush, gone, replaced, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
+  return { watch, unwatch, roots, flush, gone, recheck, replaced, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

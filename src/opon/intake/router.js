@@ -2435,6 +2435,9 @@ function createRouter(o) {
     if (!s.prompts && !s.silenceNamed) nameSilence(id, s); // step 1.7 (item 2)
     refEnd(id, s); // step 2.4
     for (const m of stainPendingEnd(id, s, STAIN_SESSION, true)) engine.receive(m, {}); // step 2.3 (Fable 6)
+    // WT29: the closeout's rescan reads the project only, so each other folder watched for this session (a worktree, one
+    // it wrote in, its memory folder) gets a last look now; so does the project where no baseline was taken.
+    if (sentinels && s.watched) sentinels.recheck(watchedRoots(s).filter(([, as]) => as !== 'project' || !s.baseMap).map(([r]) => r));
     rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
     s.ended = true;
     if (s.lv && s.closeoutAt === null) s.closeoutAt = BigInt(clock().mono) + s.graceNs; // K5: a lag grace after the end

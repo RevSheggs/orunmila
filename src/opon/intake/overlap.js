@@ -33,7 +33,11 @@
  *                    `busy` note, when it has one (AT1), opens or closes a busy
  *                    window at the mark's mono_ns. A session never given a note
  *                    is busy all along; one is busy before its first note
+ *   concurrent(..., at)
+ *                    2.2 (1.3.0): with `at`, a path, also each session whose root holds it, or that shared a folder
+ *                    holding it with this one then (the marks' `shared` notes; each end extended by `grace`)
  *   sharesFiles(a, b) whether two roots share files
+ *   sharedFolder(a, b) the folder two folders share: the inner one, or null
  *   leavesWorkRunning(mark)
  *                    AT1b (LD330): whether the mark's call leaves work running past it: a background command, a call
  *                    asking for the background, a Monitor. Nothing then says when that work ends
@@ -59,6 +63,7 @@ const sharesFiles = (a, b) => {
   const y = folderOf(b);
   return within(x, y) || within(y, x);
 };
+const sharedFolder = (a, b) => (sharesFiles(a, b) ? [folderOf(a), folderOf(b)].sort((x, y) => y.length - x.length)[0] : null);
 const endsSession = (rec) => rec.says === 'ended' && isObject(rec.target) && rec.target.kind === 'session';
 
 function spanOf(records) {
@@ -104,6 +109,11 @@ function applyOverlapped(spans, mark) {
       else if (!d.busy && last.to === null) last.to = at;
     }
   }
+  // 2.2: the folders shared beside the two roots, from the mark that lists each to the mark that no longer does.
+  span.shared = i >= 0 ? spans[i].shared : [];
+  const now = Array.isArray(d.shared) ? d.shared : [];
+  for (const w of span.shared) if (w.to === null && !now.includes(w.folder)) w.to = String(mark.mono_ns);
+  for (const folder of now) if (!span.shared.some((w) => w.to === null && w.folder === folder)) span.shared.push({ folder, from: String(mark.mono_ns), to: null });
   if (i >= 0) spans[i] = span;
   else spans.push(span);
 }
@@ -111,12 +121,15 @@ function applyOverlapped(spans, mark) {
 /** AT1 (LD330): whether a span's session was busy at `t`: with no busy note, always; else inside a window, its end plus `grace`. */
 const busyAt = (s, t, grace) => !Array.isArray(s.busy) || s.busy.some((w) => BigInt(w.from) <= t && (w.to === null || t <= BigInt(w.to) + grace));
 
-function concurrent(spans, root, mono, grace = 0n) {
+function concurrent(spans, root, mono, grace = 0n, at = null) {
   const t = BigInt(mono);
+  const g = BigInt(grace);
+  const holds = (folder) => within(folderOf(at), folderOf(folder));
+  const here = (s) => at !== null && (holds(s.root) || (s.shared || []).some((w) => holds(w.folder) && BigInt(w.from) <= t && (w.to === null || t <= BigInt(w.to) + g)));
   return spans
-    .filter((s) => sharesFiles(s.root, root) && BigInt(s.from) <= t && t <= BigInt(s.to) && busyAt(s, t, BigInt(grace)))
+    .filter((s) => (sharesFiles(s.root, root) || here(s)) && BigInt(s.from) <= t && t <= BigInt(s.to) && busyAt(s, t, g))
     .map((s) => s.id)
     .sort();
 }
 
-module.exports = { spanOf, concurrent, applyOverlapped, sharesFiles, leavesWorkRunning };
+module.exports = { spanOf, concurrent, applyOverlapped, sharesFiles, sharedFolder, leavesWorkRunning };

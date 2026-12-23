@@ -60,7 +60,7 @@ const { configFromHeader } = require('./header');
 const { canonicalize } = require('../../verify/canonical');
 const { verifyText, verifyBuffer } = require('../../verify/chain');
 const { fingerprintNow } = require('../net/baseline');
-const { applyOverlapped, sharesFiles, leavesWorkRunning } = require('./overlap');
+const { applyOverlapped, sharesFiles, sharedFolder, leavesWorkRunning } = require('./overlap');
 const { readFileNow, appendFileNow, openForWriteNow } = require('../../store/no-wait');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -87,6 +87,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       header,
       span: { id, root: header.project_root, from: header.mono_ns, ended: false, to: null },
       root: header.project_root,
+      shares: new Map(), // 2.2: the folders beyond its project it works in now -> how many times over
       file: path.join(dir, 'odu.jsonl'),
       others,
       opon: createOpon({ sessionId: id, config, baseline, byproducts: Array.isArray(config.byproducts) ? config.byproducts : null, root: header.project_root, others }),
@@ -140,13 +141,30 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
 
   /** AT1b: `st`'s new state, named in the log of each session it is named to and not ended. */
   function tell(st) {
-    for (const t of held.values()) if (t !== st && !t.span.ended && t.others.some((s) => s.id === st.span.id && !s.ended)) receive(overlapMark(t, st));
+    for (const t of held.values()) if (t !== st && !t.span.ended && t.others.some((s) => s.id === st.span.id && !s.ended) && (sharesFiles(t.root, st.root) || common(t, st).length)) receive(overlapMark(t, st));
+  }
+
+  /** 2.2: the folders two sessions with different projects both work in now, each the inner of the two that share. */
+  function common(a, b) {
+    if (sharesFiles(a.root, b.root)) return []; // paired by their projects, for every change
+    const out = new Set();
+    for (const x of [a.root, ...a.shares.keys()]) for (const y of [b.root, ...b.shares.keys()]) if (sharedFolder(x, y) !== null) out.add(sharedFolder(x, y));
+    return [...out].sort();
+  }
+
+  /** 2.2: `st` works in `dir` from now (a tree it follows, a folder its command runs in), or no longer; each session that shares it is told, and named. */
+  function share(st, dir, on = true) {
+    const n = (st.shares.get(dir) || 0) + (on ? 1 : -1);
+    if (n > 0) st.shares.set(dir, n);
+    else st.shares.delete(dir);
+    pair(st);
   }
 
   /** L2 (LD202): the intake's note in `into`'s log of session `about`, as it stands. */
   function overlapMark(into, about) {
     const now = clock();
     const s = about.span;
+    const both = common(into, about); // 2.2
     return {
       schema_version: 1,
       session_id: into.header.session_id,
@@ -158,7 +176,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       mono_ns: now.mono,
       target: { kind: 'process', name: 'intake' },
       says: 'overlapped',
-      detail: { session: s.id, root: s.root, from: s.from, ended: s.ended, ...(s.ended ? { to: s.to } : {}), ...(peerBusy ? { busy: about.work.busy } : {}) },
+      detail: { session: s.id, root: s.root, from: s.from, ended: s.ended, ...(s.ended ? { to: s.to } : {}), ...(peerBusy ? { busy: about.work.busy } : {}), ...(both.length ? { shared: both } : {}) },
       cause_hint: null,
     };
   }
@@ -170,10 +188,14 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
   function pair(st) {
     if (st.span.ended) return;
     for (const t of held.values()) {
-      if (t === st || t.span.ended || !sharesFiles(t.root, st.root)) continue;
+      if (t === st || t.span.ended) continue;
+      const both = common(st, t);
+      const near = sharesFiles(t.root, st.root) || both.length > 0;
       for (const [into, about] of [[st, t], [t, st]]) {
-        if (!into.others.some((s) => s.id === about.span.id)) receive(overlapMark(into, about));
-        else if (peerBusy && told(into, about) !== about.work.busy) receive(overlapMark(into, about));
+        const known = into.others.find((s) => s.id === about.span.id);
+        const open = known ? known.shared.filter((w) => w.to === null).map((w) => w.folder).sort() : [];
+        if ((!known && near) || (known && open.join('\n') !== both.join('\n'))) receive(overlapMark(into, about));
+        else if (near && peerBusy && told(into, about) !== about.work.busy) receive(overlapMark(into, about));
       }
     }
   }
@@ -403,7 +425,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
     }
   }
 
-  return { open, resume, pair, feed };
+  return { open, resume, pair, share, feed };
 }
 
 module.exports = { createLive };

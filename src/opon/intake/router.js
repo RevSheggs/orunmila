@@ -615,6 +615,7 @@ function createRouter(o) {
     s.follows = s.follows || new Map();
     if (dir === s.root || s.follows.has(dir) || (s.extras || []).includes(dir)) return;
     if ([...s.follows].some(([d, a]) => a !== 'followed' && inside(dir, d))) return; // step 2.2: watched there already
+    if (s.lv && as !== 'memory') live.share(s.lv, dir); // another session working there is named, whatever its project
     if (as !== 'worktree') {
       s.follows.set(dir, as);
       sentinels.watch(dir, s.limit, null, { depth: as === 'followed' ? 'folder' : 'tree' });
@@ -971,6 +972,7 @@ function createRouter(o) {
       stainBeside(s, command, dir, places);
       if (!places.length) return out;
       s.csPre.set(callId, { places, background });
+      if (listed && s.lv) live.share(s.lv, dir);
       const most = Number.isInteger(o.stainPending) && o.stainPending > 0 ? o.stainPending : STAIN_PENDING;
       while (s.csPre.size > most) {
         const [k, p] = s.csPre.entries().next().value;
@@ -999,6 +1001,7 @@ function createRouter(o) {
    * recorded once, by the command that ended first (Fable 11b).
    */
   function stainClose(id, s, callId, held, reason) {
+    for (const p of held.places) if (!p.beside && s.lv) live.share(s.lv, p.dir, false);
     return held.places.flatMap((p) => stainCloseOne(id, s, callId, p, reason));
   }
   function stainCloseOne(id, s, callId, pre, reason) {

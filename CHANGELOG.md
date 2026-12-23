@@ -89,6 +89,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   in an address's query (`?private_token=...`) were written as they were. And git's own words for a move of a branch are
   now masked with your `.env` values before they are cut to 200 characters, and cut between two words, so no part of a
   secret is left at the cut, and an emoji there no longer keeps the move out of the record.
+- **Two sessions with different projects that work in one folder now know of each other.** Sessions were matched by their
+  project folders, so where both followed one worktree, or one's command ran in the other's project, each could be credited
+  with the other's change. Such a change is now credited to neither unless a session's own edit tool made it, and names both
+  (R10). The intake's `overlapped` marks list the folders in `detail.shared` while they are shared.
 - **`orunmila install` leaves a settings file it cannot read exactly as it is,** names it and exits 1, before it
   writes anything, for every agent and every flag. It wrote over the whole of one (see Fixed). `orunmila status` says
   so of such a file in red, and exits 1, where it read as a file with none of Orunmila's hooks.

@@ -642,8 +642,15 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       reads: reads.filter((r) => !elsewhere(r)),
       atWork: (from, to, except) => [...calls].some(([id, c]) => c.writes && c.keys.has(g.key) && !except.includes(id) && ranIn(id, c, from, to)),
       commandsAt,
-      othersBetween: (from, to) => (others && root !== null ? [...new Set([from, to].flatMap((at) => concurrent(others, root, at, grace)))].filter((s) => s !== sessionId).sort() : []),
+      othersBetween: (from, to) => [...new Set([from, to].flatMap((at) => peersAt(g.target, at)))].sort(),
     });
+  }
+
+  /** 2.2: the other sessions active at `t` where g's file is: in this project, or in a folder beyond it they work in too. */
+  function peersAt(target, t) {
+    if (!others || root === null) return [];
+    const p = protocol && target && typeof target.path === 'string' ? (target.outside ? target.path : `${fwd(root)}/${target.path}`) : null;
+    return concurrent(others, root, t, grace, p).filter((s) => s !== sessionId);
   }
 
   /** 2.6: when a call ended: its outcome, or when it stopped waiting for one (endCalls); null while it runs. */
@@ -774,6 +781,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       if (g.key.startsWith('session:')) return explained('session', [g.key.slice('session:'.length)]);
       if (g.stains.length) {
         // 2.3: the command its folder's listings name; with others still at work there, none is credited (notCreditedOf names them).
+        const peers = [...new Set(g.stains.flatMap((x) => x.peers))]; // 2.2: at work there as the command began or ended
+        if (peers.length) return { ...UNEXPLAINED, conflicts: [conflictOf(g, 'concurrent_sessions', g.sources, { sessions: [sessionId, ...peers].sort() })] };
         return g.stains.some((x) => x.refs.length > 1) ? UNEXPLAINED : explained('agent_command', [...new Set(g.stains.map((x) => x.refs[0]))]);
       }
       if (g.moved) {
@@ -1232,7 +1241,11 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     g.slots.push(slotsOf(m));
     g.hints.push(m.cause_hint || null);
     g.shown.push(protocol ? shownBy(m, now) : null);
-    if (protocol && fingerprint && key.startsWith('file:') && m.detail && CHANGES_A_FILE.has(m.detail.stained) && m.cause_hint) g.stains.push({ says: m.detail.stained, refs: [m.cause_hint, ...(m.detail.at_work || [])] }); // 2.3
+    if (protocol && fingerprint && key.startsWith('file:') && m.detail && CHANGES_A_FILE.has(m.detail.stained) && m.cause_hint) {
+      const c = ran.get(m.cause_hint);
+      const times = [BigInt(m.mono_ns), ...(c && c.start !== null ? [c.start] : [])];
+      g.stains.push({ says: m.detail.stained, refs: [m.cause_hint, ...(m.detail.at_work || [])], peers: times.flatMap((at) => peersAt(m.target, at)) }); // 2.3
+    }
     if (reflog) {
       const refs = m.detail.at_work || [];
       const times = [BigInt(m.mono_ns), ...refs.map((r) => ran.get(r)).filter((c) => c && c.start !== null).map((c) => c.start)];
@@ -1247,7 +1260,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         g.atChange = runningAt(seen).map((c) => c.key.slice('command:'.length));
         // A1c: the commands that exited within one quiet window before it, for an unexplained change's `not_credited`.
         // A2: the other sessions sharing this folder that were active when the change was first seen.
-        g.overlap = others && root !== null ? concurrent(others, root, seen, grace).filter((s) => s !== sessionId) : []; // AT1 (LD330): only peers busy then
+        g.overlap = peersAt(m.target, seen); // AT1 (LD330): only peers busy then
         g.besideExit = [...unsealed.values()].filter((c) => c.isCommand && !c.lost && c.exitAt !== null && c.exitAt < seen && seen - c.exitAt <= quiet).map((c) => ({ ref: c.key.slice('command:'.length), gap: seen - c.exitAt }));
       }
     }

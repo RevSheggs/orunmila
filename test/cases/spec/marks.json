@@ -4227,6 +4227,10 @@
     {"name": "an exit code as text (step 2.5)", "from": "process_programs_exited", "set": {"/detail/programs/0/ended/code": "7"}, "unset": [], "error": {"path": "/detail/programs/0/ended/code", "keyword": "type"}},
     {"name": "an exit code below zero (step 2.5)", "from": "process_programs_exited", "set": {"/detail/programs/0/ended/code": -1}, "unset": [], "error": {"path": "/detail/programs/0/ended/code", "keyword": "minimum"}},
     {"name": "a signal as a number (step 2.5)", "from": "process_programs_exited", "set": {"/detail/programs/1/ended/signal": 9}, "unset": [], "error": {"path": "/detail/programs/1/ended/signal", "keyword": "type"}},
-    {"name": "a signal with no name (step 2.5)", "from": "process_programs_exited", "set": {"/detail/programs/1/ended/signal": ""}, "unset": [], "error": {"path": "/detail/programs/1/ended/signal", "keyword": "minLength"}}
+    {"name": "a signal with no name (step 2.5)", "from": "process_programs_exited", "set": {"/detail/programs/1/ended/signal": ""}, "unset": [], "error": {"path": "/detail/programs/1/ended/signal", "keyword": "minLength"}},
+    {"name": "shared folders, none of them (absent then) (step 2.2)", "from": "process_overlapped", "set": {"/detail/shared": []}, "unset": [], "error": {"path": "/detail/shared", "keyword": "minItems"}},
+    {"name": "a shared folder that is not in a list (step 2.2)", "from": "process_overlapped", "set": {"/detail/shared": "/r/wt"}, "unset": [], "error": {"path": "/detail/shared", "keyword": "type"}},
+    {"name": "a shared folder as a number (step 2.2)", "from": "process_overlapped", "set": {"/detail/shared": [5]}, "unset": [], "error": {"path": "/detail/shared/0", "keyword": "type"}},
+    {"name": "a shared folder with no name (step 2.2)", "from": "process_overlapped", "set": {"/detail/shared": [""]}, "unset": [], "error": {"path": "/detail/shared/0", "keyword": "minLength"}}
   ]
 }

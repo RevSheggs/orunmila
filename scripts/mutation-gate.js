@@ -697,7 +697,7 @@ const MUTANTS = [
     from: 'BigInt(s.from) <= t && t <= BigInt(s.to)', to: 'String(s.from) <= String(mono) && String(mono) <= String(s.to)',
     fails: ['concurrent: mono_ns compares as an integer'] },
   { id: 'O2 a session in another folder named', file: 'src/opon/intake/overlap.js', test: 'test/overlap.js',
-    from: '.filter((s) => sharesFiles(s.root, root) && ', to: '.filter((s) => ',
+    from: ".filter((s) => (sharesFiles(s.root, root) || here(s)) && ", to: ".filter((s) => ",
     fails: ['concurrent: a session in another folder is never named'] },
   { id: 'O3 a late mark extends an ended span', file: 'src/opon/intake/overlap.js', test: 'test/overlap.js',
     from: 'break; // a later mark is a late delivery', to: 'void 0; //',
@@ -2061,7 +2061,7 @@ const MUTANTS = [
     fails: ['L2 Q11 (2) (a)', 'L2 through the router'] },
   { id: 'L2-5 a new session is not named to its peers', file: 'src/opon/intake/live.js', test: 'test/opon-live.js',
     // AT1b (LD330) folded the two directions into one loop: the new session's own log no longer names its peers.
-    from: 'if (!into.others.some((s) => s.id === about.span.id)) receive(overlapMark(into, about));', to: 'if (!into.others.some((s) => s.id === about.span.id) && into !== st) receive(overlapMark(into, about));',
+    from: "if ((!known && near) || (known", to: "if ((!known && near && into !== st) || (known",
     fails: ['L2 Q11 (2) (a)', 'L2 through the router'] },
   { id: 'L2-6 the router never pairs', file: 'src/opon/intake/router.js', test: 'test/opon-live.js',
     from: 'if (s.lv) live.pair(s.lv); // L2 (LD202)', to: 'void 0; // L2 (LD202)', // SN1's finish pairs too, without the comment
@@ -5417,8 +5417,8 @@ MUTANTS.push(
     id: 'AT1-1 the engine reads busy windows with no lag grace',
     file: 'src/opon/settle/engine.js',
     test: 'test/attribute-overlap.js',
-    from: 'concurrent(others, root, seen, grace)',
-    to: 'concurrent(others, root, seen)',
+    from: "concurrent(others, root, t, grace, p)",
+    to: "concurrent(others, root, t, 0n, p)",
     fails: ['AT1 (LD330): while B is busy, or inside the grace'],
   },
   {
@@ -5433,8 +5433,8 @@ MUTANTS.push(
     id: 'AT1-3 busy notes are ignored (every peer busy all along, as before AT1)',
     file: 'src/opon/intake/overlap.js',
     test: 'test/attribute-overlap.js',
-    from: '&& busyAt(s, t, BigInt(grace)))',
-    to: '&& true)',
+    from: "&& busyAt(s, t, g))",
+    to: "&& true)",
     fails: ['AT1 (LD330; LD300 (3)): a change while B is open but idle'],
   },
   {
@@ -5474,8 +5474,8 @@ MUTANTS.push(
     id: 'AT1b-4 a restart never tells a pair already named the state again',
     file: 'src/opon/intake/live.js',
     test: 'test/peer-busy.js',
-    from: '        else if (peerBusy && told(into, about) !== about.work.busy) receive(overlapMark(into, about));\n',
-    to: '',
+    from: "        else if (near && peerBusy && told(into, about) !== about.work.busy) receive(overlapMark(into, about));\n",
+    to: "",
     fails: ["AT1b: after a restart, a pair already named is told the peer's state again"],
   },
   {
@@ -11101,6 +11101,20 @@ MUTANTS.push(
 
 MUTANTS.push(
   {"id":"EN-9 the Linux helper lets go of the program it opened","file":"src/opon/watch/endings.js","test":"test/endings.js","from":"my $f;if($d<0||!open($f,\"<&=\",$d))","to":"if($d<0||!open(my $f,\"<&=\",$d))","fails":["EN3:"]},
+);
+
+MUTANTS.push(
+  {"id":"SF-1 a peer in a shared folder not counted","file":"src/opon/intake/overlap.js","test":"test/shared-folders.js","from":"(sharesFiles(s.root, root) || here(s))","to":"sharesFiles(s.root, root)","fails":["SF1:","SF2:","SF3:"]},
+  {"id":"SF-2 a shared folder counts for every change","file":"src/opon/intake/overlap.js","test":"test/shared-folders.js","from":"const holds = (folder) => within(folderOf(at), folderOf(folder));","to":"const holds = () => true;","fails":["SF1:"]},
+  {"id":"SF-3 a folder no longer shared still counted","file":"src/opon/intake/overlap.js","test":"test/shared-folders.js","from":"if (w.to === null && !now.includes(w.folder)) w.to = String(mark.mono_ns);","to":";","fails":["SF5:"]},
+  {"id":"SF-4 a peer whose own project the folder is not counted","file":"src/opon/intake/overlap.js","test":"test/shared-folders.js","from":"at !== null && (holds(s.root) || ","to":"at !== null && (","fails":["SF1:"]},
+  {"id":"SF-5 what the listings found credited with a peer there","file":"src/opon/settle/engine.js","test":"test/shared-folders.js","from":"        if (peers.length) return","to":"        if (false) return","fails":["SF3:"]},
+  {"id":"SF-6 a peer at work only as the command began not counted","file":"src/opon/settle/engine.js","test":"test/shared-folders.js","from":"...(c && c.start !== null ? [c.start] : [])];\n      g.stains","to":"];\n      g.stains","fails":["SF3:"]},
+  {"id":"SF-7 a worktree both follow not told","file":"src/opon/intake/router.js","test":"test/shared-folders.js","from":"    if (s.lv && as !== 'memory') live.share(s.lv, dir);","to":"    ","fails":["SF4:"]},
+  {"id":"SF-8 a command in another's project not told","file":"src/opon/intake/router.js","test":"test/shared-folders.js","from":"      if (listed && s.lv) live.share(s.lv, dir);\n","to":"","fails":["SF5:"]},
+  {"id":"SF-9 the end of it not told","file":"src/opon/intake/router.js","test":"test/shared-folders.js","from":"    for (const p of held.places) if (!p.beside && s.lv) live.share(s.lv, p.dir, false);\n","to":"","fails":["SF5:"]},
+  {"id":"SF-10 told again though nothing changed","file":"src/opon/intake/live.js","test":"test/shared-folders.js","from":"(known && open.join('\\n') !== both.join('\\n'))","to":"(known && both.length)","fails":["SF4:"]},
+  {"id":"SF-11 a peer told of though it shares nothing","file":"src/opon/intake/live.js","test":"test/shared-folders.js","from":"(!known && near)","to":"!known","fails":["SF4:"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

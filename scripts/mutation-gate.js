@@ -3401,7 +3401,7 @@ const MUTANTS = [
     from: "  return typeof h.bash === 'string' && ourCommand(h.bash);", to: '  return false;',
     fails: ["C1 cli: install --agent copilot writes .github/hooks/orunmila.json, version 1, one entry per event with the same command for bash and PowerShell, a timeoutSec and an edit matcher; keeps a user's entry; --global writes ~/.copilot/hooks; uninstall takes out only Orunmila's"] },
   { id: "ASC1-3 Copilot's file without version 1, which Copilot rejects", file: 'bin/orunmila.js', test: 'test/agents.js',
-    from: '  settings.version = settings.version || 1;\n  settings.hooks = hooks;\n  fs.writeFileSync(p, JSON.stringify(settings, null, 2));\n  return true;\n}\n\n// Generic agents', to: '  settings.hooks = hooks;\n  fs.writeFileSync(p, JSON.stringify(settings, null, 2));\n  return true;\n}\n\n// Generic agents',
+    from: '  settings.version = settings.version || 1;\n  settings.hooks = hooks;\n  writeSettings(p, settings);\n  return true;\n}\n\n// Generic agents', to: '  settings.hooks = hooks;\n  writeSettings(p, settings);\n  return true;\n}\n\n// Generic agents',
     fails: ["C1 cli: install --agent copilot writes .github/hooks/orunmila.json, version 1, one entry per event with the same command for bash and PowerShell, a timeoutSec and an edit matcher; keeps a user's entry; --global writes ~/.copilot/hooks; uninstall takes out only Orunmila's"] },
   { id: 'ASC1-4 no PowerShell command for Windows', file: 'bin/orunmila.js', test: 'test/agents.js',
     from: "const entry = { type: 'command', bash: command, powershell: command };", to: "const entry = { type: 'command', bash: command };",
@@ -4972,6 +4972,14 @@ const MUTANTS = [
   {"id":"BG-82 the facts line calls them a pass","file":"src/laws/facts.js","test":"test/background.js","from":"  if (leavesTestsRunning(e.command)) return 'left running in the background';\n","to":"","fails":["BG25 "]},
   {"id":"BG-83 a wait after them is not read","file":"src/laws/facts.js","test":"test/background.js","from":"!list.slice(end + 1).some((st) => /^wait\\b/.test(st.text))","to":"true","fails":["BG25 "]},
   {"id":"BG-84 a runner's own pipe hides the & after it","file":"src/laws/facts.js","test":"test/background.js","from":"  while (['&&', '||', '|', '|&'].includes(list[end].after)) end += 1;\n","to":"","fails":["BG25 "]},
+  {"id":"AW-1 written in place","file":"src/runtime/settings-write.js","test":"test/settings-write.js","from":"const tmp = `${at}.${crypto.randomBytes(6).toString('hex')}.tmp`;","to":"const tmp = at;","fails":["AW1:"]},
+  {"id":"AW-2 a full disk is written in place","file":"src/runtime/settings-write.js","test":"test/settings-write.js","from":"    if (!IN_PLACE.includes(e.code)) throw e;\n","to":"","fails":["AW1:"]},
+  {"id":"AW-3 the half-made file is left","file":"src/runtime/settings-write.js","test":"test/settings-write.js","from":"      fs.unlinkSync(tmp);","to":"      void 0;","fails":["AW1:"]},
+  {"id":"AW-4 a link is replaced","file":"src/runtime/settings-write.js","test":"test/settings-write.js","from":"    if (isLink(file)) at = fs.realpathSync(file);\n","to":"","fails":["AW2:"]},
+  {"id":"AW-5 a read-only file is replaced","file":"src/runtime/settings-write.js","test":"test/settings-write.js","from":"  if (was) fs.accessSync(at, fs.constants.W_OK);\n","to":"","fails":["AW2:"]},
+  {"id":"AW-6 the mode is lost","file":"src/runtime/settings-write.js","test":"test/settings-write.js","from":"    if (was) fs.chmodSync(tmp, was.mode & 0o777);\n","to":"","fails":["AW2:"]},
+  {"id":"AW-7 a second name is left on the old file","file":"src/runtime/settings-write.js","test":"test/settings-write.js","from":"was.nlink > 1","to":"false","fails":["AW3:"]},
+  {"id":"AW-8 a folder that takes no new file stops it","file":"src/runtime/settings-write.js","test":"test/settings-write.js","from":"if (!IN_PLACE.includes(e.code)) throw e;","to":"throw e;","fails":["AW3:"]},
   // SC (1.3.0, step 2.3): what a command changed where no watch looked is credited and shown (test/stain-credit.js).
   {"id":"SC-1 the listing's find credits no command","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"if (protocol && fingerprint && key.startsWith('file:')","to":"if (false && key.startsWith('file:')","fails":["SC1"]},
   {"id":"SC-2 a record from before Protocol replays otherwise","file":"src/opon/settle/engine.js","test":"test/stain-credit.js","from":"if (protocol && fingerprint && key.startsWith('file:')","to":"if (fingerprint && key.startsWith('file:')","fails":["SC5"]},
@@ -9191,8 +9199,8 @@ MUTANTS.push({
   "id": "HR7b-4 a correction alone is not written",
   "file": "bin/orunmila.js",
   "test": "test/tools-34.js",
-  "from": " || rec.removed.length || rec.foreground.length || rec.background.length) fs.writeFileSync(p,",
-  "to": " || rec.removed.length) fs.writeFileSync(p,",
+  "from": " || rec.removed.length || rec.foreground.length || rec.background.length) writeSettings(p,",
+  "to": " || rec.removed.length) writeSettings(p,",
   "fails": [
     "HR7b: an install run again"
   ]

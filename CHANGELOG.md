@@ -537,6 +537,10 @@ full list of this release's changes follows.
   such a Claude Code file, wrote over it. Install now looks at the file before it writes anything, leaves one it cannot
   read byte for byte as it was, says which and why, and exits 1. An empty file is installed into as before, and one that opens with a byte order mark (as PowerShell
   writes it) is read, by install, `status` and `uninstall` alike.
+- **`orunmila install` and `uninstall` stopped partway could leave an agent's settings file cut short.** They wrote it in
+  place, so a crash or a full disk in that moment lost your permissions and hooks with it. The file is now replaced whole
+  or left as it was; a link stays a link, its mode is kept, and a read-only file is refused as before. Where only writing
+  in place can keep what the file is (a second name for it, another owner, a folder that takes no new file), it still is.
 - **A named pipe where Orunmila expects a file no longer stops it** (macOS and Linux; Windows has no pipe a folder can
   hold). Reading a named pipe, as `mkfifo` makes one, waits until a program writes to it. One made in a watched folder
   stopped `orunmila watch` and `orunmila watch-fs` for good: nothing recorded after it, Ctrl-C ignored. One at

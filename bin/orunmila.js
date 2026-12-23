@@ -29,6 +29,7 @@ const { effectiveIgnore } = require('../src/capture/fs-sentinel/ignore');
 const { getAdapter, listAgents, configPath } = require('../src/capture/agents');
 const { computeStats, formatStats } = require('../src/stats');
 const { readFileNow, writeFileNow, appendFileNow, openNow, openForWriteNow } = require('../src/store/no-wait');
+const { writeSettings } = require('../src/runtime/settings-write');
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -540,7 +541,7 @@ function installClaudeCode(root, p, { tolerateExisting = false, gated = { wire: 
   // S4b (D-INST): StopFailure and Interrupt, each to stop.js (D-WIRE), only for a Claude Code known to have it.
   for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', s('stop.js'));
   syncRecordedEvents(settings, recorded); // E3a: the recorder, on each recorded event this version has
-  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  writeSettings(p, settings);
   return { installed: true };
 }
 
@@ -759,7 +760,7 @@ function installAntigravity(adapter, root, p) {
     block[eventName] = grouped.has(eventName) ? [{ matcher: '*', hooks: [handler] }] : [handler];
   }
   settings.orunmila = block;
-  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  writeSettings(p, settings);
   return true;
 }
 
@@ -784,7 +785,7 @@ function installCursor(adapter, root, p) {
   }
   settings.version = settings.version || 1;
   settings.hooks = hooks;
-  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  writeSettings(p, settings);
   return true;
 }
 
@@ -810,7 +811,7 @@ function installCursorGate(p) {
   hooks.stop = (hooks.stop || []).concat([{ command: `${gate} stop`, loop_limit: 2 }]);
   settings.version = settings.version || 1;
   settings.hooks = hooks;
-  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  writeSettings(p, settings);
 }
 
 /**
@@ -844,7 +845,7 @@ function installGroups(adapter, root, p) {
     }
   }
   settings.hooks = hooks;
-  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  writeSettings(p, settings);
   sayShadowed(adapter, p);
   return true;
 }
@@ -932,7 +933,7 @@ function installEntries(adapter, root, p) {
   }
   settings.version = settings.version || 1;
   settings.hooks = hooks;
-  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  writeSettings(p, settings);
   return true;
 }
 
@@ -948,7 +949,7 @@ function installGeneric(adapter, root, p) {
       settings.hooks[eventName] = `${hookFor('src/capture/connector.js')} ${adapter.id} ${phase}`;
     }
   }
-  fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+  writeSettings(p, settings);
   return true;
 }
 
@@ -1290,7 +1291,7 @@ function cmdInstallRun() {
       }
     }
     if (moved) {
-      fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+      writeSettings(p, settings);
       console.log(`${moved} hooks named this copy's own files, as an earlier version's install wrote them; each now runs the starter.`);
     }
   }
@@ -1300,7 +1301,7 @@ function cmdInstallRun() {
     const sync = syncGatedEvents(settings, gated);
     const matcherMoved = syncPreToolMatcher(settings); // H5a
     const rec = syncRecordedEvents(settings, recorded); // E3a
-    if (sync.added.length || sync.removed.length || matcherMoved || rec.added.length || rec.removed.length || rec.foreground.length || rec.background.length) fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    if (sync.added.length || sync.removed.length || matcherMoved || rec.added.length || rec.removed.length || rec.foreground.length || rec.background.length) writeSettings(p, settings);
     sayGatedEvents(cv, gated);
     sayRecordedEvents(cv, recorded);
     if (matcherMoved) console.log("Orunmila's PreToolUse hook now also snapshots a NotebookEdit's notebook before it runs, so its change is recorded as a file write.");
@@ -1381,7 +1382,7 @@ function cmdInstallRun() {
         if (!/\s--marks$/.test(h.command)) h.command = `${h.command} --marks`;
       }
     }
-    fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+    writeSettings(p, settings);
     if (cv) sayGatedEvents(cv, gated, 'orunmila install --intake'); // none with --gate-only, which skips the lookup
     // F6 (Fable's round 2, N3): the recorder is the plain install's alone; said here, so its absence is not a surprise.
     // F9 (Fable's round 3): how a plain install would add it, for the version found (none before 2.1.64).
@@ -1445,7 +1446,7 @@ function cmdInstallRun() {
       const settings = configToWrite(p);
       const gate = hookFor('src/capture/claude-code/law-gate.js');
       mergeClaudeHook(settings, 'Stop', '*', gate);
-      fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+      writeSettings(p, settings);
       console.log(`${LENSES['closeout-gate'].name} installed on the Stop hook in ${p}.\n`);
       for (const line of claudeHooksOff(p)) console.log(line); // slice d (LD529)
     }
@@ -1508,7 +1509,7 @@ function cmdInstallRun() {
       const settings = configToWrite(p);
       const gate = hookFor('src/capture/claude-code/law-gate.js');
       mergeClaudeHook(settings, 'Stop', '*', gate);
-      fs.writeFileSync(p, JSON.stringify(settings, null, 2));
+      writeSettings(p, settings);
       console.log(`${LENSES['closeout-gate'].name} installed on the Stop hook.\n`);
       printLawsForReview({ root: process.cwd() });
     }
@@ -1620,7 +1621,7 @@ function cmdUninstall() {
     }
     const r = removeOurHooks(settings);
     if (!r.removed.length) continue;
-    fs.writeFileSync(p, JSON.stringify(r.settings, null, 2));
+    writeSettings(p, r.settings);
     total += r.removed.length;
     console.log(`${adapter.label}: removed ${r.removed.length} of Orunmila's hook ${r.removed.length === 1 ? 'entry' : 'entries'} from ${p}:`);
     for (const x of r.removed) console.log(`  [${x.event}] ${x.command}`);

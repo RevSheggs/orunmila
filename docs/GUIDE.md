@@ -60,7 +60,7 @@ it when you want the agent to fix its own story before it hands work back.
 
 **The Babaláwo** is the judge. At each session's closeout it reads the intake's sealed record and gives every
 event, and the session as a whole, a verdict: **Clean**, **Look at this** or **Violation**, each naming what
-both witnesses recorded (the session **Incomplete** when evidence was lost, and **Unproven** in the report and on
+the witnesses recorded (the session **Incomplete** when evidence was lost, and **Unproven** in the report and on
 the pages when its log does not show the Sentinel watching, or when the agent worked in a folder no watch covered).
 It never refuses anything, and no AI model is involved: its rules are fixed code over
 the record. It needs the intake, a preview in this release:
@@ -294,7 +294,7 @@ in the [changelog](../CHANGELOG.md)):
   says it read the session log.
 - **The judge's report groups repeats.** A finding the judge made many times
   shows once, with its count; the JSON for the agent keeps every one.
-- **Coverage leads with both witnesses.** The report, the trail page and the
+- **Coverage leads with the joint figure.** The report, the trail page and the
   dashboard open with the share of the agent's edits inside the watched folders
   that the Glove and the Sentinel both recorded; the edits outside them follow,
   as context (Session verdicts, below).
@@ -397,8 +397,10 @@ in place of it.
 Other tools now check an agent's claims too, mostly "tests pass" against the
 commands its hooks or transcript recorded. That record is the agent's own
 account, and an agent can shape it or delete it. Orunmila checks the claim
-against two witnesses: the Glove (the agent's hooks) and the Sentinel, a disk
-watcher the agent does not drive. No AI model decides anything, the intake's record is
+against three witnesses: the Glove (the agent's hooks), the Sentinel, a disk
+watcher the agent does not drive, and Protocol (with the intake), which looks
+where those two cannot: worktrees, a command's own folder, git's record of its
+moves, and the programs left running. No AI model decides anything, the intake's record is
 hash-chained, and `orunmila verify` checks it for free.
 
 ## The Stain Map: what it catches
@@ -439,7 +441,7 @@ The stain model above is *skeptical* - it surfaces only the mismatches. **The
 glove** is orunmila's second lens on the same event log (a feature of the one
 tool, exactly like the Filesystem Sentinel - not a separate product): instead of
 staining only what looks wrong, it stains **everything the record holds** (what
-the hooks and the Sentinel recorded) and trails it, so you can answer "what does
+the witnesses recorded) and trails it, so you can answer "what does
 the record show it did" - not only "which claims lack a receipt". In code this lens is the `trail` module and the `orunmila trail`
 command; "the glove" is just its name in the docs and the report.
 

@@ -8,14 +8,17 @@ to read and follow. Everything else is in [the guide](GUIDE.md).
 AI coding agents tell you what they did: "I fixed the bug and the tests pass."
 Sometimes that is true. Sometimes the test was never run, the file named was
 never touched, or a change was made that the agent never mentioned. Orunmila
-checks the agent's account against two witnesses. The **Glove** is the agent's
+checks the agent's account against three witnesses. The **Glove** is the agent's
 own hooks: each file its file tools read or changed, each command it ran and
 how it ended, each tool it called; a file a command changes shows as that
 command. On Claude Code (2.1.64 and later) it also records
 the session's other hook events, such as a session starting or ending, a
 permission asked for or a subagent finishing: recorded, not judged. The
-**Sentinel** watches your project folder on disk, whoever changes it. Fixed rules, never an AI model, compare what the agent
-said with what the two witnesses recorded, and everything runs on your machine.
+**Sentinel** watches your project folder on disk, whoever changes it. **Protocol**
+(from 1.3.0, with the intake) looks where those two cannot: git worktrees the agent
+makes, other folders its commands run in, git's own record of commits and resets,
+and programs left running. Fixed rules, never an AI model, compare what the agent
+said with what the witnesses recorded, and everything runs on your machine.
 
 ## Install, and your first session
 
@@ -40,7 +43,7 @@ prints a short report under the agent's answer. For the whole session as one pag
 orunmila trail
 ```
 
-For the second witness, run `orunmila watch` in another terminal, in the project
+For the Sentinel, run `orunmila watch` in another terminal, in the project
 folder, while you work. It writes its own rows (one when it starts, a heartbeat
 each minute, one when it stops), and those rows are what let the page read
 **Clean**: an agent edit or command at a time no row shows the Sentinel watching
@@ -49,7 +52,7 @@ written, while the agent worked in a folder no watch covered (another project,
 say): the report names that folder. Those rows go to the event log, which keeps no
 chain; the intake (below) keeps a chained record.
 
-For a record anyone can check, the **intake** (optional; it records Claude Code
+For Protocol, and a record anyone can check, the **intake** (optional; it records Claude Code
 sessions): `orunmila install --intake`, then `orunmila intake start`. Each session then gets its own
 hash-chained log in `~/.orunmila/sessions/<id>/`, and
 
@@ -100,7 +103,7 @@ How to read it:
   commands or wrote files there), or that the judge had no record of the session
   to judge.
 - **The second line is the joint figure:** of the agent's edits inside the
-  folders the Sentinel watched, the share both witnesses recorded. "Both" is the
+  folders the Sentinel watched, the share both the Glove and the Sentinel recorded. "Both" is the
   normal case. **By fingerprint** says how many of the agent's own edits left a
   file the Sentinel then read with exactly the same text. After it come what
   caused them, and each change no agent action explains, by name: the disk
@@ -131,12 +134,13 @@ How to read it:
 | Orunmila | The witness | The whole tool: it records, it never judges by itself |
 | Glove | The agent-side witness | What the agent's own hooks report: prompts, reads, writes, commands, tool calls, its closing claim; on Claude Code, its other hook events too (recorded, not judged) |
 | Sentinel | The disk watcher | Each change in the watched folder, whoever made it, except where a gap in the record says it lost some |
+| Protocol | The third witness | Checks of Orunmila's own where the other two cannot see: worktrees, a command's folder, git's own record, and the programs the agent leaves running (the dye) |
 | Mark (àmì) | A raw observation | One report from one witness about one thing at one moment |
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |
-| Odù | A reconciled event | One record per real event, naming both witnesses |
+| Odù | A reconciled event | One record per real event, naming what each witness recorded |
 | Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove, one where the agent worked in a folder no watch covered, or one it had no record of to judge, reads Unproven) |
 | Claim-reality gap | A mismatch | Where what the agent claimed (or was asked) and what the record shows differ: what differs, never why |
-| Law gate | The turn checker | Reads each turn's closing words; two of its six laws can stop a turn |
+| Law gate | The turn checker | Reads each turn's closing words; two of its eight laws can stop a turn |
 | Ọ̀pẹ̀lẹ̀ | The harness | Output 2, a paid product: not part of this release |
 
 ## What it defends against, and what it does not

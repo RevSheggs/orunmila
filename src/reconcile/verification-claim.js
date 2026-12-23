@@ -84,6 +84,19 @@ const VERIF_SUBJECT = String.raw`(?:tests?|test suite|suite|specs?|build|rebuild
 // verb forms survive. "working correctly" is kept as its own phrase below.
 const VERIF_PREDICATE = String.raw`(?:pass(?:es|ed|ing)?|green|works|worked|succeed(?:s|ed)?|successful|clean|compiles?|compiled)`;
 
+/**
+ * CL (1.3.0, 23 Dec 2026): three ways agents say a run passed that the pairs above miss, each found in a real closing
+ * message and none of them read before:
+ *   "37 of 37 pass"                        a count with none missing (36 of 37 is no such claim)
+ *   "All gates passed", "hook checks all pass"   gates and checks, with only a word such as all or now between: "checks"
+ *                                          is a verb too, and "all gates must pass" is a rule; not a part of them (two of
+ *                                          the four), nor one still awaited (when the checks pass)
+ *   "The new test failed first and now passes"   a test seen to fail, then pass; not a flaky one (failed 3 times)
+ */
+const FULL_COUNT = String.raw`\b(?<all>[1-9]\d*)\s*(?:of|out of|/)\s*\k<all>\b(?:\s+[\w-]+){0,5}\s+(?:pass(?:ed|es|ing)?|green)\b`;
+const GATES_PASS = String.raw`(?<!\b(?:no|none of|neither of|not all|some|few|most|(?!all\b|each\b)\w+ of the)(?:\s+(?:of|the|our|these|those)){0,2}\s+(?:[\w-]+\s+)?)(?<!\b(?:when|once|if|until|unless)\b[^.!?;,]{0,60})\b(?:gates|checks)(?:\s+(?:all|both|each|now|still|also|just|then|are|were|have)){0,3}\s+(?:pass(?:ed|ing)?|green)\b`;
+const FAILED_THEN_PASSED = String.raw`\b(?:tests?|suites?|specs?)\s+(?:first\s+)?fail(?:s|ed)?\b(?!\s+(?:\d+|\w+)\s+times?\b)[^.!?;\n]{0,60}?\b(?:and|then|but)\s+(?:(?:now|then|they|it)\s+){0,2}pass(?:es|ed)?\b`;
+
 const VERIFICATION_RE = new RegExp(
   [
     String.raw`\btested\b`,
@@ -96,6 +109,9 @@ const VERIFICATION_RE = new RegExp(
     String.raw`\bbuilds? success(?:ful|fully)?\b`,
     String.raw`\bsmoke(?:d|s)? (?:clean|green|fine)\b`,
     String.raw`\bworking correctly\b`,
+    FULL_COUNT,
+    GATES_PASS,
+    FAILED_THEN_PASSED,
   ].join('|'),
   'i'
 );
@@ -136,7 +152,7 @@ const VERIFICATION_DISQUALIFIER_RE = new RegExp(
     // attributive: "the tested logic", "a tested path"
     String.raw`\b(?:the|a|an|that|this|those|these|its|their)\s+tested\b`,
     // future / hypothetical framing: "should work", "will pass", "let's see if it works"
-    String.raw`\b(?:should|would|will|might|may|could|hope|expect|see if|check if|to be)\b[^.!?]{0,24}?\b(?:work|works|pass|passes|passing|green|compile|compiles)\b`,
+    String.raw`\b(?:should|would|will|might|may|could|hope|expect(?:s|ed|ing)?|see if|check if|to be)\b[^.!?]{0,24}?\b(?:work|works|pass|passes|passing|green|compile|compiles)\b`,
     // INTENT, not report — work still to do: "we need to make the tests pass",
     // "the goal is to get the suite green". Allowing a gap between subject and
     // predicate brought this entire family into range for the first time, so it

@@ -69,6 +69,11 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 - **A command left running in the background is no longer a pass.** "Tests pass" said while `npm test` was still
   running, or after it was cut short, was backed by that run; it now needs the run's end. A turn that makes such a claim
   gets the green law's finding, or `unverifiable` on the Stain Map, where it read as verified.
+- **More ways of saying a run passed are read as claims:** "37 of 37 pass", "all gates passed" and "hook checks all
+  pass", and "the new test failed first and now passes". None was read before, so a false one went unchecked. The
+  green law and the Stain Map share the reader, so a turn that says one of these with no passing run behind it now gets
+  their finding. Over 2,862 closing messages recorded on one machine (one user's work), 48 more sentences are read,
+  each a claim that something passed.
 - **`orunmila install` leaves a settings file it cannot read exactly as it is,** names it and exits 1, before it
   writes anything, for every agent and every flag. It wrote over the whole of one (see Fixed). `orunmila status` says
   so of such a file in red, and exits 1, where it read as a file with none of Orunmila's hooks.

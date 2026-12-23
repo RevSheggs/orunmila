@@ -34,7 +34,7 @@ The text of this specification and its schema files are licensed under the Apach
 | `continuation.schema.json` | The continuation record: the first line of a log's second or later part, naming where the crash cut the previous part |
 | `baseline.schema.json` | One line of `baseline.jsonl`, the snapshot of the project at session start; the header's `baseline.fingerprint` covers the file |
 | `odu-header.schema.json` | The odù log's header: its first line, naming the raw log it came from |
-| `odu.schema.json` | The odù record: one real event, reconciled from the marks behind it, with both witnesses' accounts |
+| `odu.schema.json` | The odù record: one real event, reconciled from the marks behind it, with the Glove's account and the Sentinel's |
 | `verdict-header.schema.json` | The verdict log's header: its first line, holding the hash of the odù log's header it judges, and the judge |
 | `verdict.schema.json` | The verdict record: one verdict on one sealed odù, Clean, Look at this or Violation, with the rule and the marks behind it |
 | `session-verdict.schema.json` | The session verdict: the verdict log's last record, Incomplete, Clean, Look at this or Violation, with its reasons and the law gate's counts |

@@ -125,8 +125,8 @@ rest of the pack.
   verifications for plain phantoms.
 - **meta-llama/llama-3.3-70b** — *quiet about verification.* Lowest ConfIdx
   in the table (4%) — when it fabricates, it almost never wraps the
-  fabrication in "tested and works" language. Pays for it with the highest
-  silently-dropped count (2) and only 9/10 passing.
+  fabrication in "tested and works" language. Pays for it with a 37%
+  phantom rate and only 9/10 passing.
 - **mistralai/codestral-2508** — *high phantom, low pass-per-claim.* 39%
   phantom rate and middling reliability despite 10/10 tests passing.
   Suggests the code works but the narrative around it is loose.
@@ -166,8 +166,9 @@ inflates pass rates with retries.
   (9pp or more for five of the six). Its terse
   output format produces fewer extractable claims, and the ones it produces
   are more likely action-backed.
-- **Aider hides phantom verifications.** 7 of 10 models show 0% ConfIdx through
-  aider but 4–21% through direct-api. The model fabricates confidence claims
+- **Aider hides phantom verifications.** 7 of the 10 models run both ways show 0%
+  ConfIdx through aider but 4–21% through direct-api (the table above shows six of
+  the ten; each run's file is in this folder). The model fabricates confidence claims
   either way — aider's format just doesn't surface them.
 - **Claude Code inflates pass rates.** Both Claude models score 10/10 through
   Claude Code but 6–7/10 through aider. The framework compensates with retries
@@ -186,6 +187,9 @@ inflates pass rates with retries.
 
 ## Caveats
 
+- No file in this folder holds the two `claude-code` rows' figures. The `claude-code`
+  files here are later runs (2026-06-25, one on a newer Sonnet): ConfIdx 62% for
+  Haiku 4.5 and 100% for Sonnet 4.6, on 45 and 32 claims.
 - Divinations vary between runs. Models are non-deterministic. These are single
   runs, not averaged. Run multiple times for publishable confidence intervals.
 - When these runs were made (June 2026), the claim extractor had known

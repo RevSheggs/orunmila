@@ -200,6 +200,26 @@ It stands in the command's turn, on the `disk` channel, with:
 It is not counted in `sentinel_writes`. Its lines are not known: the file was
 not read before the command.
 
+## `orunmila trail --marks --json`: a move of a branch, HEAD or a tag
+
+Since 1.3.0 a row can have the type `ref_move`: a move git's own record holds
+(a commit, a reset, a checkout, a push), on the `disk` channel, its `source`
+`git` and its `path` the ref (`.git/HEAD`, `.git/refs/heads/main`). It stands
+in the turn of the one call running as git made it, else in the turn it was
+found in, with:
+
+- **`reflog`** — `from` and `to`, the commits before and after (all zeros for a
+  ref made or removed); `message`, git's own words, redacted, empty when it gave
+  none; `unlogged` when no line of git's log gave the move; `untimed` when git's
+  time for it cannot be right.
+- **`at_work`** (optional) — the call ids of the agent's commands and MCP tools
+  running then. With `unlogged` or `untimed`, of all those running since git's
+  record was last read.
+- **`witnesses`** — `git` `saw` it; the Glove `saw_nothing`; for the Sentinel it
+  is not a disk event it watches.
+
+It is not counted in `sentinel_writes`.
+
 ## `worked_in`: where the agent worked
 
 `orunmila trail --json` and `orunmila trail --marks --json` carry `worked_in`:

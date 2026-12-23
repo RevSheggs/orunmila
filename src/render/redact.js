@@ -292,6 +292,7 @@ function redactRow(row, R) {
     // the home prefix rides along in the serialised trail.
     output_path: row.output_path != null ? R.path(row.output_path) : row.output_path,
   };
+  if (row.reflog != null) out.reflog = { ...row.reflog, message: R.text(row.reflog.message) }; // 2.4: git's own words, a commit's subject among them
   if (row.wrote_since != null) out.wrote_since = R.path(row.wrote_since); // BG (1.3.0): a path like any other
   // The row's `key` is the artifact key (the full path for files); the visual
   // layer falls back to it for a node's label, so redact it the same way. A

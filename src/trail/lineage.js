@@ -61,6 +61,7 @@ function artifactKey(e) {
 
 function channelOf(e) {
   if (e.channel) return e.channel;
+  if (e.type === 'ref_move') return 'disk'; // 2.4
   if (e.type === 'network_call') return 'network';
   if (e.type === 'command_run') return 'command';
   if (e.type === 'file_read') return 'read';
@@ -120,6 +121,10 @@ function lineageForTurn(turnEvents) {
     if (e.host) trailEntry.host = e.host;
     if (e.source === 'command-stain') {
       trailEntry.change_kind = e.change_kind; // 2.3: found by the listings of its command's folder
+      if (e.at_work) trailEntry.at_work = e.at_work;
+    }
+    if (e.type === 'ref_move') {
+      trailEntry.reflog = e.reflog; // 2.4: git's own record of the move
       if (e.at_work) trailEntry.at_work = e.at_work;
     }
     if (e.target) trailEntry.target = e.target;

@@ -197,6 +197,13 @@ function renderTrailEntry(t) {
     const did = { create: 'made', modify: 'changed', delete: 'removed' }[t.change_kind];
     meta.push(`${did} ${t.at_work ? `while ${t.at_work.length + 1} commands ran` : 'by a command'}, in a folder no watch covered`);
   }
+  if (t.reflog) {
+    // 2.4: what git's own record says: from which commit to which, and why.
+    const { from, to, message, unlogged } = t.reflog;
+    const none = (c) => /^0+$/.test(c);
+    const did = none(from) ? `git made it, at ${to.slice(0, 7)}` : none(to) ? `git removed it, from ${from.slice(0, 7)}` : `git moved it from ${from.slice(0, 7)} to ${to.slice(0, 7)}`;
+    meta.push(`${did}${unlogged ? ', with no line in its log' : message ? `: ${message}` : ''}`);
+  }
   if (t.output_path) meta.push('full output saved');
   if (t.hash) meta.push(`sha ${t.hash.slice(0, 8)}`);
   const metaStr = meta.length ? ` <span class="dim">(${esc(meta.join(', '))})</span>` : '';

@@ -182,6 +182,8 @@ const { isIgnored, effectiveIgnore } = require('../../capture/fs-sentinel/ignore
 const { commonDirOf, listWorktrees, followVerdict } = require('./worktrees');
 const { leadingTarget, resolveFolder } = require('../watch/worked-in');
 const { appendFileNow, readFileNow, chunksNow, saysGone } = require('../../store/no-wait');
+const { runsUnseen } = require('../corroborate/handshake');
+const { leavesWorkRunning } = require('./overlap');
 const { refusedBy } = require('../../capture/fs-sentinel/unread');
 
 /**
@@ -263,6 +265,29 @@ function noteRunning(running, m) {
   }
 }
 
+const secondOf = (wall) => Math.floor(Date.parse(wall) / 1000);
+/**
+ * Step 2.4 (1.3.0): `atWork` (call id -> { from, to, turn, sub, stays }, in seconds, as git gives its times; `to` null while
+ * it runs) kept to the commands and MCP tools that may have moved a ref, from the session's marks alone, live and on a
+ * reopen alike. One whose end never came ends with its turn, unless it was left running or is a sub-agent's. `past`: those
+ * a read of the reflogs has done with.
+ */
+function noteAtWork(atWork, m, past = new Map()) {
+  if (m.source !== 'hook' || !isObject(m.target)) return;
+  const at = secondOf(m.observed_at);
+  if (m.cause_hint && runsUnseen(m)) {
+    if (past.has(m.cause_hint)) return;
+    const c = atWork.get(m.cause_hint) || { from: null, to: null, turn: m.turn || null, sub: Boolean(m.sub_agent), stays: false };
+    if (m.says === 'started') c.from = at;
+    else if (leavesWorkRunning(m)) c.stays = true;
+    else c.to = at;
+    atWork.set(m.cause_hint, c);
+  } else if (m.says === 'ended' && m.target.kind === 'turn') {
+    for (const c of atWork.values()) if (c.to === null && !c.stays && !c.sub && c.turn === (m.target.id || m.turn)) c.to = at;
+  }
+}
+const workedAt = (c, a, b) => (c.from === null || c.from <= b) && (c.to === null || c.to >= a);
+
 /** The turn count, whether the last turn is still open, and the tampered marks, from a session's raw log (on reopen). */
 function turnsFrom(dir) {
   const recs = checkLog(dir, 'raw').records.map((r) => r.rec);
@@ -293,7 +318,9 @@ function turnsFrom(dir) {
   // BG (1.3.0): the commands left running whose end has not come, so it is known after a restart too.
   const running = new Map();
   for (const r of recs) noteRunning(running, r);
-  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees], running };
+  const atWork = new Map(); // step 2.4
+  for (const r of recs) noteAtWork(atWork, r);
+  return { header: recs[0], n, open, tampered, ended, swept, prompts, worktrees: [...worktrees], running, atWork };
 }
 
 /**
@@ -1324,6 +1351,7 @@ function createRouter(o) {
       s.rsAt = new Map(logs.map(([f, h]) => [f, { at: h.at, ino: h.ino, dev: h.dev, tail: null, tailHash: h.tail_sha256, ref: h.ref, group: h.group, seen: new Set(), after: read }]));
       s.rsSince = r.since;
       s.rsRead = read;
+      s.rsLast = read;
       s.rsFull = r.full === true;
       // Owed item 2: the refs as they stood at the last read before the stop, so a ref git keeps no reflog for that moved
       // while the intake was stopped is recorded at once, from and to; not kept (or not in its shape), a gap says so.
@@ -1373,7 +1401,39 @@ function createRouter(o) {
    * is not recorded twice (git writes the two one after the other); another branch's, a remote-tracking ref's, a tag's
    * and the stash's are their own moves.
    */
-  function refStainRead(id, s, init = false) {
+  function refStainRead(id, s, init = false, ending = []) {
+    const out = refStainMoves(id, s, init);
+    // Step 2.4 (1.3.0): a command that ended before this read, or whose end it is (`ending`), made no move a later read finds.
+    s.rsLast = secondOf(clock().wall);
+    for (const [k, c] of [...s.atWork]) {
+      if (c.to === null && !ending.includes(k)) continue;
+      s.atWork.delete(k);
+      s.atWorkPast.set(k, { ...c, to: c.to === null ? s.rsLast : c.to });
+    }
+    while (s.atWorkPast.size > 256) s.atWorkPast.delete(s.atWorkPast.keys().next().value);
+    return out;
+  }
+
+  /**
+   * Step 2.4 (1.3.0): who was at work when a move was made, for its mark: `at_work`, this session's commands and MCP tools
+   * running in the second git gives the move; `sessions`, the other sessions reading that same reflog (one folder, or two
+   * worktrees of one repository) with one running then. A move no reflog line gave has no time, and git's can be wrong (a
+   * commit's date can be set): then every one at work since the last read is named, and the move says `untimed`, unless
+   * the only one of them was running in the second git gives too.
+   */
+  function refMakers(id, s, x) {
+    const now = secondOf(clock().wall);
+    const last = s.rsLast === undefined ? now : s.rsLast;
+    const at = x.unlogged ? null : Number(x.time);
+    const known = at !== null && at >= last && at <= now;
+    const by = (c) => (known ? workedAt(c, at, at) : workedAt(c, last, now) || (at !== null && workedAt(c, at, at)));
+    const mine = [...s.atWork].filter(([, c]) => by(c));
+    const peers = [...states].filter(([other, t]) => other !== id && x.file && t.rsAt && t.rsAt.has(x.file) && [...t.atWork.values(), ...t.atWorkPast.values()].some(by)).map(([other]) => other).sort();
+    const untimed = at !== null && !known && !(at <= now && mine.length === 1 && workedAt(mine[0][1], at, at));
+    return { untimed, detail: { ...(mine.length ? { at_work: mine.map(([k]) => k) } : {}), ...(peers.length ? { sessions: peers } : {}) } };
+  }
+
+  function refStainMoves(id, s, init) {
     s.rsAt = s.rsAt || new Map();
     refAtDirty = true; // its place is kept at the next held-list write
     const { logs, groups, onHead, full } = refLogs(s);
@@ -1478,7 +1538,10 @@ function createRouter(o) {
     const cur = { head: new Set(), branch: new Set() };
     const now = clock();
     if (moved) s.rsRead = Math.floor(Date.parse(now.wall) / 1000);
-    const mark = (x) => normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message, ...(x.unlogged ? { unlogged: true } : {}) } }, cause_hint: null });
+    const mark = (x) => {
+      const by = refMakers(id, s, x);
+      return normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message, ...(x.unlogged ? { unlogged: true } : {}), ...(by.untimed ? { untimed: true } : {}) }, ...by.detail }, cause_hint: null });
+    };
     const out = [];
     for (const x of heads) {
       const k = x.target ? `${x.target} ${x.from} ${x.to} ${x.time}` : null;
@@ -1813,7 +1876,7 @@ function createRouter(o) {
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
     const ci = isCaseInsensitive(root);
-    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), running: t.running, ...facts };
+    return { log, root, ci, refused: refusalFor(root, ci), n: t.n, open: t.open, ended: t.ended, prompts: t.prompts, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, wtKeep: new Set(t.worktrees), running: t.running, atWork: t.atWork, atWorkPast: new Map(), ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -1882,7 +1945,7 @@ function createRouter(o) {
     const baseMap = baseline === null ? null : baselineMap(baseline);
     if (live) lv = live.open(dir, log.header(), baseMap, log); // TE1's rest (LD285)
     const tamper = createTamperWatch({ header: { ...header, project_root: root }, codeRoot: o.codeRoot, lawPacks: lawPacksFor(root), unread: unreadFrozen.map(([abs]) => abs), letGoMs: o.tamperLetGoMs, clock });
-    return { log, root, ci, refused, unreadFrozen, baselineOver, n: 0, open: false, prompts: 0, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, running: new Map(), ...closeoutFacts(header, baseMap) };
+    return { log, root, ci, refused, unreadFrozen, baselineOver, n: 0, open: false, prompts: 0, pre: new Map(), last: BigInt(now.mono), limit: header.config.diff_size_limit_bytes, tamper, lv, running: new Map(), atWork: new Map(), atWorkPast: new Map(), ...closeoutFacts(header, baseMap) };
   }
 
   function normalise(s, m) {
@@ -2110,7 +2173,7 @@ function createRouter(o) {
       stained.push(...stainClose(id, s, call, pre, STAIN_ENDED));
     }
     // Step 2.4 (the ref stain): git's own reflogs read at each command's end; each move, after the command's marks.
-    const refMoves = o.refStain === true && s.rsReady && (ended.length || (kind === 'command' && (ev === 'PostToolUse' || ev === 'PostToolUseFailure'))) ? refStainRead(id, s) : [];
+    const refMoves = o.refStain === true && s.rsReady && (ended.length || (kind === 'command' && (ev === 'PostToolUse' || ev === 'PostToolUseFailure'))) ? refStainRead(id, s, false, [...(kind === 'command' && !left && ev !== 'PreToolUse' ? [callId] : []), ...ended.map((e) => e.call)]) : [];
     let file;
     const measured = () => (item ? item.snap : snap(abs, o.installKey, s.limit)); // SN1: a queued payload's file as it was when it arrived; WB4: within the session's limit
     if (abs && kind === 'write') {
@@ -2149,6 +2212,7 @@ function createRouter(o) {
     for (const { mark, keep } of t.marks) {
       const m = normalise(s, mark);
       noteRunning(s.running, m); // BG (1.3.0)
+      noteAtWork(s.atWork, m, s.atWorkPast); // step 2.4
       results.push(engine.receive(m, from, keep));
     }
     for (const r of t.rejects) results.push(engine.receive({ session_id: id, adapter_reject: r.reason, payload: p }, from));

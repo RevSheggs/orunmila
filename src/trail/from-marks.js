@@ -21,7 +21,9 @@
  * are not rows. One is, from 1.3.0 (step 2.3): a file a command changed in a
  * folder no watch covered, found by Orunmila's own listings of that folder
  * (`source: 'command-stain'`), in the turn of its command. Neither witness saw
- * it, and its row says so.
+ * it, and its row says so. So is another (step 2.4): a move of a branch, HEAD or
+ * a tag that git's own record holds (type `ref_move`, `source: 'git'`), in the
+ * turn of the one call at work then, else the turn it was found in.
  *
  * Two things today's path cannot do, and this one does:
  *   - NF25: a turn's Sentinel writes run to the next turn's first event (the
@@ -130,6 +132,7 @@ function toEvent(m, dir, spelled = new Map(), turnOf = new Map()) {
     return { ...e, turn_id: turnOf.get(m.cause_hint) || null, source: 'command-stain', type: 'file_write', path: t.path, change_kind: CHANGE_KIND[d.stained], hash: hex(d.fingerprint) || undefined, failed: false, outside: t.outside === true, ...(Array.isArray(d.at_work) ? { at_work: d.at_work } : {}) }; // 2.3
   }
   if (m.source === 'agent_claim' && m.says === 'claimed') return { ...e, type: 'turn_claim', text: d.text || '' };
+  if (m.source === 'git' && isObject(d.reflog) && t.kind === 'file') return { ...e, source: 'git', type: 'ref_move', path: t.path, failed: false, reflog: d.reflog, ...(Array.isArray(d.at_work) ? { at_work: d.at_work } : {}) }; // 2.4
   if (m.source !== 'hook') return null;
   const failed = d.exit_status === 'fail';
   if (m.says === 'prompted') return { ...e, type: 'user_prompt', text: d.prompt || '' };
@@ -216,7 +219,8 @@ function witnessesFor(rows, sentinelAt = () => ({ status: 'saw_nothing' }), mono
   const glovePaths = new Set(rows.filter((r) => r.type === 'file_write' && r.source !== 'fs-sentinel' && r.source !== 'command-stain').map((r) => r.path));
   const diskPaths = new Set(rows.filter((r) => r.source === 'fs-sentinel').map((r) => r.path));
   for (const r of rows) {
-    if (r.source === 'fs-sentinel') r.witnesses = { glove: { status: glovePaths.has(r.path) ? 'saw' : 'saw_nothing' }, sentinel: { status: 'saw' } };
+    if (r.type === 'ref_move') r.witnesses = { glove: { status: 'saw_nothing' }, sentinel: { status: 'out_of_scope', scope: 'not_a_disk_event' }, git: { status: 'saw' } }; // 2.4
+    else if (r.source === 'fs-sentinel') r.witnesses = { glove: { status: glovePaths.has(r.path) ? 'saw' : 'saw_nothing' }, sentinel: { status: 'saw' } };
     else if (r.type === 'file_write') {
       r.witnesses = { glove: { status: glovePaths.has(r.path) ? 'saw' : 'saw_nothing' }, sentinel: r.outside ? { status: 'out_of_scope', scope: 'outside_root' } : diskPaths.has(r.path) ? { status: 'saw' } : sentinelAt(r.path, monoOf.get(`${r.ts}|${r.path}`)) };
     } else r.witnesses = { glove: { status: 'saw' }, sentinel: { status: 'out_of_scope', scope: 'not_a_disk_event' } };
@@ -245,6 +249,13 @@ function trailFromSessionFolder(dir) {
   // Each turn's window: its first event to the next turn's first event (NF25).
   const firsts = new Map();
   for (const e of hook) if (e.turn_id && !firsts.has(e.turn_id)) firsts.set(e.turn_id, e.ts);
+  // 2.4: a git move goes in the turn of the one call at work then, else the last turn begun by when it was found (one found before any turn, the first).
+  const begun = [...firsts];
+  for (const e of hook) {
+    if (e.type !== 'ref_move') continue;
+    const own = e.at_work && e.at_work.length === 1 ? turnOf.get(e.at_work[0]) : undefined;
+    e.turn_id = own || (begun.filter(([, ts]) => ts <= e.ts).pop() || begun[0] || [null])[0];
+  }
   const sentinelFor = (turnId, hookEvents, i, ids) => {
     const from = firsts.get(turnId);
     const to = i + 1 < ids.length ? firsts.get(ids[i + 1]) : null;

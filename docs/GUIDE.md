@@ -1006,7 +1006,7 @@ Windows, so it survives restarts and logins; the three in SECURITY.md too).
 | `ORUNMILA_VCS_MARKS` | **On by default; `=0` turns it off.** Puts the git, pull-request and CI state a `git` or `gh` command's output shows (its branch and commit, each pull request and its state, each set of checks) on that command's mark in the session's record, as the event log has always kept it. It is the agent's command output, read as testimony, not git's own record. |
 | `ORUNMILA_FOLLOW_WORKTREES` | **On by default; `=0` turns it off.** Follows a git worktree a command of the session makes or enters, or a file tool writes into: the Sentinel watches it whole from then on, with its own watch rows (`worktree`), as it watches the project. When the worktree is removed, each file the watch held there is recorded as deleted, and its rows end. Never one of the folders named under this table, or a folder holding your home folder: that is named in one gap. `=1` or `=0` here wins over `orunmila install --with-follow-worktrees` and `--without-follow-worktrees`. |
 | `ORUNMILA_COMMAND_STAIN` | **On by default; `=0` turns it off.** Lists the folder a command runs in (its leading `cd` read as "Where the agent worked" reads it), when no watch covers it, at the command's start and again at its end, and records each file the command made, changed or removed as a mark of Orunmila's own, credited to the command in the session's record and shown in its turn by `orunmila trail --marks`; watch rows (`command`) cover the folder for the command's length. A folder named under this table, one holding your home folder, or one holding more than 20,000 files and folders is named in one gap a session, not listed. Not seen: a file the command writes outside its folder, or inside a folder skipped by design. `=1` or `=0` here wins over `orunmila install --with-command-stain` and `--without-command-stain`. |
-| `ORUNMILA_REF_STAIN` | **On by default; `=0` turns it off.** Reads git's own reflogs (the project's repository, and each worktree followed) at each command's end and each watch beat, with no git program started, and records each move of a ref during the session (a commit, a reset, a checkout, a push, a stash) with the commit before and after and git's own words, redacted and cut to 200 characters; never git's name or email. A branch deleted, or a reflog rewritten or cut, is named in a gap. `=1` or `=0` here wins over `orunmila install --with-ref-stain` and `--without-ref-stain`. |
+| `ORUNMILA_REF_STAIN` | **On by default; `=0` turns it off.** Reads git's own reflogs (the project's repository, and each worktree followed) at each command's end and each watch beat, with no git program started, and records each move of a ref during the session (a commit, a reset, a checkout, a push, a stash) with the commit before and after and git's own words, redacted and cut to 200 characters; never git's name or email. The session's record credits a move to the one command running as git made it, and `orunmila trail --marks` shows it. A branch deleted, or a reflog rewritten or cut, is named in a gap. `=1` or `=0` here wins over `orunmila install --with-ref-stain` and `--without-ref-stain`. |
 
 Always on, no switch: the Sentinel never watches, snapshots or rescans a session
 whose folder is the file system's root, your home folder or one above it, the
@@ -1402,7 +1402,15 @@ between two reads is not seen. Past 20,000 refs, or a `packed-refs` file over
 reftable form is named in a gap: neither its reflogs nor its refs are read.
 At most 1,000 reflogs are read for a session, and a gap says when there are more.
 A move is stamped when it is read (at a command's end, at a watch beat, or as the
-intake starts again after a stop), not when git made it.
+intake starts again after a stop), not when git made it. It is credited to a
+command by git's own time for it, in whole seconds, and only when that command
+alone was running then: with two, or an MCP tool, those running are named and
+none is credited. You making a commit by hand in the second the agent's one
+command runs reads as that command's. Git's time is the committer's date, which
+can be set by hand: one that cannot be right (before the last reading, or after
+this one) is not gone by, and every command since the last reading is named
+(`untimed`). No command is credited with a move git did not log, nor with one of
+a branch that another session's worktree shares while that session was at work.
 
 Where the agent worked (Session verdicts, above) is read from the hooks' events
 in the event log, so it knows only what they record. A command's folder is read

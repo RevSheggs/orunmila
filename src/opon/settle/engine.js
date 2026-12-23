@@ -241,6 +241,14 @@
  * `not_credited` names them all. It backs a claim that names the file. No
  * net change is given: the file's content before the command was not read.
  *
+ * A git move, read back (Protocol step 2.4; config.protocol, as above): each
+ * `git` mark holding a reflog line (`detail.reflog`) is a record of its own,
+ * never joined to another. Its cause is the one command at work in the second
+ * git gives it (`detail.at_work`), medium. With more than one, an MCP tool,
+ * none, no time to go by (`unlogged`, `untimed`) or another session active, it
+ * is unexplained, and `not_credited` names those at work. It is no change of a
+ * file of the project: no net change, and no conflict.
+ *
  * Group records (LD142) use the odù's field names where they apply, and are
  * not odù records.
  */
@@ -347,6 +355,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   const ceiling = BigInt(config.ceiling_ms) * NS_PER_MS;
   const stallHold = config.stall_hold === true; // SG2: only a header that says so
   const protocol = config.protocol === true; // Protocol's own checks (2.6), likewise
+  const commandCalls = new Set(); // 2.4: the call ids of the agent's commands
   const ran = new Map(); // 2.6: the call id of each command or MCP tool -> { start, end, stays }, on its marks' own clock; `stays`: left running past its end
   const stalls = []; // SG2: { from, to }, the holes the intake's thread did not run in, in order
   let lastClosing = false; // SG2: the last record was the intake's closing note (a release or a planned stop)
@@ -760,6 +769,11 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         // 2.3: the command its folder's listings name; with others still at work there, none is credited (notCreditedOf names them).
         return g.stains.some((x) => x.refs.length > 1) ? UNEXPLAINED : explained('agent_command', [...new Set(g.stains.map((x) => x.refs[0]))]);
       }
+      if (g.moved) {
+        // 2.4: the one command at work as git moved it; anything less sure credits none.
+        const { refs, timed, peers } = g.moved;
+        return timed && !peers && refs.length === 1 && commandCalls.has(refs[0]) ? explained('agent_command', refs) : UNEXPLAINED;
+      }
       const own = glove((v) => v !== 'started');
       return own.length ? explained('agent_tool_call', own) : UNEXPLAINED;
     }
@@ -823,6 +837,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     }
     for (const ref of g.overlap && g.overlap.length ? g.atChange || [] : []) out.push({ kind: 'agent_command', ref, seen: 'while_running' });
     for (const ref of new Set(g.stains.flatMap((x) => x.refs))) out.push({ kind: 'agent_command', ref, seen: 'while_running' }); // 2.3
+    for (const ref of g.moved ? g.moved.refs : []) out.push({ kind: commandCalls.has(ref) ? 'agent_command' : 'agent_tool_call', ref, seen: 'while_running' }); // 2.4
     for (const x of g.besideExit || []) out.push({ kind: 'agent_command', ref: x.ref, seen: 'after_exit', gap_ms: ms(x.gap) });
     return out.length ? out : undefined;
   }
@@ -922,7 +937,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     g.confidence = confidenceOf(g, g.attr);
     g.conflicts = [...(g.attr.conflicts || []), ...conflictsOf(g)];
     const disk = (g.key.startsWith('file:') || g.key.startsWith('dirchange:')) && g.says.some((v) => DISK.has(v));
-    g.notCredited = (disk || g.stains.length) && g.attr.attribution === 'unexplained' ? notCreditedOf(g) : undefined;
+    g.notCredited = (disk || g.stains.length || g.moved) && g.attr.attribution === 'unexplained' ? notCreditedOf(g) : undefined;
     if (g.net !== undefined || g.stains.length) changes.push({ path: g.target.path, first: g.first, attr: g.attr, changed: g.net ? g.net.changed : null, rows: g.seqs.map((s, k) => ({ seq: s, says: g.says[k], source: g.sources[k], slot: g.slots[k], hint: g.hints[k] })), sessions: g.conflicts.filter((c) => c.kind === 'concurrent_sessions').flatMap((c) => c.sessions) }); // C3d1
     const seen = g.says.some((v, i) => DISK.has(v) && (g.sources[i] === 'sentinel' || g.sources[i] === 'git')); // C3a2
     sealedLast.set(g.key, { id: g.id, at: g.sealedAt, causes: g.causes, seen });
@@ -1091,6 +1106,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
         target = live.get(sweepKey).target;
       }
     }
+    const reflog = protocol && fromGit && m.detail && m.detail.reflog; // 2.4
+    if (reflog) key = `ref:${m.seq}`;
     if (fromGit && key.startsWith('file:') && !live.get(key)) {
       if (sweepKey === null || !live.get(sweepKey)) return out; // F3 (LD225): outside a sweep taking marks, a git mark joins nothing
       key = sweepKey; // K3 (LD217): git corroborates a group still taking marks, else it is the sweep's receipt
@@ -1110,7 +1127,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       const s = sealedLast.get(key);
       const amends = s && ((m.cause_hint && s.causes.has(m.cause_hint)) || BigInt(m.mono_ns) <= s.at) ? s.id : null;
       const amended = amends ? s : null; // C3a2: what the odù it amends saw
-      g = { n: ++made, id: id(made), key, state: 'open', parentId: null, childIds: [], startAt: null, exitAt: null, lost: false, target, seqs: [], says: [], real: [], realSays: [], sources: [], slots: [], first: now, last: now, settledAt: null, sealedAt: null, forced: false, continues, amends, amended, causes: new Set(), isCommand: key.startsWith('command:'), isTurn: key.startsWith('turn:'), turnEnded: false, fp: null, lastOther: 0, net: undefined, hints: [], shown: [], changeSeen: [], atChange: null, besideExit: null, overlap: null, stains: [], attr: null, confidence: null, conflicts: null, notCredited: undefined };
+      g = { n: ++made, id: id(made), key, state: 'open', parentId: null, childIds: [], startAt: null, exitAt: null, lost: false, target, seqs: [], says: [], real: [], realSays: [], sources: [], slots: [], first: now, last: now, settledAt: null, sealedAt: null, forced: false, continues, amends, amended, causes: new Set(), isCommand: key.startsWith('command:'), isTurn: key.startsWith('turn:'), turnEnded: false, fp: null, lastOther: 0, net: undefined, hints: [], shown: [], changeSeen: [], atChange: null, besideExit: null, overlap: null, stains: [], moved: null, attr: null, confidence: null, conflicts: null, notCredited: undefined };
       live.set(key, g);
       unsealed.set(g.id, g);
       all.push(g);
@@ -1158,6 +1175,12 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     g.hints.push(m.cause_hint || null);
     g.shown.push(protocol ? shownBy(m, now) : null);
     if (protocol && fingerprint && key.startsWith('file:') && m.detail && CHANGES_A_FILE.has(m.detail.stained) && m.cause_hint) g.stains.push({ says: m.detail.stained, refs: [m.cause_hint, ...(m.detail.at_work || [])] }); // 2.3
+    if (reflog) {
+      const refs = m.detail.at_work || [];
+      const times = [BigInt(m.mono_ns), ...refs.map((r) => ran.get(r)).filter((c) => c && c.start !== null).map((c) => c.start)];
+      const peers = Boolean(m.detail.sessions) || (others !== null && root !== null && times.some((at) => concurrent(others, root, at, grace).some((x) => x !== sessionId)));
+      g.moved = { refs, timed: !reflog.unlogged && !reflog.untimed, peers };
+    }
     if (DISK.has(m.says) && !GLOVE.has(m.source) && !fromGit && m.target && (m.target.kind === 'file' || m.target.kind === 'dir')) {
       // A1b: when the change was seen, for steps 2 (a file's own marks) and 3 (the commands running at its first).
       const seen = BigInt(m.mono_ns);
@@ -1180,6 +1203,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       calls.set(m.cause_hint, c);
     }
     if (m.cause_hint && runsUnseen(m)) {
+      if (m.target.kind === 'command') commandCalls.add(m.cause_hint);
       const c = ran.get(m.cause_hint) || { start: null, end: null, stays: false, over: null }; // 2.6
       if (m.says === 'started') c.start = BigInt(m.mono_ns);
       else if (m.detail && m.detail.background_end === true) {

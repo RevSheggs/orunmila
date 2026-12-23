@@ -230,6 +230,8 @@ function ruleWords(v, o, bySeq) {
 const CHANGE_VERBS = ['created', 'modified', 'deleted', 'renamed'];
 /** 2.3: a change only Orunmila's listings of a command's folder found: no witness recorded it, so it is no edit of theirs. */
 const byListing = (o) => !o.net_change && (o.witnesses || []).includes('process');
+/** 2.4: a move of a ref that git's own record holds: no file of the project, so counted apart. */
+const byGit = (o) => !o.net_change && (o.witnesses || []).includes('git');
 function namesWords(a) {
   return a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', ');
 }
@@ -247,10 +249,16 @@ function witnessGap(odus, { watch = undefined } = {}) {
   }
   const byCommand = new Map(); // key -> the path as written
   const listed = []; // 2.3
+  const moved = { all: 0, credited: 0 }; // 2.4
   let unsure = 0; // 2.3: found with more than one command at work there
   for (const o of odus) {
     if (o.record !== 'odu' || o.state !== 'sealed' || !CHANGE_VERBS.includes(o.action) || !o.target || o.target.kind !== 'file') continue;
     if (o.net_change && o.net_change.changed === false) continue;
+    if (byGit(o)) {
+      moved.all++;
+      if (o.attribution === 'explained') moved.credited++;
+      continue;
+    }
     if (byListing(o)) {
       listed.push(typeof o.target.as_written === 'string' && o.target.as_written ? o.target.as_written : String(o.target.path));
       if (o.attribution !== 'explained') unsure++;
@@ -334,6 +342,13 @@ function witnessGap(odus, { watch = undefined } = {}) {
   }
   const total = c.changes + listed.length;
   c.sentence = total ? `${parts.join(' ')} In all, ${plural(total, 'file change', 'file changes')} on disk.` : 'What changed on disk: neither witness recorded a change to a file in this session.';
+  if (moved.all) {
+    c.ref_moves = moved.all;
+    const none = moved.all - moved.credited;
+    const ran = moved.credited ? `${none ? moved.credited : moved.all === 1 ? 'it was made' : 'each'}${none ? ' of them' : ''} while one of the agent's commands ran` : '';
+    const not = none ? `no command is credited with ${moved.credited ? `the other ${none}` : moved.all === 1 ? 'it' : 'any of them'}` : '';
+    c.sentence += ` Git's own record holds ${plural(moved.all, 'move', 'moves')} of a branch, HEAD, a tag or the like; ${[ran, not].filter(Boolean).join(', and ')}.`;
+  }
   // LD423 in JSON too (cold check C3): the joint figure and the sentence lead the object; the old counts follow.
   return { joint: j, sentence: c.sentence, ...c };
 }

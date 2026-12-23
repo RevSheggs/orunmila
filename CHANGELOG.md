@@ -58,7 +58,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
     which is not read. A move git made while the intake was stopped is recorded when it starts again, after the
     restart's gap: where each reflog was read to, and each ref's commit, are kept in `~/.orunmila/intake/reflogs.json`,
     owner-only, never a reflog's words. Where that cannot be read, or was not kept (a session held from before 1.3.0),
-    one gap says so.
+    one gap says so. Each move is a record of its own in the session's record: explained by the one command of the
+    agent's running in the second git gives it (medium confidence), and otherwise unexplained, with those running then
+    named. It gets no verdict of its own and is no file change: the report counts the moves in a sentence of their own
+    (`witnesses.ref_moves`), and `orunmila trail --marks` shows each one, with git's own words.
 - **A watched folder removed whole has each file it held recorded as deleted.** macOS reports nothing under a watched
   folder that is itself removed. The intake's Sentinel checks each folder it watches at each command's end and each
   watch beat, and `orunmila watch` checks its folder each second; one gap (in `orunmila watch`, one line) says the

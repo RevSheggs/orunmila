@@ -256,6 +256,7 @@ it('RS9 (Fable 2: a move with no message): a ref moved with no words from git (u
     command(t, 'ses_rs9', 'git update-ref refs/heads/main HEAD~1', () => t.git('update-ref', 'refs/heads/main', first));
     const got = t.moves('ses_rs9').map((m) => [m.detail.reflog.from, m.detail.reflog.to, m.detail.reflog.message]);
     assert.ok(got.length >= 1 && got.every((g) => g[0] === second && g[1] === first && g[2] === ''), JSON.stringify(got));
+    assert.ok(t.moves('ses_rs9').every((m) => !m.detail.reflog.unlogged), 'read from the reflog, not from the refs themselves');
   } finally {
     t.done();
   }
@@ -439,7 +440,7 @@ it("RS17 (below Fable's cut: every log under logs/refs): a stash and a tag's ref
       t.git('stash', '-q');
       t.git('-c', 'core.logAllRefUpdates=always', 'tag', 'v1');
     });
-    const refs = t.moves('ses_rs17').map((m) => t.ref(m).replace(/\\/g, '/'));
+    const refs = t.moves('ses_rs17').filter((m) => !m.detail.reflog.unlogged).map((m) => t.ref(m).replace(/\\/g, '/'));
     assert.ok(refs.includes('.git/refs/stash'), JSON.stringify(refs));
     assert.ok(refs.includes('.git/refs/tags/v1'), JSON.stringify(refs));
   } finally {
@@ -470,6 +471,7 @@ it('RS19 (a line git is still writing, and the read limit): half a line waits fo
     command(t, 'ses_rs19', 'a long line, then a short one', () => fs.appendFileSync(head, line(sha('3'), sha('4'), `commit: ${'x'.repeat(400)}`) + line(sha('5'), sha('6'), 'commit: short')));
     same(t.moves('ses_rs19').map((m) => m.detail.reflog.message), ['commit: halves', 'commit: short']);
     same(gaps(t, 'ses_rs19').filter((m) => /longer than 200 bytes/.test(m.detail.lost)).length, 1);
+    same(gaps(t, 'ses_rs19').filter((m) => /was rewritten/.test(m.detail.lost)), [], 'read on, not read again from its start');
   } finally {
     t.done();
   }

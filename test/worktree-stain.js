@@ -558,6 +558,7 @@ it('WT14, WT22 (removed): git worktree remove succeeds while the worktree is fol
     wtCommand(t, 'ses_wt14', 'git worktree add ../wt', () => t.git('worktree', 'add', '-q', wt));
     const real = fs.realpathSync.native(wt);
     assert.ok(await awaitWatching(path.join(wt, 'sub'), t.outsideSeen('ses_wt14')), 'followed and live');
+    await sleep(1500); // the watch's look a second after its start is over: it would find the removal by itself
     wtCommand(t, 'ses_wt14', 'git worktree remove --force ../wt', () => t.git('worktree', 'remove', '--force', wt)); // WT22: git removes it
     same(fs.existsSync(wt), false, 'git removed the folder while it was watched');
     const exitedAt = () => t.marks('ses_wt14').findIndex((m) => m.target && m.target.name === 'sentinel' && m.says === 'exited' && m.detail.root === real);

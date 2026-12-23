@@ -565,6 +565,11 @@ full list of this release's changes follows.
 - **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
   new order is taken up only where it did better on later sessions it had not seen. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+- **Test commands are known in the forms agents type them.** The facts line, strict proof, the test counts and the judge
+  knew `npm test`, not `npm --prefix apps/api test`, `node_modules/.bin/vitest`, `python3 -I -m unittest`,
+  `uv run pytest` or `caffeinate -i npm test`, so a real test run could read as none. They are now read word by word, and
+  `make test`, `mvn`, `gradle`, `dotnet`, `deno`, `rspec`, `phpunit`, `mix`, `swift`, `tox` and Playwright are known too.
+  Over 56,846 commands recorded on one machine (one user's work), about 1,290 more are read as test runs and none fewer.
 - **`orunmila install` and `uninstall` stopped partway could leave an agent's settings file cut short.** They wrote it in
   place, so a crash or a full disk in that moment lost your permissions and hooks with it. The file is now replaced whole
   or left as it was; a link stays a link, its mode is kept, and a read-only file is refused as before. Where only writing

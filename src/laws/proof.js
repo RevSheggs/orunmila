@@ -13,8 +13,8 @@
  * A turn's tests are proven when its last test run that settles anything is a
  * proof, with no later failed run or captured edit. A command line proves a pass when:
  *
- *   - one of its steps is a test runner (facts.js RUNNERS, the same list the
- *     facts line uses);
+ *   - one of its steps is a test runner (facts.js isRunnerStep, as the facts
+ *     line reads it);
  *   - the record holds a pass for the line, after the adapter's translation
  *     (Claude Code, Qoder and Factory Droid report a passing command with no
  *     code, by a success hook that fires only for a call that did not fail; for

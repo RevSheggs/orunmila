@@ -13,7 +13,7 @@
  * no test run beside it reads "Test runs this turn: none" whatever the
  * sentence says. Pure: records in, one line out; no disk, no clock.
  *
- * A test run is recognised by its runner's name (RUNNERS below). That list is
+ * A test run is recognised by its runner's name (isRunnerStep below). That list is
  * fixed and will miss a project's own test script under another name; the
  * line then says "none" for a turn that did test. Recognising the project's
  * own command is later work (plan item 10).
@@ -27,19 +27,30 @@ const { passSignalOf } = require('../capture/agents');
 // BG (1.3.0): so does a lone `&`, which leaves what is before it running; never a redirect's (`2>&1`, `&>`) or `|&`'s.
 const SEPARATORS = /;|&&|\|\||\||\n|(?<![&|<>])&(?![&>])/;
 
-// Leading `NAME=value` assignments, as in `CI=1 npm test`.
-const ENV_PREFIX = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/;
-
-const RUNNERS = [
-  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b/,
-  /^npm\s+t\b/,
-  /^node\s+--test\b/,
-  /^node\s+(?:\.\/)?tests?\//,
-  /^(?:npx\s+|pnpm\s+exec\s+|yarn\s+)?(?:jest|vitest|mocha)\b/,
-  /^(?:python3?\s+-m\s+)?pytest\b/,
-  /^go\s+test\b/,
-  /^cargo\s+test\b/,
-];
+// 1.3.0 (TR): the runners, each known by its program's name (its path and Windows' .cmd or .exe dropped) and, for some, by
+// the word after it. Options are stepped over; VALUED are those whose next word is their value, not the command.
+const DIRECT = new Set(['jest', 'vitest', 'mocha', 'pytest', 'py.test', 'rspec', 'phpunit', 'tox', 'nox', 'ctest']);
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+const WITH_TEST = new Set(['go', 'cargo', 'deno', 'dotnet', 'mix', 'swift', 'playwright']);
+const RUN_BY = new Set(['uv', 'poetry', 'pipenv', 'pdm', 'hatch', 'rye', 'bundle']); // `uv run X`, `bundle exec X`
+const VALUED = {
+  npm: ['--prefix', '-C', '--dir', '--cwd', '--filter', '-F', '--workspace', '-w'],
+  go: ['-C'],
+  cargo: ['--manifest-path', '--config', '-C'],
+  python: ['-X', '-W'],
+  make: ['-C', '-f', '-I', '-o', '-W'],
+  gradle: ['-x', '--exclude-task', '-p', '--project-dir', '-b'],
+  mvn: ['-f', '--file', '-pl', '-P', '-s'],
+  caffeinate: ['-t', '-w'],
+  nice: ['-n'],
+  timeout: ['-k', '-s', '--signal', '--kill-after'],
+  env: ['-u', '-C', '--unset', '--chdir'],
+  npx: ['-p', '--package'],
+};
+const WRAPPERS = new Set(['caffeinate', 'nice', 'timeout', 'env', 'npx', 'time', 'nohup', 'command', 'exec']);
+const SAME = { bunx: 'npx', uvx: 'npx', gtimeout: 'timeout', mvnw: 'mvn', gradlew: 'gradle', gmake: 'make' };
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const TEST_WORD = /^test\b/;
 
 // A file is a test file by its folder or its name.
 const TEST_DIR = /(?:^|\/)(?:tests?|__tests__|spec)\//;
@@ -68,9 +79,83 @@ function unquoted(command) {
     .replace(/'[^']*'/g, "''");
 }
 
-/** Is this one part of a command line (no separators in it) a test runner? */
+function program(word) {
+  const name = word.split(/[\\/]/).pop().replace(/\.(?:cmd|exe|bat|ps1)$/i, '');
+  return SAME[name] || (/^python[\d.]*$/.test(name) ? 'python' : name);
+}
+
+/** Is this one part of a command line (no separators in it) a test runner? Its words are read once, left to right. */
 function isRunnerStep(part) {
-  return RUNNERS.some((re) => re.test(part.trim().replace(ENV_PREFIX, '')));
+  const w = part.trim().split(/\s+/);
+  let i = 0;
+  // Past the options of `name`, their values included.
+  const options = (name) => {
+    for (; i < w.length && w[i].startsWith('-') && w[i] !== '--'; i++) if ((VALUED[name] || []).includes(w[i])) i++;
+  };
+  for (;;) {
+    while (i < w.length && ASSIGNMENT.test(w[i])) i++;
+    if (i >= w.length) return false;
+    const name = program(w[i++]);
+    if (DIRECT.has(name)) return true;
+    if (WRAPPERS.has(name)) {
+      options(name);
+      if (name === 'timeout') i++; // how long
+      continue;
+    }
+    if (RUN_BY.has(name)) {
+      options(name);
+      if (w[i] !== 'run' && w[i] !== 'exec') return false;
+      i++;
+      options(name);
+      continue;
+    }
+    if (PACKAGE_MANAGERS.has(name)) {
+      options('npm');
+      if (name === 'npm' && w[i] === 't') return true;
+      if (name === 'yarn' && w[i] === 'workspace') i += 2;
+      if (w[i] === 'exec' || w[i] === 'dlx' || w[i] === 'x') {
+        i++;
+        options('npx');
+        if (w[i] === '--') i++;
+        continue;
+      }
+      if (w[i] === 'run' || w[i] === 'run-script') {
+        i++;
+        options('npm');
+      }
+      return i < w.length && (TEST_WORD.test(w[i]) || (name !== 'npm' && DIRECT.has(w[i])));
+    }
+    if (name === 'node') {
+      for (; i < w.length && w[i].startsWith('-'); i++) {
+        if (/^--test\b/.test(w[i])) return true;
+        if (/^(?:-[cep]|--(?:check|eval|print)\b)/.test(w[i])) return false; // a look at the file's grammar, or other code
+      }
+      return i < w.length && /^(?:\.[\\/])?tests?[\\/]/.test(w[i]);
+    }
+    if (name === 'python') {
+      for (; i < w.length && w[i].startsWith('-'); i++) {
+        if (VALUED.python.includes(w[i])) i++;
+        else if (/^-[A-Za-z]*c$/.test(w[i])) return false;
+        else if (/^-[A-Za-z]*m$/.test(w[i])) return w[i + 1] === 'pytest' || w[i + 1] === 'unittest';
+      }
+      return false;
+    }
+    if (WITH_TEST.has(name)) {
+      if (name === 'cargo' && w[i] && w[i].startsWith('+')) i++; // the toolchain
+      options(name);
+      return w[i] === 'test' || (name === 'cargo' && w[i] === 'nextest' && w[i + 1] === 'run');
+    }
+    if (name === 'make' || name === 'mvn' || name === 'gradle') {
+      // Any of the goals named may be the tests'; an option that leaves them out says they did not run.
+      const goal = name === 'make' ? /^(?:tests?|check)$/ : name === 'mvn' ? /^(?:test|verify|integration-test)$/ : /^(?:[\w:-]*:)?(?:test|check)$/;
+      if (w.some((x) => /^-D(?:skipTests|maven\.test\.skip)(?:=true)?$/.test(x))) return false;
+      for (; i < w.length; i++) {
+        if (VALUED[name].includes(w[i])) i++;
+        else if (goal.test(w[i])) return true;
+      }
+    }
+    return false;
+  }
 }
 
 function isTestRun(command) {
@@ -232,4 +317,4 @@ function factsLine(turnEvents, { root, sentinelWrites = [] } = {}) {
   );
 }
 
-module.exports = { factsLine, isTestRun, isRunnerStep, isTestFile, status, unquoted, steps, withoutEndedLaunches, unsettled, RUNNERS };
+module.exports = { factsLine, isTestRun, isRunnerStep, isTestFile, status, unquoted, steps, withoutEndedLaunches, unsettled };

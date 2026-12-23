@@ -11336,6 +11336,17 @@ MUTANTS.push(
   {"id":"PCO-9 read as a doubt between commands","file":"src/babalawo/report/index.js","test":"test/protocol-compare.js","from":"some((x) => x.kind === 'fingerprint_mismatch')) notLeft++;\n      else if","to":"some((x) => x.kind === 'none')) notLeft++;\n      else if","fails":["PC10: "]},
 );
 
+// TR (1.3.0): test commands in the forms agents type them.
+MUTANTS.push(
+  {"id":"TR-1 a runner's path is not dropped","file":"src/laws/facts.js","test":"test/test-runners.js","from":"word.split(/[\\\\/]/).pop()","to":"word","fails":["TR1 the runner by its path"]},
+  {"id":"TR-2 an option's value is read as the command","file":"src/laws/facts.js","test":"test/test-runners.js","from":"if ((VALUED[name] || []).includes(w[i])) i++;","to":";","fails":["TR1 a folder or a workspace"]},
+  {"id":"TR-3 what stands before the runner ends the reading","file":"src/laws/facts.js","test":"test/test-runners.js","from":"    if (WRAPPERS.has(name)) {","to":"    if (false) {","fails":["TR1 something before it"]},
+  {"id":"TR-4 a look at a file's grammar is a test run","file":"src/laws/facts.js","test":"test/test-runners.js","from":"        if (/^(?:-[cep]|--(?:check|eval|print)\\b)/.test(w[i])) return false; // a look at the file's grammar, or other code\n","to":"","fails":["TR2: "]},
+  {"id":"TR-5 any module python runs is a test","file":"src/laws/facts.js","test":"test/test-runners.js","from":"return w[i + 1] === 'pytest' || w[i + 1] === 'unittest';","to":"return true;","fails":["TR2: "]},
+  {"id":"TR-6 a build that leaves its tests out is a test run","file":"src/laws/facts.js","test":"test/test-runners.js","from":"if (w.some((x) => /^-D(?:skipTests|maven\\.test\\.skip)(?:=true)?$/.test(x))) return false;","to":"","fails":["TR2: "]},
+  {"id":"TR-7 Windows' .cmd and .exe are not dropped","file":"src/laws/facts.js","test":"test/test-runners.js","from":".replace(/\\.(?:cmd|exe|bat|ps1)$/i, '')","to":"","fails":["TR1 the runner by its path"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

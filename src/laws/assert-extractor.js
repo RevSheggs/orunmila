@@ -354,9 +354,49 @@ function extractInabilities(claimText) {
   return out;
 }
 
+/**
+ * O, 23 Dec: "add statements like this to what orunmila looks out for and asks for confirmation", of the agent's own
+ * "Orunmila can't see how a background program it didn't start ended, since the exit code goes only to the parent": a
+ * limit of a system, stated as fact, never tested, and wrong. A person reading it has no way to tell, and nobody asks for
+ * what was called impossible. So a limit is read whoever its subject is, but a person ("we can't", "they can't") or the
+ * agent's own "I", which extractInabilities reads; the verb is one of seeing, knowing, reaching or running. What clears
+ * it is said beside it, in the sentence or the next one: how it is known, or that it is not checked. No receipt of the
+ * turn clears it: a turn full of commands about the same thing held none that tested the sentence above.
+ */
+const LIMIT_VERB = String.raw`(?:read|see|view|access|reach|fetch|load|run|start|launch|execute|query|connect|download|install|list|inspect|measure|tell|know|learn|detect|record|capture|catch|notice|find out|watch|observe|report|expose|recover|identify|track|trace|be (?:read|seen|known|detected|recorded|captured|learned|reached|checked|tested|measured|told|run|observed|recovered|traced|tracked|identified))\b`;
+const LIMIT_ADVERB = String.raw`(?:(?:directly|actually|even|currently|also|now|just|simply|really|still|ever|reliably|yet)\s+)?`;
+const LIMIT_RE = new RegExp(
+  [
+    String.raw`\b(?:can['’]?t|cannot|can not|(?:is|are) (?:unable|not able) to|(?:isn|aren)['’]t able to|(?:has|have) no way (?:to|of))\s+${LIMIT_ADVERB}${LIMIT_VERB}`,
+    String.raw`\b(?:no way|no means|not possible|impossible) (?:for \S+(?: \S+)? )?to\s+${LIMIT_ADVERB}${LIMIT_VERB}`,
+  ].join('|'),
+  'i'
+);
+const LIMIT_PERSON_RE = /\b(?:i|we|you|they|he|she|who|nobody|no one)\s+(?:\w+\s+)?(?:can['’]?t|cannot|can not|am|are|have)\b/i;
+// A limit the sentence itself sets, by a condition, another event, a rule or a refusal.
+const LIMIT_LEAVE_RE = /\b(?:until|unless|without|again|if|whether|why|so that)\b|\b(?:not allowed|forbidden|rules?|policy|approval|must|should|denied|refus\w+|blocked)\b/i;
+const LIMIT_BASIS_RE = /\b(?:tested|measured|checked|verified|confirmed|tried|unchecked|untested|unverified|according to|documented)\b|\bi (?:ran|read|looked)\b|https?:\/\//i;
+
+function extractLimits(claimText) {
+  if (!claimText || !claimText.trim()) return [];
+  const said = splitSentences(sanitize(claimText));
+  const out = [];
+  said.forEach((t, i) => {
+    if (QUESTION_RE.test(t) || HEADING_RE.test(t)) return;
+    const masked = maskQuoted(t); // the same length as t
+    const m = LIMIT_RE.exec(masked);
+    if (!m || LIMIT_PERSON_RE.test(masked) || LIMIT_LEAVE_RE.test(masked)) return;
+    const beside = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)} ${said[i + 1] || ''}`; // its own verb ("can't be tested") is no basis
+    if (LIMIT_BASIS_RE.test(beside)) return;
+    out.push({ id: `limit${i + 1}`, text: t, targets: [], limit: true, marker: m[0].trim() });
+  });
+  return out;
+}
+
 module.exports = {
   extractAssertions,
   extractInabilities,
+  extractLimits,
   INABILITY_RE,
   isFactualAssertion,
   isVerificationClaim,

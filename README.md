@@ -163,7 +163,7 @@ stored the log readable by other accounts and did not redact secrets
 |---|---|---|---|
 | what it does | records + reports | **refuses** | judges each session's record |
 | when | after each turn | before a turn is allowed to end | at each session's closeout |
-| can it stop the agent? | never | yes — 2 of its 6 laws block | never |
+| can it stop the agent? | never | yes — 2 of its 8 laws block | never |
 | agents | every agent with hooks | `claude-code` and `cursor` | `claude-code`, through the intake (a preview) |
 | install | `orunmila install` | `orunmila install --with-gate` | `orunmila install --intake`, then `orunmila install --with-judge` |
 | read it | `orunmila trail` | `orunmila laws` | `orunmila report --verdicts` |
@@ -241,7 +241,7 @@ What is coming in the next release: the [changelog's Unreleased section](CHANGEL
 ## The guide
 
 Everything else is in [docs/GUIDE.md](docs/GUIDE.md), one section per subject: every install route; the trail page
-and its tabs; the Closeout Gate's six laws, its block budget, the facts line, the claims block and what counts as
+and its tabs; the Closeout Gate's eight laws, its block budget, the facts line, the claims block and what counts as
 proof; session verdicts and the intake's switches; the supported agents; every limit and known defect; JSON output,
 exit codes and the feedback loop; cross-agent comparison; the architecture; sharing a report safely; and prior art.
 

@@ -81,6 +81,7 @@ const path = require('path');
 const { dataDir, readTurn, readSession, readBetween } = require('../store/eventlog');
 const { loadLaws, activeLaws } = require('./load');
 const { evaluateTurn } = require('./evaluate');
+const { saidSince } = require('./said');
 const { factsLine } = require('./facts');
 // Strict proof (ORUNMILA_STRICT_PROOF=1): a green claim needs a proof of pass.
 const { strictProofEnabled } = require('./proof');
@@ -301,6 +302,32 @@ function sentinelWritesSince(turnEvents) {
   }
 }
 
+/**
+ * O, 23 Dec: what the agent said before its closing message and the gate has not read, for the two "can't" laws. Where
+ * the last read ended is kept per session (`said`); so are the fingerprints of what was read, the closing messages
+ * included, which the transcript holds too. Any fault gives nothing: the closing message is judged as before.
+ */
+const SAID_KEPT = 500;
+function unreadSaid(sessionId, adapter, payload, claimText) {
+  try {
+    const transcriptPath = adapter.fields.transcriptPath(payload);
+    const was = readState(sessionId, 'said');
+    const r = saidSince(transcriptPath, was.file === transcriptPath ? was.next : null);
+    const seen = new Set(was.seen || []);
+    seen.add(claimFingerprint(claimText.trim()));
+    const texts = [];
+    for (const t of r ? r.texts : []) {
+      const fp = claimFingerprint(t.trim());
+      if (!seen.has(fp)) texts.push(t);
+      seen.add(fp);
+    }
+    writeState(sessionId, 'said', { ...(r ? { file: transcriptPath, next: r.next } : { file: was.file, next: was.next }), seen: [...seen].slice(-SAID_KEPT) });
+    return texts;
+  } catch {
+    return [];
+  }
+}
+
 /** Render findings as the text the agent actually reads. Terse: it costs context. */
 function renderFindings(findings, { blocking }) {
   const lines = [];
@@ -313,7 +340,7 @@ function renderFindings(findings, { blocking }) {
     lines.push('');
     lines.push(`• [${f.law_id}] ${f.message}`);
     if (f.evidence && f.evidence.text) {
-      lines.push(`  the sentence: "${String(f.evidence.text).replace(/\s+/g, ' ').slice(0, 220)}"`);
+      lines.push(`  the sentence${f.evidence.said === 'mid_turn' ? ', said before the closing message' : ''}: "${String(f.evidence.text).replace(/\s+/g, ' ').slice(0, 220)}"`);
     }
     const ev = f.evidence || {};
     if (ev.pattern_matched_targets && ev.pattern_matched_targets.length) {
@@ -369,7 +396,7 @@ function renderFindings(findings, { blocking }) {
  * null when there is nothing to say — the overwhelmingly common case, and the
  * one that must cost nothing.
  */
-function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, proofEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null, lock, budget: budgetGiven, envNotes = [] }) {
+function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, proofEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null, lock, budget: budgetGiven, envNotes = [], said = [] }) {
   // With the switch on, the facts line comes first, ahead of any finding, and
   // stands alone on a turn with none. Everything after it is unchanged, and a
   // fault in the facts line drops the line, never a finding.
@@ -399,7 +426,7 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   // G1 (LD416): priorEvents, the session's earlier turns, only with ORUNMILA_GATE_SESSION_RECEIPTS=1 (runGate reads them).
   // GATE3b (LD416): the content reader, only with ORUNMILA_GATE_READ_CONTENT=1.
   // G3, G4 (LD416): admissions, only with ORUNMILA_GATE_ADMISSIONS=1.
-  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), proofEvents, receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null, admissions: admissionsEnabled() });
+  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), proofEvents, receipts, said, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null, admissions: admissionsEnabled() });
   if (!res.findings.length) {
     onCheck({ findings: [], lawErrors });
     return factsOnly;
@@ -476,7 +503,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
     sessionId = adapter.fields.sessionId(payload);
     const { stopKey, stopTurnId, promptId } = require('../capture/turnstate');
 
-    // N10: the transcript is never read here. When Stop fires it can still end
+    // N10: the closing message is never taken from the transcript. When Stop fires it can still end
     // on an earlier block of this turn, so its text cannot be confirmed as the
     // turn's own. With no string value in any of the payload's final-text
     // fields the gate judges nothing and records the skip (an empty final
@@ -543,6 +570,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
       lock: g.lock,
       budget: blockBudget(g.env),
       envNotes,
+      said: unreadSaid(sessionId, adapter, payload, String(claimText)),
     });
   } catch (e) {
     // A broken law engine may stop enforcing. It may never stop the agent.

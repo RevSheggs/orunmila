@@ -19,6 +19,7 @@ src/laws/gate.js
 src/laws/load.js
 src/laws/proof.js
 src/laws/repo-env.js
+src/laws/said.js
 src/laws/schema.js
 src/opon/intake/paths.js
 src/reconcile/claim-extractor.js

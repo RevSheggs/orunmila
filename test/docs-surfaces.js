@@ -475,4 +475,17 @@ it("F1-F3, F6 (Fable's 1.2.1 check): the docs say another home's intake may take
   assert.deepStrictEqual(missing(unreleased, ['whose end never reaches the intake', 'it says the sandbox may drop them', 'are not read, so a switch set there is not named', 'a later edit in a folder left unwatched reads as one it saw nothing of', 'on Linux nothing does']), [], 'CHANGELOG');
 });
 
+it('LC1: the README and the guide give the number of laws, and how many block, that the canon holds; the guide names each', () => {
+  const laws = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'laws', 'packs', 'canon.json'), 'utf8')).laws;
+  const block = laws.filter((l) => l.severity === 'block').length;
+  const word = (n) => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n];
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  const guide = fs.readFileSync(path.join(ROOT, 'docs', 'GUIDE.md'), 'utf8');
+  assert.ok(readme.includes(`yes — ${block} of its ${laws.length} laws block`), 'README, The three lenses');
+  assert.ok(readme.includes(`the Closeout Gate's ${word(laws.length)} laws`), 'README, The guide');
+  assert.ok(guide.includes(`### The ${word(laws.length)} laws\n`), 'the guide\'s heading');
+  assert.ok(guide.toLowerCase().includes(`\`src/laws/packs/canon.json\`. ${word(block)} block; ${word(laws.length - block)} advise.`), "the guide's count");
+  for (const l of laws) assert.ok(guide.includes(`| \`${l.id}\` |`), l.id);
+});
+
 runAll('docs-surfaces');

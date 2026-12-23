@@ -37,7 +37,7 @@ and the ones who want more than one want to switch them on independently.
 |---|---|---|---|
 | what it does | records + reports | **refuses** | judges each session's record |
 | when | after each turn | before a turn is allowed to end | at each session's closeout |
-| can it stop the agent? | never | yes — 2 of its 6 laws block | never |
+| can it stop the agent? | never | yes — 2 of its 8 laws block | never |
 | agents | every agent with hooks | `claude-code` and `cursor` | `claude-code`, through the intake (a preview) |
 | install | `orunmila install` | `orunmila install --with-gate` | `orunmila install --intake`, then `orunmila install --with-judge` |
 | add to an existing install | — | `orunmila install --gate-only` | `orunmila install --with-judge` |
@@ -516,9 +516,9 @@ Installing it **reads every law out loud** — which can stop your turn, which
 only advise, and the file to edit to change any of it. A rule that can interrupt
 your work should never be something you discover by being interrupted.
 
-### The seven laws
+### The eight laws
 
-Shipped in `src/laws/packs/canon.json`. Two block; five advise.
+Shipped in `src/laws/packs/canon.json`. Two block; six advise.
 
 | Law | What it catches | Severity |
 |---|---|---|
@@ -529,6 +529,11 @@ Shipped in `src/laws/packs/canon.json`. Two block; five advise.
 | `no-uncertainty-as-fact` | uncertainty smoothed over instead of flagged | advises |
 | `no-assumption-language` | building on an unnamed assumption | advises |
 | `no-inability-without-attempt` | "I can't read, open, see or run …", "there is no way to open …", "I have no access" with no attempt in the turn: no tool call, command or read naming it, and none that failed (1.3.0). It does not see an attempt made in an earlier turn, unless `ORUNMILA_GATE_SESSION_RECEIPTS=1` | advises |
+| `no-limit-without-basis` | "the watcher can't see …", "there is no way for the server to know …": a limit stated as fact, with neither how it is known (a test, a source) nor "not checked" in that sentence or the next (1.3.0). It asks, as it cannot tell a true limit from a false one, and does not read a limit worded with no "can't" | advises |
+
+The last two also read what the agent said between its tool calls, not its closing message alone: at the turn's end the
+gate reads what the agent's transcript holds since it last looked. That reading only ever advises, tells each sentence once,
+and is not part of `orunmila laws --check`, which replays closing messages.
 
 **This had a big gap, closed 2026-10-28.** The law used to see only
 copula-shaped sentences carrying an adjacent vocabulary match — *"The build is

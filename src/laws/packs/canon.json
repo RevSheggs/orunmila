@@ -84,6 +84,19 @@
       "message": "This says the agent cannot reach or run something, and the turn holds no attempt at it: no tool call, command or read that names it, and no command or read that failed. An inability stated before trying is a claim like any other.",
       "remedy": "Try it (run the command, call the tool, read the file) and report what happened, or say plainly that you have not tried.",
       "cite": "canon"
+    },
+    {
+      "id": "no-limit-without-basis",
+      "title": "No \"it can't\" without how you know",
+      "severity": "warn",
+      "note": "Added 23 Dec 2026, after an agent told its user that Orunmila \"can't see how a background program it didn't start ended, since the exit code goes only to the parent\": said as fact, never tested, and wrong on macOS. The user caught it only by watching. It reads a limit of anything but a person, with a verb of seeing, knowing, reaching or running, in the closing message and in what the agent said between its tool calls, and is cleared by how that is known, or by \"not checked\", in the sentence or the next one. Ships as a warning: it reads the words, and cannot tell a true limit from a false one, so it asks. It does not read a limit worded with no \"can't\" (\"the exit code goes only to the parent\").",
+      "detect": {
+        "kind": "evidentiary",
+        "rule": "limit_without_basis"
+      },
+      "message": "This says something cannot be seen, known or run, as a fact, with neither how that is known nor that it is not checked. The user has no way to tell, and a limit nobody tested closes off work that may be possible.",
+      "remedy": "Test it or read the source now, then say which; or say it is \"not checked\" and ask the user whether to find out.",
+      "cite": "canon"
     }
   ]
 }

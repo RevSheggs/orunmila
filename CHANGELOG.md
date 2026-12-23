@@ -93,6 +93,9 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 - **The canon has a seventh law, `no-inability-without-attempt`, a warning.** A turn whose answer says the agent cannot
   reach or run something, with no attempt at it in the turn, gets one more advisory finding at the Stop gate and in
   `orunmila laws --check`. It never blocks.
+- **An eighth, `no-limit-without-basis`, a warning too.** A turn that states a limit as fact ("the watcher can't see …"),
+  with neither how it is known nor "not checked" beside it, gets an advisory finding. This law and the seventh also read
+  what the agent said before its closing message, from the agent's transcript, at the Stop gate only.
 
 **What to do**
 
@@ -128,6 +131,8 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 - A script that reads law findings (`orunmila laws --check --json`) meets the law id `no-inability-without-attempt` and
   its evidence: `inability_marker`, `object_words` and `attempts`. To switch it off, or make it block, name its id in a
   laws file (`~/.orunmila/laws.json` or the project's `.orunmila/laws.json`).
+- The same script meets `no-limit-without-basis`, with `limit_marker`; and, on a finding from either law about a sentence
+  said before the closing message, `said: "mid_turn"`.
 - If an earlier `orunmila install` left a settings file holding only Orunmila's hooks, your own settings were in the
   text it replaced: put them back from git or your editor's history, then add what 1.3.0's install writes.
 - Nothing else. A 1.2.2 record reads under 1.3.0; the values and the field above are 1.3.0's only additions to a record.
@@ -171,6 +176,18 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   judged by words, so it is a heuristic. Measured on 22 Dec over one user's 3,737 claimed turns, whose sentences shaped
   it, it called back 13 sentences, 10 of them clearly right by our reading; over 2,412 turns of test sessions that had
   not shaped it, 11, of which 5 were clearly right and 6 repeated a limit met in an earlier turn.
+- **A law for a limit stated as fact: `no-limit-without-basis`** (a warning). An agent told its user that Orunmila "can't
+  see how a background program it didn't start ended, since the exit code goes only to the parent". It had tested nothing,
+  and on macOS it was wrong; the user caught it only by watching. Such a sentence ("the watcher can't see …", "there is no
+  way for the server to know …") is now called back unless it, or the next sentence, says how that is known or that it is
+  not checked, and the agent is asked to test it, or to say "not checked" and ask the user. A person ("we can't"), a
+  question, a condition, a rule and a quotation are left alone. It reads words, so it cannot tell a true limit from a
+  false one: it asks. Measured on 23 Dec over 8,598 messages of one user's recorded sessions, it called back 77 (84
+  sentences); that record shaped it.
+- **The two "can't" laws read what the agent says between its tool calls.** The Stop gate is given the closing message
+  alone, so a sentence said mid-turn was read by no law. At the turn's end the gate now reads what the agent's own
+  transcript holds since it last looked (at most its last 8 MB), for these two laws only. It never blocks on it, tells each
+  sentence once, and says it was said before the closing message.
 
 ### Fixed
 

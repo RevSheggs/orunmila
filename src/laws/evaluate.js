@@ -64,7 +64,7 @@
  * same authority. A finding says "recheck this", not "you lied".
  */
 
-const { extractAssertions, extractInabilities } = require('./assert-extractor');
+const { extractAssertions, extractInabilities, extractLimits } = require('./assert-extractor');
 const { maskQuoted } = require('./assert-extractor');
 const { basename } = require('../reconcile/task-extractor');
 const { proofOfPass } = require('./proof');
@@ -515,7 +515,16 @@ const RULES = {
       ...(receipts.prior_turns ? { receipts_scope: 'session', prior_turns: receipts.prior_turns } : {}),
     };
   },
+
+  /** O, 23 Dec: a limit stated as fact; extractLimits kept it only with no basis beside it. */
+  limit_without_basis(claim) {
+    return claim.limit ? { limit_marker: claim.marker } : null;
+  },
 };
+
+// The laws that read sentences of their own, which no assertion reader keeps, and what reads them. These two also read
+// what the agent said before its closing message (`said`), and only these: both warn, so a transcript never blocks.
+const READERS = { inability_without_attempt: extractInabilities, limit_without_basis: extractLimits };
 
 // --- lexical evaluation -----------------------------------------------------
 
@@ -607,14 +616,13 @@ function withPriorReceipts(receipts, priorEvents) {
  *                                     law alone (G3, G4, LD416)
  * @returns {{ findings: object[], blocking: object[], assertions: object[] }}
  */
-function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, proofEvents = turnEvents, receipts: given = null, claimsBlock = false, priorEvents = null, contentReader = null, admissions = false } = {}) {
+function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, proofEvents = turnEvents, receipts: given = null, claimsBlock = false, priorEvents = null, contentReader = null, admissions = false, said = [] } = {}) {
   let receipts = given || buildReceipts(turnEvents); // from marks with ORUNMILA_GATE_FROM_MARKS=1 (B9)
   if (priorEvents && priorEvents.length) receipts = withPriorReceipts(receipts, priorEvents); // G1 (LD416)
   if (typeof contentReader === 'function') receipts = Object.assign({}, receipts, { contentReader }); // GATE3b (LD416)
   const assertions = extractAssertions(claimText, { admissions }); // G3, G4 (LD416): marked only with the switch
   const proof = strictProof ? proofOfPass(proofEvents) : null;
   const findings = [];
-  let inabilities = null; // owed item 0b: read only when the inability law is on
 
   for (const law of laws) {
     if (!law.enabled) continue;
@@ -628,13 +636,13 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
 
     const rule = RULES[law.rule];
     if (!rule) continue; // schema validation already rejected unknown rules
-    // Owed item 0b: the inability law reads its own sentences, which no assertion reader keeps.
-    if (law.rule === 'inability_without_attempt' && inabilities === null) inabilities = extractInabilities(claimText);
-    for (const assertion of law.rule === 'inability_without_attempt' ? inabilities : assertions) {
+    const read = READERS[law.rule];
+    const midTurn = read && law.severity === 'warn' ? said.flatMap(read).map((a) => ({ ...a, midTurn: true })) : [];
+    for (const assertion of read ? [...read(claimText), ...midTurn] : assertions) {
       // G3, G4 (LD416): an admission is graded by the green law alone, so a green claim beside it still blocks.
       if (assertion.admission && law.rule !== 'verification_without_command') continue;
       const detail = rule(assertion, receipts, { laws, proof, turnEvents });
-      if (detail) findings.push(finding(law, assertion, detail));
+      if (detail) findings.push(finding(law, assertion, assertion.midTurn ? { ...detail, said: 'mid_turn' } : detail));
     }
   }
 

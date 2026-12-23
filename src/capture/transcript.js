@@ -204,4 +204,4 @@ function turnAssistantTextOf(text) {
   return turnTextIn(lastTurnIn(parseLines(text)));
 }
 
-module.exports = { readLines, normalize, lastAssistantText, lastUserText, turnBlocks, turnAssistantText, turnAssistantTextOf };
+module.exports = { readLines, parseLines, lastTurnIn, normalize, lastAssistantText, lastUserText, turnBlocks, turnAssistantText, turnAssistantTextOf };

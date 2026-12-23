@@ -74,6 +74,8 @@ const EVIDENTIARY_RULES = {
   // "I can't / there is no way to / I have no access" with no attempt behind it: no event naming what it says it cannot
   // reach, and no command or read that failed (owed item 0b, 18 Dec).
   inability_without_attempt: 'A claim that the agent cannot reach or run something, with no attempt at it in the turn.',
+  // "The watcher can't see how it ended", said as fact, with neither how that is known nor "not checked" (O, 23 Dec).
+  limit_without_basis: 'A claim that something cannot be seen, known or run, with no test or source beside it.',
 };
 
 // A user-supplied pattern is compiled into a RegExp and run against agent text.

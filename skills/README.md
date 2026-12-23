@@ -8,7 +8,7 @@ Apache License 2.0 like the rest of this repository.
 | Skill | What it does |
 |---|---|
 | [`orunmila`](orunmila/SKILL.md) | Installs orunmila, audits a session, opens the Stain Map. Start here. |
-| [`closeout-gate-setup`](closeout-gate-setup/SKILL.md) | Installs the Closeout Gate, walks the six laws, sets block vs advise for the user's risk tolerance. |
+| [`closeout-gate-setup`](closeout-gate-setup/SKILL.md) | Installs the Closeout Gate, walks the eight laws, sets block vs advise for the user's risk tolerance. |
 | [`agent-review-workflow`](agent-review-workflow/SKILL.md) | Turns a finished session into a reviewer checklist, with the fix-it prompt. |
 | [`custom-laws`](custom-laws/SKILL.md) | Writes laws for a team's own codebase rules. |
 

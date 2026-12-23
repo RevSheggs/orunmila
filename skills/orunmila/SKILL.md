@@ -8,7 +8,10 @@ license: Apache-2.0
 
 Orunmila records each file write the agent's hooks report (with a real diff),
 each command (with its exit code, where the agent reports one), and each tool call — then reconciles the agent's own account of
-what it did against that evidence. Free, Apache 2.0, runs entirely locally, no API key.
+what it did against that evidence. Three witnesses make the record: the **Glove** (the
+agent's own hooks), the **Sentinel** (a watcher of the disk) and, with the intake,
+**Protocol** (from 1.3.0: it looks where those two cannot, such as worktrees the agent
+makes and other folders its commands run in). Free, Apache 2.0, runs entirely locally, no API key.
 
 ## What the user gets
 
@@ -103,7 +106,7 @@ added and taken out, and what install would print.
   `.orunmila/redact` file hides any path they list.
 - **A session reads Unproven, never Clean, unless the Sentinel's rows show it
   watching whenever the agent edited a file or ran a command** (or when the
-  agent worked in a folder no watch covered, or the judge had no record of the
+  agent worked in a folder no watch covered, when what the agent said as a turn ended was never read, or the judge had no record of the
   session to judge): keep `npx orunmila watch` running in the project folder
   while the agent works. If the report says "Worked here, unwatched", the agent
   ran commands or wrote files in the folders it names while no watch covered

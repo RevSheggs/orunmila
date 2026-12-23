@@ -6,7 +6,7 @@ the bottom. Updated 2026-11-28: the field figures below say which were retired a
 what replaced them, and the closing paragraph says what the tool is today (Apache
 2.0, one network call). Updated 2026-12-04 for 1.1.1: the suite count, and the update's
 provenance check. Updated 2026-12-07: the current detection accuracy, now held to the corpus by a test. Updated
-2026-12-09 for 1.2.0: the suite count. The three findings are as measured then.*
+2026-12-09 for 1.2.0: the suite count. Updated 2026-12-23 for 1.3.0: the suite count, and the laws in force today. The three findings are as measured then.*
 
 ---
 
@@ -226,9 +226,9 @@ sessions / 796 claimed turns**, the evidentiary laws touching 414 turns (52%), a
 match (`scripts/measure-laws.js`; the guide's "Why only two block"). It is a
 different measurement, not a correction: the first run was taken from another
 repository root, where project laws apply on top of the canon, over a larger
-corpus. Today two of the
-six laws block (`no-green-without-command` and `no-grep-as-basis`); the other
-four advise.
+corpus. Six laws were
+in force then. Today there are eight: two block (`no-green-without-command` and
+`no-grep-as-basis`), and the other six advise.
 
 Claims are still read by fixed rules, not a model, so an agent can word a claim
 the rules do not see. I'd rather print that next to the number than let the

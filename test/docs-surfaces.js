@@ -202,6 +202,38 @@ it("SW4 (the close-out's sweep): the help names both agents the Closeout Gate ru
   assert.ok(!help.includes('claude-code only. 2 of'), 'the old words are gone');
 });
 
+// The skills are what an agent reads before it tells a user what Orunmila does. They said six laws, and two witnesses, with
+// eight laws and three witnesses in force: each count and each law is read here from the laws file itself.
+it('SK1: the skills, the contributing guide and the measurement write-up give the laws in force, by count and by name', () => {
+  const flat = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\s+/g, ' ');
+  const { laws } = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/laws/packs/canon.json'), 'utf8'));
+  const word = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  const all = word[laws.length];
+  const blocks = laws.filter((l) => l.severity === 'block').length;
+  const advise = word[laws.length - blocks];
+  assert.ok(flat('SKILL.md').includes(`${blocks} of its ${laws.length} laws block`), 'SKILL.md, the lens table');
+  assert.ok(new RegExp(`\\b${advise} advise:`, 'i').test(flat('SKILL.md')), 'SKILL.md, the laws that advise');
+  const setup = flat('skills/closeout-gate-setup/SKILL.md');
+  assert.ok(setup.includes(`## The ${all} laws`), 'closeout-gate-setup, the heading');
+  for (const l of laws) {
+    assert.ok(flat('SKILL.md').includes('`' + l.id + '`'), 'SKILL.md names ' + l.id);
+    assert.ok(setup.includes('| `' + l.id + '` |'), 'closeout-gate-setup lists ' + l.id);
+  }
+  assert.ok(flat('skills/README.md').includes(`walks the ${all} laws`), 'skills/README.md');
+  assert.ok(flat('skills/custom-laws/SKILL.md').includes(`ships ${all} general laws`), 'custom-laws');
+  assert.ok(flat('CONTRIBUTING.md').includes(`the ${all} laws, how a claim is read`), 'CONTRIBUTING.md');
+  assert.ok(flat('docs/MEASURING_AGENT_CLAIMS.md').includes(`Today there are ${all}: ${word[blocks]} block`), 'the measurement write-up');
+});
+
+it('SK2: the main skill and the contributing guide name three witnesses, Protocol the third', () => {
+  const flat = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\s+/g, ' ');
+  for (const rel of ['SKILL.md', 'skills/orunmila/SKILL.md', 'CONTRIBUTING.md']) {
+    const text = flat(rel);
+    assert.ok(/\bthree witnesses\b/i.test(text), rel);
+    assert.ok(text.includes('**Protocol**'), rel);
+  }
+});
+
 it("SW1 (Phase 7's sweep): the help sends a new user to docs/START.md, and says when html goes (no sooner than 2.0.0)", () => {
   const help = require('child_process').spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'help'], { encoding: 'utf8' }).stdout;
   assert.ok(help.includes('docs/START.md (new to Orunmila)'), help);

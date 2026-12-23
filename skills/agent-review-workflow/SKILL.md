@@ -36,9 +36,9 @@ Requires a captured session — the `orunmila` skill (free) sets that up.
 5. If the session ran through the intake (`orunmila install --intake`), add its
    session report: the verdict on the whole session (Unproven when its log does
    not show the Sentinel watching at each agent edit and command, when the agent
-   worked in a folder no watch covered, or when the judge had no record of the
-   session to judge), the share of the agent's edits inside the
-   watched folders both witnesses recorded (the edits outside them follow, as
+   worked in a folder no watch covered, when what the agent said as a turn ended was never read,
+   or when the judge had no record of the session to judge), the share of the agent's edits inside the
+   watched folders both the Glove and the Sentinel recorded (the edits outside them follow, as
    context), and each finding in one sentence:
    ```bash
    npx orunmila report --verdicts --session <id> --html report.html

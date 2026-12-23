@@ -6,7 +6,7 @@ license: Apache-2.0
 
 # Hold an agent to your team's own rules
 
-Orunmila ships six general laws about evidence — no claim without a receipt, no
+Orunmila ships eight general laws about evidence — no claim without a receipt, no
 "it works" without a passing command. Useful, and not the rules that actually
 bite a specific team.
 
@@ -93,7 +93,9 @@ This is measured in the shipped canon, and the same logic applies to theirs:
 on real sessions two laws proved precise enough to block on,
 `no-green-without-command` and `no-grep-as-basis`, and the second only once it was
 narrowed (12 firings became 1). Four laws stayed advisory **because the measurement
-said so**, not out of caution.
+said so**, not out of caution. Of the two added in 1.3.0,
+`no-inability-without-attempt` was measured and stays advisory for the same reason;
+`no-limit-without-basis` advises because it cannot tell a true limit from a false one.
 
 Default to `warn`. Earn `block`.
 

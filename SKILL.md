@@ -14,7 +14,10 @@ where the agent reports one), and each other tool call - then reconciles the age
 about what it did against that record. It sits on top of activity logging (an
 audit trail such as Gryph records what ran), not in place of it: its job is
 reconciliation, did the claim match the record, and is there a receipt for it at
-all. On Claude Code (2.1.64
+all. Three witnesses make that record: the **Glove** (the agent's own hooks), the
+**Sentinel** (a watcher of the disk) and, with the intake, **Protocol** (from 1.3.0:
+it looks where those two cannot, such as worktrees the agent makes, other folders
+its commands run in, git's own record, and programs left running). On Claude Code (2.1.64
 and later) it also records the session's other hook events (sessions starting
 and ending, permission requests, subagents, compaction, config and folder
 changes) as `hook_event` rows: recorded, not judged (`orunmila trail --json`
@@ -27,7 +30,7 @@ before installing anything.**
 |---|---|---|---|
 | what it does | records + reports | **refuses** | judges the record |
 | when | after each turn | before a turn is allowed to end | at each session's closeout |
-| can it stop the agent? | never | yes - 2 of its 6 laws block | never |
+| can it stop the agent? | never | yes - 2 of its 8 laws block | never |
 | agents | all supported agents | `claude-code` and `cursor` | `claude-code` (through the intake) |
 | install | `npx orunmila install` | `npx orunmila install --with-gate` | `npx orunmila install --intake`, then `npx orunmila install --with-judge` |
 
@@ -37,9 +40,10 @@ If the user says *"stop it lying"*, *"make it check its own work"*, *"don't let
 it tell me it's done when it isn't"* - they want **the Closeout Gate**, which
 needs the Stain Map underneath it.
 If they want a verdict on a whole session (Clean, Look at this, Violation or
-Incomplete, each finding naming what both witnesses recorded; Unproven when the
-session's log does not show the Sentinel watching, or the judge had no record of
-the session to judge), that is **the Babaláwo**; it reads
+Incomplete, each finding naming what the witnesses recorded; Unproven when the
+session's log does not show the Sentinel watching, when the agent worked in a
+folder no watch covered, when what the agent said as a turn ended was never read,
+or when the judge had no record of the session to judge), that is **the Babaláwo**; it reads
 the intake's record (`npx orunmila install --intake`, then `orunmila intake start`).
 If unsure, install the first two with `--with-gate` and say what each one does.
 
@@ -122,9 +126,9 @@ words say how to install it by hand with npm.
 - `npx orunmila report --verdicts --session <id>` - the session report from the
   intake's record: its top line first (Clean session, N things to look at, N
   violations, Incomplete record, or Unproven when the session's own log does not
-  show the Sentinel watching, or the judge had no record of it to judge), then the joint figure: of the agent's edits inside
-  the watched folders, the share both witnesses recorded, and how many of them the
-  two witnesses' fingerprints agree on (the edits outside the
+  show the Sentinel watching, or for another of the causes above), then the joint figure: of the agent's edits inside
+  the watched folders, the share both the Glove and the Sentinel recorded, and on how many of them
+  the two fingerprints agree (the edits outside the
   watched folders follow, as context, never first), then each finding in one
   sentence. A finding that "something other than that write changed it" (R28) is
   a file that held something else soon after you wrote it: read the file again
@@ -174,9 +178,11 @@ block arrives as an automatic follow-up message, marked as Orunmila's. Two laws
 block - `no-green-without-command` (a verification claim with no passing
 command) and
 `no-grep-as-basis` (a claim about a named file resting only on a pattern
-match). Four advise: `no-claim-without-receipt`,
+match). Six advise: `no-claim-without-receipt`,
 `no-absolute-without-enumeration`, `no-uncertainty-as-fact`,
-`no-assumption-language`.
+`no-assumption-language`, `no-inability-without-attempt` ("I can't" with no
+attempt) and `no-limit-without-basis` ("it can't be done" with neither how that is
+known nor "not checked").
 
 **If you are the agent being blocked:** do the thing, don't rephrase. A block on
 `no-green-without-command` wants a command actually run with its real output
@@ -206,14 +212,15 @@ as proof" (`docs/GUIDE.md`) has the runner list and the measured cost.
 
 **Three more switches, each off by default.** `ORUNMILA_GATE_SESSION_RECEIPTS=1`
 lets what the session's earlier turns read, wrote or ran count as evidence for
-the four advisory laws (a claim of passing tests still needs a passing command in
+the receipt, pattern-match, absolute and inability laws (a claim of passing tests still needs a passing command in
 the turn it is made). `ORUNMILA_GATE_READ_CONTENT=1` lets a phrase quoted from a
 file the turn read in full count, while the file's bytes are unchanged; the gate
 opens only the files the turn read, never searches the project.
-`ORUNMILA_GATE_ADMISSIONS=1` stops the advisory laws flagging a sentence that
+`ORUNMILA_GATE_ADMISSIONS=1` stops the receipt, pattern-match, absolute and hedge laws flagging a sentence that
 says what was not checked ("I haven't read X", "I only checked that …") or opens
-as a guess ("Likely …"); a claim of passing tests beside it still blocks. The two
-blocking laws are unchanged by all three. Each one's limits: the guide's Closeout
+as a guess ("Likely …"); a claim of passing tests beside it still blocks. None of the
+three changes `no-green-without-command`; the first and third do reach
+`no-grep-as-basis`, which blocks too. Each one's limits: the guide's Closeout
 Gate section (`docs/GUIDE.md`).
 
 **Blocks are budgeted.** Two per user message by default; the agent's answer
@@ -254,7 +261,7 @@ engine stops enforcing, it never stops the agent.
   off).
 - A session whose record does not show the Sentinel watching whenever the agent
   edited a file or ran a command reads **Unproven**, never Clean, as does one
-  the judge had no record of to judge. Without the intake, those rows
+  with another of the causes given above. Without the intake, those rows
   come from `npx orunmila watch` (or `watch-fs`) kept running in the project
   folder: a row at its start, a heartbeat each minute, a row at its stop, in the
   event log, which keeps no chain (anything running as the user can add a row);

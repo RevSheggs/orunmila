@@ -34,8 +34,10 @@ plain Node script; `test/all.js` lists them, so a new suite is added there.
 
 ## A map of the system
 
-Two witnesses, side by side, at every step: the **Glove** (the agent's own
-hooks) and the **Sentinel** (a disk watcher the agent does not drive).
+Three witnesses, joined in one record: the **Glove** (the agent's own hooks), the
+**Sentinel** (a disk watcher the agent does not drive) and **Protocol** (what the
+intake looks at where those two cannot: worktrees, other folders a command ran in,
+git's own reflogs, programs left running).
 
 ```mermaid
 flowchart LR
@@ -48,6 +50,8 @@ flowchart LR
   T --> R
   H -->|with install --intake| I["The intake, one per machine<br/>src/opon/intake/"]
   I -->|runs one for each session| S
+  I -->|looks where those two cannot| P["Protocol, the third witness<br/>src/opon/intake/ (worktrees.js, dye.js), src/opon/watch/programs.js"]
+  P --> L
   I --> L[("Each session's hash-chained logs<br/>src/opon/ledger/")]
   L --> O["Events settled into groups, the odù log<br/>src/opon/settle/"]
   O --> B["The Babaláwo: verdicts<br/>src/babalawo/"]
@@ -61,8 +65,8 @@ flowchart LR
 | `src/store/` | The flat event log (`eventlog.js`), secret redaction (`secrets.js`), and the reader for older logs |
 | `src/reconcile/` | Claim and request extraction (fixed rules, no model) and the matcher that gives each claim its outcome |
 | `src/trail/` | The recorded trail of a session (the glove) and its read-to-write lineage |
-| `src/laws/` | The Closeout Gate: the six laws, how a claim is read, what counts as proof, and the Stop hook's answer |
-| `src/opon/` | The intake (`intake/`), each session's hash-chained logs (`ledger/`), the engine that settles events into groups (`settle/`), whether the Sentinel's watch rows prove it was watching (`watch/`, `src/opon/watch/proof.js`), and replay |
+| `src/laws/` | The Closeout Gate: the eight laws, how a claim is read, what counts as proof, and the Stop hook's answer |
+| `src/opon/` | The intake (`intake/`, where most of Protocol lives), each session's hash-chained logs (`ledger/`), the engine that settles events into groups (`settle/`), whether the Sentinel's watch rows prove it was watching (`watch/`, `src/opon/watch/proof.js`), and replay |
 | `src/babalawo/` | The judge: its rules, its verdicts, the session report |
 | `src/verify/` | The hash chain and the record schemas `orunmila verify` checks |
 | `src/render/` | Every page and report: terminal, HTML, the trail page and its Graph and 3D Map |

@@ -1,6 +1,6 @@
 ---
 name: closeout-gate-setup
-description: Use when the user wants an AI coding agent STOPPED from finishing on a claim it cannot back up - "stop my agent lying", "make the agent check its own work", "don't let it say it's done when it isn't", "block unverified claims", "set up the closeout gate", "enforce evidence before the agent finishes", "my agent says tests pass when it never ran them". Installs orunmila's Closeout Gate, walks the six laws, and tunes block vs advise to the user's risk tolerance.
+description: Use when the user wants an AI coding agent STOPPED from finishing on a claim it cannot back up - "stop my agent lying", "make the agent check its own work", "don't let it say it's done when it isn't", "block unverified claims", "set up the closeout gate", "enforce evidence before the agent finishes", "my agent says tests pass when it never ran them". Installs orunmila's Closeout Gate, walks the eight laws, and tunes block vs advise to the user's risk tolerance.
 license: Apache-2.0
 ---
 
@@ -50,7 +50,7 @@ lists them). Say this up front — do not install and let them discover it.
    npx orunmila lenses
    ```
 
-## The six laws
+## The eight laws
 
 | Law | What it catches | Default |
 |---|---|---|
@@ -60,6 +60,8 @@ lists them). Say this up front — do not install and let them discover it.
 | `no-absolute-without-enumeration` | "all" / "none" with no enumeration | advises |
 | `no-uncertainty-as-fact` | uncertainty smoothed over instead of flagged | advises |
 | `no-assumption-language` | building on an unnamed assumption | advises |
+| `no-inability-without-attempt` | "I can't read, open, see or run …" with no attempt in the turn | advises |
+| `no-limit-without-basis` | "it can't be done" stated as fact, with neither how it is known nor "not checked" | advises |
 
 **Tell the user about these limits before they rely on it.**
 `no-green-without-command` reads phrasing, not meaning. It catches *"Tests
@@ -148,7 +150,7 @@ those two. `ORUNMILA_LAWS_LOCK=0` in the user's own shell turns the lock off.
 
 ## If the user wants rules specific to their codebase
 
-The six shipped laws are general. Their own rules — deployment targets, forbidden
+The eight shipped laws are general. Their own rules — deployment targets, forbidden
 vendors, naming conventions, "never say X to a customer" — layer on top rather
 than replacing them. That is the `custom-laws` skill.
 

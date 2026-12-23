@@ -201,6 +201,7 @@ it("RM8: git's words are masked with the project's own secrets before they are c
   assert.strictEqual(said('/Users/jane/secretproj/file'), `${head} …`);
   assert.strictEqual(said('fourteen-chars \u{1F600} more'), `${head} …`);
   assert.strictEqual(said(`fourteen-chars${'\u{1F600}'.repeat(9)}`), `${head} …`, 'and the move is still recorded');
+  assert.strictEqual(said('stable lamp orchid'), `${head} …`, 'a secret with spaces in it, cut before it is masked, would be left in part');
   assert.strictEqual(said('Project Bluebird launch'), `${head} …`, 'a listed name with a space in it is not left in part');
   // Wherever the cut falls beside or inside a listed name, it is left whole or not at all.
   for (let n = 165; n <= 195; n++) {
@@ -211,7 +212,7 @@ it("RM8: git's words are masked with the project's own secrets before they are c
   later(); s.begin('d'); later(); commit('uses correct-horse-battery'); later(); s.end('d');
   assert.strictEqual(s.moves().pop()[0], 'commit: uses [REDACTED:env_value]');
   assert.deepStrictEqual(kindsOf.last, ['env_value']);
-}, { env: 'PASSPHRASE=correct-horse-battery\n' }));
+}, { env: 'PASSPHRASE=correct-horse-battery\nSECOND_PASSPHRASE="stable lamp orchid"\n' }));
 
 it('RM9: where the folder the program was started in is gone, the forms of the home folder are still found, so what they and the redaction list hide stays hidden', () => {
   const at = require.resolve('../src/render/redact');

@@ -77,14 +77,16 @@ const PREFIXED = [
   ['bearer_token', /(\bBearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g],
   // UC (1.3.0): no user name (`https://:password@`), and one masked in part or whole already: a marker in it is passed
   // over whole, so the password after it goes and it is not masked again; a marker alone (`https://[REDACTED:kind]@`) stays.
+  // It starts at the character before `://` (SLW): from the scheme's own start, a long dotted run was read once for each dot.
   // At most 8 markers: with no bound, an address of many markers and no `@` is read once for each.
-  ['url_credentials', /(\b[a-z][a-z0-9+.-]*:\/\/(?:[^\s:@/[]*\[REDACTED:\w{1,40}\]){0,8}[^\s:@/]*:)[^\s@/]+(?=@)/gi, null, (whole) => /:\/\/\[REDACTED:\w{1,40}\]:?$/.test(whole)],
+  ['url_credentials', /([a-z0-9+.-]:\/\/(?:[^\s:@/[]*\[REDACTED:\w{1,40}\]){0,8}[^\s:@/]*:)[^\s@/]+(?=@)/gi, null, (whole) => /:\/\/\[REDACTED:\w{1,40}\]:?$/.test(whole)],
   // FOO_TOKEN=..., API_KEY: "...", DB_PASSWORD='...'. Upper-case names only, so
   // code such as `password = input()` is left alone; a value that is itself a
-  // reference ($VAR, ${VAR}, process.env.X, os.environ[...]) is not a secret.
+  // reference ($VAR, ${VAR}, process.env.X, os.environ[...]) is not a secret. The name is taken whole, then looked back over
+  // once (SLW): `TOKENTOKEN...` was read once for each word in it.
   [
     'secret_assignment',
-    /(\b[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*\s*[=:]\s*["']?)(?!\$|process\.env|os\.environ|\[REDACTED)([^\s"'`]{8,})/g,
+    /(\b[A-Z0-9_]+(?![A-Z0-9_])(?<=(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*)\s*[=:]\s*["']?)(?!\$|process\.env|os\.environ|\[REDACTED)([^\s"'`]{8,})/g,
     (prefix, value) => BARE_NUMBER.test(value) && COUNT_WORD.test(prefix),
   ],
   // UC (1.3.0): a token given as the user name of a web address
@@ -95,12 +97,40 @@ const PREFIXED = [
   ['url_credentials', /([?&](?:(?:private|access|refresh|auth|job|id)_token|token|api_?key|client_secret)=)([^\s&#"'`<>)\]]{8,65536})/gi, (prefix, value) => !/\d/.test(value) || CODE_VALUE.test(value)],
 ];
 
+/**
+ * SLW (1.3.0): PATTERNS' jwt, found from the dot before its second part. From its start, a long run of `eyJ-` with no dot was
+ * read once for each. The same matches, leftmost first; each part of the text is looked at twice at most.
+ */
+function maskJwt(text) {
+  const middle = /\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
+  let out = '';
+  let done = 0;
+  for (let m = middle.exec(text); m; m = middle.exec(text)) {
+    let from = m.index;
+    while (from > done && /[A-Za-z0-9_-]/.test(text[from - 1])) from--;
+    const at = text.slice(from, m.index).search(/\beyJ[A-Za-z0-9_-]{10,}/);
+    if (at === -1) {
+      middle.lastIndex = m.index + 1;
+      continue;
+    }
+    out += text.slice(done, from + at) + '[REDACTED:jwt]';
+    done = middle.lastIndex;
+  }
+  return out + text.slice(done);
+}
+
 /** Redact one string. Returns { text, kinds } where kinds lists what was removed. */
 function redactString(input) {
   if (typeof input !== 'string' || input.length < 8) return { text: input, kinds: [] };
   let text = input;
   const kinds = [];
   for (const [kind, re] of PATTERNS) {
+    if (kind === 'jwt') {
+      const masked = maskJwt(text);
+      if (masked !== text) kinds.push(kind);
+      text = masked;
+      continue;
+    }
     re.lastIndex = 0;
     if (re.test(text)) {
       re.lastIndex = 0;

@@ -171,6 +171,9 @@ here.
   the like, and each script the test command runs. A first test command, or any other script, is no finding. A test command
   in a Makefile, justfile, `tox.ini`, `pyproject.toml`, `noxfile.py`, Taskfile, `composer.json`, `deno.json`, Jenkinsfile or a
   CI file (GitHub, GitLab, CircleCI, Azure, Bitbucket, Travis, Buildkite) is read the same way.
+- **A long run of dotted text no longer holds a hook.** Masking secrets took time in the square of the length for three shapes
+  (`a.a.a.`, `eyJ-eyJ-`, `TOKENTOKEN`): 6 s for 150,000 characters of the first on one Mac, now about a millisecond. The same
+  secrets are masked; a password in an address is now masked where its scheme stands after `_` or a digit too.
 - **A `package.json` that is there and cannot be read is named.** One that is not valid JSON, is over 1 MiB, is refused by the
   system, or whose scripts are no object read as a project with no `package.json`; the report now says the test command was not
   read, and why (`test_command.unread` in the session's header). One saved with a byte order mark, as some Windows editors do,

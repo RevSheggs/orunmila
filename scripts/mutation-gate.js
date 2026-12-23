@@ -11529,6 +11529,15 @@ MUTANTS.push(
   {"id":"PJ-6 a lock let go is still a refusal","file":"src/opon/intake/test-command.js","test":"test/test-command.js","from":"buf = read(() => regularBytes(path.join(root, FILE), MAX_BYTES));","to":"buf = regularBytes(path.join(root, FILE), MAX_BYTES);","fails":["PJ2: "]},
 );
 
+// SLW (1.3.0): the masker's time grows with the text's length, not its square.
+MUTANTS.push(
+  {"id":"SLW-1 an address is looked for from the start of its scheme","file":"src/store/secrets.js","test":"test/secure.js","from":"/([a-z0-9+.-]:\\/\\/(?:","to":"/(\\b[a-z][a-z0-9+.-]*:\\/\\/(?:","fails":["SLW1 ","SLW2 "]},
+  {"id":"SLW-2 a name is read once for each word in it","file":"src/store/secrets.js","test":"test/secure.js","from":"+(?![A-Z0-9_])(?<=(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*)","to":"*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*","fails":["SLW1 "]},
+  {"id":"SLW-3 a token is looked for from its start","file":"src/store/secrets.js","test":"test/secure.js","from":"if (kind === 'jwt') {","to":"if (false) {","fails":["SLW1 "]},
+  {"id":"SLW-4 only the first token of a text is masked","file":"src/store/secrets.js","test":"test/secure.js","from":"    done = middle.lastIndex;\n","to":"    done = middle.lastIndex;\n    break;\n","fails":["SLW2 "]},
+  {"id":"SLW-5 a token inside a longer word is masked","file":"src/store/secrets.js","test":"test/secure.js","from":"search(/\\beyJ","to":"search(/eyJ","fails":["SLW2 "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

@@ -817,4 +817,33 @@ it('file-mode checks run on POSIX and are skipped, counted, on Windows', () => {
   else console.log(`      (Windows has no POSIX file modes: ${modeChecksSkipped} owner-only checks skipped)`);
 });
 
+it('SLW1 (1.3.0): a long run of any one shape costs time in step with its length, so no output of a command can hold a hook', () => {
+  const unit = { dotted: 'a.', plus: 'a+b.', 'token starts': 'eyJ-', 'names in a row': 'TOKEN', 'names joined': 'A_TOKEN_', 'two parts of a token': 'eyJaaaaaaaaaa.', 'addresses begun': 'a://b:' };
+  for (const [name, u] of Object.entries(unit)) {
+    const s = u.repeat(Math.ceil(150000 / u.length));
+    for (const text of [s, s + '=x']) {
+      const t = process.hrtime.bigint();
+      redactString(text);
+      const ms = Number(process.hrtime.bigint() - t) / 1e6;
+      assert.ok(ms < 1000, `${name}: ${Math.round(ms)} ms for ${text.length} characters`); // 3 to 6 s before
+    }
+  }
+});
+
+it('SLW2 (1.3.0): what stands before a secret in the same run does not hide it, however long', () => {
+  const long = 'a.'.repeat(5000);
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop';
+  for (const [text, want] of [
+    [`${long}https://bob:hunter22@h.io/x`, `${long}https://bob:[REDACTED:url_credentials]@h.io/x`],
+    [`${'x'.repeat(5000)}://bob:hunter22@h.io`, `${'x'.repeat(5000)}://bob:[REDACTED:url_credentials]@h.io`],
+    ['x_https://bob:hunter22@h.io', 'x_https://bob:[REDACTED:url_credentials]@h.io'],
+    [`eyJ-x-${jwt} end`, '[REDACTED:jwt] end'],
+    [`k-${jwt}`, 'k-[REDACTED:jwt]'],
+    [`${long}${jwt}.${jwt},${jwt}`, `${long}[REDACTED:jwt].[REDACTED:jwt],[REDACTED:jwt]`],
+    [`x${jwt}`, `x${jwt}`],
+    [`MY_${'TOKEN_'.repeat(2000)}ID = abcdefgh1`, `MY_${'TOKEN_'.repeat(2000)}ID = [REDACTED:secret_assignment]`],
+    ['maxTOKEN=abcdefgh1', 'maxTOKEN=abcdefgh1'],
+  ]) assert.strictEqual(redactString(text).text, want, text.slice(-80));
+});
+
 runAll('secure (0.2.2: permissions + redaction + legacy log + dashboard)');

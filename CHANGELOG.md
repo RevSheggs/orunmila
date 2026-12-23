@@ -615,6 +615,13 @@ Every command of 1.2.0 keeps its name: `install`, `uninstall`, `agents`, `lenses
   the project or touched by the turn, never a `.env`), and compared as a move is. "Imported", "republished", "published"
   and "transferred" one named file to another are read as the same claim. And "I copied a.md to b.md" in a turn that only
   read a.md was verified by that read; nothing shows b.md was made, so it is a `phantom`.
+- **"CI passed" is held to the last look at the same checks.** The record kept each `gh pr checks`, `gh run list` and `gh run
+  view`, and any one that passed verified the claim, though the agent had looked again and seen a failure. That is now a
+  failure passed over (`error-in-context`); a later look that was pending, or gave an error, leaves it `unverifiable`
+  (`run-proves-nothing`); a failure and then a pass is `verified`, as before. The same checks are those of the same pull
+  request, run or list, whatever fields were asked for. Of 3,074 claims recorded on one machine (one user's work), none
+  changed. Found by Artur Onysko ([@resonance-null](https://github.com/resonance-null),
+  [#29](https://github.com/RevSheggs/orunmila/pull/29)), whose change goes further: it also tells runs of different commits apart.
 - **You can go back to 1.2.0, or run both.** 1.2.0 and this version are run on one record, each reading, checking and going
   on from what the other wrote, in both orders (`scripts/both-ways.js`, a new step of the CI). 1.2.0 finds a 1.3.0 log intact
   and names the fields it does not know.

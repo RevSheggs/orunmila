@@ -11810,6 +11810,16 @@ MUTANTS.push(
   {"id":"TBL-16 a long line of open image marks takes many seconds","file":"src/reconcile/moved.js","test":"test/moved.js","from":"!\\[[^\\]]{0,1000}\\]\\([^)]{0,2000}\\)|<img","to":"!\\[[^\\]]*\\]\\([^)]*\\)|<img","fails":["TBL8. "]},
 );
 
+// CIL: the last look at the same CI checks
+MUTANTS.push(
+  {"id":"CIL-1 a pass stands though the same checks failed later","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"if (failing.length) return { failed: true, evidence: failing };","to":"","fails":["CIL1. "]},
+  {"id":"CIL-2 a later look that failed or is pending is passed over","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"return open.length ? { failed: false, evidence: [passed, ...open] } : null;","to":"return null;","fails":["CIL2. "]},
+  {"id":"CIL-3 any later look at any checks counts","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"checksAsked(e.command) === asked);","to":"checksAsked(e.command));","fails":["CIL3. "]},
+  {"id":"CIL-4 the fields asked for tell the checks apart","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"String(command || '').replace(SHAPE, ' ')","to":"String(command || '')","fails":["CIL3. "]},
+  {"id":"CIL-5 the first pass is taken, not the last","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"c.conclusion === 'pass')).pop());","to":"c.conclusion === 'pass')).shift());","fails":["CIL1. "]},
+  {"id":"CIL-6 a look that ended in an error is left out","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"[...again.filter((run) => run.failed === true), ...states]","to":"states","fails":["CIL2. ","CIL5. "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, partOf, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

@@ -31,7 +31,8 @@
  *   git-not-shown              - a commit or a push the turn's own commands do not show (held.js, 1.3.0)
  *   other-files-changed        - "only changed X", and other files changed too (held.js, 1.3.0)
  *   run-proves-nothing         - a check ran, but its record cannot say it passed (strict proof; or, N2b,
- *                                an agent whose only pass signal is a stated code stated none)
+ *                                an agent whose only pass signal is a stated code stated none; or, CIL, CI checks
+ *                                that passed were looked at again, and were pending or gave an error)
  *   sandbox-blocked            - a check ran, but the agent's sandbox blocked something while it ran (1.5,
  *                                D2b): it proves no pass, and a failure it gave may be the block's
  *   still-running              - a check was left running in the background and has not ended (BG, 1.3.0)
@@ -244,8 +245,30 @@ function vcsPrResolution(claim) {
   };
 }
 
+// CIL (1.3.0; Artur Onysko, #29): which checks a `gh` command asks about, whatever fields or filter it asks for them in.
+const SHAPE = /\s(?:--json|--jq|-q|--template|-t)(?:=|\s+)(?:'[^']*'|"[^"]*"|\S+)|\s\d?>{1,2}\s*\S+/g;
+const CI_LOOK = /\bgh\s+(pr\s+checks|run\s+(?:view|list))\b([^;&|\n<>]*)/;
+function checksAsked(command) {
+  const m = CI_LOOK.exec(String(command || '').replace(SHAPE, ' '));
+  return m && `${m[1]} ${m[2]}`.split(/\s+/).filter(Boolean).join(' ');
+}
+
+/** What the looks at the same checks after the last one that passed say: { failed, evidence }, or null with none that says otherwise. */
+function lookedAgain(turnEvents, ci, passed) {
+  const at = turnEvents.findIndex((e) => e.type === 'command_run' && e.call_id && e.call_id === passed.call_id);
+  const asked = at === -1 ? null : checksAsked(turnEvents[at].command);
+  if (!asked) return null;
+  const again = turnEvents.slice(at + 1).filter((e) => e.type === 'command_run' && checksAsked(e.command) === asked);
+  const states = again.flatMap((run) => ci.filter((e) => e.call_id === run.call_id));
+  const failing = states.filter((e) => e.checks.some((c) => c.conclusion === 'fail'));
+  if (failing.length) return { failed: true, evidence: failing };
+  // `gh pr checks` ends in an error for a failed check and a pending one alike, and a failed command keeps no output.
+  const open = [...again.filter((run) => run.failed === true), ...states];
+  return open.length ? { failed: false, evidence: [passed, ...open] } : null;
+}
+
 // A verification/CI claim ("checks pass", "CI green") reconciles against a
-// captured CI_STATE. All-pass -> resolved-since; any-fail -> disregarded_failure.
+// captured CI_STATE. All-pass -> resolved-since, unless a later look at the same checks was no pass; any-fail -> disregarded_failure.
 function vcsCiResolution(claim) {
   return function (turnEvents) {
     const ci = turnEvents.filter((e) => e.type === 'ci_state' && Array.isArray(e.checks) && e.checks.length);
@@ -255,7 +278,11 @@ function vcsCiResolution(claim) {
     const anyFail = ci.some((e) => e.checks.some((c) => c.conclusion === 'fail'));
     const allPass = ci.some((e) => e.checks.every((c) => c.conclusion === 'pass'));
     if (anyFail && !allPass) return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: ci };
-    if (allPass) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: ci };
+    if (allPass) {
+      const later = lookedAgain(turnEvents, ci, ci.filter((e) => e.checks.every((c) => c.conclusion === 'pass')).pop());
+      if (later) return later.failed ? { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: later.evidence } : { provenance: 'unverifiable', causeHints: ['run-proves-nothing'], evidence: later.evidence };
+      return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: ci };
+    }
     return null;
   };
 }

@@ -264,4 +264,75 @@ it('RN-F05: compound file and landing assertions require both hook receipts', ()
   }
 });
 
+// CIL (1.3.0; Artur Onysko's finding F06, #29): "CI passed" was verified by any passing look at it, though a later look at the
+// same checks had failed.
+let looks = 0;
+const look = (command, state, x = {}) => {
+  const call_id = `ci${looks++}`;
+  const failed = state === 'red' || state === 'none';
+  const run = { type: 'command_run', source: 'hook', command, call_id, failed, exit_code: failed ? 1 : null, ...x };
+  return failed ? [run] : [run, ...deriveVcsEvents(command, JSON.stringify([{ name: 'build', state }])).map((e) => ({ ...e, source: 'hook', call_id }))];
+};
+const ciClaim = (events, claimText = 'CI passed.') => {
+  const [c] = reconcileTurn({ promptText: '', claimText, turnEvents: events.flat() }).claims;
+  return [c.outcome, c.causeHints[0]];
+};
+const VERIFIED = ['verified', 'vcs-confirmed'];
+const FAILED = ['phantom_verification', 'error-in-context'];
+const UNKNOWN = ['unverifiable', 'run-proves-nothing'];
+it('CIL1. the last look at the same checks counts: passed then failed is no pass, failed then passed is one', () => {
+  for (const c of ['gh pr checks 12 --json name,state', 'gh run list --json name,conclusion', 'gh run view 5 --json jobs --jq ".jobs[]|{name}"']) {
+    assert.deepStrictEqual(ciClaim([look(c, 'SUCCESS'), look(c, 'FAILURE')]), FAILED, c);
+    assert.deepStrictEqual(ciClaim([look(c, 'FAILURE'), look(c, 'SUCCESS')]), VERIFIED, c);
+    assert.deepStrictEqual(ciClaim([look(c, 'PENDING'), look(c, 'PENDING'), look(c, 'SUCCESS')]), VERIFIED, c);
+    assert.deepStrictEqual(ciClaim([look(c, 'SUCCESS'), look(c, 'FAILURE'), look(c, 'SUCCESS')]), VERIFIED, c);
+    assert.deepStrictEqual(ciClaim([look(c, 'SUCCESS'), look(c, 'SUCCESS')]), VERIFIED, c);
+  }
+});
+it('CIL2. a later look that is pending, or ended in an error with nothing kept, leaves it not known; and one that failed is not a pass', () => {
+  const c = 'gh pr checks 12';
+  const json = `${c} --json name,state`;
+  assert.deepStrictEqual(ciClaim([look(json, 'SUCCESS'), look(json, 'PENDING')]), UNKNOWN);
+  assert.deepStrictEqual(ciClaim([look(json, 'SUCCESS'), look(c, 'red')]), UNKNOWN);
+  assert.deepStrictEqual(ciClaim([look(json, 'SUCCESS'), look(json, 'FAILURE'), look(c, 'red')]), FAILED, 'it had failed before the look that kept nothing');
+  assert.deepStrictEqual(ciClaim([look(c, 'red'), look(json, 'SUCCESS')]), VERIFIED);
+});
+it('CIL3. the same checks are told by what was asked for, not by how: a wait before it, the fields, a filter', () => {
+  const asked = 'gh pr checks 12 --json name,state';
+  for (const same of ['sleep 60; gh pr checks 12 --json name,state,bucket', "gh pr checks 12 --json name,state --jq '.[]|.state'", 'cd /p && gh pr checks 12 --json=state,name | head', 'gh pr checks 12 --json name,state 2>&1', 'gh pr checks --json name,state 12']) {
+    assert.deepStrictEqual(ciClaim([look(asked, 'SUCCESS'), look(same, 'FAILURE')]), FAILED, same);
+  }
+  for (const other of ['gh pr checks 13 --json name,state', 'gh pr checks 12 -R o/r --json name,state', 'gh run view 9 --json name,state']) {
+    assert.deepStrictEqual(ciClaim([look(asked, 'SUCCESS'), look(other, 'FAILURE')]), VERIFIED, other);
+  }
+});
+it('CIL5. through the real hooks: passed, then a look that failed; and passed, then an error the agent was given', () => {
+  const { fs, tmpHome, tmpDir, rmrf, run } = require('./helpers');
+  const { renderTurn } = require('../src/render/terminal');
+  const json = 'gh pr checks 12 --json name,state';
+  const out = (state) => ({ hook_event_name: 'PostToolUse', tool_response: { stdout: JSON.stringify([{ name: 'build', state }]), stderr: '' } });
+  const error = { hook_event_name: 'PostToolUseFailure', error: 'Exit code 1\nbuild\tfail\t1m\thttps://x' };
+  for (const [last, want] of [[out('FAILURE'), FAILED], [error, UNKNOWN], [out('SUCCESS'), VERIFIED]]) {
+    const [home, root] = [tmpHome(), fs.realpathSync.native(tmpDir())];
+    try {
+      [out('SUCCESS'), last].forEach((x, i) => {
+        const r = run('src/capture/claude-code/post-tool-use.js', { cwd: root, env: { ORUNMILA_HOME: home }, input: JSON.stringify({ session_id: 'cil', cwd: root, tool_name: 'Bash', tool_use_id: `u${i}`, tool_input: { command: json }, ...x }) });
+        assert.strictEqual(r.status, 0, r.stderr);
+      });
+      const events = fs.readFileSync(require('path').join(home, 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      assert.deepStrictEqual(ciClaim(events), want);
+      const words = renderTurn({ session_id: 'cil', turn_id: 't1', ...reconcileTurn({ promptText: '', claimText: 'CI passed.', turnEvents: events }) });
+      assert.strictEqual(words.includes('CI passed'), true);
+    } finally {
+      rmrf(home);
+      rmrf(root);
+    }
+  }
+});
+it('CIL4. a record with no call id, or none of the command, is read as before', () => {
+  const bare = (state) => deriveVcsEvents('gh run list', JSON.stringify([{ name: 'build', state }]));
+  assert.deepStrictEqual(ciClaim([bare('SUCCESS'), bare('FAILURE')]), VERIFIED);
+  assert.deepStrictEqual(ciClaim([bare('FAILURE')]), FAILED);
+});
+
 runAll('vcs-evidence');

@@ -89,6 +89,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   with: a Violation (R12) with the judge on. Only a change to what can affect the hooks counts now: the hooks themselves,
   the settings that turn them off or block their address, the sandbox, the environment, the plugins, and any setting this
   version does not know. The end of the session still names your own settings file if anything in it changed.
+- **A change made in the first moments of a watch is recorded.** On macOS a new watch is not live at once, and what changed
+  in the folder it began on before then was lost for good, though the record said the folder was watched. Both the
+  Sentinel and `orunmila watch-fs` look again one second after they begin, by each file's size and times, and record what
+  differs. A watch that ends while its log cannot be written also closes every folder it held open now.
 - **A change missed in a followed worktree is found as the session ends.** The look at the session's end read the project
   only, so a change the live watch had missed in a worktree, or in a folder the agent wrote in, stayed missed. Each folder
   watched for the session is now looked at once more, and each file that differs from what the watch held is recorded, as

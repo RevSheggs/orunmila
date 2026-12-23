@@ -189,7 +189,7 @@ function createUnread({ read, done, changed, lost, now, looksMs = LOOKS_MS, ever
   }
 
   const waiting = () => [...entries.values()].reduce((n, u) => n + (!u.told && moved(u.known, u) ? 1 : 0), 0);
-  return { met, begin, take, waiting, paths: () => [...entries.keys()], settle: () => pass(true), close };
+  return { met, begin, take, waiting, paths: () => [...entries.keys()], holds: (abs) => entries.has(abs), settle: () => pass(true), close };
 }
 
 /** The codes the files of a list were refused with, each once. */

@@ -11117,9 +11117,9 @@ MUTANTS.push(
   {"id":"SF-11 a peer told of though it shares nothing","file":"src/opon/intake/live.js","test":"test/shared-folders.js","from":"(!known && near)","to":"!known","fails":["SF4:"]},
   {"id":"RCK-1 no last look as the session ends","file":"src/opon/intake/router.js","test":"test/worktree-stain.js","from":"    if (sentinels && s.watched) sentinels.recheck(","to":"    if (false) sentinels.recheck(","fails":["WT29b"]},
   {"id":"RCK-2 only the project looked at","file":"src/opon/intake/router.js","test":"test/worktree-stain.js","from":"([, as]) => as !== 'project' || !s.baseMap","to":"([, as]) => as === 'project'","fails":["WT29b"]},
-  {"id":"RCK-3 a file made and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"(!held || !st || held.mtimeMs","to":"held && (!st || held.mtimeMs","fails":["WT29 ("]},
+  {"id":"RCK-3 a file made and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"    if (!held) return true;","to":"    if (!held) return false;","fails":["WT29 ("]},
   {"id":"RCK-4 a file removed and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"      moved.push(...heldBy(w).filter(goneNow));\n      moved.sort();","to":"      moved.sort();","fails":["WT29 ("]},
-  {"id":"RCK-5 every file read again","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"held.mtimeMs !== st.mtimeMs || held.ctimeMs","to":"true || held.ctimeMs","fails":["WT29 ("]},
+  {"id":"RCK-5 every file read again","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"held.size !== st.size || held.mtimeMs","to":"true || held.mtimeMs","fails":["WT29 ("]},
   {"id":"RCK-6 the rest of a flood not named","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"      if (rest) gap(root,","to":"      if (false) gap(root,","fails":["WT29 ("]},
   {"id":"ST-1 any change to the settings file is tampering","file":"src/opon/intake/tamper.js","test":"test/settings-tamper.js","from":"        if (had !== undefined && had === has) {","to":"        if (false) {","fails":["ST1:","ST2:","ST3:"]},
   {"id":"ST-2 the model counts","file":"src/opon/intake/hook-parts.js","test":"test/settings-tamper.js","from":"'$schema', 'model',","to":"'$schema',","fails":["ST1:"]},
@@ -11130,6 +11130,12 @@ MUTANTS.push(
   {"id":"ST-7 after a restart the parts of the start stand for a file changed since","file":"src/opon/intake/tamper.js","test":"test/settings-tamper.js","from":"      if (parts.has(abs)) parts.set(abs, undefined);","to":"      if (false) parts.set(abs, undefined);","fails":["ST5:"]},
   {"id":"ST-8 no file is not an empty one","file":"src/opon/intake/hook-parts.js","test":"test/settings-tamper.js","from":"buf === null ? {} : JSON","to":"buf === null ? null : JSON","fails":["ST3:"]},
   {"id":"ST-9 the header does not hold it","file":"src/opon/intake/header.js","test":"test/settings-tamper.js","from":"      hook_parts: hookParts,\n","to":"","fails":["ST2:","ST4:"]},
+  {"id":"BW4-A no look after the start","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      firstLook = setTimeout(lookAgain, settleMs);","to":"      firstLook = setTimeout(() => {}, settleMs);","fails":["BW4-1","BW4-2"]},
+  {"id":"BW4-B a file removed then is not found","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      else for (const f of held.files()) if (goneNow(f)) onPath(f);","to":"","fails":["BW4-1","BW4-2"]},
+  {"id":"BW4-C a folder made then is not watched","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"        const fresh = attach(dir);","to":"        const fresh = false;","fails":["BW4-1","BW4-2"]},
+  {"id":"BW4-D the intake holds every file as unchanged","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"held.mtimeMs !== st.mtimeMs || held.ctimeMs !== st.ctimeMs;","to":"false;","fails":["BW4-1"]},
+  {"id":"BW4-E watch-fs does not look","file":"src/capture/fs-sentinel/index.js","test":"test/watch-blind.js","from":"        if (!had) return true;\n        try {","to":"        return false;\n        try {","fails":["BW4-2"]},
+  {"id":"BX-11 a listener that fails at the close leaves the watches open","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    } finally {\n      shut();","to":"    } catch (e) {\n      throw e;\n    }\n    {\n      shut();","fails":["BX-11"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

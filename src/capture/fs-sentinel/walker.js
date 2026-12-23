@@ -54,6 +54,11 @@
  *             so a large tree never holds the process for long (the intake must
  *             answer a hook within 1 s); sweepSoon() starts one so, and resolves
  *             with the folders it found.
+ * BW4 (1.3.0): the folder the walk begins on has the same dead time, so what changed there in the watch's first moments
+ * was lost for good. With `held` ({ differs(absFile), files() }, what the caller holds), start() looks again settleMs
+ * later, in slices as a sweep: each file that differs from what is held, or is held and gone, goes to onPath, and a folder
+ * made meanwhile is watched. No file is read for it here (the callers compare size and times).
+ *
  * BW1d (the 1.2.1 delta sweep): a folder the walker cannot watch is named once,
  * not at every sweep; the sweep knows a held folder by device and inode, never
  * its birth time; a watch that fails while live is dropped, so the next sweep
@@ -81,12 +86,13 @@ const SETTLE_ROUNDS = 5;
 const SWEEP_MS = 60000; // BW1: how often the Sentinels (watch-fs and the intake's) sweep; the walker's own default is off
 const SWEEP_SLICE = 500; // BW1c: folders a timed sweep checks per turn of the event loop
 
-function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkipped, maxDirs = Infinity, maxFiles = Infinity, onBudget = null, settleMs = SETTLE_MS, sweepMs = 0, onUnwatched = null, sweepSlice = SWEEP_SLICE }) {
+function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkipped, maxDirs = Infinity, maxFiles = Infinity, onBudget = null, settleMs = SETTLE_MS, sweepMs = 0, onUnwatched = null, sweepSlice = SWEEP_SLICE, held = null }) {
   const watchers = new Map(); // absDir -> FSWatcher
   let closed = false;
   let exceeded = null; // WB2: 'folders' or 'files' once past the budget
   const settles = new Map(); // BW1: absDir -> the timer of its settle walk
   let sweepTimer = null;
+  let firstLook = null; // BW4: the timer of the look a settle after the start
   let lastSweep = null; // BW1: when the sweep before (or the start) ran, ms
   let attached = 0; // BW1: watches begun, so a settle walk knows it found a folder
   let sweeping = null; // BW1c: a timed sweep under way: { stack, found, at, done: [resolve...] }
@@ -483,9 +489,41 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     return exceeded ? [] : files;
   }
 
+  /** BW4: the look a settle after the start: sweepSlice folders per turn of the event loop, then the files held and gone. */
+  function lookAgain() {
+    const stack = [root];
+    const step = () => {
+      for (let n = 0; stack.length && n < sweepSlice && !closed && !exceeded; n++) {
+        const dir = stack.pop();
+        if (ignored(dir)) continue;
+        const fresh = attach(dir);
+        let entries;
+        try {
+          entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+          continue; // gone since, or not readable: the walk before named it
+        }
+        for (const ent of entries) {
+          const abs = path.join(dir, ent.name);
+          if (ent.isDirectory()) stack.push(abs);
+          else if (ent.isFile() && !ignored(abs) && held.differs(abs)) onPath(abs);
+        }
+        if (fresh) settleLater(dir, 1); // made since: its own watch has only now begun
+      }
+      if (closed || exceeded) return;
+      if (stack.length) setImmediate(step);
+      else for (const f of held.files()) if (goneNow(f)) onPath(f);
+    };
+    step();
+  }
+
   function start() {
     lastSweep = Date.now(); // BW1: the first sweep's window opens at the start, before the first walk (BW1d, C4)
     const files = walk(root);
+    if (held && settleMs > 0 && !firstLook) {
+      firstLook = setTimeout(lookAgain, settleMs);
+      if (firstLook.unref) firstLook.unref();
+    }
     if (sweepMs > 0 && !sweepTimer) {
       sweepTimer = setInterval(sweepSoon, sweepMs);
       if (sweepTimer.unref) sweepTimer.unref();
@@ -494,8 +532,15 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   }
 
   function close() {
-    nameOwed(); // N2 (W122's own check): one held back for a sweep that will not come
+    try {
+      nameOwed(); // N2 (W122's own check): one held back for a sweep that will not come
+    } finally {
+      shut(); // a listener that fails leaves no watch open (Fable's F2)
+    }
+  }
+  function shut() {
     closed = true;
+    if (firstLook) clearTimeout(firstLook); // BW4
     if (sweepTimer) clearInterval(sweepTimer); // BW1
     sweepTimer = null;
     if (sweeping) {

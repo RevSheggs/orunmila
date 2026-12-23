@@ -409,6 +409,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       sweepMs: folderOnly ? 0 : sweepMs, // BW1: a folder-only watch has no folder under it to lose
       onUnwatched: (rels, info) => unheld(root, w, rels, info),
       onSkipped: (abs) => skippedChange(root, w, abs), // W3
+      held: { differs: (f) => differs(w, f), files: () => heldBy(w) }, // BW4
       onPath: (abs) => {
         w.raw += 1; // R3c-1: every path event the walker hands over, for health()
         const at = clock(); // the last raw event of a burst stamps the mark
@@ -617,6 +618,22 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   }
 
   /**
+   * BW4, WT29: whether a file there is not as w holds it, told by its size and times alone, so none is read for it. One
+   * the watch was refused has looks of its own (UR); one it cannot look at now is looked at by its own change.
+   */
+  function differs(w, f) {
+    if (w.unread.holds(f)) return false;
+    const held = w.store.get(f);
+    if (!held) return true;
+    try {
+      const st = fs.statSync(f);
+      return held.size !== st.size || held.mtimeMs !== st.mtimeMs || held.ctimeMs !== st.ctimeMs;
+    } catch {
+      return true;
+    }
+  }
+
+  /**
    * WT29 (1.3.0): a last look at each root in `only`, as a session ends: what waits is recorded, then each file whose size
    * or times are not those the watch holds, each it does not hold, and each it holds that is gone is looked at, and one
    * that differs is recorded as this look found it, stamped now. A file that has not moved is not read. Past maxPending,
@@ -628,13 +645,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       const w = watched.get(root);
       if (!w || w.blind) continue;
       flushRoot(root, w);
-      const refused = new Set(w.unread.paths()); // UR: these have looks of their own
-      const moved = [];
-      for (const f of w.walker.walk(root)) {
-        const held = w.store.get(f);
-        const st = fs.statSync(f, { throwIfNoEntry: false });
-        if (!refused.has(f) && (!held || !st || held.mtimeMs !== st.mtimeMs || held.ctimeMs !== st.ctimeMs || (held.size !== st.size))) moved.push(f);
-      }
+      const moved = w.walker.walk(root).filter((f) => differs(w, f));
       if (w.blind) continue; // the walk went past its budget, and a gap said so
       moved.push(...heldBy(w).filter(goneNow));
       moved.sort();

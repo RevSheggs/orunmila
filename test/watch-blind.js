@@ -43,6 +43,8 @@
  *          intake Sentinel's flush at a release or a stop (W122's own check)
  *   BW3-1, BW3-2 the intake starts again while it holds a session whose watch names a gap as it begins: a folder it
  *          cannot watch, a folder past the watch budget (N1)
+ *   BW4-1, BW4-2 what changes in the first moments of a watch, in the folder it begins on (1.3.0): both Sentinels
+ *   BX-11 a listener that fails at the close leaves no watch open (Fable's F2)
  *   BW3-3 after a restart, a session that joins the watch another began is told at once what that watch named (W122 F1)
  */
 
@@ -979,6 +981,95 @@ async function main() {
     ok('BW3-3 two sessions share a folder it cannot watch: after a restart each is told at once, the joiner too (W122 F1)', () => {
       for (const id of ids) assert.ok(typeof after[id] === 'number' && after[id] >= 1, `${id}: the watch's gaps after its restart gap = ${JSON.stringify(after[id])}`);
     });
+  }
+
+  // BW4-1, BW4-2 (1.3.0): the folder a watch begins on has the same dead time as one that appears later. A file changed,
+  // one made (in a new folder too) and one removed right after the watch began were lost for good on macOS, though the
+  // rows said the watch held. Each Sentinel looks again once its watch has had time to go live.
+  for (const which of ['intake', 'watch-fs']) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-home-'));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-first-')));
+    fs.mkdirSync(path.join(root, 'sub'));
+    for (const n of ['a', 'b', 'same']) fs.writeFileSync(path.join(root, 'sub', `${n}.txt`), n);
+    const prevHome = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = home;
+    delete require.cache[require.resolve('../src/store/eventlog')];
+    delete require.cache[require.resolve('../src/capture/fs-sentinel')];
+    const marks = [];
+    let s;
+    let list;
+    let late;
+    deadStart();
+    try {
+      if (which === 'intake') {
+        const { createSentinels } = require('../src/opon/intake/sentinel');
+        const { nowMono } = require('../src/opon/intake/mono');
+        s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: Buffer.alloc(32, 3), diffOf: () => 'd', emit: (r, m) => marks.push(m), sweepMs: 0 });
+        s.watch(root, 65536);
+        list = () => marks.filter((m) => m.source === 'sentinel').map((m) => `${m.says} ${m.target.path}`).sort();
+      } else {
+        const eventlog = require('../src/store/eventlog');
+        s = require('../src/capture/fs-sentinel').startSentinel({ root, log: () => {}, sweepMs: 0 });
+        const says = { create: 'created', modify: 'modified', delete: 'deleted' };
+        list = () => eventlog.readAll().filter((e) => e.type === 'file_write').map((e) => `${says[e.change_kind]} ${e.rel_path}`).sort();
+      }
+      fs.writeFileSync(path.join(root, 'sub', 'a.txt'), 'changed');
+      fs.rmSync(path.join(root, 'sub', 'b.txt'));
+      fs.mkdirSync(path.join(root, 'new'));
+      fs.writeFileSync(path.join(root, 'new', 'c.txt'), 'c');
+      await waitFor(() => list().length >= 3);
+      await sleep(DEAD_MS + 200);
+      late = list();
+      fs.writeFileSync(path.join(root, 'new', 'c.txt'), 'c2'); // the folder made then is watched from the look on
+      await waitFor(() => list().length >= 4);
+      ok(`BW4-${which === 'intake' ? 1 : 2} (${which}): what changed in the first moments of a watch is recorded, once, a second later, and a folder made then is watched`, () => {
+        assert.deepStrictEqual(late, ['created new/c.txt', 'deleted sub/b.txt', 'modified sub/a.txt']);
+        assert.deepStrictEqual(list(), ['created new/c.txt', 'deleted sub/b.txt', 'modified new/c.txt', 'modified sub/a.txt']);
+      });
+    } finally {
+      liveStart();
+      s.stop();
+      if (prevHome === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = prevHome;
+    }
+  }
+
+  // BX-11 (Fable's F2): a listener that throws as the walker names what it held back leaves no watch open.
+  {
+    let open = 0;
+    fs.watch = function watch(p, opts, cb) {
+      const w = plainWatch(p, opts, cb);
+      const close = w.close.bind(w);
+      open++;
+      w.close = () => {
+        open--;
+        close();
+      };
+      return w;
+    };
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-close-')));
+    fs.mkdirSync(path.join(root, 'locked'));
+    let angry = false;
+    let bad = false;
+    const watch = fs.watch;
+    fs.watch = function refusing(p, opts, cb) {
+      if (bad && path.basename(String(p)) === 'locked') throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      return watch(p, opts, cb);
+    };
+    const w = createWalker({ root, isIgnored: () => false, onPath: () => {}, onError: () => { if (angry) throw new Error('a listener that fails'); } });
+    const locked = path.join(root, 'locked');
+    bad = true;
+    fs.rmdirSync(locked); fs.mkdirSync(locked);
+    w.start(); // refused: named
+    bad = false;
+    w.attach(locked);
+    bad = true;
+    fs.rmdirSync(locked); fs.mkdirSync(locked);
+    w.attach(locked); // refused again before a sweep: held back for the close
+    angry = true;
+    assert.throws(() => w.close(), /a listener that fails/);
+    ok('BX-11 a listener that fails at the close leaves no watch open', () => assert.strictEqual(open, 0));
+    liveStart();
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -179,6 +179,21 @@ function startSentinel(opts = {}) {
     onPath,
     onError,
     onWatcherCount: opts.onWatcherCount,
+    // BW4: what it holds, by size and times, for the look a moment after the start (walker.js).
+    held: {
+      differs: (f) => {
+        if (unread.holds(f)) return false; // UR: it has looks of its own
+        const had = store.get(f);
+        if (!had) return true;
+        try {
+          const st = fs.statSync(f);
+          return had.size !== st.size || had.mtimeMs !== st.mtimeMs || had.ctimeMs !== st.ctimeMs;
+        } catch {
+          return true;
+        }
+      },
+      files: () => heldUnder(root),
+    },
     settleMs: opts.settleMs,
     sweepMs,
     onUnwatched: (rels, { since, at }) => {

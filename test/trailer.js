@@ -67,7 +67,9 @@ it('MR4: `orunmila trailer --session ID` prints them from the session folder; --
     assert.strictEqual(run('bin/orunmila.js', { args: ['trailer', '--session', 'ses_missing'], env }).status, 1);
     assert.strictEqual(run('bin/orunmila.js', { args: ['trailer'], env }).status, 2);
     fs.appendFileSync(path.join(s.dir, 'verdict.jsonl'), '{"edited":true}\n');
-    assert.strictEqual(run('bin/orunmila.js', { args: ['trailer', '--session', 'ses_replay_test'], env }).status, 1, 'a verdict log that does not verify gives no verdict');
+    const bad = run('bin/orunmila.js', { args: ['trailer', '--session', 'ses_replay_test'], env });
+    assert.strictEqual(bad.status, 1, 'a verdict log that does not verify gives no verdict');
+    assert.ok(bad.stdout.includes('the verdict log of ses_replay_test does not verify'), bad.stdout);
   } finally {
     rmrf(base);
   }

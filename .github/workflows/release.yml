@@ -36,7 +36,7 @@ jobs:
     needs: ready
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         # RF5: the machines ci.yml tests on. Apple-chip Macs are the ones GitHub runs short of, and one cancelled stops a release.
         include:
@@ -47,7 +47,7 @@ jobs:
           - { os: windows-latest, node: 20 }
           - { os: windows-latest, node: 22 }
           - { os: macos-15-intel, node: 18 }
-          - { os: macos-latest, node: 20 }
+          - { os: macos-15-intel, node: 20 }
           - { os: macos-latest, node: 22 }
     steps:
       - uses: actions/checkout@v7

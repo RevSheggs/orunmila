@@ -162,6 +162,13 @@ it("1.4g (1.2.2 final review, S-1): where Codex's requirements switch its hooks 
     assert.strictEqual(off.status, 1, off.stdout + off.stderr);
     assert.ok(off.stdout.includes("Codex runs none of Orunmila's hooks in"), off.stdout);
     assert.ok(!off.stdout.includes('records sessions'), off.stdout);
+    // Claude Code's hooks switched off in its settings: the judge is not offered for sessions nothing records.
+    assert.strictEqual(run('bin/orunmila.js', { args: ['install'], env, cwd: work }).status, 0);
+    const claude = () => run('bin/orunmila.js', { args: ['status', '--agent', 'claude-code'], env, cwd: work }).stdout;
+    assert.ok(claude().includes('The Babaláwo, the judge, is off'), claude());
+    const file = path.join(work, '.claude', 'settings.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), disableAllHooks: true }));
+    assert.ok(!claude().includes('The Babaláwo, the judge, is off'), claude());
   } finally {
     rmrf(home);
     rmrf(work);
@@ -351,7 +358,12 @@ function hooked(project, when) {
 // stopped being recorded (there, for 10 days: the session started in the parent folder) said nothing. Status now says
 // when this folder was last recorded, and which of Claude Code's own sessions here Orunmila has no record of.
 it("item 6: in a folder with Orunmila's hooks, status names the last session recorded here and each Claude Code session here since Orunmila's first record that has none, and exits 1; one retention removed or the event log holds is recorded", () => {
-  const asGiven = tmpDir(); // W121: as the OS's temp folder names it (macOS: under /var, a link to /private/var; Windows: a short name)
+  const above = tmpDir();
+  // W121: reached through a link, as macOS's /var or a Windows short name is; made here, so every OS tests it (W121-1).
+  fs.mkdirSync(path.join(above, 'real'));
+  fs.symlinkSync(path.join(above, 'real'), path.join(above, 'link'), 'junction');
+  const asGiven = path.join(above, 'link', 'my_app v2.0'); // characters Claude Code's folder name replaces, on every OS (I6-12)
+  fs.mkdirSync(asGiven);
   const project = fs.realpathSync(asGiven);
   const home = tmpDir();
   const config = tmpDir();
@@ -408,7 +420,7 @@ it("item 6: in a folder with Orunmila's hooks, status names the last session rec
     const bare = run('bin/orunmila.js', { args: ['status'], env, cwd: plain });
     assert.ok(!bare.stdout.includes('recorded in this folder') && !bare.stdout.includes("Claude Code's sessions"), bare.stdout);
   } finally {
-    for (const d of [project, home, config, fresh, plain]) rmrf(d);
+    for (const d of [above, home, config, fresh, plain]) rmrf(d);
   }
 });
 

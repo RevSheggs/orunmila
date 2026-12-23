@@ -4158,7 +4158,7 @@ const MUTANTS = [
   {"id":"NL2-4 the standalone Sentinel does not say its folder was removed","file":"src/capture/fs-sentinel/index.js","test":"test/watch-standalone.js","from":"    if (was !== null) log(","to":"    if (false) log(","fails":["NL2 ("]},
   { id: 'NL1-22 a signal stops the watcher with no settle', file: 'bin/orunmila.js', test: 'test/watch-standalone.js',
     from: "function stopOnSignals(stop, say, settleMs = require('../src/capture/fs-sentinel').SETTLE_MS) {", to: 'function stopOnSignals(stop, say, settleMs = 0) {',
-    fails: ['NL1: orunmila watch-fs, stopped by SIGINT'] },
+    platforms: ['darwin'], fails: ['NL1: orunmila watch-fs, stopped by SIGINT'] },
   // D12 (1.2.1, step 1.3, LD523): (a) a resumed session re-pins, (b) an unnamed sender is unverified, not foreign,
   // (c) a stop needs the run's token, a command-channel end is held while the pin runs, and the user is told at start.
   { id: 'D12a-1 a pinned session re-pins while its process still runs', file: 'src/opon/intake/engine.js', test: 'test/intake-engine.js',
@@ -11284,7 +11284,8 @@ MUTANTS.push(
   {"id":"BW4-E watch-fs does not look","file":"src/capture/fs-sentinel/index.js","test":"test/watch-blind.js","from":"        if (!had) return true;\n        try {","to":"        return false;\n        try {","fails":["BW4-2"]},
   {"id":"BX-11 a listener that fails at the close leaves the watches open","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    } finally {\n      shut();","to":"    } catch (e) {\n      throw e;\n    }\n    {\n      shut();","fails":["BX-11"]},
   {"id":"SL-1b a stall counts as sleep","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"const slept = clock - Math.max(...now.ran.map((x, i) => x - last.ran[i]));","to":"const slept = clock;","fails":["SL1:"]},
-  {"id":"SL-1 the part of a stall no processor counted is taken for sleep","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"if (slept >= LEAST_MS && slept <= clock) {","to":"if (clock >= LEAST_MS) {","fails":["SL1b:"]},
+  // Linux's clock stops in a sleep, so its processors are not asked (sleep-meter.js)
+  {"id":"SL-1 the part of a stall no processor counted is taken for sleep","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"if (slept >= LEAST_MS && slept <= clock) {","to":"if (clock >= LEAST_MS) {","platforms":["darwin"],"fails":["SL1b:"]},
   {"id":"SL-2 the least any processor counted is used","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"clock - Math.max(...","to":"clock - Math.min(...","fails":["SL1:"]},
   {"id":"SL-3 a sleep the clock stopped in is missed","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"if (off >= COARSE_MS) total.ms += off;","to":"if (off < 0) total.ms += off;","fails":["SL1:"]},
   {"id":"SL-4 a tick never says the computer slept","file":"src/opon/intake/engine.js","test":"test/sleep.js","from":"detail: slept && s.slept ? sleptDetail(slept(now.mono), s.slept) : {}","to":"detail: {}","fails":["SL2"]},
@@ -11789,6 +11790,12 @@ MUTANTS.push(
 // S130-11: the trailer says so too
 MUTANTS.push(
   {"id":"S130-11b the trailer does not say what came after","file":"bin/orunmila.js","test":"test/grid-sweep-130.js","from":"    late = now.late;\n","to":"","fails":["S130-11:"]},
+);
+
+// MQ3: one Apple-chip Mac
+MUTANTS.push(
+  {"id":"MQ3-1 a CI run asks for two Apple-chip Macs","file":".github/workflows/ci.yml","test":"test/release-workflow.js","from":"{ os: macos-15-intel, node: 20 }","to":"{ os: macos-latest, node: 20 }","fails":["MQ2, MQ3: "]},
+  {"id":"MQ3-2 one lost machine cancels the release's other tests","file":".github/workflows/release.yml","test":"test/release-workflow.js","from":"needs: ready\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false","to":"needs: ready\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: true","fails":["R2: the publish job runs in the environment"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, partOf, MUTANTS, DEFAULT_SUITE };

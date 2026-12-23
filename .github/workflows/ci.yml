@@ -22,7 +22,7 @@ concurrency:
 # MQ: a Free plan runs at most 5 macOS jobs at once, and GitHub cancels a macOS job no runner takes in time ("not acquired
 # by Runner of type hosted even after multiple attempts", every cancelled macOS job of the 1.2.0 runs). So one run asks
 # for 5: test on three Nodes, the three install proofs in one job, and the mutation gate's own job. MQ2 (2026-12-23): it is
-# Apple-chip Macs GitHub runs short of, so two of the five ask for one (macos-latest) and three for an Intel Mac
+# Apple-chip Macs GitHub runs short of, so one of the five asks for one (macos-latest; MQ3) and four for an Intel Mac
 # (macos-15-intel), a standard runner too, free on a public repository.
 jobs:
   # The full test suite runs on every supported Node across all three OSes.
@@ -41,7 +41,7 @@ jobs:
           - { os: windows-latest, node: 20 }
           - { os: windows-latest, node: 22 }
           - { os: macos-15-intel, node: 18 }
-          - { os: macos-latest, node: 20 }
+          - { os: macos-15-intel, node: 20 }
           - { os: macos-latest, node: 22 }
     steps:
       - uses: actions/checkout@v7

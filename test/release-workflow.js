@@ -88,7 +88,9 @@ it('R2: the publish job runs in the environment "npm", the one O registers on np
   const publish = block('publish', 2, jobs);
   assert.ok(publish.some((l) => l.trim() === 'environment: npm'), 'environment: npm');
   assert.ok(publish.some((l) => l.trim() === 'needs: [test, faults]'), 'needs: [test, faults]');
-  // RF5: the same nine machines a CI run tests on, so no more than two Apple-chip Macs are asked for (MQ2).
+  // MQ3: a job GitHub cancels for want of a machine leaves the others running, so it alone is run again.
+  assert.ok(block('test', 2, jobs).some((l) => l.trim() === 'fail-fast: false'), 'fail-fast: false');
+  // RF5: the same nine machines a CI run tests on, so one Apple-chip Mac is asked for (MQ3).
   const machines = (ls) => block('include', 8, block('matrix', 6, block('strategy', 4, block('test', 2, block('jobs', 0, ls)))) || []) || [];
   const mine = machines(lines()).map((l) => l.trim());
   assert.deepStrictEqual(mine, machines(ciLines()).map((l) => l.trim()));
@@ -219,10 +221,11 @@ it('MQ: one CI run asks for at most 5 macOS jobs, the most a Free plan runs at o
 // 23 Dec 2026: 80 of the 100 macOS jobs cancelled since 3 December carried GitHub's note that macOS arm64 capacity was
 // short, and five were asked for by each run. An Intel Mac took each of three trial jobs within 12 seconds (run
 // 51217186314). So a run asks for two Apple-chip jobs, and the rest run on Intel; both chips are tested.
-it('MQ2: a CI run asks for at most two Apple-chip macOS jobs, and tests on both an Apple chip and an Intel one', () => {
+// MQ3: on 23 December one of the two found no Mac in 17 minutes (run 51428510340), so a run asks for one.
+it('MQ2, MQ3: a CI run asks for one Apple-chip macOS job, and tests on both an Apple chip and an Intel one', () => {
   const all = macJobs(ciLines());
   const intel = all.filter((j) => macJobs(ciLines(), 'macos-15-intel').includes(j));
-  assert.ok(all.length - intel.length <= 2, all.join('; '));
+  assert.strictEqual(all.length - intel.length, 1, all.join('; '));
   for (const list of [intel, all.filter((j) => !intel.includes(j))]) assert.ok(list.some((j) => j.startsWith('test ')), all.join('; '));
   assert.strictEqual(all.length, 5, all.join('; '));
 });

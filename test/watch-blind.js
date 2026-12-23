@@ -244,12 +244,13 @@ async function main() {
     t.walker.close();
     liveStart();
     const seenAt = t.seen.size;
+    const foundAt = [...t.found]; // on a slow system a sweep can rightly find A before its own notice does (run 51428510340)
     await sleep(DEAD_MS + 900);
     fs.mkdirSync(path.join(a, 'after-close'));
     await sleep(500);
     ok('BW1-4 close() ends the settle walks and the sweeps: nothing is reported after it', () => {
       assert.strictEqual(t.seen.size, seenAt, 'a path was reported after close()');
-      assert.deepStrictEqual(t.found, [], 'a sweep named a folder after close()');
+      assert.deepStrictEqual(t.found, foundAt, 'a sweep named a folder after close()');
       assert.strictEqual(t.walker.watcherCount(), 0, 'close() holds nothing');
     });
   }

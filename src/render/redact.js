@@ -114,7 +114,13 @@ function homeForms(homeDir, opts = {}) {
   if (real !== null) {
     add(real);
     const env = process.env;
-    const candidates = opts.candidates || [os.tmpdir(), env.TEMP, env.TMP, env.TMPDIR, env.LOCALAPPDATA, env.APPDATA, env.USERPROFILE, env.HOME, process.cwd()];
+    let here = null;
+    try {
+      here = process.cwd();
+    } catch {
+      /* the folder the program was started in is gone */
+    }
+    const candidates = opts.candidates || [os.tmpdir(), env.TEMP, env.TMP, env.TMPDIR, env.LOCALAPPDATA, env.APPDATA, env.USERPROFILE, env.HOME, here];
     for (const c of candidates) {
       if (typeof c !== 'string' || !P.isAbsolute(c)) continue;
       for (let d = P.normalize(c); ; d = P.dirname(d)) {

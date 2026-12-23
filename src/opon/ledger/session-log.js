@@ -371,7 +371,7 @@ function writer(dir, { rawFile, qFile, header, last, timed, qLast, counts, ended
   /** The raw log's last record: where an intake that restarts finds when it last wrote (test 84). */
   const lastRecord = () => ({ seq: timed.seq, mono_ns: timed.mono_ns, observed_at: timed.observed_at });
 
-  return { append, counts: () => ({ ...counts }), last: lastRecord, ended: () => ended, pin: () => pin, leaks: () => leaks.map(copy), header: () => header, guard: lookForTamper, watch, wrote };
+  return { append, counts: () => ({ ...counts }), last: lastRecord, ended: () => ended, pin: () => pin, leaks: () => leaks.map(copy), header: () => header, guard: lookForTamper, watch, wrote, mask: (text) => redactText(text, envValues) };
 }
 
 /** Check a session folder: the ledger uses src/verify for checking (brief v3 line 618). */

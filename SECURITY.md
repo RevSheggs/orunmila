@@ -182,6 +182,7 @@ complete key itself.
 |---|---|---|
 | A secret in a format Orunmila does not know | Glove and Sentinel | Not redacted. |
 | A value from your `.env` file in a format Orunmila does not know | Glove and Sentinel | Not redacted: capture does not use your `.env` values to redact. Run `orunmila leak-check` to find any that were stored. |
+| A token in a web address (`https://<token>@host`, `?access_token=...`) | Glove and Sentinel | Removed (since 1.3.0). Not removed: one of fewer than 16 characters as the user name (8 in the query), one with no digit, one whose dashes or dots make it read as a name, one in an address that is not `http` or `https`, or a query's value that holds `(` or `{` (read as code). A user name with 16 letters and digits in a row, one of them a digit, is taken for a token and removed too. |
 | A PEM private key with its END line | Glove and Sentinel | Removed whole. |
 | A PEM header with no END line (text that reached Orunmila already cut off, or a header string in source code) | Glove and Sentinel | The header and the next 16384 characters are removed, up to the end of that line but at most 128 more, or up to the next `-----BEGIN `, whichever comes first. If an END line follows later with no `-----BEGIN ` in between, everything up to it is removed. |
 | A cut-off key longer than 16384 characters | Glove and Sentinel | Its remaining lines can be written. |

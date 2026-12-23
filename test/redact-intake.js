@@ -65,6 +65,64 @@ it('redactText: secrets.js patterns and .env values both become [REDACTED:<kind>
   assert.deepStrictEqual(redactText('nothing secret here at all', [ENV_SECRET]), { text: 'nothing secret here at all', kinds: [] });
 });
 
+it('UC (1.3.0): a token given as the user name of a web address, or alone after its colon, or in its query, is masked; ordinary addresses are kept', () => {
+  const t = (x) => redactText(x, []);
+  const token = 'madeuptoken1234567890';
+  for (const [from, to] of [
+    [`pull https://${token}@git.example/x.git main`, 'pull https://[REDACTED:url_credentials]@git.example/x.git main'],
+    ['clone http://:hunter2pass@git.example/x', 'clone http://:[REDACTED:url_credentials]@git.example/x'],
+    [`https://bob:${token}@git.example/x`, 'https://bob:[REDACTED:url_credentials]@git.example/x'],
+    [`https://git.example/api?private_token=${token}&page=2`, 'https://git.example/api?private_token=[REDACTED:url_credentials]&page=2'],
+    [`https://git.example/api?page=2&access_token=${token}`, 'https://git.example/api?page=2&access_token=[REDACTED:url_credentials]'],
+    ['https://git.example/api?token=12345678:AAFsecretpart!x', 'https://git.example/api?token=[REDACTED:url_credentials]'], // to its end, whatever is in it
+    [`https://${token}:x-oauth-basic@git.example/x`, 'https://[REDACTED:url_credentials]:[REDACTED:url_credentials]@git.example/x'],
+    [`https://${token}:@git.example/x`, 'https://[REDACTED:url_credentials]:@git.example/x'],
+  ]) {
+    assert.deepStrictEqual(t(from), { text: to, kinds: ['url_credentials'] }, from);
+    assert.strictEqual(t(to).text, to, 'masking what is masked changes nothing');
+  }
+  for (const kept of [
+    'https://git@git.example/x.git',
+    'https://firstname-lastname@dev.example/x', // a name: no digit in it
+    'https://x-access-token@git.example/x.git',
+    'ssh://build2server9machine7@git.example/x', // no token is a user name there
+    'http://localhost:4873/@scope/pkg1234567890abc',
+    'https://git.example/x?token=${GITHUB_TOKEN_2024_LONG}',
+    'https://git.example/x?token=encodeURIComponent(value)',
+    'https://git.example/x?page_token_count=12',
+    'https://firstname.lastname2@dev.example/org',
+    'https://build-server-2024@git.example/x',
+    'https://jane.doe%40example2.com@git.example/x',
+    'fetch(`/x?token=base64Encode(v)`)',
+    'a?token=user2.token.value : b',
+    '&api_key=process.env.MAPS_KEY_2',
+    '?api_key=YOUR_API_KEY_1',
+    '?token=%TOKEN_V2_VALUE%',
+  ]) assert.deepStrictEqual(t(kept), { text: kept, kinds: [] });
+  // A user name masked already (a key id, a token, a `.env` value) does not keep the password after it.
+  const gh = `ghp_${'a1B2'.repeat(9)}`;
+  assert.strictEqual(t(`https://${gh}:realpassword9@git.example/x`).text, 'https://[REDACTED:github_token]:[REDACTED:url_credentials]@git.example/x');
+  assert.strictEqual(redactText('https://my-env-user:otherpassword9@h.example/x', ['my-env-user']).text, 'https://[REDACTED:env_value]:[REDACTED:url_credentials]@h.example/x');
+  assert.strictEqual(t(`https://${gh}@git.example/x`).text, 'https://[REDACTED:github_token]@git.example/x');
+  // Whatever else the user name holds beside a marker, the password after it goes, as it did before 1.3.0.
+  for (const [from, to] of [
+    ['postgres://appuser01-ro:PWSEC9x@db.example/x', 'postgres://[REDACTED:env_value]-ro:[REDACTED:url_credentials]@db.example/x'],
+    ['https://[REDACTED]:PWSEC9@h.example', 'https://[REDACTED]:[REDACTED:url_credentials]@h.example'],
+    [`https://bob:${'p1'.repeat(2503)}@h.example`, 'https://bob:[REDACTED:url_credentials]@h.example'],
+    ['?API_KEY=QSEC1234&password=PASSWD567', '?API_KEY=[REDACTED:secret_assignment]'],
+    ['https://abc1-Def2_ghi3-jkl4_mno5@h.example/x', 'https://[REDACTED:url_credentials]@h.example/x'],
+    ['https://h.example/?token=abc123$def456', 'https://h.example/?token=[REDACTED:url_credentials]'],
+  ]) {
+    assert.strictEqual(redactText(from, ['appuser01']).text, to);
+    assert.strictEqual(t(to).text, to, 'and stays as it is');
+  }
+  // A very long run with no end is read without failing, and quickly.
+  const from = Date.now();
+  for (const start of ['https://', '?token=', 'https://a:']) assert.doesNotThrow(() => t(start + '1'.repeat(8e6)));
+  t(`https://${'[REDACTED:env_value]'.repeat(50000)}`);
+  assert.ok(Date.now() - from < 5000, `${Date.now() - from} ms`);
+});
+
 it('LD88: a .env value under 8 characters is used only under a secret name, never a boolean, a count or under 4', () => {
   const env = [
     'A=true',

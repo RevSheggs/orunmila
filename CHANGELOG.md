@@ -74,6 +74,11 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   green law and the Stain Map share the reader, so a turn that says one of these with no passing run behind it now gets
   their finding. Over 2,862 closing messages recorded on one machine (one user's work), 48 more sentences are read,
   each a claim that something passed.
+- **More secrets in web addresses are masked before anything is written.** A token given alone as the user name
+  (`https://<token>@host`, which git keeps in its record of a pull), a password with no user name before it, and a token
+  in an address's query (`?private_token=...`) were written as they were. And git's own words for a move of a branch are
+  now masked with your `.env` values before they are cut to 200 characters, and cut between two words, so no part of a
+  secret is left at the cut, and an emoji there no longer keeps the move out of the record.
 - **`orunmila install` leaves a settings file it cannot read exactly as it is,** names it and exits 1, before it
   writes anything, for every agent and every flag. It wrote over the whole of one (see Fixed). `orunmila status` says
   so of such a file in red, and exits 1, where it read as a file with none of Orunmila's hooks.

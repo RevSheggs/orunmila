@@ -64,11 +64,21 @@ const COUNT_WORDS = ['COUNT', 'LIMIT', 'MAX', 'MIN', 'SIZE', 'LEN', 'LENGTH', 'T
 const COUNT_WORD = new RegExp(String.raw`(?:^|_)(?:${COUNT_WORDS.join('|')})\d*(?=_|\s*[=:])`);
 const BARE_NUMBER = /^\d[\d_.]*[,;]?$/;
 
+// UC: what tells a token from a name in an address: 16 letters and digits in a row, a UUID, GitLab's own prefix, or 20 or
+// more characters with no dot, holding a capital, a small letter and a digit. firstname.lastname2 and build-server-2024 are none.
+const TOKEN_NAME = /[A-Za-z0-9]{16}|^[0-9a-f]{8}-[0-9a-f]{4}-|^gl[a-z]{2,8}-|^(?=[\w=-]*[a-z])(?=[\w=-]*[A-Z])(?=[\w=-]*\d)[\w=-]{20,}$/;
+// UC: a query's value that is code, a reference or a placeholder, not a token: a call or a template, an environment's
+// variable, a member read (user2.token), YOUR_API_KEY_1 or %TOKEN_V2%; and what is masked already.
+const CODE_VALUE = /[({]|^\$|^(?:process\.env|os\.environ|import\.meta|\[REDACTED)|^[A-Za-z_]\w{0,40}(?:\.[A-Za-z_]{1,40})+$|^%?[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+%?$/;
+
 // Patterns that keep a readable prefix and mask only the secret part. An
-// optional third element names matches to leave alone: (prefix, value) => bool.
+// optional third element names matches to leave alone: (prefix, value) => bool; a fourth, by the whole match.
 const PREFIXED = [
   ['bearer_token', /(\bBearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g],
-  ['url_credentials', /(\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+(?=@)/gi],
+  // UC (1.3.0): no user name (`https://:password@`), and one masked in part or whole already: a marker in it is passed
+  // over whole, so the password after it goes and it is not masked again; a marker alone (`https://[REDACTED:kind]@`) stays.
+  // At most 8 markers: with no bound, an address of many markers and no `@` is read once for each.
+  ['url_credentials', /(\b[a-z][a-z0-9+.-]*:\/\/(?:[^\s:@/[]*\[REDACTED:\w{1,40}\]){0,8}[^\s:@/]*:)[^\s@/]+(?=@)/gi, null, (whole) => /:\/\/\[REDACTED:\w{1,40}\]:?$/.test(whole)],
   // FOO_TOKEN=..., API_KEY: "...", DB_PASSWORD='...'. Upper-case names only, so
   // code such as `password = input()` is left alone; a value that is itself a
   // reference ($VAR, ${VAR}, process.env.X, os.environ[...]) is not a secret.
@@ -77,6 +87,12 @@ const PREFIXED = [
     /(\b[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*\s*[=:]\s*["']?)(?!\$|process\.env|os\.environ|\[REDACTED)([^\s"'`]{8,})/g,
     (prefix, value) => BARE_NUMBER.test(value) && COUNT_WORD.test(prefix),
   ],
+  // UC (1.3.0): a token given as the user name of a web address
+  // (https://<token>@host, which git keeps in its own record of a pull); and one in an address's query
+  // (?private_token=...). They come last, so they only ever add to what is masked above. Each run is bounded: an
+  // unbounded one overflows the engine's stack on a few million characters with no end.
+  ['url_credentials', /(\bhttps?:\/\/)([\w.~%+=-]{16,4096})(?=@|:(?:\[REDACTED:\w{1,40}\])?@)/gi, (prefix, value) => !/\d/.test(value) || !TOKEN_NAME.test(value)],
+  ['url_credentials', /([?&](?:(?:private|access|refresh|auth|job|id)_token|token|api_?key|client_secret)=)([^\s&#"'`<>)\]]{8,65536})/gi, (prefix, value) => !/\d/.test(value) || CODE_VALUE.test(value)],
 ];
 
 /** Redact one string. Returns { text, kinds } where kinds lists what was removed. */
@@ -92,15 +108,15 @@ function redactString(input) {
       kinds.push(kind);
     }
   }
-  for (const [kind, re, keep] of PREFIXED) {
+  for (const [kind, re, keep, marked] of PREFIXED) {
     re.lastIndex = 0;
     let hit = false;
     text = text.replace(re, (m, prefix, value) => {
-      if (keep && keep(prefix, value)) return m;
+      if ((keep && keep(prefix, value)) || (marked && marked(m))) return m;
       hit = true;
       return `${prefix}[REDACTED:${kind}]`;
     });
-    if (hit) kinds.push(kind);
+    if (hit && !kinds.includes(kind)) kinds.push(kind);
   }
   return { text, kinds };
 }

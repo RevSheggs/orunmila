@@ -107,14 +107,21 @@ it("RM4: the trail has a row for each move, in its command's turn or the turn it
   }
 });
 
+const kindsOf = {}; // the kinds masked in the last move read
+
 /** The router over a real repository, its clock and git's moved together by later(). */
-function bench(fn) {
+function bench(fn, { env = null } = {}) {
   const { createRouter } = require('../src/opon/intake/router');
   const { checkLog } = require('../src/verify/session');
   const { nowMono } = require('../src/opon/intake/mono');
   const base = fs.realpathSync.native(tmpDir());
   const root = path.join(base, 'project');
   fs.mkdirSync(root);
+  if (env) {
+    fs.writeFileSync(path.join(root, '.env'), env);
+    fs.mkdirSync(path.join(root, '.orunmila'));
+    fs.writeFileSync(path.join(root, '.orunmila', 'redact'), 'project bluebird/\nBluebird Launch Plan\n');
+  }
   let shift = 0;
   const git = (cwd, args, back = 0) => {
     const when = `${Math.floor((Date.now() + shift) / 1000) - back} +0000`;
@@ -137,6 +144,7 @@ function bench(fn) {
       moves: () => {
         const got = checkLog(path.join(base, 'home', 'sessions', id), 'raw').records.map((r) => r.rec).filter((m) => m.source === 'git' && m.detail.reflog);
         for (const m of got) assert.deepStrictEqual(checkMark(m), [], JSON.stringify(m));
+        kindsOf.last = got.length ? got[got.length - 1].detail.redactions : undefined;
         return got.map((m) => [m.detail.reflog.message, m.detail.at_work, m.detail.reflog.untimed, m.detail.sessions]);
       },
     };
@@ -180,5 +188,45 @@ it("RM7: a branch two worktrees share: a session in the other one, with a comman
   assert.deepStrictEqual(of('commit: head is mine'), [[['a2'], undefined, undefined]]);
   assert.deepStrictEqual(of('branch: Reset to main'), [[['a2'], undefined, ['ses_b']]], JSON.stringify(got));
 }));
+
+it("RM8: git's words are masked with the project's own secrets before they are cut, and cut between two words: no part of a secret, a listed name or a character is left at the cut", () => bench(({ root, session, commit, later }) => {
+  const s = session(SID, root);
+  const subject = (n, tail) => `${'x'.repeat(n - 'commit: '.length - 1)} ${tail}`;
+  const said = (tail) => {
+    later(); s.begin('c'); later(); commit(subject(185, tail)); later(); s.end('c');
+    return s.moves().pop()[0];
+  };
+  const head = `commit: ${subject(185, '')}`.trimEnd();
+  assert.strictEqual(said('correct-horse-battery staple'), `${head} …`);
+  assert.strictEqual(said('/Users/jane/secretproj/file'), `${head} …`);
+  assert.strictEqual(said('fourteen-chars \u{1F600} more'), `${head} …`);
+  assert.strictEqual(said(`fourteen-chars${'\u{1F600}'.repeat(9)}`), `${head} …`, 'and the move is still recorded');
+  assert.strictEqual(said('Project Bluebird launch'), `${head} …`, 'a listed name with a space in it is not left in part');
+  // Wherever the cut falls beside or inside a listed name, it is left whole or not at all.
+  for (let n = 165; n <= 195; n++) {
+    later(); s.begin('e'); later(); commit(subject(n, 'at Project Bluebird Launch Plan now')); later(); s.end('e');
+    const got = s.moves().pop()[0];
+    assert.ok(got.length <= 200 && /^commit: x+(?: at(?: Project Bluebird(?: Launch Plan(?: now)?)?)?)?(?: …)?$/.test(got) && !/Bluebird(?: Launch)? …$/.test(got), `${n}: ${got.slice(150)}`);
+  }
+  later(); s.begin('d'); later(); commit('uses correct-horse-battery'); later(); s.end('d');
+  assert.strictEqual(s.moves().pop()[0], 'commit: uses [REDACTED:env_value]');
+  assert.deepStrictEqual(kindsOf.last, ['env_value']);
+}, { env: 'PASSPHRASE=correct-horse-battery\n' }));
+
+it('RM9: where the folder the program was started in is gone, the forms of the home folder are still found, so what they and the redaction list hide stays hidden', () => {
+  const at = require.resolve('../src/render/redact');
+  const held = require.cache[at];
+  delete require.cache[at]; // the forms are kept once found: a fresh copy looks again
+  const { cwd } = process;
+  process.cwd = () => { throw Object.assign(new Error('ENOENT: uv_cwd'), { code: 'ENOENT' }); };
+  const home = fs.realpathSync.native(tmpDir());
+  try {
+    assert.ok(require('../src/render/redact').homeForms(home).includes(home));
+  } finally {
+    process.cwd = cwd;
+    require.cache[at] = held;
+    fs.rmdirSync(home);
+  }
+});
 
 runAll();

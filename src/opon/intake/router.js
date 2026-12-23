@@ -179,6 +179,7 @@ const { tripwirePaths, tripwireFingerprints, tripwireChanges } = require('../../
 const { readTranscriptCalls, readTranscriptText, transcriptReplies, completeness, MAX_BYTES: TRANSCRIPT_MAX_BYTES } = require('../../capture/completeness');
 const { turnAssistantTextOf } = require('../../capture/transcript');
 const { isIgnored, effectiveIgnore } = require('../../capture/fs-sentinel/ignore');
+const { homeForms, readRedactList } = require('../../render/redact');
 const { commonDirOf, listWorktrees, followVerdict } = require('./worktrees');
 const { leadingTarget, resolveFolder } = require('../watch/worked-in');
 const { appendFileNow, readFileNow, chunksNow, saysGone } = require('../../store/no-wait');
@@ -1516,7 +1517,7 @@ function createRouter(o) {
           const key = `${m[1]} ${m[2]} ${m[3]}`;
           if ((since !== null && Number(m[3]) < since) || seen.has(key)) continue;
           seen.add(key);
-          (l.head ? heads : branches).push({ ...l, from: m[1], to: m[2], time: m[3], message: redactText(m[4] || '').text.slice(0, REF_MESSAGE) });
+          (l.head ? heads : branches).push({ ...l, from: m[1], to: m[2], time: m[3], ...refWords(s, m[4] || '') });
         }
         at += nl + 1;
         tail = Buffer.from(Buffer.concat([tail, whole]).subarray(-REF_TAIL));
@@ -1540,7 +1541,7 @@ function createRouter(o) {
     if (moved) s.rsRead = Math.floor(Date.parse(now.wall) / 1000);
     const mark = (x) => {
       const by = refMakers(id, s, x);
-      return normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message, ...(x.unlogged ? { unlogged: true } : {}), ...(by.untimed ? { untimed: true } : {}) }, ...by.detail }, cause_hint: null });
+      return normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message, ...(x.unlogged ? { unlogged: true } : {}), ...(by.untimed ? { untimed: true } : {}) }, ...by.detail, ...(x.kinds && x.kinds.length ? { redactions: x.kinds } : {}) }, cause_hint: null });
     };
     const out = [];
     for (const x of heads) {
@@ -1566,6 +1567,35 @@ function createRouter(o) {
     for (const x of refsNow(s, gap, false, logged)) out.push(mark(x));
     s.rsPrev = cur;
     return [...gaps, ...out];
+  }
+
+  /**
+   * Step 2.4: git's own words of a move, masked with the session's patterns and `.env` values before they are cut, and cut
+   * between two words: a secret, or a name the shared page masks (the home folder, a line of `.orunmila/redact`), that the
+   * cut fell inside would no longer be known, so one with a space in it goes whole. A `…` says it was cut.
+   */
+  function refWords(s, words) {
+    const { text, kinds } = s.log.mask(words);
+    if (text.length <= REF_MESSAGE) return { message: text, kinds };
+    let names = [userHome()];
+    try {
+      names = [...homeForms(userHome()), ...readRedactList(s.root)];
+    } catch {
+      /* the folder the intake runs in is gone, or the list cannot be read: the home folder as given, and no list */
+    }
+    const plain = (x) => x.replace(/[A-Z]/g, (c) => c.toLowerCase()).replace(/\\/g, '/'); // no letter grows, so places hold
+    const folded = plain(text);
+    names = names.map((x) => plain(x).replace(/\/+$/, '')).filter((x) => /\s/.test(x));
+    const wordEnd = (to) => Math.max(0, text.slice(0, to).search(/\s+\S*$/));
+    let at = wordEnd(REF_MESSAGE - 1);
+    for (let was = -1; was !== at; ) {
+      was = at;
+      for (const n of names) {
+        const i = at ? folded.lastIndexOf(n, at - 1) : -1;
+        if (i !== -1 && i + n.length > at) at = wordEnd(i);
+      }
+    }
+    return { message: `${text.slice(0, at)} …`, kinds };
   }
 
   /** Step 2.4 (Fable 8): a session's last read, at its end, its release or the intake's stop; none after it until it returns. */

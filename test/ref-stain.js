@@ -477,7 +477,7 @@ it('RS19 (a line git is still writing, and the read limit): half a line waits fo
   }
 });
 
-it('RS20 (the record of a move): its words redacted and cut to 200 characters; past the most logs read, one gap says so', () => {
+it('RS20 (the record of a move): its words redacted and cut to 200 characters, between two words; past the most logs read, one gap says so', () => {
   const t = setup({ refMaxLogs: 2 });
   try {
     const { redactText } = require('../src/opon/intake/redact');
@@ -490,7 +490,7 @@ it('RS20 (the record of a move): its words redacted and cut to 200 characters; p
     const head = path.join(t.root, '.git', 'logs', 'HEAD');
     command(t, 'ses_rs20', 'two moves', () => fs.appendFileSync(head, line(sha('7'), sha('8'), `commit: ${secret}`) + line(sha('8'), sha('9'), `commit: ${'y'.repeat(300)}`)));
     const msgs = t.moves('ses_rs20').map((m) => m.detail.reflog.message);
-    same(msgs, [redactText(`commit: ${secret}`).text.slice(0, 200), `commit: ${'y'.repeat(300)}`.slice(0, 200)]);
+    same(msgs, [redactText(`commit: ${secret}`).text.slice(0, 200), 'commit: …']);
   } finally {
     t.done();
   }

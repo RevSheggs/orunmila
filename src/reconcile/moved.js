@@ -47,8 +47,9 @@ const WHOLE_RE = /\b(?:copied|duplicated|moved|migrated|renamed|relocated|import
 const PARTS = {
   rows: (l) => (isRow(l) ? 1 : 0),
   items: (l) => (/^(?:[-*+]|\d{1,9}[.)])\s+\S/.test(l) ? 1 : 0),
-  links: (l) => (l.match(/(?<!!)\[[^\]]*\]\([^)]*\)|<a\s/gi) || []).length,
-  images: (l) => (l.match(/!\[[^\]]*\]\([^)]*\)|<img\b/gi) || []).length,
+  // Each reach is bounded: a long line of open brackets costs time in its length (TBL8).
+  links: (l) => (l.match(/(?<!!)\[[^\]]{0,1000}\]\([^)]{0,2000}\)|<a\s/gi) || []).length,
+  images: (l) => (l.match(/!\[[^\]]{0,1000}\]\([^)]{0,2000}\)|<img\b/gi) || []).length,
   footnotes: (l) => (/^\[[^\]]+\]:\s*\S/.test(l) ? 1 : 0),
   headings: (l) => (/^\s*(?:#{1,6}\s|<h[1-6]\b)/i.test(l) ? 1 : 0),
 };

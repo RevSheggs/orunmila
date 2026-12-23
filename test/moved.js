@@ -271,9 +271,27 @@ it('TBL9. list items that came as plain lines are named as that, not as missing;
   const m = lost(moved(page(SHAPES['HTML, a line a cell']([1])), undefined, page(SHAPES.Markdown(EIGHT))));
   assert.deepStrictEqual([m.lines, m.rows], [7, 7]);
 });
+// TBL10 (Dechive, 23 December): "the header came through as one line, with all four labels run together. Below it, every cell sits
+// in its own paragraph": two rows of four cells became eight short lines.
+it('TBL10. a header run together and each cell in a paragraph of its own: three rows turned into plain text, none missing', () => {
+  const head = ['Tool', 'Price', 'Works offline', 'Best for'];
+  const rows = [['Alpha', '$5', 'Yes', 'Small teams'], ['Beta', '$12', 'No', 'Large teams']];
+  const styled = [['**Alpha**', '$5', '*Yes*', '[Small teams](x.md)'], ['Beta', '$12', '`No`', 'Large &amp; small']];
+  const plain = [['Alpha', '$5', 'Yes', 'Small teams'], ['Beta', '$12', 'No', 'Large & small']];
+  const md = (r) => [`| ${head.join(' | ')} |`, '|---|---|---|---|', ...r.map((x) => `| ${x.join(' | ')} |`)];
+  const html = (r) => [`<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${r.map((x) => `<tr>${x.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`];
+  for (const from of [md, html]) {
+    for (const [was, cells] of [[rows, rows.flat()], [styled, plain.flat()]]) {
+      for (const [way, to] of Object.entries({ lines: [head.join(''), ...cells], paragraphs: [head.join(''), ...cells].map((c) => `<p>${c}</p>`), 'one line': [[head.join(''), ...cells].map((c) => `<p>${c}</p>`).join('')] })) {
+        const m = lost(moved(['Intro.', ...to, 'After.'], undefined, ['Intro.', ...from(was), 'After.']));
+        assert.deepStrictEqual([m.flattened, m.rows, m.lines, m.links], [3, undefined, 0, was === styled ? 1 : undefined], `${from.name}, ${way}: ${JSON.stringify(m)}`);
+      }
+    }
+  }
+});
 it('TBL8. a long line of tags, closed or not, is read in time that grows with its length', () => {
   const t = Date.now();
-  for (const one of ['<tr', '<td>', '<tr><td>x', '</li>', '<p ', '|', '| - ']) moved([one.repeat(40000), 'x'], undefined, [one.repeat(40000), 'y']);
+  for (const one of ['<tr', '<td>', '<tr><td>x', '</li>', '<p ', '|', '| - ', '| [x', '| [x](', '| ![](a']) moved([one.repeat(40000), 'x'], undefined, [one.repeat(40000), 'y']);
   const rows = (word) => Array.from({ length: 4000 }, (_, i) => `| step ${i} | ${word} ${i} |`);
   assert.strictEqual(moved(rows('was'), undefined, rows('done')).differs.values, 4000);
   assert.strictEqual(lost(moved([rows('done').join(' ').replace(/\|/g, '')], undefined, rows('done'))).flattened, 4000);

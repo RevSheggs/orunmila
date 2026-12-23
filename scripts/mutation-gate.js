@@ -11798,6 +11798,18 @@ MUTANTS.push(
   {"id":"MQ3-2 one lost machine cancels the release's other tests","file":".github/workflows/release.yml","test":"test/release-workflow.js","from":"needs: ready\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false","to":"needs: ready\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: true","fails":["R2: the publish job runs in the environment"]},
 );
 
+// TBL10: a cell with a link, or an entity
+MUTANTS.push(
+  {"id":"TBL-13 a row whose cell held a link reads as missing","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"words(s.replace(LINK, '$1').replace(","to":"words(s.replace(","fails":["TBL10. "]},
+  {"id":"TBL-14 a row whose cell held an entity reads as missing","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"const bare = (s) => words(","to":"const bare = (s) => ((x) => x.split(/\\s+/).filter(Boolean).join(' '))(","fails":["TBL10. "]},
+);
+
+// TBL8: a long line of open brackets
+MUTANTS.push(
+  {"id":"TBL-15 a long line of open brackets takes many seconds","file":"src/reconcile/moved.js","test":"test/moved.js","from":"(?<!!)\\[[^\\]]{0,1000}\\]\\([^)]{0,2000}\\)|<a","to":"(?<!!)\\[[^\\]]*\\]\\([^)]*\\)|<a","fails":["TBL8. "]},
+  {"id":"TBL-16 a long line of open image marks takes many seconds","file":"src/reconcile/moved.js","test":"test/moved.js","from":"!\\[[^\\]]{0,1000}\\]\\([^)]{0,2000}\\)|<img","to":"!\\[[^\\]]*\\]\\([^)]*\\)|<img","fails":["TBL8. "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, partOf, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

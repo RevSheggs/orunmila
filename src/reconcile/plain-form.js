@@ -141,6 +141,8 @@ function flattened(lost, added) {
   }
   return { rows, used: used.size };
 }
-const bare = (s) => s.replace(/<\/?[a-z][^<>]*>|\*\*|__|`/gi, '').split(/\s+/).filter(Boolean).join(' ');
+/** A text as a page shows it: no tags or marks, a link by its words, an entity as its character (TBL10). */
+const LINK = /!?\[([^[\]\n]{0,400})\]\([^()\n]{0,2000}\)/g;
+const bare = (s) => words(s.replace(LINK, '$1').replace(/<\/?[a-z][^<>]*>|\*|__|`/gi, ''));
 
 module.exports = { plainForm, flattened, isRow, isSeparator, cellsOf };

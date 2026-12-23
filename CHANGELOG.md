@@ -606,7 +606,9 @@ Every command of 1.2.0 keeps its name: `install`, `uninstall`, `agents`, `lenses
   Dechive's second report). A table in HTML on one line could lose seven of eight rows and read as whole. Tables in Markdown
   (with outer pipes or without) and HTML, and lists in both, are now read in one form. A table flattened to plain text is
   named as that ("9 table rows of docs/old.md turned into plain text"), a list that lost its bullets or numbers likewise, and
-  a table written whole in the other form, or only aligned anew, is no loss.
+  a table written whole in the other form, or only aligned anew, is no loss. Dechive's third report, a header run together
+  on one line and each cell in a paragraph of its own, is held by a test; and a row whose cell held a link, or an `&amp;`,
+  is no longer called missing when its words came through. A long line of open brackets no longer takes many seconds.
 - **A copy whose original stays is compared too** ([#42](https://github.com/RevSheggs/orunmila/issues/42)). "I copied
   a.md to b.md" was verified by any write to b.md, since nothing records the text of a file nobody changed. The two files
   are now read as the turn ends, kept in the record as two `file_text` rows (redacted; text only, up to 256 KiB each, in

@@ -11563,6 +11563,11 @@ MUTANTS.push(
   {"id":"HL-9 the trail shows a load as the agent's read","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":"if (typeof d.harness_load === 'string') return","to":"if (false) return","fails":["RN-F03: "]},
 );
 
+// DJ (1.3.0): what Devin never gives.
+MUTANTS.push(
+  {"id":"DJ-1 Devin's report says nothing of what is missing","file":"src/capture/support.js","test":"test/support.js","from":", so a claim is not read and a passing test is not proven","to":"","fails":["DOC6: every adapter has"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

@@ -41,9 +41,10 @@ const SUPPORT = {
   antigravity: { status: 'experimental', words: ANTIGRAVITY },
   'qwen-code': { status: 'experimental', words: SIMULATED },
   qoder: { status: 'experimental', words: SIMULATED },
-  junie: { status: 'experimental', words: SIMULATED },
+  junie: { status: 'experimental', words: `${SIMULATED}; its install writes to your user file, so it reaches every project (orunmila uninstall --agent junie takes it out)` },
   factory: { status: 'experimental', words: SIMULATED },
-  devin: { status: 'experimental', words: SIMULATED },
+  // DJ (1.3.0): from its hook docs (read 2026-12-07); the first real session settles both.
+  devin: { status: 'experimental', words: `${SIMULATED}; the adapter is for Devin's command-line tool, whose hooks give no closing message and no exit code, so a claim is not read and a passing test is not proven` },
   augment: { status: 'experimental', words: SIMULATED },
   copilot: { status: 'experimental', words: SIMULATED },
   'grok-build': { status: 'experimental', words: SIMULATED },

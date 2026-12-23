@@ -243,4 +243,10 @@ your `.env` values and names where each one is, never the value.
 | Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue's editor extensions have none; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | No adapter exists. |
 
+Two of these need a word more. Devin gives its hooks no closing message and no exit
+code (its docs, read 2026-12-07), so its claims are not read and a passing test is not
+proven: Orunmila records what it did. The adapter is for Devin's command-line tool.
+Junie's install writes to your user file, so it reaches every project you open with
+Junie; `orunmila uninstall --agent junie` takes it out.
+
 An experimental adapter's session says so on the first line of `orunmila report`.

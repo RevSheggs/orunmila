@@ -31,6 +31,11 @@ it('DOC6: every adapter has its support line, as the brief states it: Claude Cod
   assert.ok(/tested only with sample data; results may be wrong/.test(supportOf('generic').words));
   // AS4: Continue, like Aider, has no hooks Orunmila can use.
   assert.ok(/sentinel only/.test(supportOf('continue').words) && /watch-fs/.test(supportOf('continue').words), supportOf('continue').words);
+  // DJ (1.3.0): what an agent never gives, or where its install reaches, is said where the agent's support is.
+  for (const w of ['no closing message', 'no exit code', 'a claim is not read', 'a passing test is not proven', 'command-line tool']) assert.ok(supportOf('devin').words.includes(w), `${w}: ${supportOf('devin').words}`);
+  assert.ok(supportOf('junie').words.includes('every project') && supportOf('junie').words.includes('orunmila uninstall --agent junie'), supportOf('junie').words);
+  const start = fs.readFileSync(path.join(__dirname, '..', 'docs', 'START.md'), 'utf8').replace(/\s+/g, ' ');
+  for (const w of ['Devin gives its hooks no closing message and no exit code', "Junie's install writes to your user file"]) assert.ok(start.includes(w), w);
   assert.strictEqual(supportOf('windsurf').status, 'none', 'no Windsurf adapter exists');
 });
 

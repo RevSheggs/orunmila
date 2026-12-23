@@ -178,6 +178,8 @@ here.
   agent read by its own calls. `orunmila install --intake` now also hooks InstructionsLoaded (Claude Code 2.1.64 and later), so
   a `CLAUDE.md` something else changed in mid-session, which Claude Code then loads, is a Look at this: "the agent's harness
   then loaded it as instructions (compact)". Run `orunmila install --intake` again to add the hook.
+- **What Devin and Junie do not give is said where their support is.** Devin's hooks carry no closing message and no exit code,
+  so its claims are not read; Junie's install reaches every project. docs/START.md and a session's report say so.
 - **A `package.json` that is there and cannot be read is named.** One that is not valid JSON, is over 1 MiB, is refused by the
   system, or whose scripts are no object read as a project with no `package.json`; the report now says the test command was not
   read, and why (`test_command.unread` in the session's header). One saved with a byte order mark, as some Windows editors do,

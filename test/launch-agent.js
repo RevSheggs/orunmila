@@ -67,7 +67,7 @@ it("LA3 (LD290): the plist carries every flag the intake reads (the judge's, the
   assert.ok(!off.includes('EnvironmentVariables'), off);
 });
 
-it('C4: every ORUNMILA_ variable a real `intake run` reads at its start is one the launch agent copies (but the test-only poll interval)', () => {
+it('C4: every ORUNMILA_ variable a real `intake run` reads at its start is one the launch agent copies (but the test-only poll intervals)', () => {
   const { spawnSync } = require('child_process');
   const { ENV_KEYS } = require('../src/opon/intake/launch-agent');
   const base = tmpDir();
@@ -75,8 +75,9 @@ it('C4: every ORUNMILA_ variable a real `intake run` reads at its start is one t
     const home = path.join(base, 'h');
     const out = path.join(base, 'reads.json');
     const preload = path.join(base, 'probe.js');
-    // the intake runs in the child with process.env wrapped: each ORUNMILA_ name it reads is kept, and at its last start
-    // line (the daily update check's) the names are written out and the child exits
+    // the intake runs in the child with process.env wrapped: each ORUNMILA_ name it reads is kept, and half a second after
+    // the last thing it says as it starts the names are written out and the child exits (S130: the probe stopped at one
+    // named line, so a switch read after it, the promises', was not seen)
     fs.writeFileSync(
       preload,
       [
@@ -84,10 +85,11 @@ it('C4: every ORUNMILA_ variable a real `intake run` reads at its start is one t
         'const seen = new Set();',
         'const real = process.env;',
         "process.env = new Proxy(real, { get(t, k) { if (typeof k === 'string' && k.startsWith('ORUNMILA_')) seen.add(k); return t[k]; } });",
+        "let quiet = null; let said = false;",
         "const done = (ended) => { require('fs').writeFileSync(out, JSON.stringify({ ended, read: [...seen].sort() })); process.exit(0); };",
         'for (const s of [process.stdout, process.stderr]) {',
         '  const w = s.write.bind(s);',
-        "  s.write = (c, ...r) => { if (String(c).includes('the daily update check')) done(true); return w(c, ...r); };",
+        "  s.write = (c, ...r) => { clearTimeout(quiet); quiet = setTimeout(() => done(said), 500); if (String(c).includes('the daily update check')) said = true; return w(c, ...r); };",
         '}',
         'setTimeout(() => done(false), 20000).unref();',
         '',
@@ -99,7 +101,7 @@ it('C4: every ORUNMILA_ variable a real `intake run` reads at its start is one t
     const got = JSON.parse(fs.readFileSync(out, 'utf8'));
     assert.strictEqual(got.ended, true, `the intake never reached its update-check line: ${r.stdout} ${r.stderr}`);
     assert.ok(got.read.length >= 15, got.read.join(' '));
-    const testOnly = ['ORUNMILA_UPDATE_POLL_MS'];
+    const testOnly = ['ORUNMILA_UPDATE_POLL_MS', 'ORUNMILA_PROMISES_POLL_MS'];
     assert.deepStrictEqual(got.read.filter((k) => !ENV_KEYS.includes(k) && !testOnly.includes(k)), [], 'read by the intake at its start, lost at its next restart by the launch agent');
   } finally {
     rmrf(base);

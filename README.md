@@ -34,6 +34,9 @@ Claims:
      "Tests pass."
      evidence signals: no-verification-attempted (inference, not a verdict)
 
+The code as it now stands:
+  1 code file changed; no test command Orunmila knows ran in this turn
+
 Original ask, checked independently of what was claimed:
   ✅ addressed - "Add input validation to login.js"
   ℹ️  acknowledged as incomplete - "write a test for it."
@@ -100,9 +103,9 @@ orunmila report
 ```
 
 Then:
-- `orunmila watch` runs the Sentinel while you work; it has no watch budget yet. Keep it running in the project folder: its watch rows (one at
-  the start, a heartbeat each minute, one at the stop) are what let a session read **Clean**. A session whose record does not show the Sentinel
-  watching every agent edit and command reads **Unproven**, never Clean; so does one where the agent worked in a folder no watch covered.
+- `orunmila watch` runs the Sentinel while you work; it has no watch budget yet. Keep it running in the project folder: its watch rows (one at the start, a heartbeat
+  each minute, one at the stop) are what let a session read **Clean**. A session whose record does not show the Sentinel watching every agent edit and command reads
+  **Unproven**, never Clean; so does one where the agent worked in a folder no watch covered.
 - `orunmila trail` makes one offline page for a session; `orunmila dashboard` lists the event log's sessions at 127.0.0.1:3773.
 - For a chained record anyone can verify: `orunmila install --intake`, then `orunmila intake start`.
 
@@ -130,8 +133,8 @@ Claude Code is fully supported. Cursor is supported. Other agents are experiment
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
-| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 10 Pro (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.3.0 fixes what that run found. |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent: the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 10 Pro (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.3.0 fixes what that run found. Devin, GitHub Copilot and Grok Build give their hooks no closing message, so for them the record is kept and no claim is read. |
 | Generic | Experimental: built, tested only with sample data; results may be wrong. |
 | Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue is no longer maintained (its repository, read 2026-12-23): its editor extensions have no hooks; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | Now named Devin Desktop. Its local agent, Devin Local, runs the hooks of Devin's command-line tool (its docs, read 2026-12-23): `orunmila install --agent devin`, not yet run on a real session. Its older agent, Cascade, has no adapter; `orunmila watch-fs` records its file changes. |
@@ -142,20 +145,18 @@ Other routes and what an install leaves in `~/.orunmila/`: [Quickstart: every ro
 
 - **The record and the reports:** nothing. Reports load nothing from the network, so opening or sharing one reveals
   nothing to a third party.
-- **The update check:** at most once a day, a request to the npm registry naming only the package (and, when there is
-  a newer one, its version). `orunmila install --without-updates` turns it off. Before a newer version is downloaded,
-  its provenance record is fetched from the same registry, and any version not built by Orunmila's own GitHub workflow
-  is refused.
+- **The update check:** at most once a day, a request to the npm registry naming only the package (and, when there is a newer one,
+  its version). `orunmila install --without-updates` turns it off. Before a newer version is downloaded, its provenance record is
+  fetched from the same registry, and any version not built by Orunmila's own GitHub workflow is refused.
 - **No telemetry, no account.**
 
 ## Security
 
-Report a vulnerability privately: [SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md). The
-only official sources are github.com/RevSheggs/orunmila and the `orunmila` npm package. Releases from 1.0.0 carry npm
-provenance, a signed record of the commit and workflow run that built them: `npm audit signatures`, run in a project
-that installs `orunmila`, checks it. On a version before 0.2.2, upgrade, then run `orunmila log redact`: those versions
-stored the log readable by other accounts and did not redact secrets
-([0.2.2 advisory](CHANGELOG.md#022--2026-11-10-security-patch)).
+Report a vulnerability privately: [SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md). The only official
+sources are github.com/RevSheggs/orunmila and the `orunmila` npm package. Releases from 1.0.0 carry npm provenance, a signed
+record of the commit and workflow run that built them: `npm audit signatures`, run in a project that installs `orunmila`, checks
+it. On a version before 0.2.2, upgrade, then run `orunmila log redact`: those versions stored the log readable by other accounts
+and did not redact secrets ([0.2.2 advisory](CHANGELOG.md#022--2026-11-10-security-patch)).
 
 ## The three lenses
 
@@ -184,25 +185,24 @@ which you have. [The three lenses](docs/GUIDE.md#the-three-lenses) in the guide 
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither the hooks nor the Sentinel recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
 
-Every finding is evidence, never a verdict on intent: a red stain means the receipt is missing, not that the agent
-lied. The Report tab of `orunmila trail` turns the findings into a message you paste back to the agent, asking for the
-evidence or a fix on each.
+Every finding is evidence, never a verdict on intent: a red stain means the receipt is missing, not that the agent lied. The Report tab of `orunmila
+trail` turns the findings into a message you paste back to the agent, asking for the evidence or a fix on each.
 
 ## What it cannot see
 
-**Orunmila reports evidence, never intent.** A green stain means the receipt checks out, not that the code is correct.
-It narrows where you need to look; it does not replace the look. The edges to know first:
+**Orunmila reports evidence, never intent.** A green stain means the receipt checks out, not that the code is correct. It narrows where you need to
+look; it does not replace the look. The edges to know first:
 
-- The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as a follow-up message and advice is not
-  shown. Other hooked agents get the Stain Map; Aider and Continue's editor extensions, the Sentinel.
+- The Closeout Gate runs for Claude Code and Cursor; in Cursor a block arrives as a follow-up message and advice is not shown. Other hooked agents get
+  the Stain Map; Aider and Continue's editor extensions, the Sentinel.
 - Claims are read by fixed rules over the agent's words, not by a model, so an agent can word a claim the rules miss.
-- The Glove is the agent's own tools reporting on themselves. The Sentinel sees that bytes changed, never who changed
-  them, and nothing outside the folders it watches (folders outside the project only if you choose them:
-  `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). The intake's Sentinel does not
-  watch your home folder or one above it, the root, the temporary folder itself, a system folder, Orunmila's own folder
-  or a folder past its watch budget: start the agent in a project folder. A session whose record does not show the
-  Sentinel watching, or where the agent ran commands or wrote files in a folder no watch covered, reads Unproven, never Clean. The
-  event log `orunmila watch` writes its rows to keeps no chain: anything running as you can add a row there. The intake's record is chained.
+- The Glove is the agent's own tools reporting on themselves. The Sentinel sees that bytes changed, never who changed them, and nothing outside the
+  folders it watches (with the intake, the git worktrees the agent makes or enters are followed too, and a folder a command runs in is looked at
+  before and after it; any other folder outside the project only if you choose it: `orunmila install --with-watch-memory`, `--with-follow-outside`).
+  The intake's Sentinel does not watch your home folder or one above it, the root, the temporary folder itself, a system folder, Orunmila's own folder
+  or a folder past its watch budget: start the agent in a project folder. A session whose record does not show the Sentinel watching, or where the
+  agent ran commands or wrote files in a folder no watch covered, reads Unproven, never Clean. The event log `orunmila watch` writes its rows to keeps
+  no chain: anything running as you can add a row there. The intake's record is chained.
 - With two agent sessions in one folder, the standalone Sentinel cannot tell their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.
 
@@ -229,7 +229,7 @@ sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accur
 
 ## What's new
 
-- **1.3.0 ([[DATE]]):** a third witness, Protocol, watches worktrees, the other folders a command runs in, git's own record and the programs left running; the witnesses are compared by content; work in a folder no watch covered reads Unproven; the intake's Sentinel has a watch budget; and a repository can no longer have a program of its own run at the closeout. [Upgrading from 1.2.0](CHANGELOG.md#upgrading-from-120).
+- **1.3.0 ([[DATE]]):** a third witness, Protocol, watches worktrees, the other folders a command runs in, git's own record and the programs left running; the witnesses are compared by content; work in a folder no watch covered reads Unproven; the intake's Sentinel has a watch budget; you can say whether a finding was right (`orunmila review`, `orunmila score`) and give an agent's promise a day to be checked (`orunmila promise`); and a repository can no longer have a program of its own run at the closeout. [Upgrading from 1.2.0](CHANGELOG.md#upgrading-from-120).
 - **1.2.0 (2026-12-10):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged), and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
 - **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.
 - **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).

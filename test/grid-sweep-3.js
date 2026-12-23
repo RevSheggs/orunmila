@@ -106,7 +106,7 @@ it('GS3-8: the guide claims no more than it holds: the intake\'s record is chain
   assert.ok(!g.includes('**never sent**'), 'phantom');
   assert.ok(g.includes('On Claude Code you get a terminal stain report after each turn'), 'the stain report');
   const schema = flat(read('docs/SCHEMA.md'));
-  assert.ok(schema.includes('carry two more of the eight canonical outcomes'), 'SCHEMA: eight outcomes');
+  assert.ok(schema.includes('carry the other three of the eight outcomes'), 'SCHEMA: eight outcomes');
 });
 
 it('GS3-9: the skills work as written: a project laws file, a gap\'s words, the report on Claude Code, the way out', () => {

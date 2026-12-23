@@ -199,8 +199,8 @@ function plan(fn) {
   return out;
 }
 
-/** The hook commands in a settings text, each as "<event>: <command>", for any agent's layout (all strings under a
- * hook's command, bash or powershell, or a hooks map's own string values, by the event key above them). */
+/** The hooks' commands and addresses in a settings text, each as "<event>: <command>", for any agent's layout (all strings under a
+ * hook's command, bash, powershell or url, or a hooks map's own string values, by the event key above them). */
 function hookLines(text) {
   let obj;
   try {
@@ -219,7 +219,7 @@ function hookLines(text) {
     for (const [k, v] of Object.entries(x)) {
       if (k === 'hooks' || k === 'orunmila') walk(v, ev, true);
       else if (inHooks) walk(v, k, false);
-      else if (['command', 'bash', 'powershell'].includes(k) && typeof v === 'string') out.add(`${ev || '?'}: ${v}`);
+      else if (['command', 'bash', 'powershell', 'url'].includes(k) && typeof v === 'string') out.add(`${ev || '?'}: ${v}`);
       else if (v && typeof v === 'object') walk(v, ev, false);
     }
   };

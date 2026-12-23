@@ -68,7 +68,7 @@
       "$ref": "#/definitions/target"
     },
     "says": {
-      "description": "A fixed verb list: created, modified, deleted, renamed, started, exited, ended (a turn finished, a tool call failed, or the session ended), prompted (a user prompt arrived), read, contacted, called, claimed, checked (the law gate checked a turn), fingerprinted (the Opon recorded a file's fingerprint), gap (a source lost or dropped events), tampered (source process: Orunmila's own logs, frozen configuration, code or the agent's hook settings changed during the session, or a payload arrived from a process other than the one pinned to the session), overlapped (source process: the intake names in this session's log another session sharing its folder, when it first sees it and when that one ends). Also tick (heartbeat). A tool call's started mark has the same target as its outcome mark. A hook write's outcome is created, modified or deleted by whether the file existed when the intake read it before and after the call; with no read before it, modified.",
+      "description": "A fixed verb list: created, modified, deleted, renamed, started, exited, ended (a turn finished, a tool call failed, or the session ended), prompted (a user prompt arrived), read, contacted, called, claimed, checked (the law gate checked a turn), fingerprinted (the Opon recorded a file's fingerprint), gap (a source lost or dropped events), tampered (source process: Orunmila's own logs, frozen configuration, code or the agent's hook settings changed during the session, or a payload arrived from a process other than the one pinned to the session), overlapped (source process: the intake names in this session's log another session sharing its folder, or a git worktree both work in, when it first sees it and when that one ends). Also tick (heartbeat). A tool call's started mark has the same target as its outcome mark. A hook write's outcome is created, modified or deleted by whether the file existed when the intake read it before and after the call; with no read before it, modified.",
       "$comment": "brief v3 line 245; brief v4 line 245 adds tampered (decision I-1, 2026-11-16); ended for the session is the agent's choice, LD55; overlapped is the agent's proposal, Q11 (2) (a), adopted LD184, LD202",
       "enum": ["created", "modified", "deleted", "renamed", "started", "exited", "ended", "prompted", "read", "contacted", "called", "claimed", "checked", "fingerprinted", "gap", "tampered", "overlapped", "tick"]
     },
@@ -78,7 +78,7 @@
       "$ref": "#/definitions/detail"
     },
     "cause_hint": {
-      "description": "Filled by sources that know their cause, for example a hook mark carries the tool call id. Orunmila sets it on a tool call's hook marks, to the call's id (Claude Code's `tool_use_id`), and on the gap for a write's lost diff, to that write's call id; every other mark has null.",
+      "description": "Filled by sources that know their cause, for example a hook mark carries the tool call id. Orunmila sets it on a tool call's hook marks, to the call's id (Claude Code's `tool_use_id`), and on the gap for a write's lost diff, to that write's call id, and on the command stain's marks, to the command's call id; every other mark has null.",
       "$comment": "brief v3 line 246",
       "type": ["string", "null"],
       "minLength": 1
@@ -748,6 +748,12 @@
             }
           }
         },
+        "budget_exhausted": {
+          "description": "On a law-gate check that warned: true when a blocking law found something and the gate had already stopped the answer to this prompt as often as it may, so the turn was let end.",
+          "$comment": "agent's choice: the law gate's block budget; in the record since it was built, described from 1.3.0",
+          "type": "boolean",
+          "enum": [true]
+        },
         "law_errors": {
           "description": "On a law-gate check, what the law loader said about a law file it could not read or a law it could not use, in its own words: a law that quietly stopped applying is never silent.",
           "$comment": "agent's choice, LD146: NF6 (Phase 1 plan B5), a malformed law file recorded, not silent",
@@ -793,7 +799,7 @@
         },
         "refused": {
           "description": "On a tampered mark for an intake stop asked over its socket (with `asked`): the stop was refused, and the intake ran on. `no_token` when the request carried no stop token, `bad_token` when it carried one that is not this run's. At most one such mark a minute in each session; `reason` counts the refusals since the last one. Only intake writes it.",
-          "$comment": "agent's proposal (D12 c, LD523, 2026-12-16), decided by Fable on O's word for D12; O's written word on the format change pending",
+          "$comment": "agent's proposal (D12 c, LD523, 2026-12-16), decided in the 1.3.0 build (D12)",
           "enum": ["no_token", "bad_token"]
         },
         "channel": {
@@ -845,19 +851,19 @@
         },
         "sender_pid": {
           "description": "On a tampered mark for a foreign sender: the process that sent the payload. On a Glove mark that pinned the session (its first HTTP payload, or, after a resumed session's pinned process had gone, the first from the new one, then with `pinned_pid`): the pinned process, so a restarted intake re-pins from the record's last such mark. Only intake writes it.",
-          "$comment": "brief v4 line 245 (\"with the evidence\"); the name is the agent's choice, B1b, wording approved by O 2026-11-17; the pinning mark's use, LD58 (approved by O 2026-11-17); widened by D12, LD523 (2026-12-16), O's written word pending (the re-pin, D12 a)",
+          "$comment": "brief v4 line 245 (\"with the evidence\"); the name is the agent's choice, B1b, wording approved by O 2026-11-17; the pinning mark's use, LD58 (approved by O 2026-11-17); widened by D12, LD523 (2026-12-16) (the re-pin, D12 a)",
           "type": "integer",
           "minimum": 0
         },
         "pinned_pid": {
           "description": "On a tampered mark for a foreign sender: the process the session is pinned to. On a Glove mark that re-pinned a resumed session, beside `sender_pid`: the process it was pinned to before, which the intake found gone (not running, or running another program). Only intake writes it.",
-          "$comment": "brief v4 line 247; the name is the agent's choice, B1b, wording approved by O 2026-11-17; widened by D12, LD523 (2026-12-16), O's written word pending (the re-pin, D12 a)",
+          "$comment": "brief v4 line 247; the name is the agent's choice, B1b, wording approved by O 2026-11-17; widened by D12, LD523 (2026-12-16) (the re-pin, D12 a)",
           "type": "integer",
           "minimum": 0
         },
         "sender_lookup": {
           "description": "Why the lookup of an HTTP sender named no process. On a Glove mark (from 1.3.0): the mark is the session's own, unverified, since the record cannot show which process sent it. On a tampered mark for a foreign sender with no sender_pid: why none was named (before 1.3.0, any such sender on a pinned session; from 1.3.0, only one that did not come from 127.0.0.1). `not_loopback`: it did not come from 127.0.0.1; `no_tool`: the system has no lookup tool (lsof, or netstat on Windows); `timed_out`: the lookup did not answer in time (5 s); `failed`: it could not run, or a signal other than its timeout stopped it; `no_row`: it ran and named no open connection from the sender (lsof exits the same way on some errors of its own). Absent when the cause was not recorded (a mark from before the field existed). Only intake writes it.",
-          "$comment": "agent's slice FV1 (2026-12-07): the false Violation found by session 4df40313's close-out; LD139 keeps an unnamed sender tampered; widened by D12, LD523 (2026-12-16), O's written word pending (an unnamed sender is unverified, D12 b)",
+          "$comment": "agent's slice FV1 (2026-12-07): the false Violation found by session 4df40313's close-out; LD139 keeps an unnamed sender tampered; widened by D12, LD523 (2026-12-16) (an unnamed sender is unverified, D12 b)",
           "enum": ["not_loopback", "no_tool", "timed_out", "failed", "no_row"]
         },
         "exists": {
@@ -867,7 +873,7 @@
         },
         "rescan": {
           "description": "On a fingerprinted mark: true when the closeout's full rescan took it, between the sweep's started and exited marks.",
-          "$comment": "brief v4 line 450; the field is the agent's proposal (LD207, Q19; provisional, Q17)",
+          "$comment": "brief v4 line 450; the field is the agent's proposal (LD207, Q19)",
           "type": "boolean"
         },
         "stained": {

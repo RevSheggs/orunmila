@@ -30,10 +30,8 @@
  *
  * Note about cases[] population: a precision case is only USEFUL when its
  * `claim` field carries the actual text — the test loader feeds it through
- * the live reconciler. So `cases[]` is populated only when `--include
- * claim_text` is requested. Without it, the drop file is still written (with
- * the §1.1 report + ambient signals + an empty `cases[]`), but the corpus
- * loop has nothing to ingest. The README in the drop folder calls this out.
+ * the live reconciler. `feedback-import` skips a case with no claim text, and
+ * a file whose session held no claim has an empty `cases[]`.
  */
 
 const fs = require('fs');
@@ -304,7 +302,7 @@ function importFeedback({ dir, corpusDir, force = false, logger = () => {} }) {
     const cases = Array.isArray(payload && payload.cases) ? payload.cases : [];
     if (!cases.length) {
       stats.skipped++;
-      stats.skippedReasons.push(`${path.basename(inputPath)}: no cases[] (re-run feedback with --include claim_text)`);
+      stats.skippedReasons.push(`${path.basename(inputPath)}: no cases in it (that session held no claim)`);
       continue;
     }
 

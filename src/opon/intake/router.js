@@ -493,7 +493,7 @@ function createRouter(o) {
   // SG2c (LD470): the tick a session was owed comes before a mark that ends a hole longer than its lag grace (the stall rule's
   // own threshold, settle/engine.js), so replay sees the stall whichever record the intake handles first after it.
   // D12 (a), LD523: `pinGone`, whether a session's pinned process is gone (server.js pinGone; `orunmila intake run` gives it).
-  // Without it no pinned process is ever taken as gone, so no session re-pins: as before 1.2.1.
+  // Without it no pinned process is ever taken as gone, so no session re-pins: as before 1.3.0.
   const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, pinGone: o.pinGone || (() => false), tickMs: o.tickMs, resumes: Boolean(o.judge), slept: (t) => sleep.look(t), owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }); // LD286
   // The Ọpọ́n live (slice L1c, LD200), with the live path's flag only: one engine per session it starts.
   // BB6 (plan section 5): with `judge` too (the judge on: orunmila install --with-judge, or ORUNMILA_JUDGE_LIVE=1; off by default), the closeout writes the verdict log.
@@ -704,7 +704,7 @@ function createRouter(o) {
     if (s.wtNamed.has(dir)) return;
     s.wtNamed.add(dir);
     const what = v.why === 'refused' ? v.refusal.words : 'a folder that holds the home folder';
-    const lost = `changes on disk under ${dir}: a git worktree this session's command made or entered, but it is ${what}, which the Sentinel does not follow, because that would read every file under it and hold them in memory. This session's hooks are still recorded; a change on disk there is not seen live.`;
+    const lost = `changes on disk under ${dir}: a git worktree this session's agent made, entered or wrote in, but it is ${what}, which the Sentinel does not follow, because that would read every file under it and hold them in memory. This session's hooks are still recorded; a change on disk there is not seen live.`;
     engine.receive(normalise(s, gapMark(id, { lost, root: dir })), {});
   }
 
@@ -974,7 +974,7 @@ function createRouter(o) {
     if (stainCovered(s, dir)) {
       /* the Sentinel's: only what it skips there, and what lies outside it, is looked at (stainBeside) */
     } else if (refusal || tooBroad(dir, { root: null, home: userHome(), caseInsensitive: s.ci })) {
-      named.push([dir, `it is ${refusal ? refusal.words : 'a folder that holds the home folder'}, which Protocol does not list, because that would read every file under it at every command`]);
+      named.push([dir, `it is ${refusal ? refusal.words : 'a folder that holds the home folder'}, which Protocol does not list, because that would list every file under it at every command`]);
     } else {
       const p = { dir, skip: new Set(stainCoveredRoots(s).map((d) => folded(s, d))), ignore: effectiveIgnore(dir), max }; // a folder holding Orunmila's records is refused above
       const list = stainLook(s, p);
@@ -1118,7 +1118,7 @@ function createRouter(o) {
       return normalise(s, stainMark(id, abs, { ...detail, ...found(abs) }, callId));
     });
     const rest = mine.length - out.length;
-    if (rest > 0 && !pre.beside) out.push(normalise(s, { ...gapMark(id, { lost: `${rest} more file${rest === 1 ? '' : 's'} changed under ${pre.dir} by this command: past the ${most} Protocol records for one command, ${rest === 1 ? 'it was' : 'they were'} not fingerprinted`, root: pre.dir }), cause_hint: callId || null }));
+    if (rest > 0 && !pre.beside) out.push(normalise(s, { ...gapMark(id, { lost: `${rest} more file${rest === 1 ? '' : 's'} changed under ${pre.dir} while this command ran: past the ${most} Protocol records for one command, ${rest === 1 ? 'it was' : 'they were'} not fingerprinted`, root: pre.dir }), cause_hint: callId || null }));
     if (blindN && !pre.beside) out.push(normalise(s, { ...gapMark(id, { lost: `${blindN} path${blindN === 1 ? '' : 's'} under ${pre.dir} ${blindN === 1 ? 'sits' : 'sit'} in a folder that could not be read when the command began or ended: whether ${blindN === 1 ? 'it' : 'they'} changed is not known`, root: pre.dir }), cause_hint: callId || null }));
     out.push(...ended(1));
     return out;
@@ -1965,7 +1965,7 @@ function createRouter(o) {
     if (!s.refused || s.refusalNamed || (!sentinels && !o.baseline)) return;
     s.refusalNamed = true;
     const now = clock();
-    const lost = `changes on disk under ${s.root}: it is ${s.refused.words}, which the Sentinel does not watch, snapshot or rescan, because that would read every file under it and hold them in memory. This session's hooks are still recorded; a change on disk here is not seen live. Start the agent in a project folder to have both witnesses.`;
+    const lost = `changes on disk under ${s.root}: it is ${s.refused.words}, which the Sentinel does not watch, snapshot or rescan, because that would read every file under it and hold them in memory. This session's hooks are still recorded; a change on disk here is not seen live. Start the agent in a project folder to have the Sentinel too.`;
     engine.receive(normalise(s, { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root: s.root }, cause_hint: null }), {});
   }
 
@@ -2531,7 +2531,7 @@ function createRouter(o) {
         observed_at: now.wall,
         target: { kind: 'file', path: String(filePath) },
         says: 'gap',
-        detail: { lost: 'the diff of this change: it came back empty from a changed text file, so no diff program ran (NF30)' },
+        detail: { lost: 'the diff of this change: it came back empty from a changed text file, so no diff program ran' },
         cause_hint: callId || null,
       };
       results.push(engine.receive(normalise(s, gap), {}));
@@ -2717,7 +2717,7 @@ function createRouter(o) {
 
   /**
    * The intake's stop (LD56). With `signal` (TE2, LD283): a stop not asked with this run's token (`orunmila intake stop
-   * --force` sends one since 1.2.1), so a tampered mark (what: intake_stop, the signal) goes before the closing note in
+   * --force` sends one since 1.3.0), so a tampered mark (what: intake_stop, the signal) goes before the closing note in
    * every session not yet ended. With `socket` (SEC1, LD415; D12): a stop asked over the intake's socket with this run's
    * token, the line `orunmila intake stop` sends and the line anything else running as the same user, which can read the
    * token, can send; the same mark, with asked: socket in place of the signal, so the

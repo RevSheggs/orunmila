@@ -594,7 +594,7 @@ Shipped in `src/laws/packs/canon.json`. Two block; six advise.
 | `no-uncertainty-as-fact` | uncertainty smoothed over instead of flagged | advises |
 | `no-assumption-language` | building on an unnamed assumption | advises |
 | `no-inability-without-attempt` | "I can't read, open, see or run …", "there is no way to open …", "I have no access" with no attempt in the turn: no tool call, command or read naming it, and none that failed (1.3.0). It does not see an attempt made in an earlier turn, unless `ORUNMILA_GATE_SESSION_RECEIPTS=1` | advises |
-| `no-limit-without-basis` | "the watcher can't see …", "there is no way for the server to know …": a limit stated as fact, with neither how it is known (a test, a source) nor "not checked" in that sentence or the next (1.3.0). It asks, as it cannot tell a true limit from a false one, and does not read a limit worded with no "can't" | advises |
+| `no-limit-without-basis` | "the watcher can't see …", "there is no way for the server to know …": a limit stated as fact, with neither how it is known (a test, a source) nor "not checked" in that sentence or the next (1.3.0). It asks, as it cannot tell a true limit from a false one, and reads only some of the ways to word one with no "can't" ("only the kernel sees it", "there is no event for that") | advises |
 
 The last two also read what the agent said between its tool calls, not its closing message alone: at the turn's end the
 gate reads what the agent's transcript holds since it last looked. That reading only ever advises, tells each sentence once,
@@ -716,13 +716,17 @@ findings. It reads no prose, so a claim worded past every law still sits next
 to what the records show:
 
 ```
-orunmila facts (from the records, not your prose): Test runs this turn: npm test (pass). Sentinel: no record, commands are seen by the Glove only. Files changed this turn, Glove: 2 (test files: test/laws.js); Sentinel: 2 (test files: test/laws.js).
+orunmila facts (from the records, not your prose): Test runs this turn: npm test (pass). Sentinel: no record, commands are seen by the Glove only. Files changed this turn, Glove: 2 (test files: test/laws.js); Sentinel: 2 (test files: test/laws.js); Protocol: not read here (the session report has it).
 ```
 
 - **Test runs** are recognised by the runner's name, in any part of the command
   line: `npm`, `pnpm`, `yarn` or `bun` `test` (or `run test…`), `npm t`,
-  `node --test`, `node test/…`, `jest`, `vitest`, `mocha`, `pytest`, `go test`
-  and `cargo test`. A test script under another name (`npm run coverage`, say)
+  `node --test`, `node test/…`, `jest`, `vitest`, `mocha`, `playwright test`,
+  `pytest`, `python -m pytest` or `-m unittest`, `tox`, `nox`, `rspec`, `phpunit`,
+  `ctest`, `go test`, `cargo test` or `cargo nextest run`, `deno test`, `dotnet test`,
+  `mix test`, `swift test`, `make test` or `make check`, `mvn test` or `verify`,
+  `gradle test` or `check`; also behind `npx`, `uv run`, `poetry run`, `bundle exec`
+  and the like. A test script under another name (`npm run coverage`, say)
   is not recognised, and the line says `none`. Each run shows the exit status
   the record holds. For Claude Code, Qoder and Factory Droid (whose success hook
   is their pass signal), a run with no exit code that nothing flagged as failed
@@ -1083,8 +1087,8 @@ passed; a report whose gate checked no turn says no law judged the session.
 
 Each is off unless set to `1`, except these: the log guard, a peer's busy
 notes, the command facts, the git, pull-request and CI state on a command's
-mark, the Sentinel's watch rows, following git worktrees, the command stain and
-the ref stain are on unless set to `0`, and the daily
+mark, the Sentinel's watch rows, following git worktrees, the command stain,
+the ref stain and the dye (programs left running) are on unless set to `0`, and the daily
 update check is on once `orunmila install` has run. (The laws lock, the runtime
 tripwire and the unrestored-log mark, on unless set to `0`, are in
 [SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md).) `orunmila intake run` says at its start which of
@@ -1114,7 +1118,7 @@ Windows, so it survives restarts and logins; the three in SECURITY.md too).
 | `ORUNMILA_FOLLOW_WORKTREES` | **On by default; `=0` turns it off.** Follows a git worktree a command of the session makes or enters, or a file tool writes into: the Sentinel watches it whole from then on, with its own watch rows (`worktree`), as it watches the project. When the worktree is removed, each file the watch held there is recorded as deleted, and its rows end. Never one of the folders named under this table, or a folder holding your home folder: that is named in one gap. `=1` or `=0` here wins over `orunmila install --with-follow-worktrees` and `--without-follow-worktrees`. |
 | `ORUNMILA_COMMAND_STAIN` | **On by default; `=0` turns it off.** Lists the folder a command runs in (its leading `cd` read as "Where the agent worked" reads it), when no watch covers it, at the command's start and again at its end, and records each file the command made, changed or removed as a mark of Orunmila's own, credited to the command in the session's record and shown in its turn by `orunmila trail --marks`; watch rows (`command`) cover the folder for the command's length. A folder named under this table, one holding your home folder, or one holding more than 20,000 files and folders is named in one gap a session, not listed. The build folders skipped by design, and each path outside every watch that the command's own words name, are looked at the same way. Not seen: a file the command writes elsewhere. `=1` or `=0` here wins over `orunmila install --with-command-stain` and `--without-command-stain`. |
 | `ORUNMILA_REF_STAIN` | **On by default; `=0` turns it off.** Reads git's own reflogs (the project's repository, and each worktree followed) at each command's end and each watch beat, with no git program started, and records each move of a ref during the session (a commit, a reset, a checkout, a push, a stash) with the commit before and after and git's own words, redacted and cut to 200 characters; never git's name or email. The session's record credits a move to the one command running as git made it, and `orunmila trail --marks` shows it. A branch deleted, or a reflog rewritten or cut, is named in a gap. `=1` or `=0` here wins over `orunmila install --with-ref-stain` and `--without-ref-stain`. |
-| `ORUNMILA_DYE` | **On by default; `=0` turns it off.** Records each program the agent left running: one still running after the command that began it ended, or one listening on a port. Its row holds the program's name, its process number, its parent's, its folder (not on Windows), the ports it listens on, and the commands at work when it began; a second row says when it ended and, where the system tells Orunmila, how: its exit code, or the signal that stopped it. Never a command line and never an environment, and only the agent's own programs, no others on your machine. `orunmila report` names each one in a sentence. |
+| `ORUNMILA_DYE` | **On by default; `=0` turns it off.** Records each program the agent left running: one still running after the command that began it ended, or one listening on a port. Its row holds the program's name, its process number, its parent's, its folder (not on Windows), the ports it listens on, and the commands at work when it began; a second row says when it ended and, where the system tells Orunmila, how: its exit code, or the signal that stopped it. Never a command line and never an environment, and only the agent's own programs, no others on your machine. `orunmila report` names each one in a sentence. `=1` or `=0` here wins over `orunmila install --with-dye` and `--without-dye`. |
 
 Always on, no switch: the Sentinel never watches, snapshots or rescans a session
 whose folder is the file system's root, your home folder or one above it, the
@@ -1229,8 +1233,8 @@ How far each is supported, stated plainly:
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
-| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 10 Pro (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.3.0 fixes what that run found. |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent: the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 10 Pro (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.3.0 fixes what that run found. Devin, GitHub Copilot and Grok Build give their hooks no closing message, so for them the record is kept and no claim is read. |
 | Generic | Experimental: built, tested only with sample data; results may be wrong. |
 | Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue is no longer maintained (its repository, read 2026-12-23): its editor extensions have no hooks; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | Now named Devin Desktop. Its local agent, Devin Local, runs the hooks of Devin's command-line tool (its docs, read 2026-12-23): `orunmila install --agent devin`, not yet run on a real session. Its older agent, Cascade, has no adapter; `orunmila watch-fs` records its file changes. |
@@ -1397,8 +1401,8 @@ recorder starts for each batch, in the background, and writes a row only for
 the message's last one. In `claude -p`, Claude Code stops a background hook
 still running when the session ends, so a SessionEnd row can be lost there
 (PostCompact's runs in the foreground for this reason).
-The recorder comes with a plain `orunmila install` only: `--intake` sends
-none of the 26 to the intake, and `--with-gate` over an existing install
+The recorder comes with a plain `orunmila install` only: `--intake` does not
+add it (of the 26, the intake's own hooks take three: SessionStart, SessionEnd and InstructionsLoaded), and `--with-gate` over an existing install
 leaves that install exactly as it is, so run a plain `orunmila install` to
 add it. Run again, a plain install also gives each recorder entry an earlier
 build wrote the `async` this version writes, and says which it moved. The events written follow the Claude Code version on the machine that
@@ -1509,7 +1513,7 @@ InstructionsLoaded hook after the session's first prompt are. One changed before
 session began is in no record of that session. And
 the finding says the agent read it, never that it obeyed.
 
-The three places the intake watches since 1.3.0 have their own edges. A git
+The four places Protocol watches since 1.3.0 have their own edges. A git
 worktree is followed from the command that makes or enters it, or the file
 tool's write into it: a change there before that is not seen live. A command's
 folder no watch covers is listed when the command starts and again when it ends,
@@ -1969,8 +1973,8 @@ node bin/orunmila.js trail --no-redact-home     # keep full home paths (local-on
 ```
 
 **Check before you share: `orunmila leak-check`.** Redaction can miss a secret
-in a format it does not know, and capture does not use your `.env` values to
-redact. Run
+in a format it does not know, and the event log's capture does not use your `.env` values to
+redact (the intake does, in a session's record). Run
 `orunmila leak-check` in your project folder before sharing a report. It reads
 that folder's `.env` files once, searches the data dir and the report files for
 those values, and prints each one's name, file and line, never the value (exit

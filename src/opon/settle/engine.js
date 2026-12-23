@@ -73,7 +73,7 @@
  * before the seal: it opens a new group whose `amends` names the sealed one.
  * Any other mark for that target is a new event.
  *
- * Witness status (G1, LD158; line 331): every group names both witnesses.
+ * Witness status (G1, LD158; line 331): every group names the Glove and the Sentinel.
  * `saw` lists that witness's own mark_seqs, its verbs (`says`) and each mark's
  * key slots (exit_status, read_kind, result, fingerprints); the Glove is the
  * `hook` and `agent_claim` marks, the Sentinel the `sentinel` marks. A witness

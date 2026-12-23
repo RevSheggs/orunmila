@@ -41,6 +41,8 @@
  *   content-missing            - something was moved, and part of the original did not arrive (MOV, 1.3.0; moved.js)
  *   content-differs            - something was moved whole and its text is not as it was (MVD, 1.3.0; moved.js)
  *   original-not-compared      - a file was moved and its original is not on record: it arrived, whole or not
+ *   close-not-shown, shown-earlier, stale-test-pass, evidence-detached, vcs-confirmed, stub-before-unknown
+ *                              - set where that claim is graded (matcher.js, closed.js, earlier.js, held.js)
  *
  * Matching is TYPED now (see review/EXTRACTOR_DESIGN.md):
  *   path    -> basename equality against event paths (NOT substring, so
@@ -61,7 +63,7 @@ const { basename, extractTargets } = require('./task-extractor');
 const { passSignalOf } = require('../capture/agents');
 const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
-const { withoutEndedLaunches, unsettled } = require('../laws/facts');
+const { isTestRun, withoutEndedLaunches, unsettled } = require('../laws/facts');
 const { countOf, countShown } = require('./counted');
 const { compareMove, wholeCopy } = require('./moved');
 const { actsOnFiles, mayHaveWritten, severalPrograms, aboutOthers } = require('./file-commands');
@@ -85,7 +87,7 @@ const LOOKS = new Set(['file_read', 'command_run', 'network_call', 'tool_call'])
 const checkedNotRun = (claim, turnEvents) => claim.checkOnly === true && turnEvents.some((e) => LOOKS.has(e.type) && e.failed !== true);
 
 function isTestLikeCommand(e) {
-  return e.type === 'command_run' && !!e.command && TEST_LIKE.test(e.command);
+  return e.type === 'command_run' && !!e.command && (TEST_LIKE.test(e.command) || isTestRun(e.command)); // S130-1: and every runner the law gate knows
 }
 
 // Only the lines an action ADDED - matching a removed/context line shouldn't

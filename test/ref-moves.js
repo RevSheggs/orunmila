@@ -81,7 +81,7 @@ it('RM3: a move gets no verdict of its own and is counted apart from the files c
   for (const o of moves(r)) assert.strictEqual(r.verdicts.find((v) => v.odu_id === o.odu_id).verdict, 'clean');
   const gap = witnessGap(r.list);
   assert.deepStrictEqual([gap.changes, gap.joint.inside, gap.joint.unexplained, gap.ref_moves], [0, 0, [], 2]);
-  assert.strictEqual(gap.sentence, "What changed on disk: neither witness recorded a change to a file in this session. Git's own record holds 2 moves of a branch, HEAD, a tag or the like; 1 of them while one of the agent's commands ran, and no command is credited with the other 1.");
+  assert.strictEqual(gap.sentence, "What changed on disk: no witness recorded a change to a file in this session. Git's own record holds 2 moves of a branch, HEAD, a tag or the like; 1 of them while one of the agent's commands ran, and no command is credited with the other 1.");
   assert.strictEqual('ref_moves' in witnessGap(replay(ran(100, 500, 'c1')).list), false);
   assert.deepStrictEqual(moves(replay(marks, { config: {} })), []);
 });

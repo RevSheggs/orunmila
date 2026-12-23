@@ -31,7 +31,7 @@ before installing anything.**
 | what it does | records + reports | **refuses** | judges the record |
 | when | after each turn | before a turn is allowed to end | at each session's closeout |
 | can it stop the agent? | never | yes - 2 of its 8 laws block | never |
-| agents | all supported agents | `claude-code` and `cursor` | `claude-code` (through the intake) |
+| agents | every agent with hooks | `claude-code` and `cursor` | `claude-code` (through the intake) |
 | install | `npx orunmila install` | `npx orunmila install --with-gate` | `npx orunmila install --intake`, then `npx orunmila install --with-judge` |
 
 If the user says *"show me what my agent did"*, *"audit"*, *"stain map"*,
@@ -52,8 +52,8 @@ If unsure, install the first two with `--with-gate` and say what each one does.
 - `verified` - claimed, evidence backs it up
 - `partial` - touched, but the diff is scaffolding-only (comments/stubs, no real logic)
 - `phantom` - claimed, zero evidence anywhere in the turn
-- `phantom_verification` - claimed "tested/works/verified" with no passing command behind it
-- `unverifiable` - too hedged/vague to check at all ("added some basic validation"), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended
+- `phantom_verification` - claimed a run passed ("tests pass", "it works") with no passing command behind it, or "verified" in a turn that looked at nothing
+- `unverifiable` - too hedged/vague to check at all ("added some basic validation"), or a promise about later, or a count, a move, a commit or an "only changed X" the record does not show whole, or a file only a command could have written, or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended
 - `undisclosed` - a file changed that no claim and no part of the original ask covers
 - `silently_dropped` - part of the original request has zero evidence AND was never mentioned again
 - `untracked_write` - the Filesystem Sentinel saw a real disk change no tool call accounts for
@@ -139,8 +139,8 @@ words say how to install it by hand with npm.
   verdict that the Sentinel's watch rows do not prove reads `unproven (judge:
   clean, …)`. A convenience, not evidence: `orunmila verify` over the session's
   logs checks the record.
-- `npx orunmila html` - the older mismatch-only report; `report --verdicts --html`
-  replaces it.
+- `npx orunmila html` - writes the same page as `trail`; use `trail`, or
+  `report --verdicts --html` for the session's verdict.
 - `npx orunmila json` / `npx orunmila trail --json` - machine-readable, for
   downstream tooling. `--facts-only` drops the inferred lineage layer.
 - `npx orunmila status` - which lenses are live, event counts, log size, the
@@ -154,6 +154,12 @@ words say how to install it by hand with npm.
   Code version does not have, or the recorder on events it cannot record), and
   when a held session's log was removed: tell the user what it names; it is a
   finding, not a failure of the tool.
+- `npx orunmila dashboard` - every session in the event log, at 127.0.0.1:3773.
+- `npx orunmila score` - how often a person said Orunmila was right, from their own
+  answers. **`orunmila review`, `answer` and `promise` are for the user, in their own
+  terminal: never run them for the user.** An answer from an agent's shell is
+  refused, and one the record shows an agent gave is set aside. `review --list` only
+  lists.
 - `npx orunmila demo` - renders a sample report from a scripted session. Use this
   to show someone what they'd get before installing anything.
 
@@ -265,9 +271,11 @@ engine stops enforcing, it never stops the agent.
   come from `npx orunmila watch` (or `watch-fs`) kept running in the project
   folder: a row at its start, a heartbeat each minute, a row at its stop, in the
   event log, which keeps no chain (anything running as the user can add a row);
-  the intake's record is chained. The Sentinel watches folders outside the
-  project only if the user chose it, through the intake (`orunmila install
-  --with-watch-memory`, `--with-follow-outside`); the report names each outside
+  the intake's record is chained. With the intake, git worktrees the agent
+  makes or enters are followed by default, and a folder a command runs in is looked
+  at before and after it; any other folder outside the project is watched only if
+  the user chose it (`orunmila install --with-watch-memory`,
+  `--with-follow-outside`); the report names each outside
   folder the agent wrote in, watched or not.
 - The intake's Sentinel does not watch a folder too broad to watch (your home
   folder or one above it, the file system's root, the temporary folder itself, a

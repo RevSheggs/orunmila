@@ -1418,7 +1418,7 @@ function cmdInstallRun() {
     // G4 (1.2.2's grid sweep): the judge, off by default, is what reads a silent law gate as Incomplete; said so.
     else console.log('The Closeout Gate is not installed here: with no law-gate checks, and the judge on, every session\'s record will be Incomplete (law gate silent). Add it with: orunmila install --gate-only');
     for (const line of claudeHooksOff(p)) console.log(line); // slice d (LD529)
-    console.log("Nothing is recorded while no intake runs: start it with");
+    console.log('The intake records nothing until it runs: start it with');
     console.log('  orunmila intake start');
     console.log(`\nRestart ${adapter.label} (or start a new session) for this to take effect.`);
     return;
@@ -1523,12 +1523,12 @@ function cmdInstallRun() {
   } else if (adapter.id !== 'claude-code' && adapter.id !== 'cursor') {
     console.log(`\n${LENSES['closeout-gate'].name} runs for claude-code and cursor only; ${adapter.label} gets the Stain Map.`);
   } else {
-    console.log(`\nThe second lens, ${LENSES['closeout-gate'].name}, is available and NOT installed.`);
+    console.log(`\n${LENSES['closeout-gate'].name}, another lens, is available and NOT installed.`);
     console.log('The Stain Map you just installed only ever reports. The gate can REFUSE a turn whose');
     console.log('claims its own evidence does not support. See exactly what it would enforce first:');
     console.log('  orunmila laws');
     console.log(`Then add it with:  orunmila install --agent ${adapter.id === 'cursor' ? 'cursor' : 'claude-code'} --with-gate`);
-    console.log('Compare the two lenses any time with:  orunmila lenses');
+    console.log('Compare the lenses any time with:  orunmila lenses');
   }
 
   if (adapter.reloadsHooks) console.log(`\n${adapter.label} picks these up in open sessions.`);
@@ -1881,6 +1881,11 @@ function cmdStatus() {
   // Which lenses are live, first — before any counts. A log with events in it
   // says capture ran at some point; it does not say the gate is on, and those
   // are the two separate things a person checking status actually wants.
+  if (flag('agent', null) && !getAdapter(flag('agent', null))) {
+    console.error(`Unknown agent: ${flag('agent', null)}. Try: orunmila agents`);
+    process.exitCode = 1;
+    return;
+  }
   const shown = lensStatesShown(); // F24: every agent with Orunmila's hooks in this folder, or the one --agent names
   const recording = new Set(); // S-1: the lenses whose hooks here run and record (the judge line's "records sessions")
   for (const ls of shown) {
@@ -1960,8 +1965,11 @@ function cmdStatus() {
       // 1.4g (T21, Z-L3; LD300 (4) keeps the judge off by default): what "Babaláwo off" means, said plainly once.
       const judging = require('../src/opon/intake/switches').judgeOn(process.env, orunmilaHome()).on; // the switch, or ORUNMILA_JUDGE_LIVE here
       // G4 (1.2.2's grid sweep): said only where hooks here record sessions, never in a folder with nothing installed.
-      const records = recording.size > 0;
-      if (!judging && records) console.log('  The Babaláwo, the judge, is off, as it is by default: this install records sessions and judges none, so no session verdict is written for them. To judge each session as it closes: orunmila install --with-judge.');
+      // S130-9: the judge reads the intake's record, and the intake records Claude Code: offered nowhere else.
+      const claude = [...recording].filter((x) => x.adapter.id === 'claude-code');
+      const byIntake = claude.some((x) => intakeHooksHere(x));
+      if (!judging && !byIntake && claude.some((x) => x.stainMap.length)) console.log('  The Babaláwo, the judge, is off, as it is by default. To have sessions judged, it judges the sessions the intake records: orunmila install --intake, then orunmila install --with-judge, then orunmila intake start.');
+      if (!judging && byIntake) console.log('  The Babaláwo, the judge, is off, as it is by default: this install records sessions and judges none, so no session verdict is written for them. To judge each session as it closes: orunmila install --with-judge.');
       console.log('  detail: orunmila lenses\n');
     }
   }
@@ -2083,7 +2091,7 @@ function sayClaudeEvents(settings) {
     if (!recOn.length && !routes.some((r) => r.test === stain)) {
       // F6 (Fable's round 2, N3): the intake's hooks alone carry none of the recorder's events; said, not left silent.
       // F9 (Fable's round 3): with how a plain install would add it for this version, never "adds it" where it would not.
-      console.log(`  Recorder: not in this file (the intake's hooks carry none of the ${ce.RECORDED.length} events it records): ${ce.recorderAddWords(v)}`);
+      console.log(`  Recorder: not in this file (the intake's hooks are not the recorder's: of the ${ce.RECORDED.length} events it records they carry ${ce.RECORDED.filter((ev) => ours.includes(ev)).length}, for the intake's own record): ${ce.recorderAddWords(v)}`);
       return;
     }
     const words = `on ${recOn.length} event${recOn.length === 1 ? '' : 's'}`;
@@ -2201,6 +2209,12 @@ function cmdReportVerdicts() {
     process.exitCode = 2;
     return;
   }
+  const html = flag('html', null);
+  if (args.includes('--html') && (!html || html.startsWith('--'))) {
+    console.error(`orunmila report: --html needs a file to write, not ${html ? `the option ${html}` : 'nothing'}: --html FILE`);
+    process.exitCode = 2;
+    return;
+  }
   const refuse = (words) => {
     console.log(`orunmila report: ${words}`);
     process.exitCode = 1;
@@ -2216,6 +2230,7 @@ function cmdReportVerdicts() {
   const diffs = testDiffsFromMarks({ odus: oduRecords(oduText), marks: recs.slice(1), dir }); // MR2 (LD317): R27, the judge and the report
   const vFile = path.join(dir, 'verdict.jsonl');
   let vText;
+  let judgedLate = 0; // S130-11: records sealed after the verdict log was last written, judged now
   const judgedNow = !fs.existsSync(vFile);
   if (judgedNow) {
     const j = babalawo.judge({ header: recs[0], oduText, diffs });
@@ -2224,6 +2239,10 @@ function cmdReportVerdicts() {
   } else {
     vText = readFileNow(vFile, 'utf8');
     if (!verifyText(vText).ok) return refuse(`the verdict log of ${id} does not verify (orunmila verify ${dir})`);
+    const now = require('../src/babalawo/current').currentVerdicts({ header: recs[0], oduText, verdicts: oduRecords(vText), diffs });
+    if (!now.ok) return refuse(now.words);
+    judgedLate = now.late;
+    if (judgedLate) vText = now.records.map((x) => JSON.stringify(x) + '\n').join('');
   }
   const parse = (t) => t.split('\n').slice(0, -1).map((l) => JSON.parse(l));
   const q = checkLog(dir, 'quarantine');
@@ -2234,10 +2253,9 @@ function cmdReportVerdicts() {
   const redact = require('../src/render/redact');
   const home2 = !args.includes('--no-redact-home');
   const R = redact.buildRedactor({ home: home2, root: process.cwd() });
-  const rep = redact.redactDeep(buildReport({ header: recs[0], marks: recs.slice(1), odus: parse(oduText), verdicts: parse(vText), quarantined, judgedNow, diffs, worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }), R);
+  const rep = redact.redactDeep(buildReport({ header: recs[0], marks: recs.slice(1), odus: parse(oduText), verdicts: parse(vText), quarantined, judgedNow, judgedLate, diffs, worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }), R);
   if (R.redactList.length) process.stderr.write(`Redacting ${R.redactList.length} path pattern(s) from the report (.orunmila/redact): ${R.redactList.join(', ')}\n`);
   if (home2) process.stderr.write('Home-directory prefix collapsed to ~ in the report (disable with --no-redact-home).\n');
-  const html = flag('html', null);
   if (html) {
     fs.writeFileSync(html, renderHtml(rep));
     console.log(`Wrote ${html}: ${rep.top_line}`);
@@ -2791,7 +2809,7 @@ function cmdArchives() {
   console.log(`Archived rescore snapshots (${path.join(eventlog.dataDir(), 'archive')}${path.sep}):\n`); // G4: this home's
   for (const a of archives) {
     const m = a.manifest || {};
-    console.log(`  ${a.stamp}    turns: ${m.turns ?? '?'}    sessions: ${m.sessions ?? '?'}    engine: ${m.engine_before ?? '?'} → ${m.engine_after ?? '?'}`);
+    console.log(`  ${a.stamp}    turns: ${m.turns ?? '?'}    sessions: ${m.sessions ?? '?'}    rescored by: ${!m.engine_after || m.engine_after === 'post-dogfood' ? 'an earlier release' : m.engine_after}`);
   }
   console.log(`\nUse with any inspection command:  orunmila report|html|trail --archive <stamp>`);
 }
@@ -2840,8 +2858,8 @@ function cmdLaws() {
             'Your own laws (layer 5). These sit on top of orunmila\'s canon (layer 4). An entry with a "detect" block defines a new law; an entry with only an "id" patches the canon law of that id. See: orunmila laws',
           laws: [
             {
-              $comment: 'Patch a canon law without restating it — severity and enabled are the useful fields.',
-              id: 'no-grep-as-basis',
+              $comment: 'Patch a canon law without restating it: severity (block or warn) and enabled are the useful fields. As written this is what the canon already says; put "block" to have it refuse a turn.',
+              id: 'no-uncertainty-as-fact',
               severity: 'warn',
             },
             {
@@ -2864,7 +2882,7 @@ function cmdLaws() {
       userFile ? { mode: 0o600 } : {}
     );
     console.log(`Wrote ${target}`);
-    console.log('It ships with one patch and one disabled example — edit both, then run: orunmila laws');
+    console.log('It changes no law as written: one patch that repeats the canon, and one disabled example. Edit either, then run: orunmila laws');
     return;
   }
 
@@ -3081,17 +3099,29 @@ function cmdJson() {
     const oduText = readFileNow(oduFile, 'utf8');
     const vFile = path.join(dir, 'verdict.jsonl');
     const judgedNow = !fs.existsSync(vFile);
+    let judgedLate = 0;
+    const { testDiffsFromMarks, oduRecords } = require('../src/opon/ledger/beside');
+    const diffs = testDiffsFromMarks({ odus: oduRecords(oduText), marks: recs.slice(1), dir }); // S130-12: as the report reads them
     let verdictText;
     if (judgedNow) {
-      const j = require('../src/babalawo').judge({ header: recs[0], oduText });
+      const j = require('../src/babalawo').judge({ header: recs[0], oduText, diffs });
       if (!j.ok) {
         console.error(j.words);
         process.exit(1);
       }
       verdictText = j.text;
-    } else verdictText = readFileNow(vFile, 'utf8');
+    } else {
+      verdictText = readFileNow(vFile, 'utf8');
+      const now = require('../src/babalawo/current').currentVerdicts({ header: recs[0], oduText, verdicts: oduRecords(verdictText), diffs }); // S130-11
+      if (!now.ok) {
+        console.error(now.words);
+        process.exit(1);
+      }
+      judgedLate = now.late;
+      if (judgedLate) verdictText = now.records.map((x) => JSON.stringify(x) + '\n').join('');
+    }
     const generatedAt = recs.reduce((a, r) => (typeof r.observed_at === 'string' && (a === null || r.observed_at > a) ? r.observed_at : a), null);
-    return feedbackFromVerdicts({ sessionId, agent: detectAgent(sessionId, recs[0]), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, generatedAt, turn, include, redactOpts: { home, root: process.cwd() }, worked: require('../src/render/session-facts').workedFor(orunmilaHome(), sessionId) });
+    return feedbackFromVerdicts({ sessionId, agent: detectAgent(sessionId, recs[0]), header: recs[0], marks: recs.slice(1), oduText, verdictText, judgedNow, judgedLate, diffs, generatedAt, turn, include, redactOpts: { home, root: process.cwd() }, worked: require('../src/render/session-facts').workedFor(orunmilaHome(), sessionId) });
   };
   let json;
   if (both) {
@@ -3854,7 +3884,9 @@ function cmdTrailer() {
   if (fs.existsSync(vFile)) {
     const text = readFileNow(vFile, 'utf8');
     if (!verifyText(text).ok) return refuse(`the verdict log of ${id} does not verify (orunmila verify ${dir}), so no verdict is given`);
-    sessionVerdict = text.split('\n').slice(0, -1).map((l) => JSON.parse(l)).filter((r) => r.record === 'session_verdict').pop() || null;
+    const now = require('../src/render/session-facts').verdictsNow(dir); // S130-11: the whole record's, as the report gives it
+    if (!now) return refuse(`the logs of ${id} do not verify, or what came after its verdict log was written could not be judged (orunmila report --verdicts --session ${id} says which), so no verdict is given`);
+    sessionVerdict = now.records.filter((r) => r.record === 'session_verdict').pop() || null;
   }
   // R3d-1 (F1): the watch rows read as the report reads them, so the trailer never says clean where the report says unproven.
   const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }) : null;
@@ -4146,6 +4178,9 @@ THREE LENSES, installed separately (orunmila lenses — which do I have?):
                      claude-code and cursor. 2 of its 8 laws block; the rest advise.
   The Babaláwo       judges each session's record at its closeout. Never refuses. Off until you turn it on.
 
+THREE WITNESSES: the Glove (the agent's own hooks), the Sentinel (a watcher on the disk) and Protocol (with the
+intake: worktrees, a command's own folder, git's record of its refs, the programs left running).
+
 Install
   orunmila install [--agent ID] [--global]        the Stain Map alone (default agent: claude-code)
   orunmila install --claude-version X.Y.Z | unknown
@@ -4154,13 +4189,13 @@ Install
                                                   version that has them
   orunmila install --allow-older                  install over a home that runs a newer Orunmila (refused without it):
                                                   every project on the home moves back to this copy
-  orunmila install --with-gate [--agent ID]       both lenses, for claude-code or cursor (--with-laws is the original spelling)
+  orunmila install --with-gate [--agent ID]       the Closeout Gate too, for claude-code or cursor (--with-laws is the original spelling)
   orunmila install ... --dry-run [--json]         what install would write and say, written nowhere (--json: each file's text
                                                   before and after); a flag install does not take is refused, nothing written
   orunmila install --gate-only                    add the Closeout Gate to an existing Stain Map install
   orunmila install --intake                       send the Stain Map's hook payloads to the intake too (claude-code; start
                                                   it first); StopFailure and Interrupt by the Claude Code version, as
-                                                  above; the recorder's 26 are not sent
+                                                  above; the recorder is a separate hook, not sent
   orunmila install --with-judge | --without-judge  the Babaláwo on or off (from the intake's next start)
   orunmila install --with-updates | --without-updates  the daily update check on or off (a plain install turns it on; orunmila update by hand, always)
   orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one
@@ -4176,6 +4211,7 @@ Install
                                                   fingerprint a command's folder no watch covers, before and after (on by default)
   orunmila install --with-ref-stain | --without-ref-stain
                                                   read git's own reflogs, each move of a ref recorded (on by default)
+  orunmila install --with-dye | --without-dye     record each program the agent starts and leaves running (on by default)
   orunmila uninstall [--agent ID] [--global]      take Orunmila's own hooks out of every agent's config here (or one agent's),
                                                   saying what it removed; every other hook and all recorded data kept
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now
@@ -4193,12 +4229,12 @@ The Stain Map — read what the record shows
                                                   in); --facts-only drops the inferred lineage layer and the folders
                                                   known only from a command's words
   orunmila trail --json --marks [--facts-only] [--session ID]
-                                                  the same, from the intake's session log: the Glove and
-                                                  the Sentinel on every row
+                                                  the same, from the intake's session log: the Glove, the
+                                                  Sentinel and what Protocol found, each row by its source
                                                   (each trail exits 1 when the record is broken, as verify does;
                                                   what it finds never changes the exit code)
   orunmila report [--session ID] [--turn ID] [--archive STAMP]   terminal stain report (live, or a pinned snapshot)
-  orunmila html [--session ID] [--out path] [--archive STAMP]    the old mismatch-only page (report --verdicts --html replaces it; removed no sooner than 2.0.0)
+  orunmila html [--session ID] [--out path] [--archive STAMP]    the same page as trail (report --verdicts --html replaces it; removed no sooner than 2.0.0)
   orunmila json [--session ID] [--turn ID] [--include claim_text] [--out path]
                                                   per-turn stain output (schema_version 1.0), to stdout or a file
   orunmila json --session ID --side-by-side       the same beside the odù log's (ORUNMILA_FEEDBACK_FROM_ODU=1: the odù log's alone)
@@ -4234,7 +4270,7 @@ Promises — "the fix will hold", checked on a day
                                                   that day; with none, you are asked. Only a person can set one
   orunmila promise ID held|broken                 your own word on it
 
-Both lenses
+All lenses
   orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each
                                                   variable the hooks' starter did not use from a project's .claude settings;
                                                   hook payloads that never reached the intake, noted in the spool;
@@ -4271,7 +4307,7 @@ Both lenses
                                                   (the per-session logs the intake writes, in ~/.orunmila/sessions/)
   orunmila verify --updates                       check the update log (~/.orunmila/updates.jsonl): each update, chained
   orunmila update                                 bring the copy in ~/.orunmila up to npm's latest; switched only while
-                                                  no session is held (the one network call: the package's name is sent);
+                                                  no session is held (this and the daily check are the only network calls: the package's name is sent);
                                                   a version not published by Orunmila's publisher (its npm provenance
                                                   names a GitHub Actions run of RevSheggs/orunmila) is refused undownloaded
   orunmila intake run|start|status|stop|keep      the intake server, one per machine (install --intake sends to it);
@@ -4292,7 +4328,9 @@ Both lenses
                                                   when what the agent said as a turn ended was never read, or when the
                                                   judge had no record of the session to judge), the share of the agent's
                                                   edits inside the watched folders both the Glove and the Sentinel
-                                                  recorded, each finding naming what each of the two saw
+                                                  recorded, each finding naming what the Glove and the
+                                                  Sentinel saw, and Protocol, the intake's third witness,
+                                                  where it found something
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify checks the record)
 

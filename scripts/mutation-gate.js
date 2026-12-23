@@ -2573,7 +2573,7 @@ const MUTANTS = [
     fails: ["BB7: the footer's verdict line"] },
   // BB8: the session report.
   { id: 'BB8-1 a finding does not name the witnesses', file: 'src/babalawo/report/index.js', test: 'test/report.js',
-    from: 'sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, sentinelGap(v, o, bySeq))}`', to: 'sentence: `${ruleWords(v, o, bySeq)}.`',
+    from: "sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, o.mark_seqs, sentinelGap(v, o, bySeq))}`", to: 'sentence: `${ruleWords(v, o, bySeq)}.`',
     fails: ['test 19 in the report'] },
   { id: 'BB8-2 silent changes are not grouped', file: 'src/babalawo/report/index.js', test: 'test/report.js',
     from: "    if (v.rule === 'R2') {", to: '    if (false) {',
@@ -3017,10 +3017,10 @@ const MUTANTS = [
     from: '      return fs.realpathSync.native(c);\n    } catch {\n      return path.resolve(c);', to: '      return path.resolve(c);\n    } catch {\n      return path.resolve(c);',
     fails: ["W-D3: the hooks record the payload's working folder"] },
   { id: 'WS-3 the pages read the watch only from an intake log', file: 'src/render/session-facts.js', test: 'test/watch-standalone.js',
-    from: "fs.existsSync(path.join(dir, 'raw.jsonl')) ? watchOf(dir, { worked: workedFor(home, sessionId) }) : watchOfEvents(home, sessionId)", to: "watchOf(dir, { worked: workedFor(home, sessionId) })",
+    from: "fs.existsSync(path.join(dir, 'raw.jsonl')) ? watchOf(dir, { worked: workedFor(home, sessionId), raw }) : watchOfEvents(home, sessionId)", to: "watchOf(dir, { worked: workedFor(home, sessionId), raw })",
     fails: ['W-D4: with no intake log, the session facts'] },
   { id: 'WS-4 a broken intake log is traded for the event log', file: 'src/render/session-facts.js', test: 'test/watch-standalone.js',
-    from: "fs.existsSync(path.join(dir, 'raw.jsonl')) ? watchOf(dir, { worked: workedFor(home, sessionId) }) : watchOfEvents(home, sessionId)", to: "watchOf(dir, { worked: workedFor(home, sessionId) }) || watchOfEvents(home, sessionId)",
+    from: "fs.existsSync(path.join(dir, 'raw.jsonl')) ? watchOf(dir, { worked: workedFor(home, sessionId), raw }) : watchOfEvents(home, sessionId)", to: "watchOf(dir, { worked: workedFor(home, sessionId), raw }) || watchOfEvents(home, sessionId)",
     fails: ['W-D4: a session whose intake log is there but does not verify'] },
   { id: 'WS-5 the standalone Sentinel writes no heartbeat', file: 'src/capture/fs-sentinel/index.js', test: 'test/watch-standalone.js',
     from: "    beat = setInterval(() => row('tick'), rows.beatMs);", to: '    beat = setInterval(() => {}, rows.beatMs);',
@@ -3577,8 +3577,8 @@ const MUTANTS = [
     from: "`.down` and `.unproven`** (CASE16, below)", to: "`.down` and `.unproven`**",
     fails: ["FV3 (Fable's check of 1.2.0): 1.2.0's upgrading notes call every agent new in this release new wherever they name it, and name CASE16's change to what the joint lists hold"] },
   { id: "FV3-8 the help says --intake sends the recorder too", file: "bin/orunmila.js", test: 'test/agents.js',
-    from: "                                                  above; the recorder's 26 are not sent\n", to: "                                                  above\n",
-    fails: ["FV3 (Fable's check of 1.2.0): no help, README or guide line says install --intake sends every hook payload; the help says the recorder's 26 are not sent"] },
+    from: "above; the recorder is a separate hook, not sent\n", to: "above\n",
+    fails: ["FV3 (Fable's check of 1.2.0): no help, README or guide line says install --intake sends every hook payload; the help says the recorder is a separate hook"] },
   // FV3 (LD509): OWE1's README, skill and /tmp lines, which acd4013's message said were planted and the gate never held.
   { id: "OWE1-5 the README's unverifiable row says no exit code alone", file: "README.md", test: 'test/agents.js',
     from: ", from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked", to: ", or by runs that Claude Code's sandbox blocked",
@@ -4790,7 +4790,7 @@ const MUTANTS = [
   {"id":"HS-82 a call asking for the background read as ended with its call","file":"src/opon/intake/overlap.js","test":"test/peer-busy.js","from":"(isObject(d.tool_input) && d.tool_input.run_in_background === true) || ","to":"","fails":["AT1b: B leaves a command running"]},
   {"id":"HS-83 the intake writes no protocol into a new header","file":"src/opon/intake/router.js","test":"test/handshake.js","from":"stall_hold: true, protocol: true },","to":"stall_hold: true },","fails":["HS18: "]},
   {"id":"HS-84 the judge has no rule for it","file":"src/babalawo/verdict/index.js","test":"test/handshake.js","from":"  fingerprint_mismatch: 'R28',\n","to":"","fails":["HS16: "]},
-  {"id":"HS-85 a rules file may call it a Violation","file":"src/babalawo/rules/index.js","test":"test/handshake.js","from":"(Protocol 2.6, LD513)', verdict: 'look_at_this', never: ['violation'] },","to":"(Protocol 2.6, LD513)', verdict: 'look_at_this' },","fails":["HS16: "]},
+  {"id":"HS-85 a rules file may call it a Violation","file":"src/babalawo/rules/index.js","test":"test/handshake.js","from":"is not what its tool left', verdict: 'look_at_this', never: ['violation'] },","to":"is not what its tool left', verdict: 'look_at_this' },","fails":["HS16: "]},
   {"id":"HS-86 the report loses it behind another rule","file":"src/babalawo/report/index.js","test":"test/handshake.js","from":"if (v.rule === 'R28' || v.also.includes('R28')) findings","to":"if (v.rule === 'R28') findings","fails":["HS18: "]},
   {"id":"HS-87 the report says it twice","file":"src/babalawo/report/index.js","test":"test/handshake.js","from":"    if (v.rule === 'R28') continue;\n","to":"","fails":["HS16: "]},
   {"id":"HS-88 the report words it as the rule it stands behind","file":"src/babalawo/report/index.js","test":"test/handshake.js","from":"ruleWords({ ...v, rule: 'R28' }, o, bySeq)","to":"ruleWords(v, o, bySeq)","fails":["HS18: "]},
@@ -6605,7 +6605,7 @@ MUTANTS.push(
     id: 'PG1-5 the verdict log is never read for the pages',
     file: 'src/render/session-facts.js',
     test: 'test/dashboard.js',
-    from: 'judge: verdicts ? report.verdictLine(verdicts, { watch }) : null',
+    from: 'judge: verdicts ? report.verdictLine(verdicts.records, { watch, late: verdicts.late }) : null',
     to: 'judge: null',
     fails: ['PG1 (F33, F34, F37)'],
   },
@@ -7149,7 +7149,7 @@ MUTANTS.push(
   { id: 'R3d-1-2 the trailer reads no watch rows', file: 'bin/orunmila.js', test: 'test/trailer.js',
     from: "  const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }) : null;", to: '  const watch = { proven: true };', fails: ['R3d-1 (F1)'] },
   { id: "R3d-1-3 the pages' judge line reads no watch rows", file: 'src/render/session-facts.js', test: 'test/watch-proof.js',
-    from: 'report.verdictLine(verdicts, { watch })', to: 'report.verdictLine(verdicts, { watch: { proven: true } })', fails: ['R3d-1 (F1): session facts'] },
+    from: 'report.verdictLine(verdicts.records, { watch, late: verdicts.late })', to: 'report.verdictLine(verdicts.records, { watch: { proven: true }, late: verdicts.late })', fails: ['R3d-1 (F1): session facts'] },
   { id: "R3d-2-1 the trail page's session facts are not redacted", file: 'bin/orunmila.js', test: 'test/redact.js',
     from: "  const f = facts === undefined ? undefined : require('../src/render/redact').redactFacts(facts, { home, root: process.cwd() });", to: '  const f = facts;', fails: ['R3d-2 (F2): end to end, the trail page'] },
   { id: 'R3d-2-2 the report --verdicts model is not redacted', file: 'bin/orunmila.js', test: 'test/redact.js',
@@ -9825,7 +9825,7 @@ MUTANTS.push({
   "id": "CLR2a-1 the trail is everything the agent touched",
   "file": "src/render/html.js",
   "test": "test/claim-reality.js",
-  "from": "Every contact the agent's hooks recorded, stained on contact:",
+  "from": "Every contact the agent's hooks or the disk watcher recorded, stained on contact:",
   "to": "Everything the agent touched, stained on contact:",
   "fails": [
     "CR2a: the trail page says"
@@ -9935,7 +9935,7 @@ MUTANTS.push({
   "id": "CLR2b-5 gate.js says only this one blocks",
   "file": "src/laws/gate.js",
   "test": "test/claim-reality.js",
-  "from": " * the four warn laws advise rather than block.",
+  "from": " * the warn laws advise rather than block.",
   "to": " * only this one blocks.",
   "fails": [
     "CR2b: every place that says"
@@ -10409,7 +10409,7 @@ MUTANTS.push(
   {"id": "GS-3 the shell prompt rule takes any line naming an address", "file": "src/reconcile/sanitize.js", "test": "test/unit.js", "from": "\\s*[$%#](?:\\s|$)/,", "to": "/,", "fails": ["GS (the 1.2.0 grid sweep, G8)"]},
   {"id": "GS-4 every agent but Claude Code is experimental again", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "supportOf(agent).status !== 'supported'", "to": "agent !== 'claude-code'", "fails": ["GS (the 1.2.0 grid sweep, G5 and G8)"]},
   {"id": "GS-5 the report's experimental line loses the agent's own words", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "is ${supportOf(rep.experimental).words}.`", "to": "is experimental: built, tested only with sample data; results may be wrong.`", "fails": ["GS (the 1.2.0 grid sweep, G5 and G8)"]},
-  {"id": "GS-6 a report judged now names a verdict log again", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "hidden${rep.judged_now ? '.' : '; the verdict log holds every one.'}", "to": "hidden; the verdict log holds every one.", "fails": ["GS (the 1.2.0 grid sweep, G5 and G8)"]},
+  {"id": "GS-6 a report judged now names a verdict log again", "file": "src/babalawo/report/index.js", "test": "test/report.js", "from": "hidden${rep.judged_now ? '.' : rep.judged_late", "to": "hidden${rep.judged_late", "fails": ["GS (the 1.2.0 grid sweep, G5 and G8)"]},
   {"id": "GS-7 the stats line prints a rule of thumb again", "file": "src/stats/index.js", "test": "test/stats.js", "from": "'Counts, with the sample sizes shown; no significance test is run, so with few turns a difference between agents may be chance.'", "to": "'Sample sizes shown. Statistical significance requires 30+ turns per agent.'", "fails": ["GS (the 1.2.0 grid sweep, G3)"]},
   {"id": "GS-8 report names only the live-path variable again", "file": "bin/orunmila.js", "test": "test/report.js", "from": "has no odù log (the intake writes one only with the judge on (orunmila install --with-judge) or with ORUNMILA_OPON_LIVE=1)`);\n  const oduText", "to": "has no odù log (the intake writes one only with ORUNMILA_OPON_LIVE=1)`);\n  const oduText", "fails": ["GS (the 1.2.0 grid sweep, G4)"]},
   {"id": "GS-9 the issues link points into the repository again", "file": "bin/orunmila.js", "test": "test/report.js", "from": "known issues with status: https://github.com/RevSheggs/orunmila/blob/main/review/ISSUES.md", "to": "known issues with status: review/ISSUES.md", "fails": ["GS (the 1.2.0 grid sweep, G4)"]},
@@ -10418,7 +10418,7 @@ MUTANTS.push(
   {"id": "GS-12 the card says no test ran again", "file": "bin/dashboard.js", "test": "test/dashboard.js", "from": "with no passing test or command behind it`", "to": "without running a test`", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9)"]},
   {"id": "GS-13 turns sort as text again", "file": "src/reconcile/index.js", "test": "test/unit.js", "from": "const byTurnNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true });", "to": "const byTurnNumber = undefined;", "fails": ["GS (the 1.2.0 grid sweep, G5): turns are listed"]},
   {"id": "GS-14 archived turns sort as text again", "file": "src/reconcile/rescore.js", "test": "test/unit.js", "from": ".sort((a, b) => a.localeCompare(b, 'en', { numeric: true })) // GS (1.2.0)", "to": ".sort() // GS (1.2.0)", "fails": ["GS (the 1.2.0 grid sweep, G5): turns are listed"]},
-  {"id": "GS-15 the trail heading says every action again", "file": "src/render/html.js", "test": "test/unit.js", "from": "<h4>Recorded trail (every action its hooks recorded, in order)</h4>", "to": "<h4>Complete trail (every action, in order)</h4>", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9): the trail page"]},
+  {"id": "GS-15 the trail heading says every action again", "file": "src/render/html.js", "test": "test/unit.js", "from": "<h4>Recorded trail (every action the agent&rsquo;s hooks or the disk watcher recorded, in order)</h4>", "to": "<h4>Complete trail (every action, in order)</h4>", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9): the trail page"]},
   {"id": "GS-16 the glossary says no test ran again", "file": "src/render/trail-visual.js", "test": "test/unit.js", "from": "and no passing test or command backs it in that turn. Run the check", "to": "and no passing test or command ran in that turn. Run the check", "fails": ["GS (the 1.2.0 grid sweep, G5 and G9): the trail page"]},
   {"id": "GS-17 the interrupt note names every agent again", "file": "src/render/html.js", "test": "test/trail-page.js", "from": " Where the agent sends no final text on an interrupt (Claude Code), the claim checked here is the last text its transcript held.", "to": " Claude Code sends no final text on an interrupt, so the claim checked here is the last text the transcript held.", "fails": ["S6b (H1, H2): the page names how a turn ended"]},
   {"id": "GS-18 Unreleased compares from 1.1.0 again", "file": "CHANGELOG.md", "test": "test/docs-surfaces.js", "from": "[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.3.0...HEAD", "to": "[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...HEAD", "fails": ["GS: the changelog links every release"]},
@@ -10458,7 +10458,7 @@ MUTANTS.push(
 // C5 (deferred from the 1.2.0 grid sweep, taken into 1.2.0 at O's word, 2026-12-10): a stripped fixture keeps a recorded
 // hook event's shape
 MUTANTS.push(
-  {"id": "C5-1 a hook event's type is masked again", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "'ci_state', 'hook_event']", "to": "'ci_state']", "fails": ["C5: a recorded hook event"]},
+  {"id": "C5-1 a hook event's type is masked again", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "'ci_state', 'hook_event', 'file_text']", "to": "'ci_state', 'file_text']", "fails": ["C5: a recorded hook event"]},
   {"id": "C5-2 the event's name is masked again", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "hook: new Set(Object.keys(HOOK_SPECS)),", "to": "hook: new Set(),", "fails": ["C5: a recorded hook event"]},
   {"id": "C5-3 the fields are stripped whole again", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "      else if (k === 'fields' && v && typeof v === 'object' && !Array.isArray(v)) o[k] = hookFields(v); // C5\n", "to": "", "fails": ["C5: a recorded hook event"]},
   {"id": "C5-4 a field's count is zeroed", "file": "src/opon/fixtures/strip.js", "test": "test/strip.js", "from": "    if (v === null || typeof v === 'number' || typeof v === 'boolean') return v;", "to": "    if (v === null || typeof v === 'boolean') return v;", "fails": ["C5: a recorded hook event"]},
@@ -10548,7 +10548,7 @@ MUTANTS.push(
   {"id":"NC-29 sentinel_writes counts nothing","file":"src/trail/index.js","test":"test/trail-json.js","from":"sentinel_writes: sentinelWriteCount,","to":"sentinel_writes: 0,","fails":["1.4f"]},
   {"id":"NC-30 trail --json reads no watch","file":"bin/orunmila.js","test":"test/trail-json.js","from":"const watched = require('../src/trail').withWatch(writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\\n')), sessionFactsOf(sessionId).watch);","to":"const watched = writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\\n'));","fails":["1.4f"]},
   {"id":"NC-31 trail --marks --json reads no watch","file":"bin/orunmila.js","test":"test/trail-json.js","from":"const marked = require('../src/trail').withWatch(trailFromSessionFolder(dir), require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) })); // 1.4f; 2.1","to":"const marked = trailFromSessionFolder(dir); // 1.4f; 2.1","fails":["1.4f"]},
-  {"id":"NC-32 status no longer says the judge is off by default","file":"bin/orunmila.js","test":"test/status-hooks.js","from":"if (!judging && records) console.log('  The Babaláwo, the judge, is off","to":"if (false) console.log('  The Babaláwo, the judge, is off","fails":["1.4g (T21, Z-L3)"]},
+  {"id":"NC-32 status no longer says the judge is off by default","file":"bin/orunmila.js","test":"test/status-hooks.js","from":"if (!judging && !byIntake && claude.some(","to":"if (false && claude.some(","fails":["1.4g (T21, Z-L3)"]},
   {"id":"NC-33 status ignores ORUNMILA_JUDGE_LIVE in this shell","file":"bin/orunmila.js","test":"test/status-hooks.js","from":".judgeOn(process.env, orunmilaHome()).on;","to":".judgeOn({}, orunmilaHome()).on;","fails":["1.4g (T21, Z-L3)"]},
   {"id":"NC-34 the trailer reads nothing judged as clean","file":"src/render/trailer.js","test":"test/trailer.js","from":"const v = provenVerdict(sessionVerdict.verdict, watch, judged);","to":"const v = provenVerdict(sessionVerdict.verdict, watch);","fails":["R3d-1 (F1): a judge's clean verdict"]},
   {"id":"NC-35 the trailer gives the watch's reason for nothing judged","file":"src/render/trailer.js","test":"test/trailer.js","from":"'the judge had no record of this session to judge'","to":"'the watch rows do not prove the Sentinel watched'","fails":["R3d-1 (F1): a judge's clean verdict"]},
@@ -10648,7 +10648,7 @@ MUTANTS.push(
   {"id":"BX-17 a removed folder is still listed as one the watch cannot take","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    for (const f of failed.values()) if (!f.healed && stillThere(f.dir)) out.push(f.error);","to":"    for (const f of failed.values()) if (!f.healed) out.push(f.error);","fails":["BW1-12 "]},
   {"id":"BX-18 a session that joins is not told of a folder the watch cannot take","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"    return w.walker.unwatchable().map((err) => ({ lost: attachLost(root, err), ...partOf(err) }));","to":"    return [];","fails":["BW1-13 "]},
   {"id":"BX-19 the router tells a joining session nothing","file":"src/opon/intake/router.js","test":"test/watch-blind.js","from":"      for (const g of was) joined.push({ ...g, root });","to":"","fails":["BW1-13 "]},
-  {"id":"RX-2 a Sentinel's gap reads 'the Sentinel had nothing to see' again","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"${witnessWords(v.witness_status, bySeq, sentinelGap(v, o, bySeq))}","to":"${witnessWords(v.witness_status, bySeq)}","fails":["BW1e "]},
+  {"id":"RX-2 a Sentinel's gap reads 'the Sentinel had nothing to see' again","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"${witnessWords(v.witness_status, bySeq, o.mark_seqs, sentinelGap(v, o, bySeq))}","to":"${witnessWords(v.witness_status, bySeq, o.mark_seqs)}","fails":["BW1e "]},
   // Fable's cold check of 52aca0a and aca3491 (LD545): N1 (the restart), N2 (a flapping folder), N3 (the joiner's list).
   {"id":"BX-20 a held session's watch begins before resume, so the intake cannot start again","file":"src/opon/intake/router.js","test":"test/watch-blind.js","from":"    const out = engine.resume(entries, { also: opts.also });\n    for (const e of entries) watchFor(states.get(e.id)); // N1: after the engine holds them\n","to":"    for (const e of entries) watchFor(states.get(e.id)); // N1: after the engine holds them\n    const out = engine.resume(entries, { also: opts.also });\n","fails":["BW3-1 ","BW3-2 "]},
   {"id":"BX-21 a folder that fails again before a sweep is named at once","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      if (had.named === sweeps) {\n        had.owed = true; // N2: failed again before a sweep began: the next one names it\n        had.err = err;\n        had.at = Date.now();\n        return;\n      }\n","to":"","fails":["BW1-14 "]},
@@ -10834,7 +10834,7 @@ MUTANTS.push(
   {"id":"WI-25 trail --marks --json gives the walk no events","file":"bin/orunmila.js","test":"test/worked-in.js","from":"watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) })); // 1.4f; 2.1","to":"watchOf(dir)); // 1.4f; 2.1","fails":["WI17:"]},
   {"id":"WI-26 orunmila json's verdicts' feedback gives the walk no events","file":"bin/orunmila.js","test":"test/worked-in.js","from":"redactOpts: { home, root: process.cwd() }, worked: require('../src/render/session-facts').workedFor(orunmilaHome(), sessionId) });","to":"redactOpts: { home, root: process.cwd() } });","fails":["WI17:"]},
   {"id":"WI-27 the walk is never given its events","file":"src/render/session-facts.js","test":"test/worked-in.js","from":"    return { events: readEvents(home).filter((e) => e && e.session_id === sessionId), real: realNative };","to":"    return null;","fails":["WI17:"]},
-  {"id":"WI-28 the feedback does not pass the walk's events on","file":"src/babalawo/report/feedback.js","test":"test/worked-in.js","from":"  const rep = buildReport({ header, marks, odus: parse(oduText), verdicts, quarantined, judgedNow, worked });","to":"  const rep = buildReport({ header, marks, odus: parse(oduText), verdicts, quarantined, judgedNow });","fails":["WI17:"]},
+  {"id":"WI-28 the feedback does not pass the walk's events on","file":"src/babalawo/report/feedback.js","test":"test/worked-in.js","from":"judgedNow, judgedLate, diffs, worked });","to":"judgedNow, judgedLate, diffs });","fails":["WI17:"]},
   {"id":"WI-29 the pages' header reads Clean on a proven watch alone again","file":"src/render/html.js","test":"test/worked-in.js","from":"    : unprovenWhy('clean', watch).length === 0\n","to":"    : watch && watch.proven\n","fails":["WI18:","WI19:"]},
   {"id":"MG-T-1 a prediction must be a whole title, not its start","file":"test/mutation-gate.js","test":"test/mutation-gate.js","from":"    for (const f of m.fails) if (!titles.get(s).some((t) => t.startsWith(f))) stale.push(","to":"    for (const f of m.fails) if (!titles.get(s).some((t) => t === f)) stale.push(","fails":["MG-T:"]},
   {"id":"MG-T-2 the suites' lists are not read (written under another key)","file":"test/helpers.js","test":"test/mutation-gate.js","from":"    for (const t of tests) console.log(JSON.stringify({ test_title: t.name }));","to":"    for (const t of tests) console.log(JSON.stringify({ title: t.name }));","fails":["MG-T:"]},
@@ -11094,7 +11094,7 @@ MUTANTS.push(
   {"id":"WI-50 a folder named in a command, then changed to, and not there, is not marked unresolved","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"if (extra.unresolved && !e.known_by.includes('cwd')) e.unresolved = true;","to":"if (extra.unresolved && e.known_by.length === 1) e.unresolved = true;","fails":["WI29:"]},
   {"id":"WI-51 a real path of the other style is used (on Windows, / is C:\\, so /made/up reads C:\\/made/up)","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"if (real && isWin(real) === isWin(abs)) return L.join(real, ...tail);","to":"if (real) return L.join(real, ...tail);","fails":["WI35:"]},
   {"id":"WI-52 cmd's switches (dir /s /b) are read as paths named where the current folder is a Windows one","file":"src/opon/watch/worked-in.js","test":"test/worked-in.js","from":"      if (isWin(current) && SWITCH.test(w)) continue;","to":"      if (false) continue;","fails":["WI30:"]},
-  {"id":"WI-53 the pages' session facts read the watch without the session's events (no worked_in)","file":"src/render/session-facts.js","test":"test/worked-in.js","from":"watchOf(dir, { worked: workedFor(home, sessionId) })","to":"watchOf(dir)","fails":["WI19:"]},
+  {"id":"WI-53 the pages' session facts read the watch without the session's events (no worked_in)","file":"src/render/session-facts.js","test":"test/worked-in.js","from":"watchOf(dir, { worked: workedFor(home, sessionId), raw })","to":"watchOf(dir, { raw })","fails":["WI19:"]},
   {"id":"WI-54 trail --json redacts the trail before the watch's worked_in is put on it","file":"bin/orunmila.js","test":"test/worked-in.js","from":"    const watched = require('../src/trail').withWatch(writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\\n')), sessionFactsOf(sessionId).watch);\n    const { trail, redactList } = redactForRender([], watched, { home, root: process.cwd() });","to":"    const unred = redactForRender([], writesFromWatchRecord(sessionId, rawTrail, (s) => process.stderr.write(s + '\\n')), { home, root: process.cwd() });\n    const { redactList } = unred;\n    const trail = require('../src/trail').withWatch(unred.trail, sessionFactsOf(sessionId).watch);","fails":["WI31:"]},
   {"id":"WI-55 trail --marks --json redacts the trail before the watch's worked_in is put on it","file":"bin/orunmila.js","test":"test/worked-in.js","from":"  const marked = require('../src/trail').withWatch(trailFromSessionFolder(dir), require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) })); // 1.4f; 2.1\n  const { trail } = redactForRender([], marked, { home: home2, root: process.cwd() });","to":"  const { trail: unred } = redactForRender([], trailFromSessionFolder(dir), { home: home2, root: process.cwd() });\n  const trail = require('../src/trail').withWatch(unred, require('../src/render/session-facts').watchOf(dir, { worked: require('../src/render/session-facts').workedFor(orunmilaHome(), id) }));","fails":["WI31:"]},
   {"id":"WI-56 orunmila judge gives the judge's bare word as the session's verdict, where the report reads it unproven","file":"bin/orunmila.js","test":"test/worked-in.js","from":"  const shown = provenVerdict(s.verdict, watch, judged);","to":"  const shown = s.verdict;","fails":["WI32:"]},
@@ -11668,7 +11668,7 @@ MUTANTS.push(
 
 // BB8: an unexplained change names the witnesses, in the line groups give one alone
 MUTANTS.push(
-  {"id":"BB8-13b an unexplained change does not name the witnesses","file":"src/babalawo/report/index.js","test":"test/report.js","from":"one ? `${ruleWords(v, o, bySeq)}.${why} ${witnessWords(v.witness_status, bySeq)}`","to":"one ? `${ruleWords(v, o, bySeq)}.${why}`","fails":["tests 67 and 74"]},
+  {"id":"BB8-13b an unexplained change does not name the witnesses","file":"src/babalawo/report/index.js","test":"test/report.js","from":"one ? `${ruleWords(v, o, bySeq)}.${why} ${witnessWords(v.witness_status, bySeq, o.mark_seqs)}`","to":"one ? `${ruleWords(v, o, bySeq)}.${why}`","fails":["tests 67 and 74"]},
 );
 
 // CLO (1.3.0): an issue or pull request said to be closed is held to the record.
@@ -11705,6 +11705,33 @@ MUTANTS.push(
 // CU (1.3.0): claims the hooks kept.
 MUTANTS.push(
   {"id":"CU-20 a claim the hooks kept is said to be unchecked","file":"src/opon/watch/proof.js","test":"test/claims-unread.js","from":"e.type === 'turn_claim' && String(e.text || '').trim()","to":"false","fails":["CU5"]},
+);
+
+// S130: what the 1.3.0 release's sweep found, each planted back
+MUTANTS.push(
+  {"id":"S130-1 the Stain Map keeps its own shorter list of runners","file":"src/reconcile/provenance.js","test":"test/grid-sweep-130.js","from":"(TEST_LIKE.test(e.command) || isTestRun(e.command))","to":"TEST_LIKE.test(e.command)","fails":["S130-1:"]},
+  {"id":"S130-2 a dry run passes over a hook with an address","file":"src/runtime/dry-run.js","test":"test/grid-sweep-130.js","from":"'powershell', 'url'].includes(k)","to":"'powershell'].includes(k)","fails":["S130-2:"]},
+  {"id":"S130-3 an exit code hidden by || is not said","file":"src/laws/gate.js","test":"test/grid-sweep-130.js","from":"if (ev.exit_code_laundered_by_or && ev.exit_code_laundered_by_or.length) {","to":"if (false) {","fails":["S130-3:"]},
+  {"id":"S130-3b an exit code not recorded is not said","file":"src/laws/gate.js","test":"test/grid-sweep-130.js","from":"if (ev.exit_unknown_commands && ev.exit_unknown_commands.length) {","to":"if (false) {","fails":["S130-3:"]},
+  {"id":"S130-4 a rescore names no release","file":"src/reconcile/rescore.js","test":"test/grid-sweep-130.js","from":"engine_after: ENGINE,","to":"engine_after: 'post-dogfood',","fails":["S130-4:"]},
+  {"id":"S130-5 a file found by the look is called not seen written","file":"src/opon/watch/proof.js","test":"test/grid-sweep-130.js","from":"if (o.how === 'named' && found.has(p)) o.found = true;","to":"","fails":["S130-5:"]},
+  {"id":"S130-6 laws --init turns a blocking law into advice again","file":"bin/orunmila.js","test":"test/grid-sweep-130.js","from":"              id: 'no-uncertainty-as-fact',","to":"              id: 'no-grep-as-basis',","fails":["S130-6:"]},
+  {"id":"S130-7 the help leaves the dye's switches out","file":"bin/orunmila.js","test":"test/grid-sweep-130.js","from":"  orunmila install --with-dye | --without-dye     record each program the agent starts and leaves running (on by default)\n","to":"","fails":["S130-7:"]},
+  {"id":"S130-8 status takes any agent's name","file":"bin/orunmila.js","test":"test/grid-sweep-130.js","from":"if (flag('agent', null) && !getAdapter(flag('agent', null))) {","to":"if (false) {","fails":["S130-8:"]},
+  {"id":"S130-9 status offers the judge to an install that records nothing for it","file":"bin/orunmila.js","test":"test/grid-sweep-130.js","from":"claude.some((x) => x.stainMap.length)) console.log('  The Babaláwo","to":"true) console.log('  The Babaláwo","fails":["S130-9:"]},
+  {"id":"S130-10 an option is taken for the report's file name","file":"bin/orunmila.js","test":"test/grid-sweep-130.js","from":"(!html || html.startsWith('--'))","to":"!html","fails":["S130-10:"]},
+  {"id":"S130-11 what came after the closeout is not counted","file":"src/babalawo/current.js","test":"test/grid-sweep-130.js","from":"o.seq > upTo).length","to":"false).length","fails":["S130-11:"]},
+  {"id":"S130-12 the feedback drops the kept diffs","file":"src/babalawo/report/feedback.js","test":"test/grid-sweep-130.js","from":"judgedNow, judgedLate, diffs, worked });","to":"judgedNow, judgedLate, worked });","fails":["S130-12:"]},
+  {"id":"S130-13 a finding does not name Protocol","file":"src/babalawo/report/index.js","test":"test/grid-sweep-130.js","from":"; Protocol recorded it ${stains.join(', then ')}, by comparing the file before and after","to":"","fails":["S130-13:"]},
+  {"id":"S130-13b any mark of Orunmila's own reads as Protocol's finding","file":"src/babalawo/report/index.js","test":"test/grid-sweep-130.js","from":"m.source === 'process' && m.detail && m.detail.stained)","to":"m.source === 'process')","fails":["S130-13:"]},
+  {"id":"S130-14 the JSON leaves out a change no tool call accounts for","file":"src/render/json.js","test":"test/grid-sweep-130.js","from":"    untracked_writes: untracked,\n","to":"    untracked_writes: [],\n","fails":["S130-14:"]},
+  {"id":"S130-15 the rules file names the brief's lines","file":"src/babalawo/rules/index.js","test":"test/grid-sweep-130.js","from":"`# ${r.says}${r.locked","to":"`# ${r.says} (line ${r.line})${r.locked","fails":["S130-15:"]},
+  {"id":"S130-16 the starter's notes are not scrubbed","file":"src/store/legacy.js","test":"test/grid-sweep-130.js","from":"n !== 'events.jsonl' && n !== 'last-turn-report.txt'","to":"n === 'answers.jsonl' || n === 'promises.jsonl'","fails":["S130-16:"]},
+);
+
+// S130-17: a suite nobody runs
+MUTANTS.push(
+  {"id":"S130-17 a suite is left out of npm test","file":"test/all.js","test":"test/grid-sweep-130.js","from":", 'grid-sweep-130.js'","to":"","fails":["S130-17:"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

@@ -241,7 +241,7 @@ function renderTrailTurn(turn) {
     <summary>Turn ${esc(turn.turn_id)} &mdash; ${touches} touch${touches === 1 ? '' : 'es'} across ${artifacts} artifact${artifacts === 1 ? '' : 's'}</summary>
     ${ended ? `<p class="ended">${esc(ended)}</p>` : ''}
     ${turn.prompt ? `<div class="prompt">&ldquo;${esc(turn.prompt.slice(0, 240))}${turn.prompt.length > 240 ? '…' : ''}&rdquo;</div>` : ''}
-    <h4>Recorded trail (every action its hooks recorded, in order)</h4>
+    <h4>Recorded trail (every action the agent&rsquo;s hooks or the disk watcher recorded, in order)</h4>
     ${rows}
     ${edges ? `<h4>Lineage (turn-scoped, inferred &mdash; not proven data-flow)</h4>${edges}` : ''}
   </details>`;
@@ -255,7 +255,7 @@ function renderTrailSection(trail) {
   const t = trail.totals || {};
   return `
   <h2 class="trail-h">The glove &mdash; the recorded trail</h2>
-  <p class="dim">Every contact the agent's hooks recorded, stained on contact: ${countWords(t.touches, 'touch', 'touches')} across ${countWords(t.artifacts, 'artifact', 'artifacts')} in ${countWords(t.turns, 'turn', 'turns')}. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
+  <p class="dim">Every contact the agent's hooks or the disk watcher recorded, stained on contact: ${countWords(t.touches, 'touch', 'touches')} across ${countWords(t.artifacts, 'artifact', 'artifacts')} in ${countWords(t.turns, 'turn', 'turns')}. Lineage edges below are a <strong>turn-scoped heuristic</strong> (a read + a write in the same turn is shown as an inferred touch, not proven data-flow).</p>
   ${trail.turns.map(renderTrailTurn).join('\n')}
   `;
 }
@@ -496,7 +496,7 @@ function renderVerdict(totals, turnCount, trail, watch = null, unread = 0) {
  */
 function renderGap(witnesses) {
   if (witnesses === undefined) return '';
-  if (witnesses === null) return '<p class="gap gap-none">What changed on disk is not shown: this session has no odù log to read both witnesses from (the intake writes one with the judge on, orunmila install --with-judge, or with ORUNMILA_OPON_LIVE=1).</p>';
+  if (witnesses === null) return '<p class="gap gap-none">What changed on disk is not shown: this session has no odù log to read the witnesses from (the intake writes one with the judge on, orunmila install --with-judge, or with ORUNMILA_OPON_LIVE=1).</p>';
   return `<p class="gap">${esc(witnesses.sentence)}</p>`;
 }
 

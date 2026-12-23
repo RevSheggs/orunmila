@@ -196,7 +196,7 @@ function buildHeader(o) {
     },
     hooks_report: hooksReportFrom(settings),
     test_command: testCommandFrom(o.root, o.envValues, { read }),
-    // CF4 (LD385): the outside tripwire's start fingerprints, given by the intake with ORUNMILA_COMMAND_FACTS=1
+    // CF4 (LD385): the outside tripwire's start fingerprints, given by the intake unless ORUNMILA_COMMAND_FACTS=0
     ...(o.tripwire ? { tripwire: o.tripwire } : {}),
   };
 }

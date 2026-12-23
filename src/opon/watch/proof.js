@@ -272,6 +272,8 @@ function writeTargets(text) {
 /** W2: each folder outside the project the agent wrote in, in order, with whether a row shows it watched. */
 function outsideOf(root, marks, watches) {
   const out = new Map();
+  // S130-5: the files Orunmila found changed by looking before and after a command (Protocol, step 2.3).
+  const found = new Set(marks.filter((m) => m && m.says === 'fingerprinted' && isObject(m.target) && m.target.outside && typeof m.target.path === 'string').map((m) => posix(m.target.path)));
   const rootP = root === null ? null : posix(root).replace(/\/+$/, '');
   const outside = (p) => rootP === null || !(p === rootP || p.startsWith(rootP + '/'));
   const dirOf = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), 1));
@@ -294,6 +296,8 @@ function outsideOf(root, marks, watches) {
         if (!outside(p)) continue;
         const folder = dirOf(p);
         if (!out.has(folder)) out.set(folder, { folder, how: 'named', watched: watchedAs(folder) });
+        const o = out.get(folder);
+        if (o.how === 'named' && found.has(p)) o.found = true;
       }
     }
   }
@@ -364,7 +368,7 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
       : why === 'held_nothing' && watchRoute
       ? 'Watcher: down: every watch row for the project folder says the watch held no folder, so a change it did not record cannot be told from a change that did not happen.'
       : why === 'held_nothing'
-      ? 'Watcher: down: every watch row for the project folder says the watch held no folder (a folder too broad to watch, or one past the watch budget), so a change it did not record cannot be told from a change that did not happen. Start the agent in a project folder to have both witnesses.'
+      ? 'Watcher: down: every watch row for the project folder says the watch held no folder (a folder too broad to watch, or one past the watch budget), so a change it did not record cannot be told from a change that did not happen. Start the agent in a project folder to have the Sentinel too.'
       : why === 'unheld'
         ? `Watcher: down for part of the project: the watch did not hold ${unheldWords(unheld)}, so a change there then that it did not record cannot be told from a change that did not happen.`
       : why === 'edits_outside_watch'
@@ -382,12 +386,12 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
   const skippedSentence = parts.length || edits ? `Skipped by design (the Sentinel does not look inside these folders; it counts the changes there): ${parts.length ? parts.join(', ') : 'no change counted'}.${edits}` : null;
   // W2: the folders outside the project the agent wrote in, watched or not.
   const outside = outsideOf(root, marks || [], [...roots.values()]);
-  const word = (o) => (o.how === 'named' ? "named as a write target in a command's text, not seen written; " : '') + (o.watched ? `watched: ${o.watched}` : 'not watched');
+  const word = (o) => (o.how === 'named' ? `named as a write target in a command's text${o.found ? '; the file was found by the look before and after the command' : ', not seen written; '}` : '') + (o.found ? '' : o.watched === 'command' ? 'looked at only while a command ran there' : o.watched ? `watched: ${o.watched}` : 'not watched');
   const offer = watchRoute
-    ? " A folder outside the project is watched only for sessions the intake records (it records Claude Code sessions), and only if you choose: orunmila install --intake, then orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder)."
-    : " A folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder).";
+    ? " A folder outside the project is watched only for sessions the intake records (it records Claude Code sessions): by default a git worktree the agent makes, enters or writes in, and the folder a command runs in, looked at before and after it; any other only if you choose: orunmila install --intake, then orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder)."
+    : " By default the intake follows a git worktree the agent makes, enters or writes in, and looks at the folder a command runs in before and after it; any other folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder).";
   const outsideSentence = outside.length
-    ? `Outside the project the agent wrote in ${outside.length} ${outside.length === 1 ? 'folder' : 'folders'}: ${outside.map((o) => `${o.folder} (${word(o)})`).join(', ')}.${outside.some((o) => !o.watched) ? offer : ''}`
+    ? `Outside the project the agent wrote in ${outside.length} ${outside.length === 1 ? 'folder' : 'folders'}: ${outside.map((o) => `${o.folder} (${word(o)})`).join(', ')}.${outside.some((o) => !o.watched && !o.found) ? offer : ''}`
     : null;
   // Slice 2.1 (Protocol, way A; O, 9 Dec: its findings count toward Clean): where the agent worked, from the session's
   // event-log events, each folder checked against these rows on wall time. A folder with a command or a write no watch

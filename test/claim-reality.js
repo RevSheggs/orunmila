@@ -26,7 +26,7 @@ function page() {
 it('CR2a: the trail page says what the record shows, never "everything the agent touched" or what "actually" happened', () => {
   const html = page();
   for (const old of ['Everything the agent touched', 'nothing in the session actually did it', 'against what <em>actually happened</em>']) assert.ok(!html.includes(old), old);
-  for (const now of ["Every contact the agent's hooks recorded", 'Claimed, but nothing in the record shows it.', 'against what <em>the record shows</em>']) assert.ok(html.includes(now), now);
+  for (const now of ["Every contact the agent's hooks or the disk watcher recorded", 'Claimed, but nothing in the record shows it.', 'against what <em>the record shows</em>']) assert.ok(html.includes(now), now);
 });
 
 // The odù log is written with ORUNMILA_OPON_LIVE=1, or, with it unset, when the judge is on (switches.js livePathOn);
@@ -66,7 +66,7 @@ it('CR2b: every place that says why laws block names both blocking laws and the 
   assert.ok(!section.includes('only `no-green-without-command` is precise'), 'GUIDE still names one');
   const gate = flat(read('src/laws/gate.js'));
   assert.ok(!gate.includes('Only one law'), 'gate.js still says only one law');
-  for (const s of ['pattern_read_only', '194 real sessions', '12 firings became 1', 'the four warn laws advise']) assert.ok(gate.includes(s), `gate.js: ${s}`);
+  for (const s of ['pattern_read_only', '194 real sessions', '12 firings became 1', 'the warn laws advise']) assert.ok(gate.includes(s), `gate.js: ${s}`);
   const setup = flat(read('skills/closeout-gate-setup/SKILL.md'));
   assert.ok(!setup.includes('only `no-green-without-command` proved precise enough'), 'closeout-gate-setup still names one');
   assert.ok(setup.includes('two laws proved precise enough'), 'closeout-gate-setup names two');

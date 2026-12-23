@@ -54,7 +54,7 @@ it("GS122-2: the help says which sessions the dashboard lists, and the judge wit
     // The help said "2 of its 6 laws block" with eight laws in force: the count is read from the laws themselves.
     const { laws } = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/laws/packs/canon.json'), 'utf8'));
     assert.ok(help.includes(`${laws.filter((l) => l.severity === 'block').length} of its ${laws.length} laws block; the rest advise`), 'the laws, counted');
-    assert.ok(help.includes('both the Glove and the Sentinel recorded, each finding naming what each of the two saw'), 'the two witnesses the joint figure compares, by name');
+    assert.ok(help.includes('both the Glove and the Sentinel recorded, each finding naming what the Glove and the Sentinel saw, and Protocol, the intake\'s third witness, where it found something'), 'the witnesses, by name');
   } finally {
     rmrf(home);
   }

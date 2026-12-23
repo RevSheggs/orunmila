@@ -110,7 +110,7 @@ const RECORDED = Object.keys(EVENT_FIRST);
 // compaction for one recorder run: 30-37 ms in 6 runs on macOS, the recorder alone, the starter's own start not included.
 const FOREGROUND = Object.freeze({ PostCompact: 'Claude Code can exit right after it (a print-mode /compact does), before a hook in the background has written its row' });
 const asyncFor = (event) => !(event in FOREGROUND);
-const WORKTREE_WHY = "a hook there replaces Claude Code's own worktree handling (the hooks reference), so an observer would break --worktree and ExitWorktree; a move is still seen by CwdChanged, SessionStart and the Sentinel";
+const WORKTREE_WHY = "a hook there replaces Claude Code's own worktree handling (the hooks reference), so an observer would break --worktree and ExitWorktree; a move is still seen by CwdChanged, SessionStart, the Sentinel and Protocol";
 const NOT_WIRED = { WorktreeCreate: WORKTREE_WHY, WorktreeRemove: WORKTREE_WHY };
 
 function recordedFor(version) {

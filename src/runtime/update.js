@@ -26,7 +26,7 @@
  * The self-check, run on the new copy with a throwaway home: its CLI answers `--version` with the version offered;
  * every script the starter runs is there; and the connector, given an agent it does not know, loads and exits 0 (it
  * writes nothing). A version is newer by its major, minor and patch numbers; a pre-release is older than its release.
- * The update record of a switch, or of a version waiting, carries `publisher`: the identity the attestation named.
+ * The update record of a switch carries `publisher`: the identity the attestation named.
  */
 
 const fs = require('fs');

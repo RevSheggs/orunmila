@@ -211,7 +211,7 @@ it('W2: the report names each folder outside the project the agent wrote in, wat
   ]);
   assert.strictEqual(
     p.outside_sentence,
-    'Outside the project the agent wrote in 3 folders: /made/up/notes (watched: followed), /made/up/scratch (not watched), /made/up/logs (named as a write target in a command\'s text, not seen written; not watched). A folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent\'s memory folder).',
+    'Outside the project the agent wrote in 3 folders: /made/up/notes (watched: followed), /made/up/scratch (not watched), /made/up/logs (named as a write target in a command\'s text, not seen written; not watched). By default the intake follows a git worktree the agent makes, enters or writes in, and looks at the folder a command runs in before and after it; any other folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent\'s memory folder).',
   );
   const marks = [row(0, '/made/up/project', 'project'), w(2, '/made/up/scratch/b.txt')];
   const { buildReport, renderText } = require('../src/babalawo/report');

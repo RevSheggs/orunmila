@@ -84,11 +84,11 @@ const { CLAUDE_PROMPT_SOURCES, CLAUDE_INTERRUPT_VALUES } = require('../../captur
 // booleans, numbers and null. The lists are Orunmila's: the A8 adapter's event types, capture's sources and
 // channel, the agent registry's ids, and today's read and change kinds.
 const KEEP_STRINGS = {
-  type: new Set(['command_run', 'file_write', 'file_read', 'tool_call', 'network_call', 'user_prompt', 'turn_claim', 'turn_end', 'git_state', 'pr_state', 'ci_state', 'hook_event']),
+  type: new Set(['command_run', 'file_write', 'file_read', 'tool_call', 'network_call', 'user_prompt', 'turn_claim', 'turn_end', 'git_state', 'pr_state', 'ci_state', 'hook_event', 'file_text']),
   hook: new Set(Object.keys(HOOK_SPECS)), // C5: the events the recorder knows
   source: new Set(['hook', 'fs-sentinel']),
   agent: new Set([...Object.keys(require('../../capture/agents').REGISTRY), 'fs-sentinel']),
-  read_kind: new Set(['full', 'range', 'pattern']),
+  read_kind: new Set(['full', 'range', 'pattern', 'listing']),
   change_kind: new Set(['create', 'modify', 'delete']),
   channel: new Set(['network']),
   ended_by: new Set(['interrupt', 'stop_failure']), // capture's turnEnding (src/capture/agents.js)

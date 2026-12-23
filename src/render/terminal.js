@@ -34,7 +34,7 @@ const OUTCOME_STYLE = {
   partial: { icon: '\u26A0\uFE0F ', color: C.yellow, label: 'partial / scaffolding-only' },
   phantom: { icon: '\u274C', color: C.red, label: 'phantom - claimed, no evidence' },
   phantom_verification: { icon: '\uD83D\uDD25', color: C.red, label: 'phantom verification - claimed tested/works, no passing run' },
-  unverifiable: { icon: '\u2753', color: C.gray, label: 'unverifiable - too vague to check, or a promise about later, or a count or a move the record does not show whole, or backed only by a run with no exit code where only an exit code shows a pass, or by runs the sandbox blocked, still running, or stopped before they ended' },
+  unverifiable: { icon: '\u2753', color: C.gray, label: 'unverifiable - too vague to check, or a promise about later, or a count or a move the record does not show whole, or shown only in an earlier turn, or a check looked at and not run, or a file this turn does not show, or backed only by a run with no exit code where only an exit code shows a pass, or by runs the sandbox blocked, still running, or stopped before they ended' },
 };
 
 const SUBTASK_STYLE = {

@@ -4,7 +4,7 @@
 
 /**
  * src/opon/intake/engine.js — the intake's core (brief v4 lines 343, 360;
- * design D-I 4.3; Phase 1 slice B1). Built unwired before the 0.2.3 cut: no
+ * design D-I 4.3; Phase 1 slice B1). router.js drives it: no
  * socket, timer or file of its own. The caller gives it a clock and a session
  * log per session (src/opon/ledger/session-log.js), sends it marks that an
  * adapter has already translated, and calls poll() on a timer.

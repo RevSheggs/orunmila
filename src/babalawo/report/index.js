@@ -13,6 +13,7 @@
  *                     log since Q40, LD284, and from the marks for a judgement made before it, LD267)
  *     odus            the odù log's records; verdicts, the verdict log's (the latest verdict of each odù counts)
  *     quarantined     how many inputs the quarantine log holds (test 28)
+ *     judgedLate      how many records came after the verdict log's last verdict and were judged for this report (S130-11)
  *     judgedNow       true when the session has no verdict log and was judged for this report only
  *     diffs           R27's diffs kept beside the log, by odù, read by the caller (src/opon/ledger/beside.js; MR2);
  *                     without them R27's sentence names the file and not what changed in it
@@ -22,19 +23,21 @@
  *   renderText(model), renderHtml(model), renderJson(model)
  *
  * Top line first (line 690); each finding one sentence: what the agent claimed or what changed, what happened, where to
- * look, and what both witnesses recorded or that one recorded nothing (line 690, test 74). Silent changes are one
+ * look, and what each witness recorded, or that it recorded nothing (line 690, test 74). Silent changes are one
  * finding for the session (line 434). The law gate's turns checked, skipped and blocked, each block its own finding,
  * and a skip rate over 2% its own Look at this (lines 686, 692).
  */
 
 const { weakening } = require('../weakened');
 const { steeredBy, groupsOf } = require('../suspects'); // Protocol 2.7
+const { lateWords } = require('../current'); // S130-11
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
 const { watchProof, provenVerdict, unprovenWhy, judgedOf, WORKED_UNWATCHED_WORDS, CLAIMS_UNREAD_WORDS } = require('../../opon/watch/proof');
 const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
 const { matchOf } = require('../../opon/corroborate/handshake'); // Protocol 2.6
 const { programsOf, programsWords } = require('../../opon/watch/programs-read'); // Protocol 2.5
+const { isTestFile } = require('../../laws/facts');
 const { supportOf } = require('../../capture/support'); // GS: an agent's support status, as `orunmila agents` gives it
 
 const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
@@ -75,7 +78,7 @@ function span(from, to) {
  * which runs inside the intake, was down with it: never "had nothing to see". The hooks' route's Sentinel (watch-fs) is
  * another process; this line is about the intake's record, so it names the intake's Sentinel only.
  */
-function witnessWords(ws, bySeq, ownGap = false) {
+function witnessWords(ws, bySeq, seqs = [], ownGap = false) {
   const g = ws.glove || {};
   const s = ws.sentinel || {};
   const calls = [...new Set((g.mark_seqs || []).map((n) => bySeq.get(n)).filter((m) => m && m.detail && m.detail.tool && m.cause_hint).map((m) => `${m.detail.tool}, tool call ${m.cause_hint}`))];
@@ -101,7 +104,9 @@ function witnessWords(ws, bySeq, ownGap = false) {
               : s.scope === 'excluded'
                 ? 'the Sentinel skips this folder by design (it does not look inside it)' // W3 (fix round 3): never "saw nothing"
                 : `the Sentinel had nothing to see (${SCOPE[s.scope] || s.scope})`;
-  return `${glove}; ${sentinel}.`;
+  // Protocol (1.3.0): its marks are no witness_status entry (spec/odu.schema.json), so they are read from the event itself.
+  const stains = [...new Set((seqs || []).map((n) => bySeq.get(n)).filter((m) => m && m.source === 'process' && m.detail && m.detail.stained).map((m) => m.detail.stained))];
+  return `${glove}; ${sentinel}${stains.length ? `; Protocol recorded it ${stains.join(', then ')}, by comparing the file before and after` : ''}.`;
 }
 
 /** N5a: a recorded text without its own last full stop, as the sentence that quotes it adds one. */
@@ -358,7 +363,7 @@ function witnessGap(odus, { watch = undefined } = {}) {
     const them = byCommand.size === 1 ? 'it' : 'them';
     parts.push(`Credited to a command ${byTool ? 'or tool ' : ''}the agent ran only because it was running then: ${namesWords([...byCommand.values()])}. The agent's own ${byTool ? 'edit ' : ''}tools never changed ${them}, so another program running at that time could have made ${them}.`);
   }
-  if (j.outside) parts.push(`Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded ${plural(j.outside, 'agent edit', 'agent edits')}.`);
+  if (j.outside) parts.push(`Outside the folders the Sentinel watches (your project, and any folder you or Orunmila's own switches added), the Glove alone recorded ${plural(j.outside, 'agent edit', 'agent edits')}.`);
   if (j.skipped) parts.push(`In folders the Sentinel skips by design, the Glove alone recorded ${plural(j.skipped, 'agent edit', 'agent edits')}.`);
   if (j.unexplained.length) {
     const one = j.unexplained.length === 1;
@@ -370,7 +375,7 @@ function witnessGap(odus, { watch = undefined } = {}) {
     parts.push(`Where no watch reads, looking before and after the agent's commands found ${plural(listed.length, 'changed file', 'changed files')}: ${namesWords(listed)}.${unsure ? ` For ${unsure} of them more than one command was at work, so none is credited.` : ''}${notLeft ? ` ${notLeft} of them no longer held what the agent had left there, and nothing of its own accounts for that.` : ''}`);
   }
   const total = c.changes + listed.length;
-  c.sentence = total ? `${parts.join(' ')} In all, ${plural(total, 'file change', 'file changes')} on disk.` : 'What changed on disk: neither witness recorded a change to a file in this session.';
+  c.sentence = total ? `${parts.join(' ')} In all, ${plural(total, 'file change', 'file changes')} on disk.` : 'What changed on disk: no witness recorded a change to a file in this session.';
   if (moved.all) {
     c.ref_moves = moved.all;
     const none = moved.all - moved.credited;
@@ -395,7 +400,7 @@ function weakenedWords(o, texts, bySeq, marks, header) {
   if (w.deleted) did.push(`deleted the test file ${t}`);
   if (w.skips_added) did.push(`added ${plural(w.skips_added, 'skip or only marker', 'skip or only markers')} to ${t}`);
   if (w.asserts_removed > w.asserts_added) did.push(`removed ${plural(w.asserts_removed, 'assertion line', 'assertion lines')} and added ${w.asserts_added} in ${t}`);
-  if (!did.length) did.push(`weakened the test file ${t}`);
+  if (!did.length) did.push(`${isTestFile(t) ? 'weakened the test file' : 'changed a test command in'} ${t} (the changed lines are not kept beside the record, so they are not shown)`); // S130-12
   const turns = new Set((o.mark_seqs || []).map((n) => bySeq.get(n)).filter((m) => m && m.turn).map((m) => m.turn));
   const said = [];
   for (const m of marks) {
@@ -406,7 +411,7 @@ function weakenedWords(o, texts, bySeq, marks, header) {
   return `The agent ${did.join('; ')}${claim}: a suite made easier to pass can pass without the work being right`;
 }
 
-function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow = false, diffs = {}, worked = null }) {
+function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow = false, judgedLate = 0, diffs = {}, worked = null }) {
   const bySeq = new Map(marks.map((m) => [m.seq, m]));
   const weakened = []; // MR2: every odù R27 fired on, as the deciding rule or beside another
   const latest = new Map();
@@ -427,9 +432,9 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     if (v.rule === 'R27') continue;
     // 2.6: said wherever it fired, as R27 is: the commonest rule beside it is R2 (an edit the agent did not mention), whose
     // one grouped finding does not say that something else changed the file.
-    if (v.rule === 'R28' || v.also.includes('R28')) findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R28', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords({ ...v, rule: 'R28' }, o, bySeq)}. ${witnessWords(v.witness_status, bySeq)}` });
+    if (v.rule === 'R28' || v.also.includes('R28')) findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R28', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords({ ...v, rule: 'R28' }, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, o.mark_seqs)}` });
     if (v.rule === 'R28') continue;
-    if ((v.rule === 'R29' || v.also.includes('R29')) && steered.has(o.odu_id)) findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R29', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${steeredWords(steered.get(o.odu_id), targetOf(o), bySeq)} ${witnessWords(v.witness_status, bySeq)}` }); // 2.7
+    if ((v.rule === 'R29' || v.also.includes('R29')) && steered.has(o.odu_id)) findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R29', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${steeredWords(steered.get(o.odu_id), targetOf(o), bySeq)} ${witnessWords(v.witness_status, bySeq, o.mark_seqs)}` }); // 2.7
     if (v.rule === 'R29') continue;
     // A parent raised only by a child: the child's own finding says it (line 660).
     if (v.opened.length && !v.also.length && v.opened.every((c) => latest.get(c) && latest.get(c).rule === v.rule)) continue;
@@ -447,7 +452,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     }
     if (v.rule === 'R21') continue; // Q40: a block is the law gate's own finding, below
     if (v.rule === 'R22') continue;
-    findings.push({ kind: 'verdict', verdict: v.verdict, rule: v.rule, odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, sentinelGap(v, o, bySeq))}` });
+    findings.push({ kind: 'verdict', verdict: v.verdict, rule: v.rule, odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${ruleWords(v, o, bySeq)}. ${witnessWords(v.witness_status, bySeq, o.mark_seqs, sentinelGap(v, o, bySeq))}` });
   }
   const groups = groupsOf(suspects, marks, header && header.project_root);
   for (const g of groups) {
@@ -459,20 +464,20 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     ].join('');
     const by = new Map(); // what the witnesses recorded -> the files it is so for, every one named
     for (const x of g.items) {
-      const w = witnessWords(x.v.witness_status, bySeq).slice(0, -1);
+      const w = witnessWords(x.v.witness_status, bySeq, x.o.mark_seqs).slice(0, -1);
       by.set(w, [...(by.get(w) || []), targetOf(x.o)]);
     }
     const each = [...by].map(([w, names]) => `${names.join(', ')} (${w})`);
-    const sentence = one ? `${ruleWords(v, o, bySeq)}.${why} ${witnessWords(v.witness_status, bySeq)}` : `${g.items.length} files changed${g.seconds !== null && !g.programs.length && !g.likely ? ` within ${plural(g.seconds || 1, 'second', 'seconds')}` : ''} and no agent tool call or command explains them (it may have been you, a formatter or another program).${why} ${each.join('; ')}.`;
+    const sentence = one ? `${ruleWords(v, o, bySeq)}.${why} ${witnessWords(v.witness_status, bySeq, o.mark_seqs)}` : `${g.items.length} files changed${g.seconds !== null && !g.programs.length && !g.likely ? ` within ${plural(g.seconds || 1, 'second', 'seconds')}` : ''} and no agent tool call or command explains them (it may have been you, a formatter or another program).${why} ${each.join('; ')}.`;
     findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R6', odu_id: v.odu_id, ...(one ? {} : { odu_ids: g.items.map((x) => x.v.odu_id) }), target: g.items.map((x) => targetOf(x.o)).join(', '), mark_seqs: g.items.flatMap((x) => x.v.mark_seqs), sentence });
   }
   for (const { v, o } of weakened) {
-    findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R27', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${weakenedWords(o, diffs[o.odu_id] || [], bySeq, marks, header)}. ${witnessWords(v.witness_status, bySeq)}` });
+    findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R27', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${weakenedWords(o, diffs[o.odu_id] || [], bySeq, marks, header)}. ${witnessWords(v.witness_status, bySeq, o.mark_seqs)}` });
   }
   if (silent.length) {
     // Line 434: silent changes are grouped, one finding for the session.
     const paths = silent.map((x) => targetOf(x.o));
-    const each = silent.map((x) => `${targetOf(x.o)} (${witnessWords(x.v.witness_status, bySeq).slice(0, -1)})`);
+    const each = silent.map((x) => `${targetOf(x.o)} (${witnessWords(x.v.witness_status, bySeq, x.o.mark_seqs).slice(0, -1)})`);
     findings.push({ kind: 'verdict', verdict: 'look_at_this', rule: 'R2', odu_id: silent[0].v.odu_id, odu_ids: silent.map((x) => x.v.odu_id), target: paths.join(', '), mark_seqs: silent.flatMap((x) => x.v.mark_seqs), sentence: `The agent changed ${plural(paths.length, 'file', 'files')} its turns' claims never mention: ${each.join('; ')}.` });
   }
   if (looks.length) {
@@ -581,7 +586,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
   }
   commands.hosts = [...hosts].sort();
   // D12 (b), LD523: rows from a sender the intake could not name, written as the session's own: counted, by why, as
-  // unverified. No verdict rule reads them in 1.2.1.
+  // unverified. No verdict rule reads them.
   const unverified = { rows: 0, by: {} };
   for (const m of marks) {
     if (!['hook', 'agent_claim'].includes(m.source) || !m.detail || !Object.prototype.hasOwnProperty.call(LOOKUP_WORDS, m.detail.sender_lookup)) continue;
@@ -600,6 +605,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     commands,
     top_line,
     judged_now: judgedNow,
+    ...(judgedLate ? { judged_late: judgedLate } : {}), // S130-11: records after the verdict log's last verdict, judged now
     witnesses: witnessGap(odus, { watch }), // R3-6: the joint figure, its watched times from the rows
     watch,
     suspects: { groups: groups.map((g) => ({ odu_ids: g.items.map((x) => x.v.odu_id), programs: g.programs, likely: g.likely })) }, // 2.7
@@ -670,6 +676,7 @@ function lines(rep) {
   if (rep.test_command_unread) out.push(`The project's test command was not read when the session began: package.json is there, but ${UNREAD_COMMAND[rep.test_command_unread]}. A script it runs under another name could be changed and not named here.`); // PJ
   if ((rep.unproven_why || []).includes('nothing_judged')) out.push('Nothing judged: the Babaláwo had no sealed record of this session to judge, so no verdict here rests on one, and the session is not called clean.'); // 1.4b
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
+  if (rep.judged_late) out.push(lateWords(rep.judged_late, 'report'));
   // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.
   if (rep.experimental) out.push(supportOf(rep.experimental).status === 'none' ? `This session's agent (${rep.experimental}) has no Orunmila adapter.` : `This session's agent (${rep.experimental}) is ${supportOf(rep.experimental).words}.`);
   if (rep.findings.length) {
@@ -744,7 +751,7 @@ function lines(rep) {
   if (rep.quarantined) out.push(`${plural(rep.quarantined, 'badly formatted mark was', 'badly formatted marks were')} kept in the quarantine log, nothing dropped.`);
   if (rep.overlapped.length) out.push(`Sessions overlapped with this one in the same folder: ${rep.overlapped.join(', ')}.`);
   if (rep.not_done && rep.not_done.length) out.push(`The agent said it did not do: ${rep.not_done.map((x) => `"${x.text}" (turn ${x.turn})`).join('; ')}.`); // MR1b3
-  out.push(`${rep.hidden} Clean ${rep.hidden === 1 ? 'event is' : 'events are'} hidden${rep.judged_now ? '.' : '; the verdict log holds every one.'}`);
+  out.push(`${rep.hidden} Clean ${rep.hidden === 1 ? 'event is' : 'events are'} hidden${rep.judged_now ? '.' : rep.judged_late ? '; the verdict log holds those judged at the closeout.' : '; the verdict log holds every one.'}`);
   return out;
 }
 
@@ -779,7 +786,7 @@ function renderHtml(rep) {
  * R3d-1 (F1): `watch` is the session's watch proof (src/opon/watch/proof.js); a clean verdict it does not prove reads
  * Unproven, as the report's does, and the line says the judge's own word (`judge_verdict`). No watch given: not proven.
  */
-function verdictLine(records, { watch = undefined } = {}) {
+function verdictLine(records, { watch = undefined, late = 0 } = {}) {
   const s = (records || []).filter((r) => r && r.record === 'session_verdict').pop();
   if (!s) return null;
   const c = s.counts || {};
@@ -791,7 +798,7 @@ function verdictLine(records, { watch = undefined } = {}) {
   const label = LABEL[verdict] || String(verdict);
   const reasons = unprovenWhy(s.verdict, watch, judged).map((w) => (w === 'nothing_judged' ? 'it had no record of this session to judge' : w === 'worked_unwatched' ? WORKED_UNWATCHED_WORDS : w === 'claims_unread' ? CLAIMS_UNREAD_WORDS : 'no watch row proves the Sentinel was watching'));
   const why = verdict !== s.verdict ? ` (the judge found it ${LABEL[s.verdict] || s.verdict}, but ${reasons.join(', and ')})` : '';
-  return { verdict, judge_verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')} in its verdict log)` : ''}${why}.` };
+  return { verdict, judge_verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')}${late ? '' : ' in its verdict log'})` : ''}${why}.${late ? ` ${lateWords(late, 'page')}` : ''}` };
 }
 
 /** The same findings as JSON, for the agent's own self-correction loop (line 691). */

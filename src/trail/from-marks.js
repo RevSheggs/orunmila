@@ -20,8 +20,8 @@
  * the intake's own process marks and law-gate checks have no event today and
  * are not rows. One is, from 1.3.0 (step 2.3): a file a command changed in a
  * folder no watch covered, found by Orunmila's own listings of that folder
- * (`source: 'command-stain'`), in the turn of its command. Neither witness saw
- * it, and its row says so. So is another (step 2.4): a move of a branch, HEAD or
+ * (`source: 'command-stain'`), in the turn of its command. Neither the Glove
+ * nor the Sentinel saw it: Protocol did, and its row says so. So is another (step 2.4): a move of a branch, HEAD or
  * a tag that git's own record holds (type `ref_move`, `source: 'git'`), in the
  * turn of the one call at work then, else the turn it was found in.
  *
@@ -29,7 +29,7 @@
  *   - NF25: a turn's Sentinel writes run to the next turn's first event (the
  *     last turn's to the end of the log), so a write after the turn's last
  *     hook event is not dropped.
- *   - Every row names both witnesses (`witnesses`, line 749; G2b's statuses):
+ *   - Every row names the Glove and the Sentinel (`witnesses`, line 749; G2b's statuses):
  *     a Glove write and a Sentinel write of the same path in one turn are both
  *     `saw`; a write the other did not see is `saw_nothing` on that side (a
  *     Glove write the Sentinel did not record is read as settle's witness() reads

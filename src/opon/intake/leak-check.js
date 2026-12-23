@@ -18,7 +18,7 @@
  *   unreadEnv(root)              the paths of root's own `.env` files that cannot be read, none of them read
  *   spellings(value)             the value as written, JSON-escaped once and
  *                                twice, as a script-safe JSON string (`<` `>` `&`
- *                                as < > &, alone or together), and
+ *                                as \u003c \u003e \u0026, alone or together), and
  *                                HTML-escaped
  *   scanFile(file, entries, o)   [{ names, length, count, line, byte }], one per
  *                                value found; overlapping matches of one value

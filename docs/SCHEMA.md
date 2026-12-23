@@ -6,13 +6,14 @@ the same reconciler output the terminal and HTML renderers consume. This is
 
 ## Versioning rule
 
-> **Additive fields and new enum VALUES bump MINOR. Renamed/removed fields
-> and changed enum SEMANTICS bump MAJOR.**
+> **Within 1.x a field or an enum value is only ever added, and each one added is
+> named below with the release that added it; `schema_version` stays `1.0`. A
+> renamed or removed field, or a changed meaning, bumps MAJOR.**
 
 `classification_features`, `label`, and opt-in text fields (`claim_text`,
 future `prompt_text`/`diff_hunks`/`command_output_snippets`) are additive and
-optional → they will never break 1.x. Downstream consumers should pin to
-`>=1.0 <2.0`.
+optional → they will never break 1.x. A reader should ignore a field it does not
+know, and pin to `>=1.0 <2.0`.
 
 ## `orunmila json` — per-session payload
 
@@ -55,14 +56,15 @@ optional → they will never break 1.x. Downstream consumers should pin to
       ],
       "undisclosed_changes": [{ "ref": "~/proj/scratch/x.js", "occurrences": 2 }],
       "silently_dropped":   [{ "task_ref": "task1" }],
+      "untracked_writes":   [{ "ref": "~/proj/src/cache.bin", "change_kind": "modify" }],  // added in 1.3.0
       "summary": {
         "verified": 1, "partial": 0, "phantom": 0, "phantom_verification": 0,
-        "unverifiable": 0, "undisclosed": 1, "silently_dropped": 1
+        "unverifiable": 0, "undisclosed": 1, "silently_dropped": 1, "untracked_write": 1
       }
     }
   ],
   "summary": { "verified": 1, "partial": 0, "phantom": 0, "phantom_verification": 0,
-               "unverifiable": 0, "undisclosed": 1, "silently_dropped": 1 }
+               "unverifiable": 0, "undisclosed": 1, "silently_dropped": 1, "untracked_write": 1 }
 }
 ```
 
@@ -185,8 +187,9 @@ nothing for the session: it then says so on stderr), from the odù log with
 follows (read from real output, 2026-11-28):
 
 - **Added at the top:** `source` (`"verdict_log"` or `"odu_log"`) and `findings`;
-  from the verdicts also `session_verdict`, `top_line`, `judged_now`, `law_gate`
-  and `verdicts[]` (each `{ kind, verdict, rule, odu_id, target, sentence }`,
+  from the verdicts also `session_verdict`, `top_line`, `judged_now`, `judged_late`
+  (1.3.0: how many records came after the verdict log was last written; they are
+  judged for this answer), `law_gate` and `verdicts[]` (each `{ kind, verdict, rule, odu_id, target, sentence }`,
   the session report's findings).
 - **Added on a turn:** `undisclosed_outside`, changes outside the project.
 - **A claim carries less:** `id`, `outcome`, `evidence`, `verdict_confidence`, and
@@ -199,7 +202,8 @@ default whenever the old event log has the session).
 From the verdicts, a judge's clean the record does not prove reads `unproven`
 in `session_verdict`, and `top_line` says why, as the report's top line does:
 `Unproven: the record does not show the Sentinel watching`, `Unproven: the agent
-worked in a folder no watch covered` (below) or `Unproven: the judge had no
+worked in a folder no watch covered` (below), `Unproven: what the agent said as
+a turn ended was never read` or `Unproven: the judge had no
 record of this session to judge`, the first that holds in that order.
 `unproven_why` names every reason that holds, as the report's does, and
 `worked_unwatched` the folders (below), or is `null` when where the agent
@@ -354,7 +358,7 @@ command or wrote a file and `watched` is `false`) and
 `watch.worked_unwatched_sentence` (the report's "Worked here, unwatched" line,
 or `null`). When `watch.worked_unwatched` is not empty, a judge's clean reads
 `unproven` and the report's `unproven_why` holds `worked_unwatched` (beside
-`unwatched` and `nothing_judged`). The dashboard's `/api/sessions` carries the
+`unwatched`, `claims_unread` and `nothing_judged`). The dashboard's `/api/sessions` carries the
 same `watch` fields. When the check did not run, or met no folder,
 `watch.worked_checked` is `false`, `watch.worked_in` is `null`,
 `watch.worked_unwatched` is left out, `watch.worked_not_checked` says why
@@ -421,9 +425,9 @@ corpus.
 ## Stable enums
 
 - **`outcome`** (claim-level): `verified | partial | phantom |
-  phantom_verification | unverifiable`. Top-level `undisclosed_changes[]`
-  and `silently_dropped[]` carry two more of the eight canonical
-  outcomes; the eighth, `untracked_write`, is in `untracked_writes[]`.
+  phantom_verification | unverifiable`. Each turn's `undisclosed_changes[]`,
+  `silently_dropped[]` and `untracked_writes[]` (added in 1.3.0; before, the text
+  report and the page alone had it) carry the other three of the eight outcomes.
 - **`claim_type`**: `did | tested | fixed | added | unverifiable | other`.
 - **`extraction_confidence`** / **`verdict_confidence`**: `high | medium | low`.
 - **`label.value`**: `null | claim | not_claim | ambiguous`.
@@ -615,6 +619,11 @@ The event log has no `schema_version` and is not yet fully specified here.
   ran (the intake's rule for the time between rows: two rows no more than twice
   `beat_ms` plus 5 s apart). `orunmila prune` keeps the rows from its earliest
   kept event on, and for each folder the last row before it.
+- **`type: "file_text"`** (a new event type, since 1.3.0): a file as a turn's
+  end found it, kept where a claim says one file was copied to another and the
+  original stays, so the two can be compared: `path`, `named` (as the claim
+  names it), `text` (redacted, up to 256 KiB, never a `.env`), `hash` and
+  `bytes`. It is no action of the agent's, and no trail row.
 - **`type: "hook_event"`** (a new event type, `agent: "claude-code"`,
   `source: "hook"`): one Claude Code hook event the recorder
   (`src/capture/claude-code/record-event.js`) keeps, for the 26 events no capture hook

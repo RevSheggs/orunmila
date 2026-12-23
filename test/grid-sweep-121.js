@@ -97,7 +97,7 @@ it("GS121-6: 1.3.0's upgrade steps run install again, and its notes say what the
   const todo = s.slice(at);
   assert.ok(todo.includes('run `orunmila install` again in each project'), todo.slice(0, 600));
   assert.ok(s.includes('on a pinned session'), 'not_loopback');
-  assert.ok(s.includes('for all nine events') && !s.includes('for all seven events'), 'the nine events');
+  assert.ok(s.includes('the command sender for every event the intake takes') && !s.includes('for all seven events'), 'every event');
   assert.ok(s.includes('ORUNMILA_LAWS_LOCK=0'), 'the laws lock exception');
   assert.ok(s.includes('when the live path is on'), 'the rescan');
   assert.ok(s.includes('Used on real sessions on macOS only'), 'OS');

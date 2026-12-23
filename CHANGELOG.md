@@ -326,7 +326,7 @@ here.
   there was recorded with no prompt, tool call or turn end.
   - Install reads the Claude Code settings files that apply to the folder, in Claude Code's order: managed, local,
     project, your own.
-  - With the sandbox on, install writes the command sender for all nine events the intake takes (StopFailure and
+  - With the sandbox on, install writes the command sender for every event the intake takes (StopFailure and
     Interrupt where the Claude Code version has them), and says what that costs: no session
     is pinned to the claude process, so a payload another program sends for a session is not told apart.
   - Orunmila never changes your sandbox. To keep the HTTP hooks, add `"127.0.0.1:47390"` (the intake's port) to
@@ -430,6 +430,7 @@ For scripts and settings:
 - A reader of the intake's marks that knows only `pass`, `fail` and `unknown` for `exit_status` reads `blocked`
   as not a pass; one that checks marks against 1.2.0's `spec/mark.schema.json` takes 1.3.0's.
 - A script that matched `orunmila trail --marks --json`'s paths in lower case compares them in any case.
+- A script that reads `orunmila json` meets `untracked_writes` on a turn and `untracked_write` in the summaries.
 - Nothing else. A 1.2.0 record reads under 1.3.0. Every field and value 1.3.0 adds to a record is in spec/FIELDS.md.
 
 **What still works**
@@ -437,8 +438,8 @@ For scripts and settings:
 Every command of 1.2.0 keeps its name: `install`, `uninstall`, `agents`, `lenses`, `status`, `trail` (and its alias
 `glove`), `report`, `html`, `json`, `feedback`, `feedback-import`, `laws`, `stats`, `prune`, `rescore`, `archives`,
 `demo`, `watch`, `watch-fs`, `debug-transcript`, `verify`, `update`, `intake`, `retention`, `replay`, `judge`,
-`trailer`, `leak-check` and `log`. New: `orunmila dashboard`, `orunmila install --dry-run`, and the switches above. The
-full list of this release's changes follows.
+`trailer`, `leak-check` and `log`. New: `orunmila dashboard`, `review`, `answer`, `score`,
+`promises`, `promise`, `orunmila install --dry-run`, and the switches above. The full list of this release's changes follows.
 
 ### Security
 
@@ -538,6 +539,23 @@ full list of this release's changes follows.
   were not read, each opening its report, at
   `http://127.0.0.1:3773` (`PORT` for another port), on this machine only. The intake's session logs it does not list
   are counted on the page, with the command that reads each.
+- **A promise can be given a day, and Orunmila checks it then.** `orunmila promise ID --by 2027-01-15 --check "npm test"`:
+  on that day the intake runs the command, not the agent, and "held when checked on" or "did not hold" stands beside
+  the claim in the terminal, on the page and in the JSON (`later`). One no command can check waits for your word. Only a person can set a
+  check, and one the record shows an agent's own command set is never run. A check that could not run is neither held nor
+  broken. `ORUNMILA_PROMISES=0` runs none. Raised by Yosmar Mora.
+- **You can say whether Orunmila was right, and it keeps the score.** `orunmila review` asks you about each finding of a
+  session, the law gate's among them, and about a few things that passed, since nobody notices a false pass unless asked.
+  `orunmila answer missed "..."` keeps what Orunmila did not find. `orunmila score` gives false blocks and false passes apart, and each rule's share
+  right, always with the number of answers behind it. Only a person's answers count: an agent's shell is refused, and an
+  answer the record shows an agent gave is set aside. The law gate's record of a turn now keeps its findings, each
+  sentence with known secrets masked, so they can be answered. Raised by Yosmar Mora.
+- **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
+  new order is taken up only where it did better on later sessions it had not seen, by more than chance explains and better
+  than a coin; until then the fixed order stands and Orunmila says there is not enough evidence yet. With nothing to learn,
+  it took up an order in at most 6 of 1,000 made-up histories; where two kinds are right 8 times in 10 and two 2 in 10, it
+  had learned it by 120 answers in 9 histories of 10. It never hides a finding, or changes a
+  record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
 
 ### Fixed
 
@@ -593,23 +611,6 @@ full list of this release's changes follows.
   the project or touched by the turn, never a `.env`), and compared as a move is. "Imported", "republished", "published"
   and "transferred" one named file to another are read as the same claim. And "I copied a.md to b.md" in a turn that only
   read a.md was verified by that read; nothing shows b.md was made, so it is a `phantom`.
-- **A promise can be given a day, and Orunmila checks it then.** `orunmila promise ID --by 2027-01-15 --check "npm test"`:
-  on that day the intake runs the command, not the agent, and "held when checked on" or "did not hold" stands beside
-  the claim in the terminal, on the page and in the JSON (`later`). One no command can check waits for your word. Only a person can set a
-  check, and one the record shows an agent's own command set is never run. A check that could not run is neither held nor
-  broken. `ORUNMILA_PROMISES=0` runs none. Raised by Yosmar Mora.
-- **You can say whether Orunmila was right, and it keeps the score.** `orunmila review` asks you about each finding of a
-  session, the law gate's among them, and about a few things that passed, since nobody notices a false pass unless asked.
-  `orunmila answer missed "..."` keeps what Orunmila did not find. `orunmila score` gives false blocks and false passes apart, and each rule's share
-  right, always with the number of answers behind it. Only a person's answers count: an agent's shell is refused, and an
-  answer the record shows an agent gave is set aside. The law gate's record of a turn now keeps its findings, each
-  sentence with known secrets masked, so they can be answered. Raised by Yosmar Mora.
-- **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
-  new order is taken up only where it did better on later sessions it had not seen, by more than chance explains and better
-  than a coin; until then the fixed order stands and Orunmila says there is not enough evidence yet. With nothing to learn,
-  it took up an order in at most 6 of 1,000 made-up histories; where two kinds are right 8 times in 10 and two 2 in 10, it
-  had learned it by 120 answers in 9 histories of 10. It never hides a finding, or changes a
-  record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
 - **You can go back to 1.2.0, or run both.** 1.2.0 and this version are run on one record, each reading, checking and going
   on from what the other wrote, in both orders (`scripts/both-ways.js`, a new step of the CI). 1.2.0 finds a 1.3.0 log intact
   and names the fields it does not know.
@@ -650,8 +651,8 @@ full list of this release's changes follows.
   is read from the record alone, so a turn that never mentions tests has it too: in the terminal, on the page and in
   `orunmila json` (`code_state`). It changes no verdict and blocks nothing. Over 507 recorded turns that changed code (one
   user's work), 60 show no test and in 52 code changed after the last one.
-- **Test commands are known in the forms agents type them.** The facts line, strict proof, the test counts and the judge
-  knew `npm test`, not `npm --prefix apps/api test`, `node_modules/.bin/vitest`, `python3 -I -m unittest`,
+- **Test commands are known in the forms agents type them.** The facts line, strict proof, the test counts, the judge
+  and the Stain Map knew `npm test`, not `npm --prefix apps/api test`, `node_modules/.bin/vitest`, `python3 -I -m unittest`,
   `uv run pytest` or `caffeinate -i npm test`, so a real test run could read as none. They are now read word by word, and
   `make test`, `mvn`, `gradle`, `dotnet`, `deno`, `rspec`, `phpunit`, `mix`, `swift`, `tox` and Playwright are known too.
   Over 56,846 commands recorded on one machine (one user's work), about 1,290 more are read as test runs and none fewer.
@@ -747,6 +748,31 @@ full list of this release's changes follows.
   name the archive of the home they read.
 - **The intake's hook,** when the intake is not running, said the session was not being recorded. The Stain Map's
   hooks installed beside it may still record it, so it says the intake is not recording it.
+- **A session that went on after its closeout is judged whole.** The judge wrote its verdicts at the closeout, and a session
+  taken up again added records after them that no verdict covered, with nothing said: on one machine, 81 of 91 judged
+  sessions had some. `orunmila report --verdicts`, `trailer`, the pages, the dashboard and `orunmila json` from the
+  verdicts now judge those records as they read, and say how many came late (`judged_late`). The verdict log is written by the
+  judge alone, as before.
+- **The Stain Map knows every test runner the law gate knows.** After a passing `phpunit`, `tox`, `nox`, `ctest`, `make check`
+  or `npm t`, "All tests pass" read as a claim with no run behind it.
+- **`orunmila laws --init` no longer weakens a law.** The laws file it wrote held an example that turned
+  `no-grep-as-basis`, one of the two laws that block, into advice, and nothing said so. **If you ran it before 1.3.0, run
+  `orunmila laws`: where that law reads `warn` and you did not choose it, take the example out of your laws file.**
+- **`orunmila json` names each file changed on disk with no action behind it** (`untracked_writes`, and `untracked_write` in the
+  summaries). The text report and the page did; the JSON did not.
+- **`orunmila json` from the verdicts names what the agent did to a test command,** as the report does; it called
+  `package.json` a test file.
+- **A finding names Protocol where Protocol recorded the change,** beside what the Glove and the Sentinel recorded.
+- **A law finding says when a run's exit code was hidden by `||` or was not recorded,** where it said only that no command passed.
+- **`orunmila install --dry-run` lists the hooks that post to the intake's address.** It listed only those that run a command.
+- **`orunmila status --agent` with an agent Orunmila does not know says so and exits 1**; it offers the judge only where the judge can run.
+- **`orunmila report --verdicts --html` with no file name is refused** (exit 2). It took the next option as the file's name.
+- **A folder outside the project says how it was looked at:** followed, or only while a command ran there.
+- **`orunmila archives` names the release that rescored the reports.**
+- **`orunmila log redact` reads the notes of variables the hooks' starter did not use** as it reads every other stored file.
+- **The measurement write-up said seven models that passed every test made up "a quarter to a third" of their claims.** Its own
+  table reads 24% to 39%, and the sentence now says a quarter to two fifths.
+- **The rules file Orunmila writes (`.orunmila/rules`) and its messages carry no internal reference numbers.**
 - **Antigravity's support words** (`orunmila agents`, install, the reports) say what was done: a simulation built from
   its documentation, read again on 2026-12-16, and fixes from one user's report of a real session on Windows 10 Pro (#38);
   Orunmila's own tests have not run it on a real session.

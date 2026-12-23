@@ -24,13 +24,13 @@
  *   - undisclosed     (edited a file no claim/ask covers — scope creep)
  *   - untracked_write (the sentinel saw a disk write the hooks never announced)
  * plus every trail channel: read (with hash), write, command, network, disk, and
- * a sub-agent (Task) touch; a turn that ended on an API error (S6b); and each agent edit seen by both witnesses, as a real
+ * a sub-agent (Task) touch; a turn that ended on an API error (S6b); and each agent edit seen by the Glove and the Sentinel, as a real
  * session records it (DM1, F36); five of Claude Code's other hook events, between turns, as the recorder keeps them
  * (GS, 1.2.0). R3-11: and the intake's record of the same
  * session (seedDemoIntake: its header, the Sentinel's watch rows, the marks, the odù
  * log the Ọpọ́n replays from them), so the page shows the joint figure first, the
  * Watcher line, a folder skipped by design and one outside the project, as a real
- * session's page does. Not shown: the judge's verdicts.
+ * session's page does. Not shown: the judge's verdicts, and what Protocol finds (it needs a live intake).
  *
  * It writes into whatever ORUNMILA_HOME points at, so the caller isolates it in a
  * temp dir and never pollutes the user's real ~/.orunmila log.
@@ -77,7 +77,7 @@ function emit(turnId, event) {
 }
 
 // DM1: the Sentinel's own row for an edit the agent made, as a real session records it, so the page shows a change
-// both witnesses saw beside the one only the Sentinel saw.
+// the Glove and the Sentinel both saw beside the one only the Sentinel saw.
 function sentinelSaw(path, diff) {
   return eventlog.append({ session_id: SESSION, turn_id: null, ts: ts(), type: TYPES.FILE_WRITE, agent: 'fs-sentinel', source: 'fs-sentinel', path, rel_path: path, diff });
 }

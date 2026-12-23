@@ -38,7 +38,7 @@ function scoreText(s, { setAside = 0, unread = 0, order = null } = {}) {
   if (!s.answers) lines.push('No answers yet. orunmila review asks about the findings of a session, one at a time.');
   else {
     lines.push(`Orunmila's score, from ${s.answers} answer${s.answers === 1 ? '' : 's'} a person gave:`, '');
-    lines.push(`  False blocks: ${s.blocks.wrong} of ${s.blocks.answers} turns stopped by the law gate and answered`);
+    lines.push(`  False blocks: ${s.blocks.wrong} of ${s.blocks.answers} answered findings that stopped a turn at the law gate`);
     lines.push(`  False passes: ${s.passes.wrong} of ${s.passes.answers} passes asked about`);
     lines.push(`  Missed: ${s.missed} thing${s.missed === 1 ? '' : 's'} a person found and Orunmila did not`, '');
     for (const r of s.rules) lines.push(`  ${r.kind}: ${r.right} of ${r.answers} right (${r.share === null ? 'too few answers to say more' : `${pct(r.share)}, likely ${pct(r.low)} to ${pct(r.high)}`})`);

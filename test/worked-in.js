@@ -427,7 +427,7 @@ it("WI26: the trail page's glossary defines the header's \"Worked here, unwatche
   const page = renderTrailVisual({});
   assert.ok(page.includes("['Worked here, unwatched', 'A folder where the agent ran commands or wrote files at a time no watch covered it"), 'its own entry');
   assert.ok(page.includes('when the agent worked in a folder no watch covered, when what the agent said as a turn ended was never read, or when the judge had no record of the session to judge.'), "the Babaláwo entry's Unproven");
-  assert.ok(page.includes('or the agent ran commands or wrote files in a folder no watch covered then (Worked here, unwatched), or the watch did not hold a folder of the project for a time, or what the agent said as a turn ended was never read, or the judge had no record'), 'the Unproven entry');
+  assert.ok(page.includes('or the agent ran commands or wrote files in a folder no watch covered then (Worked here, unwatched), or the watch did not hold a folder of the project for a time, or it lapsed while the agent worked, or what the agent said as a turn ended was never read, or the judge had no record'), 'the Unproven entry');
   assert.ok(page.includes('a followed folder outside the project counts as watched only for itself'), 'the Followed entry: what a followed root covers');
 });
 

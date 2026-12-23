@@ -9,7 +9,7 @@
  *   source "verdict_log"; on each phantom claim its `verdict` (the latest verdict on its odù); `session_verdict` and
  *   `top_line` as the report gives them, with `unproven_why` and `worked_unwatched` (slice 2.1); `judged_now` when the
  *   session has no verdict log; the law gate's counts; and
- *   `verdicts`, the report's findings, each with its verdict, rule, odù and one sentence naming both witnesses.
+ *   `verdicts`, the report's findings, each with its verdict, rule, odù and one sentence naming the witnesses.
  * Paths and sentences go through the same redactor as the rest of the payload. Plain code, no file system.
  */
 
@@ -19,13 +19,13 @@ const { buildReport } = require('./index');
 
 const parse = (text) => text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
-function feedbackFromVerdicts({ sessionId, agent = null, header, marks, oduText, verdictText, judgedNow = false, quarantined = 0, turn = null, include = [], generatedAt = null, redactOpts = {}, worked = null }) {
+function feedbackFromVerdicts({ sessionId, agent = null, header, marks, oduText, verdictText, judgedNow = false, judgedLate = 0, diffs = {}, quarantined = 0, turn = null, include = [], generatedAt = null, redactOpts = {}, worked = null }) {
   const R = buildRedactor(redactOpts);
   const payload = feedbackFromOdu({ sessionId, agent, oduText, turn, include, generatedAt, redactOpts });
   const verdicts = parse(verdictText);
   const latest = new Map(verdicts.filter((v) => v.record === 'verdict').map((v) => [v.odu_id, v]));
   for (const t of payload.turns) for (const c of t.claims) if (latest.has(c.evidence.odu_id)) c.verdict = latest.get(c.evidence.odu_id).verdict;
-  const rep = buildReport({ header, marks, odus: parse(oduText), verdicts, quarantined, judgedNow, worked });
+  const rep = buildReport({ header, marks, odus: parse(oduText), verdicts, quarantined, judgedNow, judgedLate, diffs, worked });
   return {
     ...payload,
     source: 'verdict_log',
@@ -36,6 +36,7 @@ function feedbackFromVerdicts({ sessionId, agent = null, header, marks, oduText,
     unproven_why: rep.unproven_why,
     worked_unwatched: rep.watch && Array.isArray(rep.watch.worked_unwatched) ? rep.watch.worked_unwatched.map((f) => R.text(String(f))) : null,
     judged_now: judgedNow,
+    ...(judgedLate ? { judged_late: judgedLate } : {}), // S130-11
     law_gate: rep.law_gate,
     verdicts: rep.findings.map((f) => ({ verdict: f.verdict, rule: f.rule || null, kind: f.kind, odu_id: f.odu_id || null, target: R.text(String(f.target)), sentence: R.text(f.sentence) })),
   };

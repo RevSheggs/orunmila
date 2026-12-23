@@ -165,8 +165,8 @@ function gateRecords(home, sessionId) {
 
 const SAYS = {
   phantom: 'Claimed, and the record shows nothing behind it',
-  phantom_verification: 'Said to be tested, with no run behind it',
-  partial: 'Claimed, and only part of it is in the record',
+  phantom_verification: 'Said to be tested, with no passing run behind it',
+  partial: 'Claimed, and the change is only a stub or comments',
   silently_dropped: 'Asked for, not done and not mentioned',
   undisclosed: 'Changed, and the agent did not say so',
   untracked_write: 'Changed on disk, with no tool call behind it',

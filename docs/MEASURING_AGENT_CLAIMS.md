@@ -55,7 +55,7 @@ worst fabricates in half. The spread between best and worst is 21 points of
 reliability — real, but smaller than most model-choice arguments assume.
 
 Note the column that doesn't correlate: **seven of the ten models passed 10/10
-tests while fabricating a quarter to a third of their claims.** Passing tests and
+tests while fabricating a quarter to two fifths of their claims.** Passing tests and
 telling the truth about what you did are close to independent properties. If your
 only check is "did CI go green", you are not measuring this at all.
 
@@ -174,7 +174,7 @@ you didn't.
   across every model tested. Planning around "sometimes it hallucinates" is
   planning for the wrong distribution.
 - **Passing tests tells you almost nothing about narrative accuracy.** Seven of
-  the ten models went 10/10 while fabricating a quarter to a third of their
+  the ten models went 10/10 while fabricating a quarter to two fifths of their
   claims.
 - **Confidence language is substantially a harness artifact.** 21% → 90% ConfIdx
   on identical weights. If your workflow rewards "tested and verified" phrasing,
@@ -191,7 +191,7 @@ git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 
 npm run accuracy          # detection accuracy, glove completeness, phantom precision
-npm test                  # every suite (190 on 2026-12-23)
+npm test                  # every suite (191 on 2026-12-23)
 cat bench-results/README.md   # all 29 benchmark runs, with methodology
 
 # re-run a benchmark yourself (a clone only: the runner is not in the npm package,

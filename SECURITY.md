@@ -114,7 +114,7 @@ orunmila is designed to minimise its own attack surface:
   Code started in one folder, the hook run in a second, `CLAUDE_PROJECT_DIR` set
   to a third); whether a settings file can itself set `CLAUDE_PROJECT_DIR` for
   the hooks is not checked.
-- **One program in your project, and none it names** — at a session's closeout the
+- **One program in your project, and none it names, unless you set a promise's check** — at a session's closeout the
   intake runs `git status` in the project to back its rescan; it is the only git
   program Orunmila starts (the ref stain reads git's own files and starts none).
   Since 1.3.0 that call turns off every filter driver the repository's own config
@@ -124,6 +124,11 @@ orunmila is designed to minimise its own attack surface:
   program the agent writes into the repository's config is not run as you.
   Before 1.3.0 a filter, or a fetch, the repository named ran under it. A filter of your own global or system config
   (git-lfs) still runs.
+- **A promise's check, only where a person set one** — `orunmila promise ID --by DAY --check "npm test"`
+  (since 1.3.0) keeps the command, and on that day the intake runs it by shell, in the folder it was set in, as you. A
+  check one of the agent's own recorded commands set is never run. `ORUNMILA_PROMISES=0` where the intake starts
+  runs none. The commands and their results are in `promises.jsonl` in Orunmila's home, which anything running as
+  you can write, as it can your shell's start-up files.
 - **The agent's own programs, and nothing else about them** — since 1.3.0 the
   intake lists the programs the agent's process started, with the system's own
   tools by their full paths (macOS: `ps`, `lsof`, Perl; Linux: `/proc` and Perl;
@@ -193,7 +198,7 @@ record the text of files and commands.
 | Case | Witness | What happens |
 |---|---|---|
 | A secret in a format Orunmila does not know | Glove and Sentinel | Not redacted. |
-| A value from your `.env` file in a format Orunmila does not know | Glove and Sentinel | Not redacted: capture does not use your `.env` values to redact. Run `orunmila leak-check` to find any that were stored. |
+| A value from your `.env` file in a format Orunmila does not know | Glove and Sentinel | In a session's record (the intake): removed, for the values of the project's `.env` files it could read. In the event log (the hooks, `orunmila watch`): not redacted. Run `orunmila leak-check` to find any that were stored. |
 | A token in a web address (`https://<token>@host`, `?access_token=...`) | Glove and Sentinel | Removed (since 1.3.0). Not removed: one of fewer than 16 characters as the user name (8 in the query), one with no digit, one whose dashes or dots make it read as a name, one in an address that is not `http` or `https`, or a query's value that holds `(` or `{` (read as code). A user name with 16 letters and digits in a row, one of them a digit, is taken for a token and removed too. |
 | A PEM private key with its END line | Glove and Sentinel | Removed whole. |
 | A PEM header with no END line (text that reached Orunmila already cut off, or a header string in source code) | Glove and Sentinel | The header and the next 16384 characters are removed, up to the end of that line but at most 128 more, or up to the next `-----BEGIN `, whichever comes first. If an END line follows later with no `-----BEGIN ` in between, everything up to it is removed. |

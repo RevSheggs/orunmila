@@ -79,7 +79,7 @@ flowchart LR
 | `spec/` | The JSON schemas of every record, and the hash chain's spec |
 | `test/` | Every suite, and the labelled cases in `test/cases/` |
 | `scripts/` | Tools for working on Orunmila: the mutation gate, the browser check of the trail page, benchmarks. Not in the package |
-| `docs/` | The guide, the measurement write-up, the JSON schema, the design history |
+| `docs/` | The first steps (`START.md`), the guide, the white paper, the measurement write-up, the JSON schema, the design history |
 | `review/` | The issue tracker (`review/ISSUES.md`, as of 2026-10-28) and the design notes |
 
 ## Ground rules

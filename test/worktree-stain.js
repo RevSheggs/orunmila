@@ -861,7 +861,7 @@ it('WT9b (a refusal, in the router): a worktree a command makes where step 1.1 r
     const real = fs.realpathSync.native(wt);
     const gaps = () => t.marks('ses_wt9b').filter((m) => m.says === 'gap' && m.detail && m.detail.root === real);
     same(gaps().length, 1, 'named');
-    assert.ok(gaps()[0].detail.lost.startsWith(`changes on disk under ${real}: a git worktree this session's command made or entered, but it is `), gaps()[0].detail.lost);
+    assert.ok(gaps()[0].detail.lost.startsWith(`changes on disk under ${real}: a git worktree this session's agent made, entered or wrote in, but it is `), gaps()[0].detail.lost);
     same(t.started('ses_wt9b'), [[t.root, 'project']], 'not followed');
     // Removed, then made again by a later command: the refused worktree is met again (WT-45). It is the home folder here,
     // so it cannot be entered: a repository is never looked for at or above the home folder.
@@ -1055,7 +1055,7 @@ it('WT13b (the switch, in the router): with followWorktrees off, a worktree a co
 
 it("WT23b (the intake's words, install): the start line names the switch's state and where it came from; install turns it off and on, and says it once while unset", () => {
   const { followWorktreesWords, followWorktreesOn } = require('../src/opon/intake/switches');
-  const head = 'a git worktree a command of a session makes or enters is';
+  const head = 'a git worktree a session makes, enters or writes in is';
   same(followWorktreesWords({ on: true, from: 'default' }, '/made/up/switches.json'), `${head} followed, watched whole from then on (on by default; orunmila install --without-follow-worktrees turns it off)`);
   same(followWorktreesWords({ on: false, from: 'environment' }, '/made/up/switches.json'), `${head} not followed (ORUNMILA_FOLLOW_WORKTREES=0)`);
   same(followWorktreesWords({ on: true, from: 'environment' }, '/made/up/switches.json'), `${head} followed, watched whole from then on (ORUNMILA_FOLLOW_WORKTREES=1)`);

@@ -909,7 +909,7 @@ it('F6: install --intake, and status on a file with the intake alone, say the re
     // F9: the advice names the version it holds for.
     assert.ok(r.stdout.includes(`The recorder (Claude Code's other ${ce.RECORDED.length} hook events) is not part of the intake's hooks: orunmila install adds it (all ${ce.RECORDED.length} for Claude Code 2.1.336).`), r.stdout);
     const s = statusIn(t, '2.1.336');
-    assert.ok(s.stdout.includes(`  Recorder: not in this file (the intake's hooks carry none of the ${ce.RECORDED.length} events it records): orunmila install adds it (all ${ce.RECORDED.length} for Claude Code 2.1.336)\n`), s.stdout);
+    assert.ok(s.stdout.includes(`  Recorder: not in this file (the intake's hooks are not the recorder's: of the ${ce.RECORDED.length} events it records they carry 3, for the intake's own record): orunmila install adds it (all ${ce.RECORDED.length} for Claude Code 2.1.336)\n`), s.stdout);
     assert.strictEqual(installIn(t.proj, t.home, ['--claude-version', '2.1.336']).status, 0, 'the advice holds');
     assert.deepStrictEqual(recEvents(settingsOf(t.proj)), [...ce.RECORDED].sort());
   } finally {
@@ -977,7 +977,7 @@ it('F9: status on a file with the intake alone says how install would add the re
   try {
     assert.strictEqual(installIn(t.proj, t.home, ['--intake', '--claude-version', '2.1.336']).status, 0);
     const old = statusIn(t, '2.1.50');
-    assert.ok(old.stdout.includes(`  Recorder: not in this file (the intake's hooks carry none of the ${ce.RECORDED.length} events it records): Claude Code 2.1.50 can record none of them (the recorder needs 2.1.64 or later): update Claude Code, then orunmila install adds it\n`), old.stdout);
+    assert.ok(old.stdout.includes(`  Recorder: not in this file (the intake's hooks are not the recorder's: of the ${ce.RECORDED.length} events it records they carry 3, for the intake's own record): Claude Code 2.1.50 can record none of them (the recorder needs 2.1.64 or later): update Claude Code, then orunmila install adds it\n`), old.stdout);
     const unknown = statusIn(t, 'unknown');
     assert.ok(unknown.stdout.includes('  Recorder: not in this file (') && unknown.stdout.includes('): orunmila install --claude-version X.Y.Z adds it (a plain install writes it only for a Claude Code version it knows)\n'), unknown.stdout);
     const some = ce.recordedFor('2.1.100').wire.length;

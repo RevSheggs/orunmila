@@ -40,7 +40,7 @@
  * both bare-`tested` matches ("SIDE_NOT_MINE — tested first, wins any
  * overlap"), the false-positive family assert-extractor.js documents. Across
  * the whole canon the evidentiary laws touch 414 of 796 turns, which is why
- * the four warn laws advise rather than block.
+ * the warn laws advise rather than block.
  *
  * An earlier version of this note quoted "18% of claimed turns" and "8 firings
  * in 1,174 turns, every one genuine", measured over a different corpus (194
@@ -365,6 +365,13 @@ function renderFindings(findings, { blocking }) {
     if (ev.exit_code_laundered_by_pipe && ev.exit_code_laundered_by_pipe.length) {
       lines.push(`  exit code laundered by a pipe (reports the LAST stage only): ${ev.exit_code_laundered_by_pipe[0]}`);
       lines.push('  re-run it without the pipe, or with `set -o pipefail`, so the exit code means something.');
+    }
+    // S130-3: each set only when there is such a run.
+    if (ev.exit_code_laundered_by_or && ev.exit_code_laundered_by_or.length) {
+      lines.push(`  exit code hidden by || (it is 0 when what follows the || succeeds): ${ev.exit_code_laundered_by_or.slice(0, 3).join(' | ')}`);
+    }
+    if (ev.exit_unknown_commands && ev.exit_unknown_commands.length) {
+      lines.push(`  commands whose exit code was not recorded, so no pass is shown: ${ev.exit_unknown_commands.slice(0, 3).join(' | ')}`);
     }
     if (ev.failed_commands && ev.failed_commands.length) {
       lines.push(`  commands that did not exit zero: ${ev.failed_commands.slice(0, 3).join(' | ')}`);

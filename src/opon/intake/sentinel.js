@@ -12,7 +12,7 @@
  *     maxPending  T32 (test 32, LD374; ORUNMILA_SENTINEL_MAX_PENDING): with more
  *                 paths than this waiting at once under a root, the rest of the
  *                 flood is dropped and one gap says so; WB5: 20,000 by default
- *                 (no limit before 1.2.1), so a flood never grows the queue without end
+ *                 (no limit before 1.3.0), so a flood never grows the queue without end
  *     budget      WB2, WB3 (step 1.1 of the 2026-12-16 plan, the watch budget; the 10 Dec memory crash): the most
  *                 `folders` a root's watch holds, the most `files` it holds, and the most `textBytes` of their text it
  *                 keeps for diffs; `intakeFolders`, `intakeFiles`, `intakeTextBytes` for every root together (BUDGET

@@ -228,7 +228,7 @@ const setFollowWorktrees = (home, on) => setChoice(home, 'follow_worktrees', on)
 /** Step 2.2: the intake's start line for following worktrees: its state, and where that came from (`file`: switchesFile). */
 function followWorktreesWords(sw, file) {
   const from = sw.from === 'environment' ? `ORUNMILA_FOLLOW_WORKTREES=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-follow-worktrees turns it off';
-  return `a git worktree a command of a session makes or enters is ${sw.on ? 'followed, watched whole from then on' : 'not followed'} (${from})`;
+  return `a git worktree a session makes, enters or writes in is ${sw.on ? 'followed, watched whole from then on' : 'not followed'} (${from})`;
 }
 /**
  * Protocol 1.3.0, step 2.3 (O, 9 Dec: every witness on by default): a command run in a folder no watch covers is
@@ -257,12 +257,12 @@ const dyeOn = (env, home) => choice(env, home, 'ORUNMILA_DYE', 'dye', true);
 const setDye = (home, on) => setChoice(home, 'dye', on);
 function dyeWords(sw, file) {
   const from = sw.from === 'environment' ? `ORUNMILA_DYE=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-dye turns it off';
-  return `the programs the agent starts are ${sw.on ? 'looked at, and each one left running is recorded: its name, process number, folder and ports, never its command line' : 'not looked at'} (${from})`;
+  return `the programs the agent starts are ${sw.on ? 'looked at, and each one left running is recorded: its name, process number, folder (not on Windows) and ports, never its command line' : 'not looked at'} (${from})`;
 }
 /** Step 2.3: the intake's start line for the command stain: its state, and where that came from (`file`: switchesFile). */
 function commandStainWords(sw, file) {
   const from = sw.from === 'environment' ? `ORUNMILA_COMMAND_STAIN=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${file}` : 'on by default; orunmila install --without-command-stain turns it off';
-  return `a command a session runs in a folder no watch covers is ${sw.on ? 'fingerprinted before and after, each file it changed recorded' : 'not fingerprinted'} (${from})`;
+  return `a folder no watch covers, where a session runs a command, is ${sw.on ? 'fingerprinted before and after it, each file changed recorded (a folder too broad to list is named, not read)' : 'not fingerprinted'} (${from})`;
 }
 
 function setRegistry(home, url) {

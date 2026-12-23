@@ -6,9 +6,9 @@
  * src/opon/gate/receipts.js — how much a turn's Glove marks show the agent saw
  * of a file, as the law gate grades it (open question 3, decided by O
  * 2026-11-16: brief v4 line 276; review/phase1-design.md section 3; NF26,
- * NF69; Phase 1 slice B9a, pure part; LD67). Not wired: today's gate grades
- * events in src/laws/evaluate.js, which hooks load, so it is not changed
- * before the 0.2.3 cut.
+ * NF69; Phase 1 slice B9a, pure part; LD67). The law gate reads it with
+ * ORUNMILA_GATE_FROM_MARKS=1 (src/laws/gate.js); without it, the gate grades
+ * events in src/laws/evaluate.js.
  *
  *   receiptsOf(marks)       a turn's marks -> { files, dirs }: the strongest
  *                           grade each path earned
@@ -29,7 +29,7 @@
  * give them (normalised at intake, slice A7); `.` is the project root.
  *
  * Limits: a shell command's reads (`cat`, `ls`, a shell search) are graded by
- * today's command parser until the wiring (LD67); a sub-agent's marks count
+ * the gate's command parser (LD67); a sub-agent's marks count
  * like the agent's own, so the caller chooses which marks to pass.
  */
 

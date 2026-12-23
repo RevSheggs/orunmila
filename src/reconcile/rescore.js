@@ -27,6 +27,8 @@ const { extractSubtasks } = require('./task-extractor');
 const { earlierEvents } = require('./earlier');
 const { readFileNow, writeFileNow } = require('../store/no-wait');
 
+const ENGINE = `orunmila ${require('../../package.json').version}`; // the release a rescored report was made by
+
 const KEYS = [
   'verified',
   'partial',
@@ -153,6 +155,7 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
   const sessions = fs.readdirSync(reports).sort();
   const before = zero();
   const after = zero();
+  const enginesBefore = new Set(); // what made the reports replaced; one no rescore wrote names none
   let turnsRescored = 0;
   let sessionsTouched = 0;
 
@@ -199,12 +202,13 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
         turn_id: turnId,
         generated_at: new Date().toISOString(),
         rescored_at: new Date().toISOString(),
-        engine: 'post-dogfood',
+        engine: ENGINE,
         prior_engine_generated_at: original.generated_at,
         ...newReport,
         ...(claimsNotRead(claimEvent) ? { claims_not_read: claimsNotRead(claimEvent) } : {}), // 1.4d (#38): as the live path
       };
 
+      enginesBefore.add(typeof original.engine === 'string' && !original.engine.endsWith('-dogfood') ? original.engine : 'not recorded');
       addInto(before, original.summary || {});
       addInto(after, newReport.summary);
       turnsRescored++;
@@ -233,8 +237,8 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
   if (!dryRun && archive) {
     const manifest = {
       created_at: new Date().toISOString(),
-      engine_before: 'pre-dogfood',
-      engine_after: 'post-dogfood',
+      engine_before: [...enginesBefore].sort().join(', ') || 'not recorded',
+      engine_after: ENGINE,
       sessions: sessionsTouched,
       turns: turnsRescored,
       totals: { before, after },

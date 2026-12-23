@@ -175,8 +175,9 @@ function redactAll(dir) {
   };
   const lastTurn = path.join(dir, 'last-turn-report.txt');
   if (fs.existsSync(lastTurn)) scrub(lastTurn);
-  // 1.3.0: a person's answers (src/answers), and the promises they gave a date (src/promises)
-  for (const f of ['answers.jsonl', 'promises.jsonl'].map((n) => path.join(dir, n))) if (fs.existsSync(f)) scrub(f);
+  // 1.3.0: every other stored file: a person's answers (src/answers), the promises they gave a date (src/promises), and
+  // the starter's notes of the variables it did not use
+  for (const f of CONTENT_FILES.filter((n) => n !== 'events.jsonl' && n !== 'last-turn-report.txt').map((n) => path.join(dir, n))) if (fs.existsSync(f)) scrub(f);
   for (const d of CONTENT_DIRS) walkFiles(path.join(dir, d), scrub);
   const state = readState(dir) || { schema_version: 1, first_seen_at: new Date().toISOString() };
   writeState(dir, Object.assign(state, { legacy_unredacted: false, redacted_at: new Date().toISOString() }));

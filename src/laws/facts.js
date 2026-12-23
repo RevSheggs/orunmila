@@ -316,7 +316,7 @@ function factsLine(turnEvents, { root, sentinelWrites = [] } = {}) {
 
   return (
     `Test runs this turn: ${testRuns}. Sentinel: no record, commands are seen by the Glove only. ` +
-    `Files changed this turn, Glove: ${changedFiles(gloveFiles)}; Sentinel: ${sentinelWrites === null ? 'not read' : changedFiles(diskFiles)}.`
+    `Files changed this turn, Glove: ${changedFiles(gloveFiles)}; Sentinel: ${sentinelWrites === null ? 'not read' : changedFiles(diskFiles)}; Protocol: not read here (the session report has it).`
   );
 }
 

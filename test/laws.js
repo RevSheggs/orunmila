@@ -1524,7 +1524,7 @@ it('facts line and strict proof off: the gate prints exactly what it printed at 
 const { factsLine } = require('../src/laws/facts');
 // Brief line 197: never one witness alone. Commands have only the Glove's record.
 const GLOVE_ONLY = ' Sentinel: no record, commands are seen by the Glove only. ';
-const NO_FILES = GLOVE_ONLY + 'Files changed this turn, Glove: none; Sentinel: none.';
+const NO_FILES = GLOVE_ONLY + 'Files changed this turn, Glove: none; Sentinel: none; Protocol: not read here (the session report has it).';
 const cmd = (command, exit_code, extra = {}) => Object.assign({ type: 'command_run', agent: 'claude-code', command, exit_code, failed: exit_code !== 0 && exit_code !== null }, extra);
 
 it('facts: a turn that ran no tests says so, whatever the agent claims', () => {
@@ -1586,7 +1586,7 @@ it('facts: files changed are counted once each, test files named, paths inside t
     write('/elsewhere/test_x.py'),
     write('/repo/src/contest.js'),
   ], { root: '/repo' });
-  assert.strictEqual(line, 'Test runs this turn: none.' + GLOVE_ONLY + 'Files changed this turn, Glove: 5 (test files: test/laws.js, src/b.test.ts, /elsewhere/test_x.py); Sentinel: none.');
+  assert.strictEqual(line, 'Test runs this turn: none.' + GLOVE_ONLY + 'Files changed this turn, Glove: 5 (test files: test/laws.js, src/b.test.ts, /elsewhere/test_x.py); Sentinel: none; Protocol: not read here (the session report has it).');
 });
 
 it('facts: the Sentinel\'s writes inside the project are counted beside the Glove\'s, each witness on its own', () => {
@@ -1603,7 +1603,7 @@ it('facts: the Sentinel\'s writes inside the project are counted beside the Glov
       null,
     ],
   });
-  assert.strictEqual(line, 'Test runs this turn: none.' + GLOVE_ONLY + 'Files changed this turn, Glove: 1 (test files: none); Sentinel: 2 (test files: test/b.test.js).');
+  assert.strictEqual(line, 'Test runs this turn: none.' + GLOVE_ONLY + 'Files changed this turn, Glove: 1 (test files: none); Sentinel: 2 (test files: test/b.test.js); Protocol: not read here (the session report has it).');
 });
 
 // Windows CI on 0.2.3 (PR #9): `root + path.sep` never matched a path written
@@ -1621,10 +1621,10 @@ it('facts: a Windows path, either separator or drive-letter case, is inside its 
     root: 'C:\\repo\\',
     sentinelWrites: [disk('C:\\repo\\test\\b.test.js'), disk('D:\\repo\\x.js'), disk('C:\\repo-two\\y.js')],
   });
-  assert.strictEqual(line, 'Test runs this turn: none.' + GLOVE_ONLY + 'Files changed this turn, Glove: 3 (test files: test/b.test.js, C:\\repo-two\\test\\c.test.js); Sentinel: 1 (test files: test/b.test.js).');
+  assert.strictEqual(line, 'Test runs this turn: none.' + GLOVE_ONLY + 'Files changed this turn, Glove: 3 (test files: test/b.test.js, C:\\repo-two\\test\\c.test.js); Sentinel: 1 (test files: test/b.test.js); Protocol: not read here (the session report has it).');
   // A root with no drive letter keeps its case, and a path that climbs out of the root is not inside it.
   const posix = factsLine([write('/Repo/test/a.test.js'), write('/repo/src/../test/b.test.js'), write('/repo/../etc/test/c.test.js')], { root: '/repo' });
-  assert.strictEqual(posix, 'Test runs this turn: none.' + GLOVE_ONLY + 'Files changed this turn, Glove: 3 (test files: /Repo/test/a.test.js, test/b.test.js, /repo/../etc/test/c.test.js); Sentinel: none.');
+  assert.strictEqual(posix, 'Test runs this turn: none.' + GLOVE_ONLY + 'Files changed this turn, Glove: 3 (test files: /Repo/test/a.test.js, test/b.test.js, /repo/../etc/test/c.test.js); Sentinel: none; Protocol: not read here (the session report has it).');
 });
 
 // With the switch on, the facts line comes first and the gate's own text follows
@@ -1673,12 +1673,12 @@ it('facts line on: the line is the turn\'s own records, not the claim', () => {
   assert.strictEqual(seen['a green claim after a failed run'], `${FACTS_HEAD}Test runs this turn: npm test (fail, exit 1).${NO_FILES}`);
   assert.strictEqual(
     seen['a warn-only finding'],
-    `${FACTS_HEAD}Test runs this turn: none.${GLOVE_ONLY}Files changed this turn, Glove: none; Sentinel: not read.`,
+    `${FACTS_HEAD}Test runs this turn: none.${GLOVE_ONLY}Files changed this turn, Glove: none; Sentinel: not read; Protocol: not read here (the session report has it).`,
     'no Glove event in the turn, so no window to read the Sentinel in'
   );
   assert.strictEqual(
     seen['a turn that wrote a test file and ran the suite'],
-    `${FACTS_HEAD}Test runs this turn: npm test (pass).${GLOVE_ONLY}Files changed this turn, Glove: 1 (test files: /repo/test/x.test.js); Sentinel: none.`
+    `${FACTS_HEAD}Test runs this turn: npm test (pass).${GLOVE_ONLY}Files changed this turn, Glove: 1 (test files: /repo/test/x.test.js); Sentinel: none; Protocol: not read here (the session report has it).`
   );
 });
 
@@ -1701,7 +1701,7 @@ it('facts line on: the gate reads the Sentinel\'s writes in the turn\'s window, 
     const first = (out.reason || out.hookSpecificOutput.additionalContext).split('\n')[0];
     assert.strictEqual(
       first,
-      `${FACTS_HEAD}Test runs this turn: none.${GLOVE_ONLY}Files changed this turn, Glove: 2 (test files: none); Sentinel: 2 (test files: test/s.test.js).`
+      `${FACTS_HEAD}Test runs this turn: none.${GLOVE_ONLY}Files changed this turn, Glove: 2 (test files: none); Sentinel: 2 (test files: test/s.test.js); Protocol: not read here (the session report has it).`
     );
     rmrf(root);
     rmrf(home);

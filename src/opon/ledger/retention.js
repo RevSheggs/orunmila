@@ -28,7 +28,7 @@
  *       { ok: false, reason }. Throws on an unsafe id (NF3) or a broken log.
  *       `shadowDir` (WB7, step 1.1 of the 2026-12-16 plan): the log guard's
  *       copies (<home>/intake/keep); the session's copy there goes with its
- *       folder, after it. Before 1.2.1 that copy stayed, whole, on disk.
+ *       folder, after it. Before 1.3.0 that copy stayed, whole, on disk.
  *   leftCopies({ sessionsDir, shadowDir, logFile })
  *       WB7: the guard's copies of sessions the retention log records as
  *       removed and no folder holds any more (an earlier version left them).

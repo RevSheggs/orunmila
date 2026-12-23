@@ -40,7 +40,9 @@
  * ORUNMILA_RUNNER_CLAIMS, ORUNMILA_LAWS_LOCK, ORUNMILA_TRIPWIRE_RUNTIME and
  * ORUNMILA_GUARD_UNRESTORED, (WB2, WB3) ORUNMILA_SENTINEL_MAX_FOLDERS,
  * ORUNMILA_SENTINEL_MAX_FILES and ORUNMILA_SENTINEL_MAX_TEXT_MB, and (step 2.2)
- * ORUNMILA_FOLLOW_WORKTREES, ORUNMILA_COMMAND_STAIN, ORUNMILA_REF_STAIN and ORUNMILA_DYE are copied from the installing environment, and only when set. ORUNMILA_UPDATE_POLL_MS, which only the tests set, is not.
+ * ORUNMILA_FOLLOW_WORKTREES, ORUNMILA_COMMAND_STAIN, ORUNMILA_REF_STAIN and ORUNMILA_DYE, and
+ * ORUNMILA_PROMISES (DP), are copied from the installing environment, and only when set. ORUNMILA_UPDATE_POLL_MS and
+ * ORUNMILA_PROMISES_POLL_MS, which only the tests set, are not.
  */
 
 const fs = require('fs');
@@ -55,6 +57,7 @@ const ENV_KEYS = [
   'ORUNMILA_WATCH_ROWS', 'ORUNMILA_FOLLOW_OUTSIDE', 'ORUNMILA_WATCH_MEMORY', 'ORUNMILA_EDIT_VERBS', 'ORUNMILA_RUNNER_CLAIMS', 'ORUNMILA_LAWS_LOCK', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_GUARD_UNRESTORED',
   'ORUNMILA_SENTINEL_MAX_FOLDERS', 'ORUNMILA_SENTINEL_MAX_FILES', 'ORUNMILA_SENTINEL_MAX_TEXT_MB', // WB2, WB3
   'ORUNMILA_FOLLOW_WORKTREES', 'ORUNMILA_COMMAND_STAIN', 'ORUNMILA_REF_STAIN', 'ORUNMILA_DYE', // Protocol 1.3.0, steps 2.2 to 2.5
+  'ORUNMILA_PROMISES', // DP (1.3.0): S130, found missing by the release's sweep
 ];
 const THROTTLE_S = 10;
 
@@ -104,7 +107,7 @@ const words = (r) => String((r && (r.stderr || r.stdout)) || '').trim() || `laun
 function createLaunchAgent({ platform = process.platform, uid, dir, run }) {
   const plist = path.join(dir, `${LABEL}.plist`);
   const service = `gui/${uid}/${LABEL}`;
-  const refuse = () => ({ ok: false, reason: `the launch agent is macOS only (this is ${platform}); start the intake with \`orunmila intake start\` instead` });
+  const refuse = () => ({ ok: false, reason: `the launch agent is macOS only (this is ${platform}); start the intake with \`orunmila intake start\`, or \`orunmila intake keep\` to have it started again after a crash` });
 
   function install(o) {
     if (platform !== 'darwin') return refuse();

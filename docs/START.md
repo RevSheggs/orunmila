@@ -138,7 +138,7 @@ How to read it:
 | Mark (àmì) | A raw observation | One report from one witness about one thing at one moment |
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |
 | Odù | A reconciled event | One record per real event, naming what each witness recorded |
-| Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove, one where the agent worked in a folder no watch covered, or one it had no record of to judge, reads Unproven) |
+| Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove, one where the agent worked in a folder no watch covered, one whose closing words never reached Orunmila, or one it had no record of to judge, reads Unproven) |
 | Claim-reality gap | A mismatch | Where what the agent claimed (or was asked) and what the record shows differ: what differs, never why |
 | Law gate | The turn checker | Reads each turn's closing words; two of its eight laws can stop a turn |
 | Ọ̀pẹ̀lẹ̀ | The harness | Output 2, a paid product: not part of this release |
@@ -168,6 +168,8 @@ who", never guessed.
   system files, unless you choose to watch the agent's memory folder
   (`orunmila install --with-watch-memory`) or each folder outside the project
   the agent writes in (`--with-follow-outside`); both work through the intake,
+  which also, by default, follows the git worktrees the agent makes or enters and
+  looks at a folder a command runs in before and after it (Protocol),
   whose report names every folder outside the project the agent wrote in,
   watched or not. When the hooks' record shows the agent ran commands or wrote
   files in a folder no watch covered, the report names it, and a session that
@@ -215,6 +217,7 @@ Everything stays on your machine, readable only by your account.
 | What | Where | Kept until |
 |---|---|---|
 | The event log the Glove and the Sentinel write | `~/.orunmila/events.jsonl`, with `reports/`, `output/` and `cache/` beside it | you run `orunmila prune` (keeps the latest 20 sessions) or `orunmila log delete --yes` |
+| Your answers to `orunmila review`, and the promises you gave a day | `~/.orunmila/answers.jsonl`, `~/.orunmila/promises.jsonl` | you run `orunmila log delete --yes` |
 | Each session's record (with the intake) | `~/.orunmila/sessions/<id>/`: the raw log, the odù and verdict logs, files kept beside them; the log guard's copy of each in `~/.orunmila/intake/keep/<id>/` | you run `orunmila retention --keep-days N --yes`, which removes whole sessions, their copies with them, and records each removal |
 | A note for each hook payload that never reached the intake (never the payload) | `~/.orunmila/intake/spool/` | the intake names it, as a gap in that session's record or, after a day, in its error log, and removes it; at most 1,000 wait |
 | The copy of Orunmila the hooks run | `~/.orunmila/runtime/` | replaced by the next `orunmila install` or update, which keeps the one before as `runtime/previous` |
@@ -237,8 +240,8 @@ your `.env` values and names where each one is, never the value.
 | Agent | Support |
 |---|---|
 | Claude Code | Fully supported, tested on real sessions. |
-| Cursor | Supported, tested on real sessions in Cursor's command-line agent (test 49): the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
-| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 10 Pro (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.3.0 fixes what that run found. |
+| Cursor | Supported, tested on real sessions in Cursor's command-line agent: the Stain Map, and the Closeout Gate, whose block arrives as an automatic follow-up message (advice is not shown). The editor's agent reads the same hooks file; not yet run there. Cursor is now named Grok Build; its hooks page (read 2026-12-07) describes the same file. |
+| Codex, Gemini CLI, Antigravity, Qwen Code, Qoder, Junie, Factory Droid, Devin, Augment (Auggie), GitHub Copilot, Grok Build (terminal) | Experimental: tested against a simulation built from each one's hook documentation (read 2026-12-07; Antigravity's read again 2026-12-16); not yet run on a real session by the maintainers. One user ran Antigravity on a real session on Windows 10 Pro (1.2.0, [#38](https://github.com/RevSheggs/orunmila/issues/38)); 1.3.0 fixes what that run found. Devin, GitHub Copilot and Grok Build give their hooks no closing message, so for them the record is kept and no claim is read. |
 | Generic | Experimental: built, tested only with sample data; results may be wrong. |
 | Aider, Continue | Experimental, sentinel only: `orunmila install` writes nothing for them, and `orunmila watch-fs` records their file changes. Aider has no hooks. Continue is no longer maintained (its repository, read 2026-12-23): its editor extensions have no hooks; its command-line tool (cn) has hooks in its source, not its docs, and reads Claude Code's hook files, so a plain `orunmila install` may record cn sessions (not yet run). |
 | Windsurf | Now named Devin Desktop. Its local agent, Devin Local, runs the hooks of Devin's command-line tool (its docs, read 2026-12-23): `orunmila install --agent devin`, not yet run on a real session. Its older agent, Cascade, has no adapter; `orunmila watch-fs` records its file changes. |

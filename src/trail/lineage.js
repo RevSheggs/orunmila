@@ -169,7 +169,7 @@ function lineageForTurn(turnEvents) {
       for (const src of sourcesSoFar) {
         if (src.key === key) continue; // a command reading its own prior write isn't a meaningful edge
         // G3, G4, G5 (1.2.2's grid sweep): one edge per source state, sink and kind in a turn. One write is two rows when
-        // both witnesses recorded it (the Glove's and the Sentinel's), and each row gave the same edge again.
+        // the Glove and the Sentinel both recorded it, and each row gave the same edge again.
         const edgeKey = seenKey(src.key, key, src.hash || null, `${src.type}->${e.type}`);
         if (edgeSeen.has(edgeKey)) continue;
         edgeSeen.add(edgeKey);

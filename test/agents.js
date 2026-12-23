@@ -2129,11 +2129,11 @@ it("FV3 (Fable's check of 1.2.0): 1.2.0's upgrading notes call every agent new i
   assert.ok(notes.includes('(CASE16') && notes.includes('joint.unexplained`'), 'the upgrading notes do not name CASE16 changing what the joint lists hold');
 });
 
-it("FV3 (Fable's check of 1.2.0): no help, README or guide line says install --intake sends every hook payload; the help says the recorder's 26 are not sent", () => {
+it("FV3 (Fable's check of 1.2.0): no help, README or guide line says install --intake sends every hook payload; the help says the recorder is a separate hook, not sent", () => {
   const help = run('bin/orunmila.js', { args: ['--help'] });
   assert.strictEqual(help.status, 0);
   const out = help.stdout.replace(/\s+/g, ' ');
-  assert.ok(out.includes("the recorder's 26 are not sent"), 'the --intake help line does not say the recorder is not sent');
+  assert.ok(out.includes('the recorder is a separate hook, not sent'), 'the --intake help line does not say the recorder is not sent');
   const root = path.join(__dirname, '..');
   for (const [name, text] of [['--help', out], ...['README.md', 'docs/GUIDE.md', 'docs/START.md', 'skills/orunmila/SKILL.md'].map((f) => [f, fs.readFileSync(path.join(root, f), 'utf8').replace(/\s+/g, ' ')])]) {
     assert.ok(!text.includes('every hook payload'), `${name} says --intake sends every hook payload`);

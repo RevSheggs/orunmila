@@ -57,15 +57,15 @@ it('1.4g (T21, Z-L3): status says plainly that with the Babaláwo off, as it is 
     fs.writeFileSync(path.join(here, 'stop.js'), '// a script that is there\n');
     fs.mkdirSync(path.join(project, '.claude'));
     fs.writeFileSync(path.join(project, '.claude', 'settings.json'), JSON.stringify({ hooks: { Stop: [{ matcher: '*', hooks: [{ type: 'command', command: `node "${path.join(here, 'stop.js')}"` }] }] } }));
-    const line = 'The Babaláwo, the judge, is off, as it is by default: this install records sessions and judges none, so no session verdict is written for them. To judge each session as it closes: orunmila install --with-judge.';
+    const line = 'The Babaláwo, the judge, is off, as it is by default. To have sessions judged, it judges the sessions the intake records: orunmila install --intake, then orunmila install --with-judge, then orunmila intake start.'; // S130-9: this install has no intake
     const off = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
     assert.ok(off.stdout.includes(line), off.stdout);
     require('../src/opon/intake/switches').setJudge(home, true);
     const on = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
-    assert.ok(!on.stdout.includes('judges none'), on.stdout);
+    assert.ok(!on.stdout.includes('the judge, is off'), on.stdout);
     require('../src/opon/intake/switches').setJudge(home, false);
     const env = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home, ORUNMILA_JUDGE_LIVE: '1' }, cwd: project });
-    assert.ok(!env.stdout.includes('judges none'), 'ORUNMILA_JUDGE_LIVE=1 in this shell turns it on for an intake started here: ' + env.stdout);
+    assert.ok(!env.stdout.includes('the judge, is off'), 'ORUNMILA_JUDGE_LIVE=1 in this shell turns it on for an intake started here: ' + env.stdout);
   } finally {
     rmrf(project);
     rmrf(home);
@@ -156,7 +156,7 @@ it("1.4g (1.2.2 final review, S-1): where Codex's requirements switch its hooks 
     assert.strictEqual(i.status, 0, i.stdout + i.stderr);
     const status = () => run('bin/orunmila.js', { args: ['status', '--agent', 'codex'], env, cwd: work });
     const on = status();
-    assert.ok(on.stdout.includes('this install records sessions and judges none'), 'no requirements file: the hooks run: ' + on.stdout);
+    assert.ok(!on.stdout.includes('records sessions') && !on.stdout.includes('--with-judge'), 'S130-9: the judge cannot judge a Codex session, so none is offered: ' + on.stdout);
     fs.writeFileSync(req, 'allow_managed_hooks_only = true\n');
     const off = status();
     assert.strictEqual(off.status, 1, off.stdout + off.stderr);

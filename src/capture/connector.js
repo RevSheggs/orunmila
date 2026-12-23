@@ -13,7 +13,7 @@
  *
  *   node src/capture/connector.js <agent> <phase>
  *
- *   <agent>  an id from the registry: cursor | aider | codex | continue | generic
+ *   <agent>  an id from the registry (agents.js), one with hooks: cursor, codex, generic ...
  *   <phase>  a lifecycle phase:       prompt | preTool | postTool | stop
  *
  * It reads the agent's hook JSON on stdin, looks up the adapter, and runs the

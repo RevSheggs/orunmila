@@ -1388,13 +1388,13 @@ it('GS (the 1.2.0 grid sweep, G5): turns are listed in their number order (t2 be
   }
 });
 
-it('GS (the 1.2.0 grid sweep, G5 and G9): the trail page says its trail is what the hooks recorded; its glossary names a run that proves nothing, and a false "tested" claim has no passing run behind it', () => {
+it('GS (the 1.2.0 grid sweep, G5 and G9): the trail page says its trail is what the hooks and the disk watcher recorded; its glossary names a run that proves nothing, and a false "tested" claim has no passing run behind it', () => {
   const home = tmpHome();
   try {
     const { seedDemoSession } = require('../src/demo/seed');
     const id = seedDemoSession();
     const html = renderSessionHtml(id, reconcile.listSessionReports(id), trailForSession(id));
-    assert.ok(!html.includes('every action, in order') && html.includes('Recorded trail (every action its hooks recorded, in order)'), 'the trail heading');
+    assert.ok(!html.includes('every action, in order') && html.includes('Recorded trail (every action the agent&rsquo;s hooks or the disk watcher recorded, in order)'), 'the trail heading');
     assert.ok(!html.includes('no passing test or command ran in that turn') && !html.includes('No passing test or command ran in that turn'), 'no claim that nothing ran');
     assert.ok(html.includes('no passing test or command backs it in that turn'), 'the glossary');
     assert.ok(html.includes('No passing test or command backs it in that turn.'), 'the fix-it prompt');

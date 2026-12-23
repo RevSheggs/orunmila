@@ -237,7 +237,10 @@ function emitTurnReport(report, includedSet, R) {
     return out;
   });
 
-  // Summary mirrors the seven outcomes — counted from the matcher summary
+  // S130 (1.3.0): a change on disk no tool call accounts for, the highest-ranked finding, was in every report but this one.
+  const untracked = (report.untracked || []).map((u) => ({ ref: R.path(u.rel_path || u.path), ...(u.change_kind ? { change_kind: u.change_kind } : {}) }));
+
+  // Summary mirrors the eight outcomes — counted from the matcher summary
   // plus the standalone buckets. We preserve names, never invent.
   const s = report.summary || {};
   const summary = {
@@ -248,6 +251,7 @@ function emitTurnReport(report, includedSet, R) {
     unverifiable: s.unverifiable || 0,
     undisclosed: undisclosed.length,
     silently_dropped: silentlyDropped.length,
+    untracked_write: untracked.length,
   };
 
   return {
@@ -260,6 +264,7 @@ function emitTurnReport(report, includedSet, R) {
     ...(report.code_state ? { code_state: { ...report.code_state, ...(report.code_state.since ? { since: R.path(report.code_state.since) } : {}) } } : {}), // CS (1.3.0)
     undisclosed_changes: undisclosed,
     silently_dropped: silentlyDropped,
+    untracked_writes: untracked,
     summary,
   };
 }
@@ -302,7 +307,7 @@ function buildJsonPayload(args) {
   // Aggregate summary across emitted turns.
   const agg = {
     verified: 0, partial: 0, phantom: 0, phantom_verification: 0,
-    unverifiable: 0, undisclosed: 0, silently_dropped: 0,
+    unverifiable: 0, undisclosed: 0, silently_dropped: 0, untracked_write: 0,
   };
   for (const t of turns) {
     for (const k of Object.keys(agg)) agg[k] += (t.summary && t.summary[k]) || 0;

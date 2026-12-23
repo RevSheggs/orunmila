@@ -91,7 +91,7 @@ const ASK = [
   'proved: <one command you ran this turn that shows the work passes; one line each>',
   'not done: <anything asked that you did not do; one line each>',
   '```',
-  'Leave out a line you have nothing for. Each line is checked: a changed file the record does not show changed, or a proved command that did not run and pass, is a finding.',
+  'Leave out a line you have nothing for. A proved command that did not run and pass is a finding, and so is a changed file the record does not show changed, where the session is judged. What you list as not done is shown to the user.',
 ].join('\n');
 
 module.exports = { parseClaimsBlock, provedBy, mentions, ASK };

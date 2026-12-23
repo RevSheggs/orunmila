@@ -276,8 +276,8 @@ it('CS13 (the proof): a command in a folder the stain listed is not "worked here
 it("CS11 (the intake's words, install): the start line names the stain's state and where it came from; install turns it off and on, and says it once while unset", () => {
   const { spawnSync } = require('child_process');
   const { commandStainWords, commandStainOn } = require('../src/opon/intake/switches');
-  const head = 'a command a session runs in a folder no watch covers is';
-  same(commandStainWords({ on: true, from: 'default' }, '/made/up/switches.json'), `${head} fingerprinted before and after, each file it changed recorded (on by default; orunmila install --without-command-stain turns it off)`);
+  const head = 'a folder no watch covers, where a session runs a command, is';
+  same(commandStainWords({ on: true, from: 'default' }, '/made/up/switches.json'), `${head} fingerprinted before and after it, each file changed recorded (a folder too broad to list is named, not read) (on by default; orunmila install --without-command-stain turns it off)`);
   same(commandStainWords({ on: false, from: 'environment' }, '/made/up/switches.json'), `${head} not fingerprinted (ORUNMILA_COMMAND_STAIN=0)`);
   same(commandStainWords({ on: false, from: 'switch' }, '/made/up/switches.json'), `${head} not fingerprinted (the switch in /made/up/switches.json)`);
   // install writes the settings of the folder it runs in: a scratch folder, never a repository (R3d-4's way).

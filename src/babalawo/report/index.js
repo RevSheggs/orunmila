@@ -31,7 +31,7 @@ const { weakening } = require('../weakened');
 const { steeredBy, groupsOf } = require('../suspects'); // Protocol 2.7
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
-const { watchProof, provenVerdict, unprovenWhy, judgedOf, WORKED_UNWATCHED_WORDS } = require('../../opon/watch/proof');
+const { watchProof, provenVerdict, unprovenWhy, judgedOf, WORKED_UNWATCHED_WORDS, CLAIMS_UNREAD_WORDS } = require('../../opon/watch/proof');
 const { LOOKUP_WORDS } = require('../../opon/intake/peer'); // FV1: why a sender was not named
 const { matchOf } = require('../../opon/corroborate/handshake'); // Protocol 2.6
 const { programsOf, programsWords } = require('../../opon/watch/programs-read'); // Protocol 2.5
@@ -524,6 +524,8 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
         ? 'Unproven: the record does not show the Sentinel watching'
         : unproven_why.includes('worked_unwatched')
           ? `Unproven: ${WORKED_UNWATCHED_WORDS}`
+          : unproven_why.includes('claims_unread') && !unproven_why.includes('nothing_judged')
+          ? `Unproven: ${CLAIMS_UNREAD_WORDS}`
           : 'Unproven: the judge had no record of this session to judge'
       : verdict === 'incomplete'
       ? 'Incomplete record'
@@ -586,7 +588,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     watch,
     suspects: { groups: groups.map((g) => ({ odu_ids: g.items.map((x) => x.v.odu_id), programs: g.programs, likely: g.likely })) }, // 2.7
     programs, // 2.5: the programs the agent started and left running, or null when no row names one
-    unproven_why, // 1.4b: why a judge's clean is shown as unproven: 'nothing_judged', 'unwatched', 'worked_unwatched' (2.1); empty when it is not
+    unproven_why, // 1.4b: why a judge's clean is shown as unproven: 'nothing_judged', 'unwatched', 'worked_unwatched' (2.1), 'claims_unread' (CU); empty when it is not
     findings,
     law_gate,
     hidden: session ? session.counts.hidden : 0,
@@ -646,6 +648,7 @@ function lines(rep) {
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
   if (rep.watch && rep.watch.worked_unwatched_sentence) out.push(rep.watch.worked_unwatched_sentence); // slice 2.1: the folders worked in that no watch covered
   if (rep.watch && rep.watch.worked_not_checked_sentence) out.push(rep.watch.worked_not_checked_sentence); // S2: the walk did not run
+  if (rep.watch && rep.watch.claims_unread_sentence) out.push(rep.watch.claims_unread_sentence); // CU
   if (rep.programs && rep.programs.sentence) out.push(rep.programs.sentence); // 2.5: what the agent left running
   if ((rep.unproven_why || []).includes('nothing_judged')) out.push('Nothing judged: the Babaláwo had no sealed record of this session to judge, so no verdict here rests on one, and the session is not called clean.'); // 1.4b
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
@@ -768,7 +771,7 @@ function verdictLine(records, { watch = undefined } = {}) {
   const judged = judgedOf(c); // 1.4b: a session verdict whose counts hold no record judged nothing
   const verdict = provenVerdict(s.verdict, watch, judged);
   const label = LABEL[verdict] || String(verdict);
-  const reasons = unprovenWhy(s.verdict, watch, judged).map((w) => (w === 'nothing_judged' ? 'it had no record of this session to judge' : w === 'worked_unwatched' ? WORKED_UNWATCHED_WORDS : 'no watch row proves the Sentinel was watching'));
+  const reasons = unprovenWhy(s.verdict, watch, judged).map((w) => (w === 'nothing_judged' ? 'it had no record of this session to judge' : w === 'worked_unwatched' ? WORKED_UNWATCHED_WORDS : w === 'claims_unread' ? CLAIMS_UNREAD_WORDS : 'no watch row proves the Sentinel was watching'));
   const why = verdict !== s.verdict ? ` (the judge found it ${LABEL[s.verdict] || s.verdict}, but ${reasons.join(', and ')})` : '';
   return { verdict, judge_verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')} in its verdict log)` : ''}${why}.` };
 }

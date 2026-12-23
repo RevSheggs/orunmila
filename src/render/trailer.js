@@ -26,8 +26,8 @@ const KEYS = ['Orunmila-Session', 'Orunmila-Verdict', 'Orunmila-Seal'];
 
 /** The words for each reason a judge's `clean` is not shown as clean (proof.js unprovenWhy): the trailer's and `orunmila judge`'s. */
 function whyWords(why) {
-  const { WORKED_UNWATCHED_WORDS } = require('../opon/watch/proof');
-  return why.map((w) => (w === 'nothing_judged' ? 'the judge had no record of this session to judge' : w === 'worked_unwatched' ? WORKED_UNWATCHED_WORDS : 'the watch rows do not prove the Sentinel watched'));
+  const { WORKED_UNWATCHED_WORDS, CLAIMS_UNREAD_WORDS } = require('../opon/watch/proof');
+  return why.map((w) => (w === 'nothing_judged' ? 'the judge had no record of this session to judge' : w === 'worked_unwatched' ? WORKED_UNWATCHED_WORDS : w === 'claims_unread' ? CLAIMS_UNREAD_WORDS : 'the watch rows do not prove the Sentinel watched'));
 }
 
 function trailerLines({ sessionId, footer, sessionVerdict, watch = undefined }) {

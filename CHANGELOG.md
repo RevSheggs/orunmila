@@ -84,6 +84,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   green law and the Stain Map share the reader, so a turn that says one of these with no passing run behind it now gets
   their finding. Over 2,862 closing messages recorded on one machine (one user's work), 48 more sentences are read,
   each a claim that something passed.
+- **A session can read Unproven where what the agent said was never read.** A turn whose final message never reached
+  Orunmila had no claim checked, and the session could still read Clean. It reads Unproven now, "what the agent said as
+  a turn ended was never read", wherever a verdict is given, and the report and the pages name the turns. An interrupted
+  turn made no final claim and does not count; where its transcript is there and cannot be read, a gap says so.
 - **Switching the model is no longer recorded as tampering.** Claude Code keeps the model, the permissions you grant and
   the theme in the same settings file as the hooks, and the intake took any change to that file for the hooks tampered
   with: a Violation (R12) with the judge on. Only a change to what can affect the hooks counts now: the hooks themselves,

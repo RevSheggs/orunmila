@@ -34,6 +34,8 @@
  *                      folder outside the project the agent wrote in (a Glove edit there), or a command's text names
  *                      as a write target (a redirect, tee, touch, mkdir, or cp or mv's last word), in order
  *         outside_sentence  one sentence for them, or null when there is none
+ *     CU: claims_unread  the turns whose claims were never read, with claims_unread_sentence; absent when there is none.
+ *                      It is no part of `proven`: unprovenWhy lowers clean on it
  *     2.1: worked_in   (given `worked`) each folder the agent worked in (src/opon/watch/worked-in.js), `watched` by
  *                      these rows, on wall time, at each time the agent ran a command or wrote there (a folder with
  *                      neither: at each time counted there); null when the walk did not run
@@ -69,6 +71,9 @@ const WORKED_NOT_CHECKED = {
   // S2 of the fix round's check: events, but none naming a folder, is a walk that could find nothing.
   no_folder: "Where the agent worked: not checked: no event of this session names a folder the agent worked in (a recorded working folder, or a command's change of folder), so a folder no watch covered would not show here.",
 };
+
+/** CU (1.3.0): the words every surface gives `claims_unread`. */
+const CLAIMS_UNREAD_WORDS = 'what the agent said as a turn ended was never read';
 
 const NS_PER_MS = 1000000n;
 const SLACK_MS = 5000;
@@ -171,6 +176,27 @@ function wallWatch(marks, { caseFolds = false, real = (p) => p } = {}) {
     const f = key(folder);
     return roots.some((r) => (f === r.at || (r.whole && f.startsWith(r.at.endsWith('/') ? r.at : r.at + '/'))) && watchedAt(r.spans, t));
   };
+}
+
+/**
+ * CU (1.3.0): the turns that ended and whose claims were never read, in order: no claim came with the end, or an empty
+ * one that says it is unconfirmed (src/reconcile/matcher.js claimsNotRead's rule, over the marks). An interrupted turn
+ * made no final claim, so it is not one of them.
+ */
+function claimsUnread(marks) {
+  const read = new Set();
+  const ended = new Set();
+  for (const m of marks) {
+    if (!m || typeof m.turn !== 'string' || !m.turn) continue;
+    const d = isObject(m.detail) ? m.detail : {};
+    if (m.source === 'agent_claim' && m.says === 'claimed') {
+      if (d.claim_unconfirmed !== true || String(d.text || '').trim()) read.add(m.turn);
+    } else if (m.source === 'hook' && m.says === 'ended' && isObject(m.target) && m.target.kind === 'turn') {
+      if (d.ended_by === 'interrupt') read.add(m.turn);
+      else ended.add(m.turn);
+    }
+  }
+  return [...ended].filter((t) => !read.has(t));
 }
 
 /** W3: this session's counts in the folders skipped by design, and .git's move, from the project's first and last row. */
@@ -348,6 +374,7 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
   const workedSentence = workedOut.length
     ? `Worked here, unwatched: the agent ran commands or wrote files in ${workedOut.length} ${workedOut.length === 1 ? 'folder' : 'folders'} no watch covered at the time: ${list(workedOut.map((e) => `${e.folder}${e.inferred ? " (from a command's words, inferred)" : ''}`))}. A change the Sentinel did not see there cannot be told from no change.${worktreeWords}`
     : null;
+  const unread = claimsUnread(marks || []); // CU
   return {
     route: watchRoute ? 'watch' : 'intake',
     rows,
@@ -365,6 +392,7 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
     outside,
     outside_sentence: outsideSentence,
     ...(workedList ? { worked_in: workedList, worked_checked: true, worked_unwatched: workedOut.map((e) => e.folder), worked_unwatched_sentence: workedSentence } : {}),
+    ...(unread.length ? { claims_unread: unread, claims_unread_sentence: `What the agent said as ${unread.length} ${unread.length === 1 ? 'turn' : 'turns'} ended was never read (${list(unread)}), so no claim in ${unread.length === 1 ? 'it' : 'them'} was checked: none came with the turn's end.` } : {}),
     ...(notChecked ? { worked_in: null, worked_checked: false, worked_not_checked: notChecked, worked_not_checked_sentence: WORKED_NOT_CHECKED[notChecked] } : {}),
   };
 }
@@ -383,12 +411,13 @@ function judgedOf(counts) {
  * Why a judge's `clean` is not shown as clean: `unwatched` when the watch is not proven (W1; no watch read, null or
  * undefined, is not proven), `nothing_judged` when the judge judged no record (`judged` is 0, 1.4b), and
  * `worked_unwatched` when the agent worked (a command or a write) in a folder no watch covered then (slice 2.1; O,
- * 9 Dec: Protocol's findings count toward Clean). Empty when it stands.
+ * 9 Dec: Protocol's findings count toward Clean), and `claims_unread` when a turn's claims were never read (CU, 1.3.0).
+ * Empty when it stands.
  */
 function unprovenWhy(verdict, watch, judged = null) {
   if (verdict !== 'clean') return [];
   const worked = watch && Array.isArray(watch.worked_unwatched) && watch.worked_unwatched.length > 0;
-  return [judged === 0 ? 'nothing_judged' : null, !(watch && watch.proven === true) ? 'unwatched' : null, worked ? 'worked_unwatched' : null].filter(Boolean);
+  return [judged === 0 ? 'nothing_judged' : null, !(watch && watch.proven === true) ? 'unwatched' : null, worked ? 'worked_unwatched' : null, watch && Array.isArray(watch.claims_unread) && watch.claims_unread.length ? 'claims_unread' : null].filter(Boolean);
 }
 
 /**
@@ -400,4 +429,4 @@ function provenVerdict(verdict, watch, judged = null) {
   return unprovenWhy(verdict, watch, judged).length ? 'unproven' : verdict;
 }
 
-module.exports = { watchProof, isRow, writeTargets, provenVerdict, unprovenWhy, judgedOf, wallWatch, WORKED_UNWATCHED_WORDS };
+module.exports = { watchProof, isRow, writeTargets, provenVerdict, unprovenWhy, judgedOf, wallWatch, WORKED_UNWATCHED_WORDS, CLAIMS_UNREAD_WORDS };

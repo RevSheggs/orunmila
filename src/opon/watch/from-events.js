@@ -121,7 +121,11 @@ function watchFromEvents(events, sessionId) {
       continue;
     }
     if (e.session_id !== sessionId || root === null) continue;
-    if (e.type === 'file_write' && e.source === 'hook' && !e.failed && typeof e.path === 'string' && e.path) {
+    if (e.type === 'turn_claim' || e.type === 'turn_end') {
+      // CU (1.3.0): each turn's claim and end, so one whose claims were never read is seen here too.
+      const claim = e.type === 'turn_claim';
+      marks.push({ source: claim ? 'agent_claim' : 'hook', turn: e.turn_id, target: claim ? { kind: 'claim' } : { kind: 'turn', id: e.turn_id }, says: claim ? 'claimed' : 'ended', mono_ns, observed_at: e.ts, detail: claim ? { text: e.text, claim_unconfirmed: e.claim_unconfirmed } : { ended_by: e.ended_by } });
+    } else if (e.type === 'file_write' && e.source === 'hook' && !e.failed && typeof e.path === 'string' && e.path) {
       const n = norm(e.path, typeof e.cwd === 'string' && e.cwd ? e.cwd : root);
       marks.push({ source: 'hook', target: { kind: 'file', path: n.path, ...(n.outside ? { outside: true } : {}) }, says: 'modified', mono_ns, observed_at: e.ts, detail: {} });
     } else if (e.type === 'command_run' && typeof e.command === 'string') {

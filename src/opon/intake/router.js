@@ -2145,9 +2145,10 @@ function createRouter(o) {
    * closeout count's rule and cap (CF5, src/capture/completeness.js): a regular file only, up to transcriptMaxBytes.
    * { turnText: the text, '' or null, tooLarge }.
    */
+  const there = (f) => typeof f === 'string' && f !== '' && fs.existsSync(f);
   function turnTextNow(p) {
     const r = readTranscriptText(CC.fields.transcriptPath(p), o.transcriptMaxBytes);
-    return { turnText: r.transcript === 'read' ? turnAssistantTextOf(r.text) : null, tooLarge: r.transcript === 'too_large' };
+    return { turnText: r.transcript === 'read' ? turnAssistantTextOf(r.text) : null, tooLarge: r.transcript === 'too_large', refused: r.transcript === 'none' && there(CC.fields.transcriptPath(p)) };
   }
 
   /** The file a write's or read's payload names, and its state now (a queued payload's facts are its arrival's). */
@@ -2394,10 +2395,10 @@ function createRouter(o) {
       };
       results.push(engine.receive(normalise(s, gap), {}));
     }
-    if (read && read.tooLarge) {
+    if (read && (read.tooLarge || read.refused)) {
       // S5a (D-S5-READ): the interrupted turn's text was not read, so its claim is '': the record says why, never silence.
       const max = o.transcriptMaxBytes === undefined ? TRANSCRIPT_MAX_BYTES : o.transcriptMaxBytes;
-      const lost = `the interrupted turn's own text: its transcript is over ${max} bytes, so it was not read, and the turn's claim is empty`;
+      const lost = `the interrupted turn's own text: its transcript is ${read.refused ? 'there and could not be read' : `over ${max} bytes, so it was not read`}, and the turn's claim is empty`;
       results.push(engine.receive({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, target: null, says: 'gap', detail: { lost }, cause_hint: null }, {}));
     }
     if (abs && kind === 'write' && ev === 'PostToolUse') followWrite(id, s, abs); // W2: follow the agent

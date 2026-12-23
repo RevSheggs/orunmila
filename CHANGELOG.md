@@ -551,6 +551,15 @@ full list of this release's changes follows.
   it; the number is checked, not that they are the right ones; and an import inside a website is outside what Orunmila
   watches. Over 2,989 claims recorded on one machine (one user's work), 10 changed, all from verified to unverifiable, by
   the count. Raised by Dechive Wiki.
+- **You can say whether Orunmila was right, and it keeps the score.** `orunmila review` asks you about each finding of a
+  session, the law gate's among them, and about a few things that passed, since nobody notices a false pass unless asked.
+  `orunmila answer missed "..."` keeps what Orunmila did not find. `orunmila score` gives false blocks and false passes apart, and each rule's share
+  right, always with the number of answers behind it. Only a person's answers count: an agent's shell is refused, and an
+  answer the record shows an agent gave is set aside. The law gate's record of a turn now keeps its findings, each
+  sentence with known secrets masked, so they can be answered. Raised by Yosmar Mora.
+- **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
+  new order is taken up only where it did better on later sessions it had not seen. It never hides a finding, or changes a
+  record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
 - **`orunmila install` and `uninstall` stopped partway could leave an agent's settings file cut short.** They wrote it in
   place, so a crash or a full disk in that moment lost your permissions and hooks with it. The file is now replaced whole
   or left as it was; a link stays a link, its mode is kept, and a read-only file is refused as before. Where only writing

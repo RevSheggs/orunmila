@@ -3904,7 +3904,95 @@ async function cmdUpdate() {
   process.exitCode = r.status === 'refused' || r.status === 'failed' ? 1 : 0;
 }
 
+/**
+ * 1.3.0 (src/answers): `review` asks a person about a session's findings, `answer` takes one, `score` says how often
+ * Orunmila was right. Only `review` and `answer` write, one line each time, and only with a person at the keyboard.
+ */
+function answersNow(home) {
+  const A = require('../src/answers');
+  const { answers, unread } = A.readAnswers(home);
+  const aside = new Set(answers.length ? A.byAgent(answers, eventlog.readAll()) : []);
+  return { answers: answers.filter((a) => !aside.has(a.id)), setAside: aside.size, unread };
+}
+function sessionItems(home, sessionId) {
+  const A = require('../src/answers');
+  const claims = new Map();
+  for (const e of eventlog.readSession(sessionId)) if (e.type === eventlog.TYPES.TURN_CLAIM && e.text) claims.set(e.turn_id, String(e.text));
+  return A.itemsOf({ sessionId, reports: listSessionReports(sessionId), gate: A.gateRecords(home, sessionId), claims });
+}
+const notAPerson = () => require('../src/answers').personOnly({ isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY), env: process.env });
+function refuseAnswer(why) {
+  console.error(`orunmila ${cmd}: ${why}. Nothing was written.`);
+  process.exitCode = 2;
+}
+
+async function cmdReview() {
+  const A = require('../src/answers');
+  const { learn, inOrder, orderText } = require('../src/answers/learn');
+  const home = eventlog.dataDir();
+  const list = args.includes('--list');
+  const why = list ? null : notAPerson();
+  if (why) return refuseAnswer(`${why} (orunmila review --list shows the findings anywhere)`);
+  const sessionId = flag('session', null) || eventlog.latestSessionId();
+  if (!sessionId) return console.log('No sessions captured yet.');
+  const { answers } = answersNow(home);
+  const model = learn(answers);
+  const all = sessionItems(home, sessionId);
+  const items = inOrder(args.includes('--all') ? all : A.toAsk(all, answers), model);
+  if (list && args.includes('--json')) return console.log(JSON.stringify({ session_id: sessionId, order: { learned: model.learned, answers: model.answers }, items }, null, 2));
+  if (!items.length) return console.log(`Nothing to ask about session ${sessionId}: ${all.length ? 'every finding is answered' : 'it has no finding and nothing that passed'}.`);
+  console.log(`Session ${sessionId}: ${items.filter((i) => !i.green).length} finding(s), and ${items.filter((i) => i.green).length} that passed.\n${orderText(model)}`);
+  if (list) return console.log(`\n${items.map(A.itemText).join('\n')}\n\nAnswer one: orunmila answer ID right|false-alarm --session ${sessionId}`);
+  const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
+  let closed = false;
+  let waiting = null;
+  rl.on('close', () => {
+    closed = true;
+    if (waiting) waiting(null);
+  });
+  const ask = (q) => new Promise((resolve) => {
+    if (closed) return resolve(null);
+    waiting = resolve;
+    rl.question(q, resolve);
+  });
+  const n = await A.reviewWith({ items, ask, say: (l) => console.log(l), record: (item, answer) => A.addAnswer(home, { item, answer }) });
+  rl.close();
+  console.log(`\n${n} answer${n === 1 ? '' : 's'} kept in ${A.answersPath(home)}. Something Orunmila missed? orunmila answer missed "what it was". The score: orunmila score`);
+}
+
+function cmdAnswer() {
+  const A = require('../src/answers');
+  const home = eventlog.dataDir();
+  const [, id, word] = args;
+  const answer = { right: 'right', 'false-alarm': 'wrong', wrong: 'wrong' }[word];
+  const missed = id === 'missed' && word && !word.startsWith('--');
+  if (!missed && (!id || !answer)) return refuseAnswer('usage: orunmila answer ID right|false-alarm [--session ID], or orunmila answer missed "what it was" [--session ID] [--turn ID]');
+  const why = notAPerson();
+  if (why) return refuseAnswer(why);
+  const sessionId = flag('session', null) || eventlog.latestSessionId();
+  if (missed) A.addAnswer(home, { missed: word, sessionId, turn: flag('turn', null) });
+  else {
+    const item = sessionId && sessionItems(home, sessionId).find((i) => i.id === id);
+    if (!item) return refuseAnswer(`no finding ${id} in session ${sessionId} (orunmila review --list --all --session ID)`);
+    A.addAnswer(home, { item, answer });
+  }
+  console.log(`Kept in ${A.answersPath(home)}.`);
+}
+
+function cmdScore() {
+  const { scoreOf, scoreText } = require('../src/answers/score');
+  const { learn, orderText } = require('../src/answers/learn');
+  const { answers, setAside, unread } = answersNow(eventlog.dataDir());
+  const score = scoreOf(answers);
+  const model = learn(answers);
+  if (args.includes('--json')) return console.log(JSON.stringify({ ...score, set_aside: setAside, unread, order: { learned: model.learned, answers: model.answers, steps: model.steps } }, null, 2));
+  console.log(scoreText(score, { setAside, unread, order: orderText(model) }));
+}
+
 const COMMANDS = {
+  review: cmdReview, // 1.3.0
+  answer: cmdAnswer,
+  score: cmdScore,
   install: cmdInstall,
   uninstall: cmdUninstall, // R3-7
   update: cmdUpdate,
@@ -4047,6 +4135,16 @@ The Closeout Gate — read and tune what it enforces
   orunmila laws --init [--project]                scaffold your own laws file (in Orunmila's home), or with
                                                   --project the project's .orunmila/laws.json, to commit
                                                   ORUNMILA_LAWS=off, in your own shell, disables the gate for one session
+
+Your answers — how often Orunmila is right, by you
+  orunmila review [--session ID] [--all]          asks you about each finding of a session, and a few things that passed:
+                                                  right, or a false alarm; one letter each. Only a person can answer
+  orunmila review --list [--json] [--session ID] [--all]   the same findings, listed; it writes nothing
+  orunmila answer ID right|false-alarm [--session ID]      one answer
+  orunmila answer missed "what" [--session ID] [--turn ID]  something Orunmila did not find
+  orunmila score [--json]                         false blocks, false passes, what was missed, and each rule's share right,
+                                                  with the answers behind each. Your answers also teach the order findings
+                                                  are asked in; none is ever hidden (ORUNMILA_LEARN=0: a fixed order)
 
 Both lenses
   orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each

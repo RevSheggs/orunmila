@@ -1655,6 +1655,39 @@ still written, but `cases[]` entries carry no claim text and are not
 corpus-runnable — re-run with the flag on builds whose content you're
 comfortable sharing.
 
+### Your answers: how often Orunmila is right
+
+Orunmila checks the agent; you check Orunmila. After a session, run
+
+```bash
+orunmila review              # asks about each finding, one letter each: right, or a false alarm
+orunmila score               # how often it was right, with the number of answers behind each figure
+orunmila answer missed "it never ran the build"    # something Orunmila did not find
+```
+
+`review` also asks about a few things that passed (one for every four findings, and
+always one). A false alarm is noticed by whoever it stopped; a false pass is noticed
+by nobody unless somebody is asked. `score` keeps the two apart, gives each rule its
+share right only from ten answers up, and then with the range it likely lies in.
+
+- **Only a person answers.** `review` and `answer` need a keyboard and refuse a
+  shell an agent runs (Claude Code, Cursor, Gemini CLI and Codex mark theirs). An
+  answer the record shows an agent's own command gave is not counted, and `score` says
+  how many were set aside. The file is yours and plain, `~/.orunmila/answers.jsonl`: a
+  program running as you that hides what it does could still write to it.
+- **An answer keeps the kind of the finding, never its words.** What you type after
+  `missed` is kept, with known secret formats masked. Nothing leaves your machine, and
+  `orunmila log delete` removes the file with the rest.
+- **The order learns from you.** From twenty answers on, Orunmila counts which kinds of
+  finding you call right, and tries asking about those first. The new order is taken up only
+  where it did better on later sessions it had not seen, and no worse on the ones it was
+  tested on before; `score` says which order is in use and the figures behind it. It is
+  counting in plain code, with no AI model. It never hides a finding and never changes a
+  record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+
+The law gate's findings can be answered from 1.3.0 on: before, its record of a turn
+did not keep them.
+
 ## Cross-agent comparison
 
 Use multiple agents on the same codebase? `stats` aggregates every

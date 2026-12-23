@@ -191,6 +191,17 @@ function liveGateCounts(sessionId, { claims = null } = {}) {
   return counts;
 }
 
+/** A turn's findings as its record keeps them: the law, whether it stopped the turn, and the sentence with known secrets masked. */
+function keptFindings(findings, block) {
+  const { redactString } = require('../store/secrets');
+  return findings.map((f) => ({
+    law_id: f.law_id,
+    severity: f.severity,
+    blocked: block && f.severity === 'block',
+    text: redactString(String((f.evidence && (f.evidence.text || f.evidence.excerpt)) || '')).text.replace(/\s+/g, ' ').slice(0, 220),
+  }));
+}
+
 function blockBudget(env = process.env) {
   const raw = parseInt(env.ORUNMILA_LAW_BLOCK_BUDGET || '', 10);
   return Number.isInteger(raw) && raw >= 0 ? raw : DEFAULT_BLOCK_BUDGET;
@@ -447,7 +458,9 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   // file still records the blocks made in that turn.
   const spent = promptId ? readState(sessionId, promptId).blocks : state.blocks;
 
-  if (res.blocking.length && spent < budget) {
+  const block = res.blocking.length > 0 && spent < budget;
+  state.findings = keptFindings(res.findings, block); // 1.3.0: so a person can answer them (src/answers)
+  if (block) {
     writeState(sessionId, turnId, Object.assign({}, state, {
       blocks: state.blocks + 1,
       law_ids: (state.law_ids || []).concat(res.blocking.map((f) => f.law_id)),
@@ -460,6 +473,7 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
     };
   }
 
+  writeState(sessionId, turnId, state);
   // Either nothing blocking, or the budget is spent. If it IS spent, say so out
   // loud in the advisory rather than letting a silenced law read as a pass.
   const exhausted = res.blocking.length > 0 && spent >= budget;
@@ -523,7 +537,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
       return null;
     }
 
-    writeState(sessionId, turn, Object.assign({}, readState(sessionId, turn), { claim_fp: claimFingerprint(claimText) }));
+    writeState(sessionId, turn, Object.assign({}, readState(sessionId, turn), { claim_fp: claimFingerprint(claimText), findings_kept: true }));
 
     // G1 (LD416): with ORUNMILA_GATE_SESSION_RECEIPTS=1 the session is read once and the earlier turns' events are
     // kept for the receipts; off, the turn alone is read, as before.

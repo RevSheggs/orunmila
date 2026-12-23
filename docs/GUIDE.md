@@ -983,8 +983,14 @@ it adds, read from the diffs kept beside the log. Since 1.3.0 so is a change to
 the test command itself in a `package.json`: a script that runs the tests
 (`test`, `pretest`, `test:unit`, `e2e`), or one the project's test command runs,
 changed or taken out (`"test": "exit 0"` passes with no test run). The report
-gives both commands, and says when that turn's claim says the tests pass. Another
-tool's test command (a Makefile, `tox.ini`) is not read.
+gives both commands, and says when that turn's claim says the tests pass. A
+test command kept elsewhere is read the same way: a Makefile or justfile (a test
+target's lines, and what the target needs), `tox.ini`, `pyproject.toml`,
+`noxfile.py`, a Taskfile, `composer.json`, `deno.json`, a Jenkinsfile, and the CI
+files of GitHub, GitLab, CircleCI, Azure, Bitbucket, Travis and Buildkite. There a
+line counts when it runs a test runner Orunmila knows, or stands under a target or
+key named for the tests. `continue-on-error`, and a file not named here, are not
+read.
 
 Rule R28, **something else changed it** (since 1.3.0), is a **Look at this**
 where a file the agent wrote with its own tool then held something else, and

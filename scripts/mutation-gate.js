@@ -2971,7 +2971,7 @@ const MUTANTS = [
     from: "  if (o.action === 'deleted') return { deleted: true,", to: '  if (false) return { deleted: true,',
     fails: ['MR2 (line 176)'] },
   { id: 'MR2-2 skips added are not counted', file: 'src/babalawo/weakened.js', test: 'test/weakened.js',
-    from: '  if (skips > 0 || removed > added)', to: '  if (removed > added)',
+    from: '  if (skips > 0 || removed > added || commands.length)', to: '  if (removed > added)',
     fails: ['MR2: skip and only markers added'] },
   { id: "MR2-3 a change no agent action explains is R27's", file: 'src/babalawo/weakened.js', test: 'test/weakened.js',
     from: "  return o.attribution === 'explained';", to: '  return true;',
@@ -10705,7 +10705,7 @@ MUTANTS.push(
   {"id":"TCH-4 a first test command counts","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":"x.before !== null && x.before !== x.after","to":"x.before !== x.after","fails":["TC3: "]},
   {"id":"TCH-5 one put back as it was counts","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":"x.before !== null && x.before !== x.after","to":"x.before !== null","fails":["TC3: ","TC4: "]},
   {"id":"TCH-6 a later edit is not read","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":"      if (seen.has(name)) seen.get(name).after = after;","to":"      if (seen.has(name)) void 0;","fails":["TC4: "]},
-  {"id":"TCH-7 one change with two diffs is counted twice","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":".filter((c, i, all) => !i || JSON.stringify(c) !== JSON.stringify(all[i - 1]))","to":"","fails":["TC5: "]},
+  {"id":"TCH-7 one change with two diffs is counted twice","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":".filter((c, i, all) => !i || JSON.stringify([c.added, c.removed]) !== JSON.stringify([all[i - 1].added, all[i - 1].removed]))","to":"","fails":["TC5: "]},
   {"id":"TCH-8 what the test command runs is not read","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":" || ran.has(name) ?","to":" ?","fails":["TC6: "]},
   {"id":"TCH-9 another package's script is taken for one the test command runs","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":"o.target.path === 'package.json' ? runByTests(header) : new Set()","to":"runByTests(header)","fails":["TC6: "]},
   {"id":"TCH-10 the report says no command","file":"src/babalawo/report/index.js","test":"test/weakened.js","from":"  for (const s of w.scripts) did.push(","to":"  for (const s of []) did.push(","fails":["TC1: ","TC2: "]},
@@ -11500,6 +11500,23 @@ MUTANTS.push(
   {"id":"AV-1 also hides a claim","file":"src/reconcile/claim-extractor.js","test":"test/unit.js","from":"have| had)?\\s+${ADVERBS}(?:","to":"have| had)?\\s+(?:","fails":["AV1 "]},
   {"id":"AV-2 the folder is not read","file":"src/reconcile/provenance.js","test":"test/unit.js","from":" ${path.split(/[\\\\/]/).slice(-2, -1)[0] || ''}`","to":"`","fails":["AV2 "]},
   {"id":"AV-3 filler counts","file":"src/reconcile/provenance.js","test":"test/unit.js","from":"half(all) || half(all.filter((t) => !FILLER.has(t)))","to":"half(all)","fails":["AV2 "]},
+);
+
+// TL (1.3.0): test commands kept outside a package.json.
+MUTANTS.push(
+  {"id":"TL-1 the diffs of these files are not read","file":"src/opon/ledger/beside.js","test":"test/weakened.js","from":" || kindOf(t.path))) continue;","to":")) continue;","fails":["TL4: "]},
+  {"id":"TL-2 the judge does not take these files","file":"src/babalawo/weakened.js","test":"test/weakened.js","from":" || kindOf(t.path))) return false;","to":")) return false;","fails":["TL1: ","TL3: ","TL4: "]},
+  {"id":"TL-3 a line only moved counts","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"b.out.filter((x) => !puts.some((y) => same(x, y)))","to":"b.out","fails":["TL2: "]},
+  {"id":"TL-4 a target named for the tests is not known","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"test: TESTS.test(at.name || '') || runs(command) }","to":"test: runs(command) }","fails":["TL1: "]},
+  {"id":"TL-5 what a test target needs is not read","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"return command ? { name: at.name, command, test:","to":"return false ? { name: at.name, command, test:","fails":["TL1: "]},
+  {"id":"TL-6 make's @ counts as a change","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"(x) => (x.includes('-') ? '-' : '')","to":"(x) => x","fails":["TL1: ","TL2: "]},
+  {"id":"TL-7 a package named in deps is a command","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"(at.name ? !/^commands/.test(at.name) : !/\\s/.test(command))","to":"false","fails":["TL2: "]},
+  {"id":"TL-8 a step only named for the tests is a command","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"if (!key && /^","to":"if (false && /^","fails":["TL2: "]},
+  {"id":"TL-9 a command put back still counts","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"if (back) back.after = y.command;","to":"if (back) void 0;","fails":["TL3: "]},
+  {"id":"TL-10 a later edit is a finding of its own","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"if (earlier) earlier.after = after;","to":"if (earlier) void 0;","fails":["TL3: "]},
+  {"id":"TL-11 a comment is a command","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"/^\\s*(?:#|\\/\\/)/.test(line) ? null : READ","to":"false ? null : READ","fails":["TL2: "]},
+  {"id":"TL-12 any yaml file is read","file":"src/laws/test-commands.js","test":"test/weakened.js","from":"if (CI_FOLDER.test(s)) return 'yaml';","to":"if (/\\.ya?ml$/.test(s)) return 'yaml';","fails":["TL2: "]},
+  {"id":"TL-13 a command with no name is given one","file":"src/babalawo/report/index.js","test":"test/weakened.js","from":"s.name === null ? 'a test command'","to":"s.name === 0 ? 'a test command'","fails":["TL4: "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

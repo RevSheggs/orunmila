@@ -266,8 +266,8 @@ function isTestFile(p) {
   return TEST_DIR.test(s) || TEST_NAME.test(s);
 }
 
-/** TC (1.3.0): a package.json, whose scripts hold the project's test command. */
-const isScriptsFile = (p) => typeof p === 'string' && /(?:^|[\\/])package\.json$/.test(p);
+/** TC (1.3.0): a package.json, whose scripts hold the project's test command; TL: composer.json and deno.json, written alike. */
+const isScriptsFile = (p) => typeof p === 'string' && /(?:^|[\\/])(?:package\.json|composer\.json|deno\.jsonc?)$/.test(p);
 
 function inside(p, root) {
   return under(p, root) !== null;

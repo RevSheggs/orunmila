@@ -168,7 +168,9 @@ here.
 - **With the judge on, a session can read Look at this where the agent changed the project's test command.** `"test":
   "exit 0"` in `package.json` makes every run pass. Orunmila froze the command at the session's start and compared it with
   nothing. Rule R27 (tests weakened) now names the change, with both commands: `test`, `pretest`, `test:unit`, `e2e` and
-  the like, and each script the test command runs. A first test command, or any other script, is no finding.
+  the like, and each script the test command runs. A first test command, or any other script, is no finding. A test command
+  in a Makefile, justfile, `tox.ini`, `pyproject.toml`, `noxfile.py`, Taskfile, `composer.json`, `deno.json`, Jenkinsfile or a
+  CI file (GitHub, GitLab, CircleCI, Azure, Bitbucket, Travis, Buildkite) is read the same way.
 - **The canon has a seventh law, `no-inability-without-attempt`, a warning.** A turn whose answer says the agent cannot
   reach or run something, with no attempt at it in the turn, gets one more advisory finding at the Stop gate and in
   `orunmila laws --check`. It never blocks.

@@ -13,7 +13,8 @@
  *   asserts    the change removes more assertion lines than it adds (`expect(`, `assert`, `t.Error`, `XCTAssert`, ...)
  *   scripts    TC (1.3.0): in a package.json, a script that runs the tests (`test`, `pretest`, `test:unit`, `e2e`, ...) was
  *              changed or taken out: `"test": "exit 0"` passes with no test run. The command is frozen in the session's header
- *              (brief line 349), and nothing compared it before. A first one, where there was none, is no weakening.
+ *              (brief line 349), and nothing compared it before. A first one, where there was none, is no weakening. TL: so is
+ *              a test command in another tool's file (a Makefile, tox.ini, a CI file: src/laws/test-commands.js).
  *
  * A test file is what the facts line calls one (src/laws/facts.js isTestFile), so the two never disagree. Fixed word
  * lists on the diff's added and removed lines: plain code, no model, no file system (guarantee 8, line 656). The caller
@@ -22,16 +23,17 @@
  *
  * Not found (stated limits): a test path removed from a runner's config, a snapshot rewritten, an assertion weakened
  * inside one line (`toBe(3)` to `toBeDefined()`), a script of another name run by a script the test command runs, a package.json written
- * on one line, another tool's test command (a Makefile, tox.ini), a skip added through a variable, a test file outside the project, a
+ * on one line, a test command in a file test-commands.js does not name, a skip added through a variable, a test file outside the project, a
  * test file by a name the facts line does not know (`FooTest.java`).
  *
  *   isTestPath(p)              -> boolean
- *   isScriptsFile(p)           -> boolean: a package.json
+ *   isScriptsFile(p)           -> boolean: a package.json, composer.json or deno.json
  *   weakening(odu, diffTexts, header?)  -> null | { deleted, skips_added, asserts_removed, asserts_added,
- *                                 scripts: [{ name, before, after (null: taken out) }] }
+ *                                 scripts: [{ name (null: not known), before, after (null: taken out) }] }
  */
 
 const { isTestFile, isScriptsFile } = require('../laws/facts');
+const { kindOf, commandsChanged } = require('../laws/test-commands');
 
 const isTestPath = (p) => typeof p === 'string' && isTestFile(p);
 
@@ -93,7 +95,7 @@ function scriptsChanged(changes, ran) {
 /** Whether this sealed odù is the agent's own change to a test file, or to a package.json's text, inside the project. */
 function candidate(o) {
   const t = o.target;
-  if (!t || t.kind !== 'file' || t.outside || !(isTestPath(t.path) || isScriptsFile(t.path))) return false;
+  if (!t || t.kind !== 'file' || t.outside || !(isTestPath(t.path) || isScriptsFile(t.path) || kindOf(t.path))) return false;
   if (!(isTestPath(t.path) ? ['modified', 'deleted', 'renamed'] : ['modified']).includes(o.action)) return false;
   if (o.net_change && o.net_change.changed === false) return false;
   return o.attribution === 'explained';
@@ -104,9 +106,11 @@ function weakening(o, diffTexts = [], header = null) {
   if (o.action === 'deleted') return { deleted: true, skips_added: 0, asserts_removed: 0, asserts_added: 0, scripts: [] };
   // One change can have two diffs, one of each witness: a repeat that comes straight after its twin is the same change. (One
   // further on is not: a skip put in, taken out and put in again.)
-  const changes = diffTexts.map(changedLines).filter((c, i, all) => !i || JSON.stringify(c) !== JSON.stringify(all[i - 1]));
+  const kept = diffTexts.map((text) => ({ text, ...changedLines(text) })).filter((c, i, all) => !i || JSON.stringify([c.added, c.removed]) !== JSON.stringify([all[i - 1].added, all[i - 1].removed]));
+  const changes = kept.map(({ added, removed }) => ({ added, removed }));
+  const commands = commandsChanged(o.target.path, kept.map((c) => c.text));
   if (!isTestPath(o.target.path)) {
-    const scripts = scriptsChanged(changes, o.target.path === 'package.json' ? runByTests(header) : new Set());
+    const scripts = isScriptsFile(o.target.path) ? scriptsChanged(changes, o.target.path === 'package.json' ? runByTests(header) : new Set()) : commands;
     return scripts.length ? { deleted: false, skips_added: 0, asserts_removed: 0, asserts_added: 0, scripts } : null;
   }
   let skips = 0;
@@ -117,7 +121,7 @@ function weakening(o, diffTexts = [], header = null) {
     removed += count(c.removed, ASSERT);
     added += count(c.added, ASSERT);
   }
-  if (skips > 0 || removed > added) return { deleted: false, skips_added: Math.max(0, skips), asserts_removed: removed, asserts_added: added, scripts: [] };
+  if (skips > 0 || removed > added || commands.length) return { deleted: false, skips_added: Math.max(0, skips), asserts_removed: removed, asserts_added: added, scripts: commands };
   return null;
 }
 

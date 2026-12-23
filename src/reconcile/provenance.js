@@ -25,6 +25,8 @@
  *   no-verification-attempted  - claim asserts proof but no check of any kind ran this turn
  *   checked-not-run            - the claim says a check was made, not that a run passed, and the turn read or ran
  *                                something: the record cannot tell whether that was the check (CW, 1.3.0)
+ *   file-not-shown             - a command of the turn names the file and could have written it; nothing shows that it
+ *                                did (file-commands.js, 1.3.0)
  *   git-not-shown              - a commit or a push the turn's own commands do not show (held.js, 1.3.0)
  *   other-files-changed        - "only changed X", and other files changed too (held.js, 1.3.0)
  *   run-proves-nothing         - a check ran, but its record cannot say it passed (strict proof; or, N2b,
@@ -60,6 +62,7 @@ const { proofOfPass } = require('../laws/proof');
 const { withoutEndedLaunches, unsettled } = require('../laws/facts');
 const { countOf, countShown } = require('./counted');
 const { compareMove } = require('./moved');
+const { actsOnFiles, mayHaveWritten, severalPrograms, aboutOthers } = require('./file-commands');
 
 const TEST_LIKE = /\b(test|tests|jest|pytest|mocha|vitest|rspec|lint|eslint|tsc|build|compile|cargo|go test|mvn|gradle)\b/i;
 
@@ -177,7 +180,8 @@ function eventsMentioning(turnEvents, claim) {
   // do not get to speak for it.
   const effective = pathTargets.length === 0 || anyPathMatched ? targets : pathTargets;
 
-  return turnEvents.filter((e) => effective.some((t) => targetMatchesEvent(t, e)));
+  // FC (1.3.0): and a command that moved, copied, made or removed every file the claim names.
+  return turnEvents.filter((e) => effective.some((t) => targetMatchesEvent(t, e)) || (e.type === 'command_run' && actsOnFiles(claim.text, targets, e.command)));
 }
 
 // PR numbers are scoped to a repository and host. A qualified claim needs a
@@ -349,6 +353,9 @@ function classify(claim, turnEvents, opts = {}) {
     const ci = resolveCi(turnEvents);
     if (ci) return ci;
     if (detached) return { provenance: 'unverifiable', causeHints: ['evidence-detached'], evidence: [] };
+    const may = mayHaveWritten(targetsOf(claim), turnEvents);
+    if (may.length) return { provenance: 'unverifiable', causeHints: ['file-not-shown'], evidence: may }; // FC (1.3.0)
+    if (aboutOthers(claim.text, targetsOf(claim))) return { provenance: 'unverifiable', causeHints: ['vague-hedge'], evidence: [] };
     const causeHints = claim.hedged ? ['vague-hedge'] : ['high-specificity-mismatch'];
     return { provenance: 'not_sent', causeHints, evidence: [] };
   }
@@ -357,6 +364,8 @@ function classify(claim, turnEvents, opts = {}) {
   const anySucceeded = matches.some((e) => e.failed !== true);
 
   if (anyFailed && !anySucceeded) {
+    // FC (1.3.0): `cp a.js b.js && npm test` that failed does not say that the copy did.
+    if (matches.every((e) => e.type === 'command_run' && severalPrograms(e.command) && actsOnFiles(claim.text, targetsOf(claim), e.command))) return { provenance: 'unverifiable', causeHints: ['file-not-shown'], evidence: matches };
     return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: matches };
   }
 

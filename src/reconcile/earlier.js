@@ -11,7 +11,7 @@
  * with the file.
  *
  * Read strictly, since a session is long and a loose match would find anything: only a claim that names files, every one of
- * them written (not read, not named in a command) by the agent's own tools; or a sentence that says a run passed
+ * them written (not read) by the agent's own tools, or moved, copied, made or removed by one command (file-commands.js); or a sentence that says a run passed
  * (verification-claim.js: "confirmed" and "working on it" are not one), when the last
  * test run that settles it was a proof of pass (laws/proof.js, whatever the switch says); or a commit or push git made.
  */
@@ -21,6 +21,7 @@ const { proofOfPass } = require('../laws/proof');
 const { findExecutionClaims } = require('./verification-claim');
 const { isCode } = require('./code-state');
 const { gitRuns } = require('./held');
+const { actsOnFiles } = require('./file-commands');
 
 const numberOf = (id) => {
   const m = /^t([1-9]\d*)$/.exec(String(id || ''));
@@ -59,7 +60,10 @@ function shownEarlier(claim, prior, turnEvents, scratch = () => false) {
   if (!paths.length) return null;
   const writes = prior.filter(wrote);
   const last = paths.map((t) => writes.filter((e) => targetMatchesEvent(t, e)).pop());
-  if (last.some((e) => !e)) return null;
+  if (last.some((e) => !e)) {
+    const did = prior.filter((e) => e.type === 'command_run' && e.failed !== true && actsOnFiles(claim.text, paths, e.command)).pop(); // FC
+    return did ? { causeHints: ['shown-earlier'], earlier: { turn: did.turn_id } } : null;
+  }
   const latest = last.reduce((a, b) => (numberOf(b.turn_id) > numberOf(a.turn_id) ? b : a));
   return { causeHints: ['shown-earlier'], earlier: { turn: latest.turn_id } };
 }

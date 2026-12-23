@@ -137,7 +137,17 @@ function extractSubtasks(promptText) {
 // W3b: a Windows drive letter is kept when a `/` follows it (C:/proj/src/a.ts), so the path is read as written; without
 // it the reader took /proj/src/a.ts, which is under no Windows root. `\b` keeps a letter inside a word (file:/x.js) out.
 // A path written with `\` is still read as its file name (basename(), below), as before.
-const PATH_RE = /(?:\b[A-Za-z]:(?=\/))?(?:[\w./-]*\/)?[\w-]+(?:\.[\w-]+)*\.(?:js|ts|jsx|tsx|py|rb|go|rs|java|json|md|yml|yaml|css|html|sql|sh|toml)\b/gi;
+// FC (1.3.0): the kinds of file. Before, 18 were known, so a true claim about a .csv, .txt, .mjs, .php, .cs, .c, .kt, .swift
+// or .vue file read as phantom. Left out, since in prose each is more often a call or a word: .log, .map, .key, .db, .env,
+// .config, .test, .lock (but for the lock files known by name), and the one-letter ones but .c and .h.
+const KINDS = [
+  'js|jsx|mjs|cjs|ts|tsx|mts|cts|json|jsonl|json5|jsonc|vue|svelte|astro|html|htm|css|scss|sass|less|ejs|hbs|erb|pug|liquid|j2',
+  'py|pyi|ipynb|rb|go|rs|java|kt|kts|scala|groovy|gradle|c|h|cc|cpp|cxx|hh|hpp|cs|csproj|sln|vb|swift|dart|php|pl|lua|jl|ex|exs|erl|hs|clj|zig|sol',
+  'md|mdx|rst|adoc|tex|txt|csv|tsv|xml|xsd|yml|yaml|toml|ini|cfg|conf|plist|sql|graphql|gql|proto|prisma|tf|tfvars|example',
+  'sh|bash|zsh|fish|ps1|psm1|bat|cmd|patch|svg|png|jpg|jpeg|gif|webp|ico|pdf|docx|xlsx|pptx',
+].join('|');
+const LOCKS = 'yarn|poetry|cargo|gemfile|composer|pipfile|uv|flake';
+const PATH_RE = new RegExp(String.raw`(?:\b[A-Za-z]:(?=\/))?(?:[\w./-]*\/)?(?:[\w-]+(?:\.[\w-]+)*\.(?:${KINDS})|\.env\.example|(?:${LOCKS})\.lock)\b`, 'gi');
 const CODESPAN_RE = /`([^`]+)`/g;
 const DQUOTE_RE = /"([^"]+)"/g;
 // A single quote is a quote mark only where a quote can open or close: not
@@ -178,6 +188,9 @@ function extractTargets(text) {
   // Extension-less well-known files referenced by name.
   const lower = text.toLowerCase();
   for (const name of WELL_KNOWN_FILES) {
+    // FC (1.3.0): a name that begins with a dot is not read: `\b` took it only inside a word (process.env), and standing
+    // alone it is mostly spoken of ("never reads your `.env` files"): over 3,008 recorded claims, reading it accused two true ones.
+    if (name.startsWith('.')) continue;
     const re = new RegExp(`\\b${name.replace('.', '\\.')}\\b`, 'i');
     if (re.test(lower)) pushUnique(targets, { kind: 'path', value: name, raw: name });
   }

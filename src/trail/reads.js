@@ -21,20 +21,23 @@ const BEFORE = new Set(['sudo', 'env', 'time', 'nohup', 'command', 'exec']);
 const TEXT = '\0'; // stands for quoted code or text, and for an escaped space: still a word, never a file's name
 
 /**
- * The command cut where a shell would: [{ words, takes }], one for each program it runs, `takes` what `<` gives it. One pass
- * over the text, so a very long command costs no more than its length. What `>` writes to is no word, a here-document's
- * lines are not read, and a quoted text with a space or a bracket in it is TEXT.
+ * The command cut where a shell would: [{ words, takes, outs, texts }], one for each program it runs, `takes` what `<`
+ * gives it, `outs` what `>` writes to, `texts` its quoted texts and here-documents. One pass
+ * over the text, so a very long command costs no more than its length. A
+ * here-document's lines are no command, and a quoted text with a space or a bracket in it is TEXT.
  */
 function programsIn(text) {
   const out = [];
-  let seg = { words: [], takes: [] };
+  const fresh = () => ({ words: [], takes: [], outs: [], texts: [] });
+  let seg = fresh();
   let cur = '';
   let begun = false;
   let role = null; // what the next word is: 'out' of >, 'in' of <, 'here' the end word of <<
   const here = [];
   const push = () => {
     if (begun) {
-      if (role === 'here') here.push(cur);
+      if (role === 'here') here.push({ stop: cur, seg });
+      else if (role === 'out') seg.outs.push(cur);
       else if (role === 'in') seg.takes.push(cur);
       else if (role === null) seg.words.push(cur);
       role = null;
@@ -43,8 +46,8 @@ function programsIn(text) {
   };
   const cut = () => {
     push();
-    if (seg.words.length || seg.takes.length) out.push(seg);
-    [seg, role] = [{ words: [], takes: [] }, null];
+    if (seg.words.length || seg.takes.length || seg.outs.length) out.push(seg);
+    [seg, role] = [fresh(), null];
   };
   const add = (t) => ([cur, begun] = [cur + t, true]);
   for (let i = 0; i < text.length; i++) {
@@ -53,7 +56,9 @@ function programsIn(text) {
       let end = i + 1;
       while (end < text.length && text[end] !== c) end += c === '"' && text[end] === '\\' ? 2 : 1;
       const inner = text.slice(i + 1, end);
-      add(end >= text.length || /[\s(){};|&<>]/.test(inner) ? TEXT : inner);
+      const isText = end >= text.length || /[\s(){};|&<>]/.test(inner);
+      if (isText) seg.texts.push(inner);
+      add(isText ? TEXT : inner);
       i = end;
     } else if (c === '\\' && /\s/.test(text[i + 1] || '')) {
       i += 1;
@@ -64,7 +69,8 @@ function programsIn(text) {
       while (here.length && i < text.length) {
         const stop = text.indexOf('\n', i + 1);
         const line = text.slice(i + 1, stop < 0 ? text.length : stop);
-        if (line.trim() === here[0]) here.shift();
+        if (line.trim() === here[0].stop) here.shift();
+        else here[0].seg.texts.push(line);
         i = stop < 0 ? text.length : stop;
       }
     } else if (c === ' ' || c === '\t' || c === '\r') push();
@@ -108,4 +114,4 @@ function readsNamed(text, known = new Set()) {
   return [...out];
 }
 
-module.exports = { readsNamed };
+module.exports = { readsNamed, programsIn };

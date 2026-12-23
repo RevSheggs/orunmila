@@ -575,6 +575,11 @@ full list of this release's changes follows.
   it took up an order in at most 6 of 1,000 made-up histories; where two kinds are right 8 times in 10 and two 2 in 10, it
   had learned it by 120 answers in 9 histories of 10. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+- **A file changed by a command is no longer called a phantom.** "I moved a.js to b.js" by `mv`, a copy, a removal, and a file
+  written with `>` or `tee` are `verified` from the command's own words. Where another program, or a script the turn wrote and
+  ran, names the file, the claim is `unverifiable` (`file-not-shown`). 90 more kinds of file are read as files (`.csv`,
+  `.txt`, `.mjs`, `.php`, `.kt`, `.vue`, `.png` and others). Over 2,950 claims recorded on one machine (one user's work), 16
+  phantoms went, 6 of them now `verified`, and none came.
 - **"Committed", "pushed", "40 tests passed" and "I only changed X" are each held to the record.** A commit or a push needs a
   `git commit` or `git push` of the turn that did not fail; without one the claim is `unverifiable` (`git-not-shown`), and
   `phantom` in a turn that ran no command at all. A number of tests is compared with what the test runner printed

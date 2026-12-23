@@ -11446,6 +11446,31 @@ MUTANTS.push(
   {"id":"MVN-14 any copying is a claim","file":"src/reconcile/claim-extractor.js","test":"test/moved.js","from":"(?!\\s+(?:by|from|word)\\b).*\\bto\\b/i","to":"/i","fails":["MVN9. "]},
 );
 
+// FC (1.3.0): a file changed by a command.
+MUTANTS.push(
+  {"id":"FC-1 a known act is not read","file":"src/reconcile/provenance.js","test":"test/file-claims.js","from":"|| (e.type === 'command_run' && actsOnFiles(claim.text, targets, e.command))","to":"","fails":["FC3: "]},
+  {"id":"FC-2 one file of several is enough","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"names.every((n) => files.map(nameOf).includes(n))","to":"names.some((n) => files.map(nameOf).includes(n))","fails":["FC4: "]},
+  {"id":"FC-3 any act will do","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"ACTS.filter((a) => a.says.test(String(text || '')))","to":"ACTS","fails":["FC4: "]},
+  {"id":"FC-4 what > writes to is lost","file":"src/trail/reads.js","test":"test/file-claims.js","from":"else if (role === 'out') seg.outs.push(cur);","to":"","fails":["FC6: "]},
+  {"id":"FC-5 a here-document is lost","file":"src/trail/reads.js","test":"test/file-claims.js","from":"else here[0].seg.texts.push(line);","to":"","fails":["FC7: "]},
+  {"id":"FC-6 quoted code is lost","file":"src/trail/reads.js","test":"test/file-claims.js","from":"if (isText) seg.texts.push(inner);","to":"","fails":["FC7: "]},
+  {"id":"FC-7 a file a command may have written is a phantom","file":"src/reconcile/provenance.js","test":"test/file-claims.js","from":"if (may.length) return","to":"if (false) return","fails":["FC7: "]},
+  {"id":"FC-8 a program that only looks may have written","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"if (onlyLooks(p) || isTestRun(seg.words.join(' '))) return false;","to":"","fails":["FC9: "]},
+  {"id":"FC-9 a test may have written","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"if (onlyLooks(p) || isTestRun(seg.words.join(' '))) return false;","to":"if (onlyLooks(p)) return false;","fails":["FC9: "]},
+  {"id":"FC-10 a fixing linter only looks","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"if (flags.some((f) => WRITES_RE.test(f)) && !LOOKS.has(program)) return false;","to":"","fails":["FC7: "]},
+  {"id":"FC-11 a script of the turn is not read","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"Boolean(runs && scripts.has(nameOf(runs))","to":"Boolean(false && scripts.has(nameOf(runs))","fails":["FC8: "]},
+  {"id":"FC-12 a name inside another is the file","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"if (!/[\\w.-]/.test(t[i - 1] || ' ') && ","to":"if (","fails":["FC8: "]},
+  {"id":"FC-13 a script that ran wrote itself","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"runs !== null && runs === p.given[0] ? p.given.slice(1) : p.given","to":"p.given","fails":["FC9: "]},
+  {"id":"FC-14 a lone command that failed may have written","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":" || (e.failed === true && !severalPrograms(e.command))","to":"","fails":["FC10: "]},
+  {"id":"FC-15 one of several failed: the copy did","file":"src/reconcile/provenance.js","test":"test/file-claims.js","from":"severalPrograms(e.command) && actsOnFiles(","to":"false && actsOnFiles(","fails":["FC10: "]},
+  {"id":"FC-16 cd is a program","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":" && p.program !== 'cd'","to":"","fails":["FC10: "]},
+  {"id":"FC-17 an earlier command is not looked for","file":"src/reconcile/earlier.js","test":"test/file-claims.js","from":"return did ? {","to":"return false ? {","fails":["FC11: "]},
+  {"id":"FC-18 an earlier command that failed shows it","file":"src/reconcile/earlier.js","test":"test/file-claims.js","from":"e.type === 'command_run' && e.failed !== true && actsOnFiles","to":"e.type === 'command_run' && actsOnFiles","fails":["FC11: "]},
+  {"id":"FC-19 them is the file","file":"src/reconcile/provenance.js","test":"test/file-claims.js","from":"if (aboutOthers(claim.text, targetsOf(claim))) return","to":"if (false) return","fails":["FC12: "]},
+  {"id":"FC-20 them, wherever the file is said","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":" && String(text).indexOf(files[0].raw) < them.index","to":"","fails":["FC12: "]},
+  {"id":"FC-21 cp changed what it read","file":"src/reconcile/file-commands.js","test":"test/file-claims.js","from":"p.given.slice(-1) : p.given)","to":"p.given : p.given)","fails":["FC4: "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

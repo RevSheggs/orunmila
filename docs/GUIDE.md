@@ -414,7 +414,7 @@ evidence from the session, not vibes:
 | `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": the hooks and the Sentinel both recorded the write, a `// TODO` and an empty function |
 | `phantom` | claimed, and no matching tool call anywhere in the turn: nothing in the record shows it | "I added input validation to src/handler.js.": neither the hooks nor the Sentinel recorded a write to it |
 | `phantom_verification` | claimed a run passed ("tests pass", "it works") with no passing command behind it, or "verified" in a turn that looked at nothing | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
-| `unverifiable` | too hedged to check at all ("added some basic validation"), or a promise about later ("the fix will hold in production"), or a count, a move, a commit or an "only changed X" the record does not show whole ("I moved all 8 rows", with one on record), or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended | "I fixed it.": it names nothing a witness could have recorded |
+| `unverifiable` | too hedged to check at all ("added some basic validation"), or a promise about later ("the fix will hold in production"), or a count, a move, a commit or an "only changed X" the record does not show whole ("I moved all 8 rows", with one on record), or a file only a command could have written, or backed only by a run with no exit code, from an agent where only an exit code shows a pass, or by runs that Claude Code's sandbox blocked, that were still running in the background, or that were stopped before they ended | "I fixed it.": it names nothing a witness could have recorded |
 | `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: the hooks and the Sentinel both recorded the edit; no claim and no part of the ask names it |
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither the hooks nor the Sentinel recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
@@ -437,6 +437,13 @@ changed (a table's cell, or a number in a sentence), a box ticked or unticked, g
 order. One the agent did not tell of leaves the claim `unverifiable` (`content-differs`). Any other line that differs,
 was added or moved is told and the claim stands, unless it says nothing changed. A copy is compared the same way where
 the turn wrote its original; an original the record does not hold is said to be not compared.
+
+A file changed by a command is read from the command's own words. `mv`, `cp`, `rm`, `touch`, `>` and `tee` say what they
+did, and a claim of the same act on the same files is `verified`. Any other program that names the file, or a script the
+turn wrote and ran that names it, may have changed it: the claim is `unverifiable` with the hint `file-not-shown`, never a
+`phantom`. One that only looks (`cat`, `grep`, `git diff`, a test, a linter without `--fix`) backs nothing. A script from
+before the turn that writes a file its command does not name is not seen this way; the Sentinel sees the file, in a folder
+it watches.
 
 Three things agents say at the end of a turn are held to the record. "Committed" and "pushed" need a git command
 of the turn that did not fail; without one the hint is `git-not-shown`, since a script could have done it, and in a

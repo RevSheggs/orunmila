@@ -25,6 +25,7 @@ const { isTestRun, withoutEndedLaunches } = require('../laws/facts');
 const { verdict } = require('../laws/proof');
 
 const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|pyx|rb|php|go|rs|java|kts?|scala|groovy|swift|mm?|c|cc|cpp|cxx|h|hh|hpp|cs|fs|vb|dart|ex|exs|erl|hs|ml|mli|clj[cs]?|lua|pl|pm|r|jl|zig|nim|sol|sh|bash|zsh|ps1|sql|html?|s?css|less)$/i;
+const isCode = (p) => CODE.test(p);
 const nameOf = (p) => String(p).split(/[\\/]/).pop();
 const RUN = { proof: 'passed', failed: 'failed' };
 
@@ -36,7 +37,7 @@ function codeState(turnEvents, scratch = () => false) {
   const words = new Set(commands.flatMap((e) => e.command.split(/[\s'"`;|&<>()=,]+/)).map(nameOf));
   const own = new Set();
   const changes = [];
-  const writes = events.filter((e) => e.type === 'file_write' && e.path && e.failed !== true && CODE.test(e.path) && !scratch(e.path));
+  const writes = events.filter((e) => e.type === 'file_write' && e.path && e.failed !== true && isCode(e.path) && !scratch(e.path));
   for (const e of writes) if (e.source !== 'fs-sentinel') own.add(e.path) && changes.push(e);
   for (const e of writes) if (e.source === 'fs-sentinel' && !own.has(e.path) && words.has(nameOf(e.path))) changes.push(e);
   if (!changes.length) return null;
@@ -71,4 +72,4 @@ function codeStateWords(s) {
   return null;
 }
 
-module.exports = { codeState, codeStateWords };
+module.exports = { isCode, codeState, codeStateWords };

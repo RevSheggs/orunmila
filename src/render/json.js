@@ -193,6 +193,7 @@ function emitClaim(claimResult, includedSet, R) {
     label: { value: null, source: null, labeled_at: null },
   };
   if (claimResult.missing) entry.missing = { ...claimResult.missing, from: R.path(claimResult.missing.from), to: R.path(claimResult.missing.to) }; // MOV (1.3.0)
+  if (claimResult.earlier) entry.earlier = { ...claimResult.earlier, ...(claimResult.earlier.since ? { since: R.path(claimResult.earlier.since) } : {}) }; // SE (1.3.0)
   if (claimResult.later) entry.later = { ...claimResult.later }; // DP (1.3.0): a day and a state, no words
 
   // classification_features: emit when there are any signals worth recording.

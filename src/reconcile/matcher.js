@@ -38,6 +38,7 @@ const { substanceStats } = require('./difftool');
 const provenance = require('./provenance');
 const { strictProofEnabled } = require('../laws/proof');
 const { codeState } = require('./code-state');
+const { shownEarlier } = require('./earlier');
 
 const SUBSTANCE_RATIO_FLOOR = 0.5; // below this share of real-logic lines -> scaffolding-only
 // N2b (D2, Fable): a body that says it is not written yet is a stub too: throw new Error('not implemented'), Python's
@@ -340,7 +341,8 @@ function claimsNotRead(claimEvent) {
 // Map judges the same way the gate does.
 // gradedRoots (step 2.2, OWE1): the worktrees the Sentinel followed, where /tmp is not scratch (isInfrastructurePath).
 // A caller that passes none keeps today's rule exactly.
-function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evidenceDetached = false, strictProof = strictProofEnabled(), gradedRoots = null }) {
+// priorEvents (SE, 1.3.0): the session's events from the turns before this one, for a claim its own turn does not show.
+function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evidenceDetached = false, strictProof = strictProofEnabled(), gradedRoots = null, priorEvents = null }) {
   const infra = { graded: gradedRoots };
   const subtasks = extractSubtasks(promptText);
   const claims = extractClaims(claimText, { strictProof });
@@ -352,7 +354,11 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
   const untrackedPaths = new Set(untracked.map((e) => String(e.path)));
 
   const claimResults = claims.map((claim) => {
-    const prov = provenance.classify(claim, turnEvents, { evidenceDetached, strictProof });
+    let prov = provenance.classify(claim, turnEvents, { evidenceDetached, strictProof });
+    if (prov.provenance === 'not_sent' && !prov.causeHints.includes('run-proves-nothing')) {
+      const e = shownEarlier(claim, priorEvents, turnEvents, (p) => isInfrastructurePath(p, infra));
+      if (e) prov = { provenance: 'unverifiable', evidence: [], ...e };
+    }
     const outcome = outcomeForClaim(claim, prov, infra);
     // N2b (D2): a stub graded from a before-unknown file alone says so, since its diff shows the whole file.
     const marked = outcome === 'partial' && stubBeforeUnknown(prov.evidence, infra);
@@ -363,6 +369,7 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
       evidence: prov.evidence,
       outcome,
       ...(prov.missing ? { missing: prov.missing } : {}), // MOV (1.3.0): what a move left behind
+      ...(prov.earlier ? { earlier: prov.earlier } : {}), // SE (1.3.0): the earlier turn that shows it
     };
   });
 

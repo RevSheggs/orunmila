@@ -113,6 +113,10 @@ optional → they will never break 1.x. Downstream consumers should pin to
   something was moved, where part of the original did not arrive
   (`cause_hint: "content-missing"`): `from` and `to`, both sanitized paths,
   `lines`, and `rows`, `links`, `images` and `headings` where any are missing.
+- **`earlier`** (optional, on a claim; added in 1.3.0) — on an `unverifiable`
+  claim its own turn does not show and an earlier one does: `turn`, that turn;
+  `test_run: true` where what it holds is a test run that passed, not the files
+  the claim names; `since`, a code file changed after that run, a sanitized path.
 - **`later`** (optional, on a claim; added in 1.3.0) — on a promise a person
   gave a day: `by` (YYYY-MM-DD), `state` (`waiting`, `due`, `held`, `broken`,
   or `refused`, when an agent's own command set its check, which is then never

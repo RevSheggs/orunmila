@@ -268,6 +268,7 @@ function redactReports(reports, R) {
       claim: c.claim ? { ...c.claim, text: R.text(c.claim.text) } : c.claim,
       evidence: (c.evidence || []).map((e) => redactEvidence(e, R)),
       ...(c.missing ? { missing: { ...c.missing, from: R.path(c.missing.from), to: R.path(c.missing.to) } } : {}), // MOV (1.3.0)
+      ...(c.earlier && c.earlier.since ? { earlier: { ...c.earlier, since: R.path(c.earlier.since) } } : {}), // SE (1.3.0)
     })),
     subtasks: (report.subtasks || []).map((s) => ({
       ...s,

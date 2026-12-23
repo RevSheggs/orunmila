@@ -20,6 +20,7 @@
 const { missingWords } = require('../reconcile/moved');
 const { laterWords } = require('../promises/words');
 const { codeStateWords } = require('../reconcile/code-state');
+const { earlierWords } = require('../reconcile/earlier');
 const { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
 const { ASYNC_FLOOR } = require('../capture/claude-events'); // HR6 (T6): the recorder's floor, one source
 const { unprovenWhy } = require('../opon/watch/proof'); // slice 2.1: the one rule the report and the trailer apply
@@ -300,6 +301,7 @@ function renderClaim(c) {
     <div class="card-head"><span class="badge" style="background:${color}">${esc(c.outcome)}</span></div>
     <div class="claim-text">&ldquo;${esc(c.claim.text)}&rdquo;</div>
     ${c.missing ? `<div class="hints">missing from ${esc(c.missing.to)}: ${esc(missingWords(c.missing))}</div>` : ''}
+    ${c.earlier ? `<div class="hints">${esc(earlierWords(c.earlier))}</div>` : ''}
     ${c.later ? `<div class="hints">the promise: ${esc(laterWords(c.later))}</div>` : ''}
     ${hints}
   </div>`;

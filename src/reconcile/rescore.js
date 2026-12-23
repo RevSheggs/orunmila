@@ -24,6 +24,7 @@ const path = require('path');
 const { dataDir, readTurn, readBetween, readSession, TYPES } = require('../store/eventlog');
 const { reconcileTurn, hasCaptureEvidence, claimsNotRead } = require('./matcher');
 const { extractSubtasks } = require('./task-extractor');
+const { earlierEvents } = require('./earlier');
 const { readFileNow, writeFileNow } = require('../store/no-wait');
 
 const KEYS = [
@@ -163,7 +164,8 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
     sessionsTouched++;
     // GS3 (the grid sweep's G8): a session with no capture evidence is read as the live path reads it (index.js
     // reconcileAndPersist), so a rescore does not turn its unverifiable claims into phantoms.
-    const evidenceDetached = !hasCaptureEvidence(readSession(sessionId));
+    const sessionEvents = readSession(sessionId);
+    const evidenceDetached = !hasCaptureEvidence(sessionEvents);
 
     for (const file of files) {
       const turnId = file.replace(/\.json$/, '');
@@ -187,6 +189,7 @@ function rescoreAll({ home, dryRun = false, logger } = {}) {
         claimText: claimEvent ? claimEvent.text : '',
         turnEvents,
         sessionTargets: priorSessionTargets(sessionId, turnId),
+        priorEvents: earlierEvents(sessionEvents, turnId), // SE (1.3.0): as the live path
         evidenceDetached,
         gradedRoots: require('./index').gradedRootsFor(sessionId, turnEvents), // step 2.2 (OWE1): as the live path grades
       });

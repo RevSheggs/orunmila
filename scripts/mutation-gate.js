@@ -11349,7 +11349,7 @@ MUTANTS.push(
 
 // CS (1.3.0): the state of the code a turn changed.
 MUTANTS.push(
-  {"id":"CST-1 a document counts as code","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && CODE.test(e.path)","to":"","fails":["CS5. ","CS6. "]},
+  {"id":"CST-1 a document counts as code","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && isCode(e.path)","to":"","fails":["CS5. ","CS6. "]},
   {"id":"CST-2 any change on the disk is taken for the turn's","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && words.has(nameOf(e.path))","to":"","fails":["CS7. "]},
   {"id":"CST-3 the Sentinel's copy of an edit is a change of its own","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && !own.has(e.path)","to":"","fails":["CS8. "]},
   {"id":"CST-4 a test left running tested what was written while it ran","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":"when(launch || e)","to":"when(e)","fails":["CS9. "]},
@@ -11358,6 +11358,21 @@ MUTANTS.push(
   {"id":"CST-7 a shared page shows the file's folder","file":"src/render/redact.js","test":"test/code-state.js","from":"{ code_state: { ...report.code_state, since: R.path(report.code_state.since) } }","to":"{}","fails":["CS12. "]},
   {"id":"CST-8 the terminal does not say it","file":"src/render/terminal.js","test":"test/code-state.js","from":"  if (tested) lines.push(","to":"  if (false) lines.push(","fails":["CS12. "]},
   {"id":"CST-9 the JSON shows the file's folder","file":"src/render/json.js","test":"test/code-state.js","from":"{ since: R.path(report.code_state.since) }","to":"{ since: report.code_state.since }","fails":["CS12. "]},
+);
+
+// SE (1.3.0): a claim shown in an earlier turn.
+MUTANTS.push(
+  {"id":"SEA-1 a file read earlier counts as written","file":"src/reconcile/earlier.js","test":"test/shown-earlier.js","from":"e.type === 'file_write' && ","to":"","fails":["SE3: "]},
+  {"id":"SEA-2 a failed edit counts","file":"src/reconcile/earlier.js","test":"test/shown-earlier.js","from":" && e.failed !== true && Boolean","to":" && Boolean","fails":["SE3: "]},
+  {"id":"SEA-3 one file of several is enough","file":"src/reconcile/earlier.js","test":"test/shown-earlier.js","from":"last.some((e) => !e)","to":"last.every((e) => !e)","fails":["SE5: "]},
+  {"id":"SEA-4 a later turn counts","file":"src/reconcile/earlier.js","test":"test/shown-earlier.js","from":"m !== null && m < n","to":"m !== null && m !== n","fails":["SE13: "]},
+  {"id":"SEA-5 any sentence is shown by a test run","file":"src/reconcile/earlier.js","test":"test/shown-earlier.js","from":"    if (!findExecutionClaims(claim.text).length) return null;\n","to":"","fails":["SE8b: "]},
+  {"id":"SEA-6 a pass before a failure counts","file":"src/reconcile/earlier.js","test":"test/shown-earlier.js","from":" || r.verdict === 'failed').pop()","to":").pop()","fails":["SE8: "]},
+  {"id":"SEA-7 code changed in this turn is not seen","file":"src/reconcile/earlier.js","test":"test/shown-earlier.js","from":", ...turnEvents].find(","to":"].find(","fails":["SE7: "]},
+  {"id":"SEA-8 a run of this turn that proves nothing is passed over","file":"src/reconcile/matcher.js","test":"test/shown-earlier.js","from":" && !prov.causeHints.includes('run-proves-nothing')","to":"","fails":["SE10: "]},
+  {"id":"SEA-9 the live path gives no earlier turns","file":"src/reconcile/index.js","test":"test/shown-earlier.js","from":"    priorEvents: earlierEvents(sessionEvents, turnId), // SE (1.3.0)\n","to":"","fails":["SE13: "]},
+  {"id":"SEA-10 a rescore gives none","file":"src/reconcile/rescore.js","test":"test/shown-earlier.js","from":"        priorEvents: earlierEvents(sessionEvents, turnId), // SE (1.3.0): as the live path\n","to":"","fails":["SE13: "]},
+  {"id":"SEA-11 a shared page shows the file's folder","file":"src/render/redact.js","test":"test/shown-earlier.js","from":"{ earlier: { ...c.earlier, since: R.path(c.earlier.since) } }","to":"{}","fails":["SE12: "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

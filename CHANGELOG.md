@@ -565,6 +565,12 @@ full list of this release's changes follows.
 - **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
   new order is taken up only where it did better on later sessions it had not seen. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+- **A claim shown in an earlier turn is no phantom.** "I added the check to src/login.js", said two turns after the edit,
+  read as `phantom`: each turn was judged alone. It now reads `unverifiable` (`shown-earlier`), "shown in an earlier turn,
+  t3", when the agent's own tools wrote every file it names; and "all tests pass" with no run in the turn says "a test run
+  passed in an earlier turn, t3; none in this one", or, where code changed after it, names the file (`stale-test-pass`). What
+  no turn shows stays a phantom. Over about 3,000 recorded claims (one user's work), 117 changed, none of them to verified.
+  The law gate still wants the run in the turn that claims it.
 - **Each turn that changed code says whether that code was tested as it now stands.** "A test ran after the last change: it
   passed", "Code changed after the last test run", with the file, or "no test command Orunmila knows ran in this turn". It
   is read from the record alone, so a turn that never mentions tests has it too: in the terminal, on the page and in

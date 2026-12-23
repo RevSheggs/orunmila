@@ -7,6 +7,7 @@ const path = require('path');
 const { readTurn, readBetween, readSession, dataDir, TYPES } = require('../store/eventlog');
 const { reconcileTurn, hasCaptureEvidence, claimsNotRead, underTmp } = require('./matcher');
 const { extractSubtasks } = require('./task-extractor');
+const { earlierEvents } = require('./earlier');
 const { sessionFolderName } = require('../opon/intake/paths');
 const { readFileNow, writeFileNow } = require('../store/no-wait');
 
@@ -121,7 +122,8 @@ function reconcileAndPersist(sessionId, turnId) {
   // meaningless and no-evidence findings must be suppressed. If any turn in the
   // session captured a tool event, capture was active — so a single empty turn
   // is a real do-nothing and its phantoms must still fire.
-  const evidenceDetached = !hasCaptureEvidence(readSession(sessionId));
+  const sessionEvents = readSession(sessionId);
+  const evidenceDetached = !hasCaptureEvidence(sessionEvents);
 
   const report = reconcileTurn({
     promptText: promptEvent ? promptEvent.text : '',
@@ -129,6 +131,7 @@ function reconcileAndPersist(sessionId, turnId) {
     turnEvents,
     sessionTargets,
     evidenceDetached,
+    priorEvents: earlierEvents(sessionEvents, turnId), // SE (1.3.0)
     gradedRoots: gradedRootsFor(sessionId, turnEvents), // step 2.2 (OWE1): worktrees the intake followed
   });
 

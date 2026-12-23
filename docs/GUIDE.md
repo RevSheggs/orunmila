@@ -430,6 +430,12 @@ file's earlier content is unknown): signals a human can use when rechecking it. 
 hook event, context the agent lost, a stale claim. The tool never asserts why, because
 intent isn't observable from the outside. It only ever shows evidence.
 
+A claim its own turn does not show is looked for in the session's earlier turns before it is called
+a phantom. When every file it names was written in one, or a test run passed in one, it reads
+`unverifiable` with the hint `shown-earlier` and the turn's name; when code changed after that test
+run, the hint is `stale-test-pass` and the file is named. A file only read, or only named in a
+command, shows nothing.
+
 Reconciliation runs against **two** sources, not one:
 - the agent's own claim (catches claims the record does not show)
 - the *original user prompt*, independently (catches things the agent just

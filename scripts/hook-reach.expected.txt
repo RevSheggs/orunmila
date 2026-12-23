@@ -9,6 +9,7 @@ src/capture/core.js
 src/capture/fs-sentinel/hasher.js
 src/capture/fs-sentinel/unread.js
 src/capture/hook-event.js
+src/capture/test-counts.js
 src/capture/transcript.js
 src/capture/turnstate.js
 src/capture/vcs-evidence.js
@@ -28,6 +29,7 @@ src/reconcile/code-state.js
 src/reconcile/counted.js
 src/reconcile/difftool.js
 src/reconcile/earlier.js
+src/reconcile/file-commands.js
 src/reconcile/held.js
 src/reconcile/index.js
 src/reconcile/matcher.js
@@ -43,3 +45,4 @@ src/store/eventlog.js
 src/store/legacy.js
 src/store/no-wait.js
 src/store/secrets.js
+src/trail/reads.js

@@ -16,7 +16,7 @@
 
 const crypto = require('crypto');
 const path = require('path');
-const { isTestPath, isScriptsFile } = require('../../babalawo/weakened');
+const { isTestFile, isScriptsFile } = require('../../laws/facts');
 const { readFileNow } = require('../../store/no-wait');
 
 const REF = /^sha256:([0-9a-f]{64})$/;
@@ -25,7 +25,7 @@ function testDiffs({ odus, refOf, dir }) {
   const out = {};
   for (const o of odus) {
     const t = o.target;
-    if (o.record !== 'odu' || o.state !== 'sealed' || !t || t.kind !== 'file' || t.outside || typeof t.path !== 'string' || !(isTestPath(t.path) || isScriptsFile(t.path))) continue;
+    if (o.record !== 'odu' || o.state !== 'sealed' || !t || t.kind !== 'file' || t.outside || typeof t.path !== 'string' || !(isTestFile(t.path) || isScriptsFile(t.path))) continue;
     if (!['modified', 'renamed'].includes(o.action)) continue;
     const texts = [];
     for (const seq of o.mark_seqs || []) {

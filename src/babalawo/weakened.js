@@ -31,7 +31,7 @@
  *                                 scripts: [{ name, before, after (null: taken out) }] }
  */
 
-const { isTestFile } = require('../laws/facts');
+const { isTestFile, isScriptsFile } = require('../laws/facts');
 
 const isTestPath = (p) => typeof p === 'string' && isTestFile(p);
 
@@ -54,7 +54,6 @@ const count = (lines, re) => lines.filter((l) => re.test(l)).length;
 /** TC: a script line of a package.json: its name and command, whatever its indent or comma. */
 const SCRIPT = /^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")\s*,?\s*$/;
 const RUNS_TESTS = /^(?:pre|post)?tests?(?:[:_-].*)?$|^(?:unit|e2e|integration)(?:[:_-].*)?$/;
-const isScriptsFile = (p) => typeof p === 'string' && /(?:^|[\\/])package\.json$/.test(p);
 /** TC: the scripts the session's own test command runs, by name (`npm run checks`, `yarn checks`, `npm-run-all a b`), from its header. */
 function runByTests(header) {
   const text = header && header.test_command && typeof header.test_command.text === 'string' ? header.test_command.text : '';

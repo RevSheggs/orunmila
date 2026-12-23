@@ -266,6 +266,9 @@ function isTestFile(p) {
   return TEST_DIR.test(s) || TEST_NAME.test(s);
 }
 
+/** TC (1.3.0): a package.json, whose scripts hold the project's test command. */
+const isScriptsFile = (p) => typeof p === 'string' && /(?:^|[\\/])package\.json$/.test(p);
+
 function inside(p, root) {
   return under(p, root) !== null;
 }
@@ -317,4 +320,4 @@ function factsLine(turnEvents, { root, sentinelWrites = [] } = {}) {
   );
 }
 
-module.exports = { factsLine, isTestRun, isRunnerStep, isTestFile, status, unquoted, steps, withoutEndedLaunches, unsettled };
+module.exports = { factsLine, isTestRun, isRunnerStep, isTestFile, isScriptsFile, status, unquoted, steps, withoutEndedLaunches, unsettled };

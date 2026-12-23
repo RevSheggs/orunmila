@@ -60,7 +60,8 @@ it('DY3: a real tree on this system: its programs, their folder and the port one
   const dir = fs.realpathSync.native(tmpDir());
   const ready = path.join(dir, 'ready');
   const leaf = `const s=require('net').createServer().listen(0,'127.0.0.1',()=>require('fs').writeFileSync(${JSON.stringify(ready)},String(s.address().port)));setTimeout(()=>{},60000)`;
-  const mid = `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(leaf)}],{stdio:'ignore'});process.on('message',()=>process.exit(0));setTimeout(()=>{},60000)`;
+  // On Windows node ends a child when its parent ends, unless it is detached: the server must outlive its parent here.
+  const mid = `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(leaf)}],{stdio:'ignore',detached:${WIN}});process.on('message',()=>process.exit(0));setTimeout(()=>{},60000)`;
   const kid = spawn(process.execPath, ['-e', mid], { cwd: dir, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: !WIN });
   let leafPid = null;
   try {

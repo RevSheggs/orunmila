@@ -25,8 +25,9 @@ const { spawn } = require('child_process');
 const PERL = '/usr/bin/perl';
 // kqueue 362, kevent 363; struct kevent { ident, filter -5 (EVFILT_PROC), flags ADD|ONESHOT, NOTE_EXIT|NOTE_EXITSTATUS, data, udata }
 const MAC = `$|=1;my $k=syscall(362);exit 1 if $k<0;my $n=0;for my $p(@ARGV){my $c=pack('Q s S L q Q',$p,-5,0x11,0x84000000,0,0);if(syscall(363,$k,$c,1,0,0,0)<0){print "$p ?\\n"}else{$n++}}while($n>0){my $e="\\0"x32;last if syscall(363,$k,0,0,$e,1,0)<=0;my @f=unpack('Q s S L q Q',$e);print "$f[0] $f[4]\\n";$n--}`;
-// pidfd_open 434; readable once it has ended; PIDFD_GET_INFO (64 bytes) with PIDFD_INFO_EXIT (8), which is there once it is reaped
-const LINUX = `$|=1;my %h;for my $p(@ARGV){my $d=syscall(434,$p+0,0);if($d<0||!open(my $f,"<&=",$d)){print "$p ?\\n";next}$h{$p}=$f}while(%h){my $r='';vec($r,fileno($_),1)=1 for values %h;select($r,undef,undef,undef);for my $p(keys %h){next unless vec($r,fileno($h{$p}),1);my $s='?';for(1..50){my $b=pack('Q',8)."\\0"x56;if(defined ioctl($h{$p},0xC040FF0B,$b)&&(unpack('Q',$b)&8)){$s=unpack('l',substr($b,60,4));last}select(undef,undef,undef,0.1)}print "$p $s\\n";delete $h{$p}}}`;
+// pidfd_open 434; readable once it has ended; PIDFD_GET_INFO (64 bytes) with PIDFD_INFO_EXIT (8), which is there once it is reaped. $f is
+// declared before the `if`: inside it, perl drops it there, and the program is let go at once (EN3)
+const LINUX = `$|=1;my %h;for my $p(@ARGV){my $d=syscall(434,$p+0,0);my $f;if($d<0||!open($f,"<&=",$d)){print "$p ?\\n";next}$h{$p}=$f}while(%h){my $r='';vec($r,fileno($_),1)=1 for values %h;select($r,undef,undef,undef);for my $p(keys %h){next unless vec($r,fileno($h{$p}),1);my $s='?';for(1..50){my $b=pack('Q',8)."\\0"x56;if(defined ioctl($h{$p},0xC040FF0B,$b)&&(unpack('Q',$b)&8)){$s=unpack('l',substr($b,60,4));last}select(undef,undef,undef,0.1)}print "$p $s\\n";delete $h{$p}}}`;
 const winScript = (pids) => `$h=@{};foreach($i in ${pids.join(',')}){try{$p=[Diagnostics.Process]::GetProcessById($i);$null=$p.Handle;$h[$i]=$p}catch{[Console]::Out.WriteLine("$i ?")}};while($h.Count){foreach($i in @($h.Keys)){if($h[$i].HasExited){$c='?';try{$c=$h[$i].ExitCode}catch{};[Console]::Out.WriteLine("$i $c");$h.Remove($i)}};Start-Sleep -Milliseconds 250}`;
 
 function linuxTells(release) {
@@ -80,4 +81,4 @@ function watchEndings(pids, onEnd, { platform = process.platform } = {}) {
   return { stop };
 }
 
-module.exports = { watchEndings, linuxTells, howOf };
+module.exports = { watchEndings, linuxTells, howOf, HELPERS: { macOS: MAC, Linux: LINUX } };

@@ -141,7 +141,7 @@ it('PI2 (each set to 0): each start line says off, naming its variable, and none
 // its own payloads over HTTP and leaves a server running, as `node server.js &` does.
 const AGENT = `
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const [port, base] = [Number(process.argv[2]), process.argv[3]];
+const [port, base, node] = [Number(process.argv[2]), process.argv[3], process.argv[4]]; // node: on Windows this program is a copy of it, named claude
 const post = (p) => new Promise((ok, no) => {
   const d = JSON.stringify({ session_id: 'ses_dye', transcript_path: path.join(base, 'none.jsonl'), cwd: path.join(base, 'p'), ...p });
   const r = http.request({ host: '127.0.0.1', port, path: '/hook', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(d) }, agent: false }, (res) => { res.resume(); res.on('end', ok); });
@@ -152,7 +152,7 @@ const post = (p) => new Promise((ok, no) => {
   await post({ hook_event_name: 'UserPromptSubmit', prompt: 'start the server' });
   const call = { tool_name: 'Bash', tool_input: { command: 'node server.js &' }, tool_use_id: 'dye_server' };
   await post({ ...call, hook_event_name: 'PreToolUse' });
-  spawn(process.execPath, [path.join(base, 'p', 'server.js'), 'a-secret-on-the-command-line'], { cwd: path.join(base, 'p'), stdio: 'ignore' });
+  spawn(node, [path.join(base, 'p', 'server.js'), 'a-secret-on-the-command-line'], { cwd: path.join(base, 'p'), stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 300));
   await post({ ...call, hook_event_name: 'PostToolUse', tool_response: { stdout: '', stderr: '', interrupted: false } });
   process.stdin.resume().on('end', () => process.exit(0));
@@ -182,7 +182,7 @@ async function dyeRun(base, env) {
     const claude = path.join(base, process.platform === 'win32' ? 'claude.exe' : 'claude');
     if (process.platform === 'win32') fs.copyFileSync(process.execPath, claude);
     else fs.symlinkSync(process.execPath, claude);
-    agent = spawn(claude, [path.join(base, 'agent.js'), String(st.http.port), base], { stdio: ['pipe', 'inherit', 'inherit'] });
+    agent = spawn(claude, [path.join(base, 'agent.js'), String(st.http.port), base, process.execPath], { stdio: ['pipe', 'inherit', 'inherit'] });
     const all = () => records(path.join(home, 'sessions', 'ses_dye', 'raw.jsonl'));
     const programs = () => all().filter((m) => m.source === 'process' && m.target && m.target.name === 'programs');
     const said = (says) => until(() => programs().some((m) => m.says === says), 20000);

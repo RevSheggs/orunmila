@@ -11099,6 +11099,10 @@ MUTANTS.push(
   {"id":"CSB-13 one place looked at twice for one command","file":"src/opon/intake/router.js","test":"test/command-stain.js","from":" || places.some((q) => stainHolds(s, q, dir))","to":"","fails":["CS31 ("]},
 );
 
+MUTANTS.push(
+  {"id":"EN-9 the Linux helper lets go of the program it opened","file":"src/opon/watch/endings.js","test":"test/endings.js","from":"my $f;if($d<0||!open($f,\"<&=\",$d))","to":"if($d<0||!open(my $f,\"<&=\",$d))","fails":["EN3:"]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

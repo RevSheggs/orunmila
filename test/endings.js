@@ -9,11 +9,13 @@
  *   EN1  real programs that are nobody's child here: exit 0, exit 7, a kill, each told as it was; where this system does
  *        not say (Linux before 6.15), null, never a guess
  *   EN2  a program already gone, or a helper that cannot run, is null, and stop() ends the helper
+ *   EN3  each system's perl helper, read by perl itself with its warnings on, has none: on Linux it lost the program it
+ *        held as soon as it had opened it, so every ending read null there, and no Mac could show it (GitHub, 23 Dec)
  */
 
-const { assert, os, it, runAll } = require('./helpers');
+const { assert, fs, os, it, runAll } = require('./helpers');
 const { spawn, spawnSync } = require('child_process');
-const { watchEndings, linuxTells } = require('../src/opon/watch/endings');
+const { watchEndings, linuxTells, HELPERS } = require('../src/opon/watch/endings');
 const osm = os || require('os');
 const WIN = process.platform === 'win32';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -64,6 +66,14 @@ it('EN2: a program already gone, or a helper that cannot run, is null; stop() en
   process.kill(long, 'SIGKILL');
   await sleep(500);
   assert.deepStrictEqual(late, []);
+});
+
+it("EN3: the helpers for macOS and Linux raise none of perl's own warnings", () => {
+  if (!fs.existsSync('/usr/bin/perl')) return;
+  for (const [name, text] of Object.entries(HELPERS)) {
+    const r = spawnSync('/usr/bin/perl', ['-wc', '-e', text], { encoding: 'utf8' });
+    assert.deepStrictEqual([r.status, r.stderr.trim()], [0, '-e syntax OK'], name);
+  }
 });
 
 runAll('endings');

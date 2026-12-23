@@ -10596,6 +10596,19 @@ MUTANTS.push(
   {"id":"BX-29 a refusal held back is named at every sweep and close, not once","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      f.owed = false;\n      f.named = sweeps;","to":"      f.named = sweeps;","fails":["BW1-14 ","BW1-17 "]},
 );
 
+// 1.3.0 (Fable's F3, F4, F5): a refusal that is over, a held folder that cannot be read, and the lines F4 found untested.
+MUTANTS.push(
+  {"id":"BX-30 a refusal that is over is named as if it still were","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      f.error = f.healed || !stillThere(f.dir) ? reportPast(f) : errorOf(","to":"      f.error = errorOf(","fails":["BX-30","BX-35"]},
+  {"id":"BX-30b a refusal of a folder gone since is named as if it still were","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      f.error = f.healed || !stillThere(f.dir) ? reportPast(f)","to":"      f.error = f.healed ? reportPast(f)","fails":["BX-30"]},
+  {"id":"BX-30c every refusal held back is said as past","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      f.error = f.healed || !stillThere(f.dir) ? reportPast(f) : errorOf(f.kind, f.dir, f.err);","to":"      f.error = reportPast(f);","fails":["BX-30"]},
+  {"id":"BX-31 a held folder the sweep cannot read is not named","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"        if (!saysGone(err)) failOnce(dir, err, 'read'); // F5","to":"        // F5","fails":["BX-31"]},
+  {"id":"BX-32 a folder a walk reads again stays listed","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      healed(dir, 'read');\n      for (const ent of entries) {","to":"      for (const ent of entries) {","fails":["BX-32"]},
+  {"id":"BX-33 a timed sweep names nothing held back","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      sweepBegin();\n      sweeping = {","to":"      sweeping = {","fails":["BX-33"]},
+  {"id":"BX-33b a refusal after a sweep is held back too","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      if (had.named === sweeps) {","to":"      if (true) {","fails":["BX-33"]},
+  {"id":"BX-34 a folder named again keeps its old place in the list","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    failed.delete(key); // set again, so the list keeps the order of naming\n","to":"","fails":["BX-34"]},
+  {"id":"BX-35 the intake's gap says a refusal that is over still loses changes","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"${err.past ? 'were not recorded live then' : 'are not recorded live'}","to":"are not recorded live","fails":["BX-35"]},
+);
+
 // 1.2.2 step 1.10, N5 (Fable's cold check of round 3, LD545): R9's two sentences, words only.
 MUTANTS.push(
   {"id":"RX-3 a Sentinel gap's words keep their own full stop, so the line has two","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"return `The Sentinel's record is missing ${unstop(d.lost)}`;","to":"return `The Sentinel's record is missing ${d.lost}`;","fails":["N5a "]},

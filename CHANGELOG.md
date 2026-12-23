@@ -286,6 +286,13 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   device at once: it is never opened, so a program waiting on its own pipe goes on waiting, and no approval is asked
   for. A write the agent makes to such a path is still recorded. A file you name yourself on the command line
   (`orunmila replay <folder> --expect <(…)`, `orunmila judge --rules`) is read as you gave it, a pipe included.
+- **A folder that became unreadable while it was watched is named.** The sweep every minute passed over it in silence, so
+  files made there after that had no row and no word said why. It is named once, in a gap, and a session that joins the
+  watch later is told too.
+- **A folder the watch lost for a time, and has again, is said to have been lost then.** Where a watch was refused twice
+  between two sweeps, the second refusal is named by the next one; by then the folder could be watched again, or gone, and
+  the gap still read "changes there are not recorded live". It now reads "could not watch … for a time since the last
+  sweep", and that changes there "were not recorded live then".
 - **A file that is there and cannot be read is no longer recorded as deleted.** Where the system refused a read (no
   permission, another program's lock on Windows, no file handle left), both Sentinels took the file for gone: a change
   to it, or to its permissions alone, was recorded as a deletion, and the next time it could be read, as a new file. Such

@@ -239,7 +239,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   }
 
   /** The words of the gap for a part of root the walker could not watch or read (N2). */
-  const attachLost = (root, err) => `the Sentinel's watch of part of ${root}: ${err.message}; changes there are not recorded live`;
+  const attachLost = (root, err) => `the Sentinel's watch of part of ${root}: ${err.message}; changes there ${err.past ? 'were not recorded live then' : 'are not recorded live'}`;
 
   /**
    * BW1e (Fable's final review of the 1.2.1 fix round, F2): the words of every gap a session that joins root's watch now

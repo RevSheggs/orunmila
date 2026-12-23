@@ -1072,6 +1072,150 @@ async function main() {
     liveStart();
   }
 
+  // BX-30 to BX-35 (Fable's F3, F4, F5): what the walker says of a folder it could not watch or read, once that has
+  // changed. Every watch is a stand-in with no handle on a folder, as BW1-14's, so every OS runs it alike.
+  {
+    const EventEmitter = require('events');
+    const crypto = require('crypto');
+    const { createSentinels } = require('../src/opon/intake/sentinel');
+    const { nowMono } = require('../src/opon/intake/mono');
+    const { unifiedDiff } = require('../src/reconcile/difftool');
+    const realReaddir = fs.readdirSync;
+    const refused = new Set(); // names whose watch is refused
+    const shut = new Set(); // names that cannot be read
+    const listeners = new Map();
+    fs.watch = function watch(p, opts, cb) {
+      if (refused.has(path.basename(String(p)))) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      listeners.set(String(p), typeof opts === 'function' ? opts : cb);
+      const fake = new EventEmitter();
+      fake.close = () => {};
+      return fake;
+    };
+    fs.readdirSync = function readdirSync(p, ...rest) {
+      if (shut.has(path.basename(String(p)))) throw Object.assign(new Error('EACCES: permission denied, scandir'), { code: 'EACCES' });
+      return realReaddir.call(fs, p, ...rest);
+    };
+    let spacers = 0;
+    // A walker over a new folder holding `names`; remake(name, no) makes one again, its watch refused when `no`.
+    const setUp = (names) => {
+      const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-past-')));
+      for (const n of names) fs.mkdirSync(path.join(root, n));
+      const errs = [];
+      const w = createWalker({ root, isIgnored: (r) => r.startsWith('spacer'), onPath: () => {}, onError: (e) => errs.push(e), settleMs: 0, sweepMs: 0 });
+      const remake = (name, no) => {
+        if (no) refused.add(name);
+        else refused.delete(name);
+        fs.rmdirSync(path.join(root, name));
+        fs.mkdirSync(path.join(root, `spacer${spacers++}`)); // so the new folder is unlikely to take the old one's inode
+        fs.mkdirSync(path.join(root, name));
+        w.attach(path.join(root, name));
+      };
+      const since = (fn) => {
+        errs.length = 0;
+        fn();
+        return errs.map((e) => [e.past === true, e.message.split(`${root}${path.sep}`).join('')]);
+      };
+      return { root, errs, w, remake, since };
+    };
+    const PAST = [[true, 'fs-sentinel: could not watch locked for a time since the last sweep: EACCES: permission denied']];
+    const NOW = [[false, 'fs-sentinel: cannot watch locked: EACCES: permission denied']];
+    const got = {};
+    try {
+      refused.add('locked');
+      const a = setUp(['locked']);
+      got.first = a.since(() => a.w.start());
+      a.remake('locked', false);
+      a.remake('locked', true); // refused again before a sweep: held back
+      a.remake('locked', false); // and watched again
+      got.watched = a.since(() => a.w.sweep());
+      a.w.sweep(); // the sweep above named it, so one more must begin
+      got.atOnce = a.since(() => a.remake('locked', true)); // a sweep has begun since it was named: named at once
+      a.remake('locked', false);
+      a.remake('locked', true);
+      got.still = a.since(() => a.w.nameOwed());
+      a.remake('locked', false);
+      a.remake('locked', true);
+      fs.rmdirSync(path.join(a.root, 'locked'));
+      got.gone = a.since(() => a.w.nameOwed());
+      a.w.close();
+
+      const t = setUp(['locked']); // still refused: a timed sweep names what was held back
+      t.w.start();
+      t.remake('locked', false);
+      t.remake('locked', true);
+      t.errs.length = 0;
+      await t.w.sweepSoon();
+      got.timed = t.errs.length;
+      t.w.close();
+
+      for (const n of ['one', 'two']) refused.add(n);
+      const o = setUp(['one', 'two']);
+      o.w.start();
+      const order = () => o.w.unwatchable().map((e) => path.basename(e.message.split(': ')[1]));
+      const before = order();
+      o.remake(before[0], false);
+      o.w.sweep();
+      o.remake(before[0], true);
+      got.order = [before, order()];
+      o.w.close();
+
+      refused.clear();
+      const r = setUp(['locked']);
+      r.w.start();
+      shut.add('locked');
+      got.reads = r.since(() => {
+        r.w.sweep();
+        r.w.sweep();
+      });
+      got.readListed = r.w.unwatchable().length;
+      shut.clear();
+      r.w.walk(r.root); // a walk, not a sweep, reads it again
+      got.readAgain = r.w.unwatchable().length;
+      shut.add('locked');
+      fs.rmdirSync(path.join(r.root, 'locked'));
+      r.w.close();
+      shut.clear();
+
+      const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-past-')));
+      const marks = [];
+      const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: crypto.randomBytes(32), diffOf: unifiedDiff, emit: (_, m) => marks.push(m), settleMs: 0, sweepMs: 0 });
+      s.watch(root, 65536);
+      [true, false, true, false].forEach((no, i) => {
+        if (i) fs.rmdirSync(path.join(root, 'locked'));
+        fs.mkdirSync(path.join(root, `spacer${i}`));
+        if (no) refused.add('locked');
+        else refused.delete('locked');
+        fs.mkdirSync(path.join(root, 'locked'));
+        listeners.get(root)('rename', 'locked');
+      });
+      s.flush([root]);
+      s.stop();
+      got.gaps = marks.filter((m) => m.says === 'gap' && m.detail.lost.includes(`${path.sep}locked`)).map((m) => m.detail.lost.split('; ').pop());
+    } finally {
+      fs.readdirSync = realReaddir;
+      liveStart();
+    }
+    ok('BX-30 a refusal that was over before it was named says it was for a time, not that it still is', () => {
+      assert.deepStrictEqual(got.first, NOW, 'control: the first refusal is named as it is');
+      assert.deepStrictEqual(got.watched, PAST, 'watched again since');
+      assert.deepStrictEqual(got.gone, PAST, 'gone since');
+      assert.deepStrictEqual(got.still, NOW, 'one still refused is named as it is');
+    });
+    ok('BX-31 a sweep names a folder it holds and cannot read, once', () => {
+      assert.deepStrictEqual(got.reads, [[false, 'fs-sentinel: cannot read locked: EACCES: permission denied, scandir']]);
+      assert.strictEqual(got.readListed, 1, 'and a session that joins is told');
+    });
+    ok('BX-32 a folder a walk can read again is no longer listed', () => assert.strictEqual(got.readAgain, 0));
+    ok('BX-33 a timed sweep names a refusal held back, and one that comes after a sweep is named at once', () => {
+      assert.strictEqual(got.timed, 1);
+      assert.deepStrictEqual(got.atOnce, NOW);
+    });
+    ok('BX-34 a folder named again goes to the end of the list', () => assert.deepStrictEqual(got.order[1], [got.order[0][1], got.order[0][0]]));
+    ok("BX-35 the intake's gap says what was lost then, for a refusal that is over", () => {
+      assert.deepStrictEqual(got.gaps, ['changes there are not recorded live', 'changes there were not recorded live then']);
+    });
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

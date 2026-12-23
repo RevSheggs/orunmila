@@ -250,8 +250,9 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       let entries;
       try {
         entries = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        continue; // gone since, or not readable: attach() said so when it could not watch it
+      } catch (err) {
+        if (!saysGone(err)) failOnce(dir, err, 'read'); // F5 (1.3.0): held, and not readable since: named once
+        continue;
       }
       healed(dir, 'read'); // N3b: readable now, so a joiner is not told it cannot be read
       for (const ent of entries) if (ent.isDirectory()) s.stack.push(path.join(dir, ent.name));
@@ -341,7 +342,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       if (!f.owed) continue;
       f.owed = false;
       f.named = sweeps;
-      f.error = errorOf(f.kind, f.dir, f.err);
+      f.error = f.healed || !stillThere(f.dir) ? reportPast(f) : errorOf(f.kind, f.dir, f.err);
     }
   }
 
@@ -365,6 +366,13 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     const out = [];
     for (const f of failed.values()) if (!f.healed && stillThere(f.dir)) out.push(f.error);
     return out;
+  }
+
+  /** F3 (1.3.0): one held back that is over by now (watched or read again, or gone): said as past, `past` true on the error. */
+  function reportPast(f) {
+    const e = Object.assign(new Error(`fs-sentinel: could not ${f.kind} ${f.dir} for a time since the last sweep: ${f.err && f.err.message}`), { past: true });
+    onError(e);
+    return e;
   }
 
   /** N3b: the error named for a folder the walker cannot read, given to onError, and returned. */

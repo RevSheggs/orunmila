@@ -176,7 +176,7 @@
       }
     },
     "test_command": {
-      "description": "The project's own test command as it was at session start, and a fingerprint of the scripts block that decides what it runs. Configuration is frozen at session start: a change to the block mid-session is a tampering mark (`frozen_config`) and does not take effect until the next session. Every value is null when none was found.",
+      "description": "The project's own test command as it was at session start, and a fingerprint of the scripts block that decides what it runs. Configuration is frozen at session start: a change to the block mid-session is a tampering mark (`frozen_config`) and does not take effect until the next session. Every value is null when none was found; `unread` then says so when package.json was there and could not be read.",
       "$comment": "agent: slice B8, proposed in writing to O (brief v4 line 859, rule 4) and approved 2026-11-18 (\"If you're sure b8 is the best choice, lets go\"), narrowed by LD70 from the whole file to its scripts block; grounded in brief v4 lines 283 and 349",
       "type": "object",
       "required": ["text", "source", "scripts_fingerprint"],
@@ -197,6 +197,11 @@
           "$comment": "agent: LD70; a test script can run other scripts, so the whole block is frozen",
           "type": ["string", "null"],
           "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "unread": {
+          "description": "Only when package.json is there and its scripts cannot be known: the system refused the read, it is not a regular file, it is over 1 MiB, it is not JSON, or its scripts block is no object. Absent when it was read, and when there is none.",
+          "$comment": "agent: PJ (1.3.0), LD619; before, such a file read as a project with no package.json",
+          "enum": ["refused", "not_a_file", "too_large", "not_json", "malformed"]
         }
       }
     },

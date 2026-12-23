@@ -13,6 +13,7 @@ const { assert, fs, path, tmpDir, rmrf, it, runAll } = require('./helpers');
 const crypto = require('crypto');
 const { testCommandFrom } = require('../src/opon/intake/test-command');
 const { canonicalize } = require('../src/verify/canonical');
+const { buildReport, renderText, renderHtml } = require('../src/babalawo/report');
 
 const FAKE_GH = 'ghp_' + 'a1B2c3D4e5'.repeat(4).slice(0, 36);
 const sha = (s) => 'sha256:' + crypto.createHash('sha256').update(Buffer.from(s, 'utf8')).digest('hex');
@@ -46,13 +47,15 @@ it(
     const none = { text: null, source: null, scripts_fingerprint: null };
     assert.deepStrictEqual(testCommandFrom(root), none, 'no file');
     writePkg(root, '{ not json');
-    assert.deepStrictEqual(testCommandFrom(root), none, 'not JSON');
+    assert.deepStrictEqual(testCommandFrom(root), { ...none, unread: 'not_json' }, 'not JSON');
     writePkg(root, { scripts: ['node x'] });
-    assert.deepStrictEqual(testCommandFrom(root), none, 'scripts is an array');
+    assert.deepStrictEqual(testCommandFrom(root), { ...none, unread: 'malformed' }, 'scripts is an array');
     writePkg(root, 'null');
-    assert.deepStrictEqual(testCommandFrom(root), none, 'the file is JSON null');
+    assert.deepStrictEqual(testCommandFrom(root), { ...none, unread: 'malformed' }, 'the file is JSON null');
+    writePkg(root, { name: 'p' });
+    assert.deepStrictEqual(testCommandFrom(root), none, 'no scripts at all: read whole, and there is none');
     writePkg(root, '{"scripts":{"test":"node t.js","x":"\\ud800"}}');
-    assert.deepStrictEqual(testCommandFrom(root), none, 'a block the canonical form cannot hold (a lone surrogate) is unknown, so it cannot break the header');
+    assert.deepStrictEqual(testCommandFrom(root), { ...none, unread: 'malformed' }, 'a block the canonical form cannot hold (a lone surrogate) is unknown, so it cannot break the header');
   }),
 );
 
@@ -99,10 +102,10 @@ it(
   withRoot((root) => {
     const none = { text: null, source: null, scripts_fingerprint: null };
     writePkg(root, JSON.stringify({ scripts: { test: 'x'.repeat(1024 * 1024) } }));
-    assert.deepStrictEqual(testCommandFrom(root), none, 'over 1 MiB');
+    assert.deepStrictEqual(testCommandFrom(root), { ...none, unread: 'too_large' }, 'over 1 MiB');
     fs.rmSync(path.join(root, 'package.json'));
     fs.mkdirSync(path.join(root, 'package.json'));
-    assert.deepStrictEqual(testCommandFrom(root), none, 'a folder');
+    assert.deepStrictEqual(testCommandFrom(root), { ...none, unread: 'not_a_file' }, 'a folder');
     fs.rmdirSync(path.join(root, 'package.json'));
   }),
 );
@@ -144,7 +147,7 @@ it(
     const mkfifo = (p) => require('child_process').execFileSync('mkfifo', [p]);
     mkfifo(path.join(root, 'package.json'));
     const none = { text: null, source: null, scripts_fingerprint: null };
-    assert.deepStrictEqual(inChild(root), none, 'a FIFO from the start');
+    assert.deepStrictEqual(inChild(root), { ...none, unread: 'not_a_file' }, 'a FIFO from the start');
     fs.rmSync(path.join(root, 'package.json'));
     writePkg(root, PKG);
     const fifo = path.join(root, 'swap.fifo');
@@ -154,7 +157,7 @@ it(
     fs.rmSync(path.join(root, 'package.json'));
     writePkg(root, PKG);
     mkfifo(fifo);
-    assert.deepStrictEqual(inChild(root, fifo, 'statSync'), none, 'swapped in before the open: not waited for, and never read');
+    assert.deepStrictEqual(inChild(root, fifo, 'statSync'), { ...none, unread: 'not_a_file' }, 'swapped in before the open: not waited for, and never read');
   }),
 );
 
@@ -168,11 +171,58 @@ it(
       return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { size: 10 }); // the check sees the small file it was
     };
     try {
-      assert.deepStrictEqual(testCommandFrom(root), { text: null, source: null, scripts_fingerprint: null });
+      assert.deepStrictEqual(testCommandFrom(root), { text: null, source: null, scripts_fingerprint: null, unread: 'too_large' });
     } finally {
       fs.fstatSync = real;
     }
   }),
 );
+
+it(
+  'PJ1: a package.json saved with a byte order mark, as Windows editors do and npm reads, is read',
+  withRoot((root) => {
+    writePkg(root, '\ufeff' + JSON.stringify(PKG));
+    assert.strictEqual(testCommandFrom(root).text, 'node test/all.js');
+  }),
+);
+
+it(
+  'PJ2: a package.json the system refuses is named as refused, never taken for one that is not there',
+  withRoot((root) => {
+    writePkg(root, PKG);
+    const real = fs.openSync; // chmod cannot refuse a read on Windows, nor to root
+    fs.openSync = function (p, ...a) {
+      if (String(p).endsWith('package.json')) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      return real.call(this, p, ...a);
+    };
+    try {
+      assert.deepStrictEqual(testCommandFrom(root), { text: null, source: null, scripts_fingerprint: null, unread: 'refused' });
+      let looks = 0;
+      const read = (f) => {
+        looks++;
+        if (looks === 1) fs.openSync = real; // a lock that is let go
+        return f();
+      };
+      assert.strictEqual(testCommandFrom(root, [], { read }).text, 'node test/all.js', 'read the way the header reads its other files');
+    } finally {
+      fs.openSync = real;
+    }
+  }),
+);
+
+it('PJ3: the report says the test command was not read, with why, in text and in JSON; read or absent, it says nothing', () => {
+  const rep = (test_command) => buildReport({ header: { session_id: 's', agent: { name: 'claude-code' }, test_command }, marks: [], odus: [], verdicts: [] });
+  for (const [unread, words] of [['not_json', 'it is not valid JSON'], ['too_large', 'it is over 1 MiB'], ['not_a_file', 'it is not a regular file'], ['malformed', 'its scripts could not be read'], ['refused', 'the system refused the read']]) {
+    const r = rep({ text: null, source: null, scripts_fingerprint: null, unread });
+    assert.strictEqual(r.test_command_unread, unread);
+    const line = `The project's test command was not read when the session began: package.json is there, but ${words}. A script it runs under another name could be changed and not named here.`;
+    assert.ok(renderText(r).includes(line), renderText(r));
+    assert.ok(renderHtml(r).includes('package.json is there, but'));
+  }
+  for (const t of [undefined, null, { text: null, source: null, scripts_fingerprint: null }, { text: 'jest' }]) {
+    assert.strictEqual(rep(t).test_command_unread, null);
+    assert.ok(!renderText(rep(t)).includes('test command was not read'));
+  }
+});
 
 runAll('test-command');

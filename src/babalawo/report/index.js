@@ -46,6 +46,14 @@ const WHAT = {
   orunmila_code: "Orunmila's own code",
   log_location: "Orunmila's log location",
 };
+/** PJ (1.3.0): why the project's package.json gave no test command (src/opon/intake/test-command.js). */
+const UNREAD_COMMAND = {
+  refused: 'the system refused the read',
+  not_a_file: 'it is not a regular file',
+  too_large: 'it is over 1 MiB',
+  not_json: 'it is not valid JSON',
+  malformed: 'its scripts could not be read',
+};
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const targetOf = (o) => (o && o.target ? o.target.path || o.target.text || o.target.name || o.target.id || o.target.kind : 'an event with no target');
 
@@ -578,6 +586,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     unverified.by[m.detail.sender_lookup] = (unverified.by[m.detail.sender_lookup] || 0) + 1;
   }
   // 2.5: the programs the agent left running, by the command each was begun under. Facts beside the findings, no verdict.
+  const unread = header && header.test_command ? header.test_command.unread : null;
   const texts = new Map(marks.filter((m) => m.source === 'hook' && m.cause_hint && m.target && m.target.kind === 'command').map((m) => [m.cause_hint, quoted(m.target.text)]));
   const of = programsOf(marks);
   const programs = of.programs.length || of.unread ? { ...of, sentence: programsWords(of, (id) => texts.get(id)) } : null;
@@ -591,6 +600,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     witnesses: witnessGap(odus, { watch }), // R3-6: the joint figure, its watched times from the rows
     watch,
     suspects: { groups: groups.map((g) => ({ odu_ids: g.items.map((x) => x.v.odu_id), programs: g.programs, likely: g.likely })) }, // 2.7
+    test_command_unread: Object.prototype.hasOwnProperty.call(UNREAD_COMMAND, unread) ? unread : null, // PJ: why the project's test command was not read at the start, or null
     programs, // 2.5: the programs the agent started and left running, or null when no row names one
     unproven_why, // 1.4b: why a judge's clean is shown as unproven: 'nothing_judged', 'unwatched', 'worked_unwatched' (2.1), 'claims_unread' (CU); empty when it is not
     findings,
@@ -654,6 +664,7 @@ function lines(rep) {
   if (rep.watch && rep.watch.worked_not_checked_sentence) out.push(rep.watch.worked_not_checked_sentence); // S2: the walk did not run
   if (rep.watch && rep.watch.claims_unread_sentence) out.push(rep.watch.claims_unread_sentence); // CU
   if (rep.programs && rep.programs.sentence) out.push(rep.programs.sentence); // 2.5: what the agent left running
+  if (rep.test_command_unread) out.push(`The project's test command was not read when the session began: package.json is there, but ${UNREAD_COMMAND[rep.test_command_unread]}. A script it runs under another name could be changed and not named here.`); // PJ
   if ((rep.unproven_why || []).includes('nothing_judged')) out.push('Nothing judged: the Babaláwo had no sealed record of this session to judge, so no verdict here rests on one, and the session is not called clean.'); // 1.4b
   if (rep.judged_now) out.push('(judged now, for this report only: this session has no verdict log, so nothing here is recorded)');
   // GS2 (F11): an agent with no adapter is said to have none, not given the support table's cell as a sentence.

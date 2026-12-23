@@ -10,8 +10,8 @@
  * Phase 3's second witness for test results (ledger A1) re-runs the frozen
  * command, never today's.
  *
- *   testCommandFrom(root, envValues?)
- *     -> { text, source, scripts_fingerprint }, the header's `test_command`:
+ *   testCommandFrom(root, envValues?, { read }?)   read: how a refused read is tried again (header.js `patient`)
+ *     -> { text, source, scripts_fingerprint, unread? }, the header's `test_command`:
  *        text                 package.json's scripts.test, redacted; null when
  *                             there is none
  *        source               { path: 'package.json', key: 'scripts.test' },
@@ -20,10 +20,14 @@
  *                             `scripts` block, its string values redacted
  *                             first (script names and non-string values are
  *                             hashed as written; only the hash is kept); null
- *                             when the block is unknown: no regular file of at
- *                             most 1 MiB (LD71), not JSON (a leading BOM
- *                             included), no `scripts` object, or a value RFC
- *                             8785 cannot hold
+ *                             when the block is unknown
+ *        unread               PJ (1.3.0), only when the file is there and its
+ *                             scripts cannot be known: 'refused' (the system
+ *                             would not let it be read), 'not_a_file',
+ *                             'too_large' (over 1 MiB, LD71), 'not_json',
+ *                             'malformed' (`scripts` is no object, or holds a
+ *                             value RFC 8785 cannot). The report says it; before, it
+ *                             read as a project with no package.json
  *
  * Why the scripts block and not the whole file: package.json changes in
  * ordinary work (an install, a version bump), and in this repo 6 of the 7
@@ -42,38 +46,49 @@ const path = require('path');
 const crypto = require('crypto');
 const { canonicalize } = require('../../verify/canonical');
 const { redactText } = require('./redact');
-const { readRegular } = require('./regular-file');
+const { regularBytes } = require('./regular-file');
+const { saysGone } = require('../../store/no-wait');
+const { refusedBy } = require('../../capture/fs-sentinel/unread');
 
 const FILE = 'package.json';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 const MAX_BYTES = 1024 * 1024; // LD71
 
-function redactedScripts(root, envValues) {
+/** -> { scripts } (null: there are none), or { unread } when the file is there and its scripts cannot be known. */
+function redactedScripts(root, envValues, read) {
   // judged and read through one descriptor (NF84): a FIFO, even one swapped in
   // after the check, cannot stall the session start; a huge file cannot fill the header
-  const buf = readRegular(path.join(root, FILE), MAX_BYTES);
-  if (buf === null) return null;
+  let buf;
+  try {
+    buf = read(() => regularBytes(path.join(root, FILE), MAX_BYTES));
+  } catch (e) {
+    if (saysGone(e)) return { scripts: null };
+    return { unread: refusedBy(e) ? 'refused' : 'not_a_file' };
+  }
+  if (buf === null) return { unread: 'too_large' };
   let pkg;
   try {
-    pkg = JSON.parse(buf.toString('utf8'));
+    pkg = JSON.parse(buf.toString('utf8').replace(/^\ufeff/, '')); // PJ: npm reads one with a byte order mark too
   } catch {
-    return null;
+    return { unread: 'not_json' };
   }
-  if (!isObject(pkg) || !isObject(pkg.scripts)) return null;
+  if (isObject(pkg) && pkg.scripts === undefined) return { scripts: null };
+  if (!isObject(pkg) || !isObject(pkg.scripts)) return { unread: 'malformed' };
   // fromEntries keeps a script named __proto__ as a key of its own
-  return Object.fromEntries(Object.entries(pkg.scripts).map(([k, v]) => [k, typeof v === 'string' ? redactText(v, envValues).text : v]));
+  return { scripts: Object.fromEntries(Object.entries(pkg.scripts).map(([k, v]) => [k, typeof v === 'string' ? redactText(v, envValues).text : v])) };
 }
 
-function testCommandFrom(root, envValues = []) {
+function testCommandFrom(root, envValues = [], { read = (f) => f() } = {}) {
   const none = { text: null, source: null, scripts_fingerprint: null };
-  const scripts = redactedScripts(root, envValues);
+  const { scripts, unread } = redactedScripts(root, envValues, read);
+  if (unread) return { ...none, unread };
   if (!scripts) return none;
   let canonical;
   try {
     canonical = canonicalize(scripts);
   } catch {
-    return none; // a block JCS cannot hold (a lone surrogate) would break the header's own hash
+    return { ...none, unread: 'malformed' }; // a block JCS cannot hold (a lone surrogate) would break the header's own hash
   }
   const text = typeof scripts.test === 'string' ? scripts.test : null;
   return {

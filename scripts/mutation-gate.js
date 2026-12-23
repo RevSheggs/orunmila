@@ -11519,6 +11519,16 @@ MUTANTS.push(
   {"id":"TL-13 a command with no name is given one","file":"src/babalawo/report/index.js","test":"test/weakened.js","from":"s.name === null ? 'a test command'","to":"s.name === 0 ? 'a test command'","fails":["TL4: "]},
 );
 
+// PJ (1.3.0): a package.json that is there and gave no test command.
+MUTANTS.push(
+  {"id":"PJ-1 a refused file reads as absent","file":"src/opon/intake/test-command.js","test":"test/test-command.js","from":"unread: refusedBy(e) ? 'refused' : 'not_a_file' }","to":"scripts: null }","fails":["PJ2: "]},
+  {"id":"PJ-2 a byte order mark is not JSON","file":"src/opon/intake/test-command.js","test":"test/test-command.js","from":".replace(/^\\ufeff/, '')","to":"","fails":["PJ1: "]},
+  {"id":"PJ-3 a project with no scripts is called malformed","file":"src/opon/intake/test-command.js","test":"test/test-command.js","from":"if (isObject(pkg) && pkg.scripts === undefined) return { scripts: null };","to":"","fails":["no package.json, one that is not JSON"]},
+  {"id":"PJ-4 the report does not say it","file":"src/babalawo/report/index.js","test":"test/test-command.js","from":"if (rep.test_command_unread) out.push(","to":"if (false) out.push(","fails":["PJ3: "]},
+  {"id":"PJ-5 a missing file is called unread","file":"src/opon/intake/test-command.js","test":"test/test-command.js","from":"if (saysGone(e)) return { scripts: null };","to":"","fails":["no package.json, one that is not JSON"]},
+  {"id":"PJ-6 a lock let go is still a refusal","file":"src/opon/intake/test-command.js","test":"test/test-command.js","from":"buf = read(() => regularBytes(path.join(root, FILE), MAX_BYTES));","to":"buf = regularBytes(path.join(root, FILE), MAX_BYTES);","fails":["PJ2: "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

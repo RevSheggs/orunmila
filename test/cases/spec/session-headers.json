@@ -119,7 +119,8 @@
       "test_command": {
         "text": null,
         "source": null,
-        "scripts_fingerprint": null
+        "scripts_fingerprint": null,
+        "unread": "not_json"
       },
       "prev_hash": null,
       "hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
@@ -775,6 +776,17 @@
       "error": {
         "path": "/test_command",
         "keyword": "required"
+      }
+    },
+    {
+      "name": "test command unread for a reason with no name",
+      "from": "header",
+      "set": {
+        "/test_command/unread": "lost"
+      },
+      "error": {
+        "path": "/test_command/unread",
+        "keyword": "enum"
       }
     },
     {

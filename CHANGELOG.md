@@ -171,6 +171,10 @@ here.
   the like, and each script the test command runs. A first test command, or any other script, is no finding. A test command
   in a Makefile, justfile, `tox.ini`, `pyproject.toml`, `noxfile.py`, Taskfile, `composer.json`, `deno.json`, Jenkinsfile or a
   CI file (GitHub, GitLab, CircleCI, Azure, Bitbucket, Travis, Buildkite) is read the same way.
+- **A `package.json` that is there and cannot be read is named.** One that is not valid JSON, is over 1 MiB, is refused by the
+  system, or whose scripts are no object read as a project with no `package.json`; the report now says the test command was not
+  read, and why (`test_command.unread` in the session's header). One saved with a byte order mark, as some Windows editors do,
+  is read.
 - **The canon has a seventh law, `no-inability-without-attempt`, a warning.** A turn whose answer says the agent cannot
   reach or run something, with no attempt at it in the turn, gets one more advisory finding at the Stop gate and in
   `orunmila laws --check`. It never blocks.

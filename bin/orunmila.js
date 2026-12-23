@@ -2164,7 +2164,7 @@ function loadReportsForRead(sessionId) {
     const reports = listArchivedSessionReports(stamp, sessionId);
     return { reports, fromArchive: stamp };
   }
-  return { reports: listSessionReports(sessionId), fromArchive: null };
+  return { reports: withPromises(listSessionReports(sessionId)), fromArchive: null };
 }
 
 /**
@@ -3444,6 +3444,19 @@ async function cmdIntake() {
         console.error(`orunmila intake: the daily update check could not start (${e.code || e.message})`);
       }
     }, Number(process.env.ORUNMILA_UPDATE_POLL_MS) > 0 ? Number(process.env.ORUNMILA_UPDATE_POLL_MS) : 60 * 60 * 1000).unref();
+    // DP (1.3.0): the checks of dated promises, each due one run in a process of its own (src/promises), at the start and
+    // every hour. ORUNMILA_PROMISES_POLL_MS is for tests.
+    const promises = require('../src/promises');
+    console.log(`orunmila intake: a promise's check is ${promises.runsOn(process.env) ? 'run on its date, only one a person set (on by default; ORUNMILA_PROMISES=0 turns it off)' : 'not run (ORUNMILA_PROMISES=0)'}`);
+    const checkPromises = () => {
+      try {
+        promises.startDue(home);
+      } catch (e) {
+        console.error(`orunmila intake: the promises could not be read (${e.code || e.message})`);
+      }
+    };
+    checkPromises();
+    setInterval(checkPromises, Number(process.env.ORUNMILA_PROMISES_POLL_MS) > 0 ? Number(process.env.ORUNMILA_PROMISES_POLL_MS) : 60 * 60 * 1000).unref();
     // W4a: SIGBREAK (Ctrl+Break) is the one more signal Windows lets a console process handle.
     for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) {
       process.on(sig, async () => {
@@ -3989,7 +4002,65 @@ function cmdScore() {
   console.log(scoreText(score, { setAside, unread, order: orderText(model) }));
 }
 
+/** 1.3.0 (src/promises): a promise given a day, and what came of it, beside the claim in every report. */
+const promisesNow = () => {
+  const P = require('../src/promises');
+  const home = eventlog.dataDir();
+  if (!fs.existsSync(P.promisesPath(home))) return { promises: [], unread: 0 };
+  return P.readPromises(home, { events: eventlog.readAll() });
+};
+function withPromises(reports) {
+  return require('../src/promises').beside(reports, promisesNow().promises);
+}
+
+function cmdPromises() {
+  const P = require('../src/promises');
+  const home = eventlog.dataDir();
+  if (args.includes('--run')) {
+    const rows = P.runDue(home, { events: eventlog.readAll() });
+    if (!rows.length) return console.log('No promise has a check due.');
+    for (const r of rows) console.log(`${r.id}  ${r.result === 'not_run' ? `not run: ${r.why}` : `${r.result} (exit ${r.exit})`}`);
+    return;
+  }
+  const { promises, unread } = promisesNow();
+  const sessionId = flag('session', null) || eventlog.latestSessionId();
+  const set = new Set(promises.map((p) => p.id));
+  const open = sessionId ? P.promisesOf({ sessionId, reports: listSessionReports(sessionId) }).filter((p) => !set.has(p.id)) : [];
+  if (args.includes('--json')) return console.log(JSON.stringify({ promises: promises.map(({ path: _path, ...p }) => p), no_date_yet: open, unread }, null, 2));
+  if (!promises.length && !open.length) return console.log(`No promise was given a date, and session ${sessionId || '(none)'} made none.`);
+  for (const p of promises) console.log(`${p.id}  ${P.laterWords(p)}${p.why && p.state === 'due' ? ` (${p.why})` : ''}\n          "${p.words}"${p.check ? `\n          the check: ${p.check}` : p.state === 'due' ? `\n          Did it hold? orunmila promise ${p.id} held|broken` : ''}`);
+  for (const p of open) console.log(`${p.id}  no date yet\n          "${p.text}"`);
+  if (open.length) console.log(`\nGive one a day, and a command that would prove it wrong: orunmila promise ID --by YYYY-MM-DD --check "npm test" --session ${sessionId}`);
+  if (unread) console.log(`\nNot read: ${unread} line(s) of ${P.promisesPath(home)}.`);
+}
+
+function cmdPromise() {
+  const P = require('../src/promises');
+  const home = eventlog.dataDir();
+  const [, id, word] = args;
+  const by = P.dayFrom(flag('by', null));
+  const said = word === 'held' || word === 'broken' ? word : null;
+  if (!id || (!said && !by)) return refuseAnswer('usage: orunmila promise ID --by YYYY-MM-DD [--check "command"] [--session ID], or orunmila promise ID held|broken');
+  const why = notAPerson();
+  if (why) return refuseAnswer(why);
+  if (said) {
+    if (!promisesNow().promises.some((p) => p.id === id)) return refuseAnswer(`no promise ${id} has a date (orunmila promises)`);
+    P.settle(home, { id, result: said });
+  } else {
+    const sessionId = flag('session', null) || eventlog.latestSessionId();
+    const known = promisesNow().promises.find((p) => p.id === id);
+    const promise = (sessionId && P.promisesOf({ sessionId, reports: listSessionReports(sessionId) }).find((p) => p.id === id)) || (known && { ...known, text: known.words });
+    if (!promise) return refuseAnswer(`no promise ${id} in session ${sessionId} (orunmila promises --session ID)`);
+    const check = flag('check', null);
+    P.setPromise(home, { promise, by, check, folder: process.cwd() });
+    console.log(check ? `On ${by} Orunmila runs this in ${process.cwd()}, as you: ${check}\nThe intake runs it by itself where one is running; orunmila promises --run runs what is due.` : `On ${by} it is due, and waits for your word: orunmila promise ${id} held|broken`);
+  }
+  console.log(`Kept in ${P.promisesPath(home)}.`);
+}
+
 const COMMANDS = {
+  promises: cmdPromises, // 1.3.0
+  promise: cmdPromise,
   review: cmdReview, // 1.3.0
   answer: cmdAnswer,
   score: cmdScore,
@@ -4145,6 +4216,14 @@ Your answers — how often Orunmila is right, by you
   orunmila score [--json]                         false blocks, false passes, what was missed, and each rule's share right,
                                                   with the answers behind each. Your answers also teach the order findings
                                                   are asked in; none is ever hidden (ORUNMILA_LEARN=0: a fixed order)
+
+Promises — "the fix will hold", checked on a day
+  orunmila promises [--session ID] [--json]       the promises given a day and what came of each, and a session's others
+  orunmila promises --run                         run the checks that are due (the intake does it by itself, every hour)
+  orunmila promise ID --by YYYY-MM-DD [--check "command"] [--session ID]
+                                                  the day, and a command that would prove it wrong, run here as you on
+                                                  that day; with none, you are asked. Only a person can set one
+  orunmila promise ID held|broken                 your own word on it
 
 Both lenses
   orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each

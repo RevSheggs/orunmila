@@ -12,7 +12,8 @@
  *   addAnswer(home, { item, answer } | { missed, sessionId, turn })   one line in <home>/answers.jsonl
  *   readAnswers(home)                  { answers, unread }: the last answer on each item; `unread`, lines that are not JSON
  *   personOnly({ isTTY, env })         null when a person can be at the keyboard, else why not
- *   byAgent(answers, events)           the ids of the answers an agent's own command gave, by the record
+ *   byAgent(answers, events, { commands, file }?)   the ids of the answers an agent's own command gave, by the record
+ *                                      (src/promises asks the same of the checks it is to run)
  *   gateRecords(home, sessionId)       the gate's own record of each turn, with the turn's id
  *   reviewWith({ items, ask, say, record })   the questions, one at a time
  *
@@ -33,7 +34,7 @@ const FILE_MODE = 0o600;
 const ANSWERS = ['right', 'wrong', 'missed'];
 const answersPath = (home) => path.join(home, FILE);
 
-const hash = (parts) => require('crypto').createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 8);
+const itemId = (parts) => require('crypto').createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 8);
 
 // Neither found nor passed: nothing was checked, or the agent said itself that it was left undone.
 const NOT_JUDGED = new Set(['unverifiable', 'unverifiable_ask', 'addressed', 'acknowledged_incomplete']);
@@ -45,7 +46,7 @@ function itemsOf({ sessionId, reports = [], gate = [], claims = new Map() }) {
     const key = JSON.stringify([turn, kind, text]);
     const n = times.get(key) || 0;
     times.set(key, n + 1);
-    out.push({ id: hash([sessionId, turn, kind, text, n]), session: sessionId, turn, kind, hint: null, green: false, text, ...x });
+    out.push({ id: itemId([sessionId, turn, kind, text, n]), session: sessionId, turn, kind, hint: null, green: false, text, ...x });
   };
   for (const r of reports) {
     for (const c of r.claims || []) {
@@ -78,7 +79,7 @@ function toAsk(items, answers) {
 function addAnswer(home, { item, answer, missed, sessionId = null, turn = null }) {
   const at = new Date().toISOString();
   const row = missed !== undefined
-    ? { v: 1, at, id: hash(['missed', sessionId, turn, missed, at]), session: sessionId, turn, kind: 'missed', answer: 'missed', words: redactString(String(missed)).text }
+    ? { v: 1, at, id: itemId(['missed', sessionId, turn, missed, at]), session: sessionId, turn, kind: 'missed', answer: 'missed', words: redactString(String(missed)).text }
     : { v: 1, at, id: item.id, session: item.session, turn: item.turn, kind: item.kind, hint: item.hint, green: item.green, ...(item.blocked === undefined ? {} : { blocked: item.blocked }), answer };
   if (!ANSWERS.includes(row.answer)) throw new Error(`not an answer: ${row.answer}`);
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -128,14 +129,14 @@ function personOnly({ isTTY, env }) {
 
 const BEFORE_MS = 10 * 60 * 1000; // a command is recorded as it ends, so its answers came before
 const AFTER_MS = 5 * 1000;
-/** Does this shell line give an answer: `orunmila answer …`, or `orunmila review …` without --list, in any of its steps? */
-function answers1(command) {
+/** Does one step of this shell line run `orunmila <one of commands>` (`review` with --list only looks)? */
+function runs(command, commands) {
   const words = String(command || '').split(/[\s;&|()'"`]+/).filter(Boolean);
   return words.some((w, i) => /^orunmila(\.js|\.cmd)?$/.test(w.split(/[\\/]/).pop().split('@')[0]) &&
-    (words[i + 1] === 'answer' || (words[i + 1] === 'review' && !words.slice(i + 2).includes('--list'))));
+    commands.includes(words[i + 1]) && !(words[i + 1] === 'review' && words.slice(i + 2).includes('--list')));
 }
-function byAgent(answers, events) {
-  const own = events.filter((e) => (e.type === 'command_run' && answers1(e.command)) || (e.type === 'file_write' && e.source !== 'fs-sentinel' && path.basename(String(e.path || '')) === FILE));
+function byAgent(answers, events, { commands = ['answer', 'review'], file = FILE } = {}) {
+  const own = events.filter((e) => (e.type === 'command_run' && runs(e.command, commands)) || (e.type === 'file_write' && e.source !== 'fs-sentinel' && path.basename(String(e.path || '')) === file));
   return answers.filter((a) => own.some((e) => {
     if (e.type === 'command_run' && String(e.command).split(/[^0-9a-z]+/).includes(a.id)) return true;
     const gap = Date.parse(e.ts) - Date.parse(a.at);
@@ -198,4 +199,4 @@ async function reviewWith({ items, ask, say, record }) {
   return n;
 }
 
-module.exports = { itemsOf, toAsk, addAnswer, readAnswers, personOnly, byAgent, gateRecords, reviewWith, itemText, answersPath };
+module.exports = { itemId, itemsOf, toAsk, addAnswer, readAnswers, personOnly, byAgent, gateRecords, reviewWith, itemText, answersPath };

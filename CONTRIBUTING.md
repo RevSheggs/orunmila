@@ -73,6 +73,7 @@ flowchart LR
 | `src/runtime/` | Install, the one fixed starter every hook runs, and the update check |
 | `src/stats/` | `orunmila stats`, comparing agents across sessions |
 | `src/answers/` | A person's answers on what Orunmila found (`orunmila review`), the score they give (`orunmila score`), and the order findings are asked in, learned from them by counts |
+| `src/promises/` | A promise given a day by a person (`orunmila promise`), its check run on that day, and what the reports say of it |
 | `src/feedback/` | `orunmila feedback`, turning a user's sessions into accuracy cases |
 | `src/demo/` | The scripted session `orunmila demo` renders |
 | `spec/` | The JSON schemas of every record, and the hash chain's spec |

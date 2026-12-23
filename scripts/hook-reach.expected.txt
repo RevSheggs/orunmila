@@ -22,6 +22,7 @@ src/laws/repo-env.js
 src/laws/said.js
 src/laws/schema.js
 src/opon/intake/paths.js
+src/promises/words.js
 src/reconcile/claim-extractor.js
 src/reconcile/counted.js
 src/reconcile/difftool.js

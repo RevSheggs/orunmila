@@ -1688,6 +1688,32 @@ share right only from ten answers up, and then with the range it likely lies in.
 The law gate's findings can be answered from 1.3.0 on: before, its record of a turn
 did not keep them.
 
+### Promises with a date
+
+"The fix will hold in production" cannot be verified in the turn that says it, so
+Orunmila reads it as `unverifiable`, with the cause hint `not-yet-provable`. You can give it a
+day, and a command that would prove it wrong:
+
+```bash
+orunmila promises                                                # the session's promises, each with its ID
+orunmila promise 1a2b3c4d --by 2027-01-15 --check "npm test"     # on that day, run this here
+orunmila promise 1a2b3c4d held                                   # or broken: your own word, where no command can tell
+```
+
+On that day the intake runs the command, not the agent, in the folder you set it in and
+with your PATH then (it looks once an hour; with no intake running, `orunmila promises
+--run` runs what is due). The result stands beside the claim in `orunmila report`, on the
+trail page and in the JSON (`later`), and the claim keeps its outcome. Exit 0 reads
+"held when checked on" that day, and says nothing of the day after. A check that could not run (its folder
+gone, its command not found, stopped after ten minutes) is neither held nor broken: it stays due, and is tried
+again the next day.
+
+A check is a command run as you, so only a person can set one: an agent's shell is
+refused, and a check the record shows an agent's own command set is never run. It is
+kept as you typed it in `~/.orunmila/promises.jsonl`, so put no secret in it. That file
+is yours and plain: a program running as you that hides what it does could write a check
+into it, as it could into your shell's own start-up files. What a check prints is not kept. `ORUNMILA_PROMISES=0`, where the intake starts, runs none.
+
 ## Cross-agent comparison
 
 Use multiple agents on the same codebase? `stats` aggregates every

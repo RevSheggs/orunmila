@@ -551,6 +551,11 @@ full list of this release's changes follows.
   it; the number is checked, not that they are the right ones; and an import inside a website is outside what Orunmila
   watches. Over 2,989 claims recorded on one machine (one user's work), 10 changed, all from verified to unverifiable, by
   the count. Raised by Dechive Wiki.
+- **A promise can be given a day, and Orunmila checks it then.** `orunmila promise ID --by 2027-01-15 --check "npm test"`:
+  on that day the intake runs the command, not the agent, and "held when checked on" or "did not hold" stands beside
+  the claim in the terminal, on the page and in the JSON (`later`). One no command can check waits for your word. Only a person can set a
+  check, and one the record shows an agent's own command set is never run. A check that could not run is neither held nor
+  broken. `ORUNMILA_PROMISES=0` runs none. Raised by Yosmar Mora.
 - **You can say whether Orunmila was right, and it keeps the score.** `orunmila review` asks you about each finding of a
   session, the law gate's among them, and about a few things that passed, since nobody notices a false pass unless asked.
   `orunmila answer missed "..."` keeps what Orunmila did not find. `orunmila score` gives false blocks and false passes apart, and each rule's share

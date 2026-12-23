@@ -36,7 +36,7 @@ const WARNING =
 const CONTENT_DIRS = ['output', 'cache', 'reports', 'archive', 'laws-state'];
 // #12: the starter's notes of variables it did not use (folders and values a project set) are content too; the runtime
 // folder around them holds the installed copy, which is kept.
-const CONTENT_FILES = ['events.jsonl', 'last-turn-report.txt', 'answers.jsonl', path.join('runtime', 'env-refused.jsonl'), path.join('runtime', 'env-refused.1.jsonl')];
+const CONTENT_FILES = ['events.jsonl', 'last-turn-report.txt', 'answers.jsonl', 'promises.jsonl', path.join('runtime', 'env-refused.jsonl'), path.join('runtime', 'env-refused.1.jsonl')];
 
 function statePath(dir) {
   return path.join(dir, 'log-state.json');
@@ -175,8 +175,8 @@ function redactAll(dir) {
   };
   const lastTurn = path.join(dir, 'last-turn-report.txt');
   if (fs.existsSync(lastTurn)) scrub(lastTurn);
-  const answers = path.join(dir, 'answers.jsonl'); // 1.3.0: a person's answers (src/answers)
-  if (fs.existsSync(answers)) scrub(answers);
+  // 1.3.0: a person's answers (src/answers), and the promises they gave a date (src/promises)
+  for (const f of ['answers.jsonl', 'promises.jsonl'].map((n) => path.join(dir, n))) if (fs.existsSync(f)) scrub(f);
   for (const d of CONTENT_DIRS) walkFiles(path.join(dir, d), scrub);
   const state = readState(dir) || { schema_version: 1, first_seen_at: new Date().toISOString() };
   writeState(dir, Object.assign(state, { legacy_unredacted: false, redacted_at: new Date().toISOString() }));

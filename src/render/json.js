@@ -193,6 +193,7 @@ function emitClaim(claimResult, includedSet, R) {
     label: { value: null, source: null, labeled_at: null },
   };
   if (claimResult.missing) entry.missing = { ...claimResult.missing, from: R.path(claimResult.missing.from), to: R.path(claimResult.missing.to) }; // MOV (1.3.0)
+  if (claimResult.later) entry.later = { ...claimResult.later }; // DP (1.3.0): a day and a state, no words
 
   // classification_features: emit when there are any signals worth recording.
   // Always when claim_type=other (the breadcrumb case the brief calls out),

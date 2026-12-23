@@ -11,6 +11,7 @@
  */
 
 const { missingWords } = require('../reconcile/moved');
+const { laterWords } = require('../promises/words');
 
 const C = {
   reset: '\x1b[0m',
@@ -71,6 +72,7 @@ function renderTurn(report) {
     lines.push(`  ${style.icon} ${paint(style.label, style.color)}`);
     lines.push(paint(`     "${c.claim.text}"`, C.dim));
     if (c.missing) lines.push(paint(`     missing from ${c.missing.to}: ${missingWords(c.missing)}`, C.yellow)); // MOV
+    if (c.later) lines.push(paint(`     the promise: ${laterWords(c.later)}`, c.later.state === 'broken' ? C.red : C.cyan)); // DP
     if (c.causeHints && c.causeHints.length) {
       lines.push(paint(`     evidence signals: ${c.causeHints.join(', ')} (inference, not a verdict)`, C.gray));
     }

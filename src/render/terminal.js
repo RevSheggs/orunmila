@@ -10,7 +10,7 @@
  * escape codes, so `npm install` for this whole project can stay empty.
  */
 
-const { missingWords } = require('../reconcile/moved');
+const { missingWords, differsWords } = require('../reconcile/moved');
 const { laterWords } = require('../promises/words');
 const { codeStateWords } = require('../reconcile/code-state');
 const { earlierWords } = require('../reconcile/earlier');
@@ -75,6 +75,7 @@ function renderTurn(report) {
     lines.push(`  ${style.icon} ${paint(style.label, style.color)}`);
     lines.push(paint(`     "${c.claim.text}"`, C.dim));
     if (c.missing) lines.push(paint(`     missing from ${c.missing.to}: ${missingWords(c.missing)}`, C.yellow)); // MOV
+    if (c.differs) lines.push(paint(`     ${differsWords(c.differs)}`, C.yellow), ...(c.differs.was || []).map((l) => paint(`       was: ${l}`, C.dim))); // MVD
     if (c.also_changed) lines.push(paint(`     ${alsoWords(c.also_changed)}`, C.yellow)); // HC
     if (c.earlier) lines.push(paint(`     ${earlierWords(c.earlier)}`, C.cyan)); // SE
     if (c.later) lines.push(paint(`     the promise: ${laterWords(c.later)}`, c.later.state === 'broken' ? C.red : C.cyan)); // DP

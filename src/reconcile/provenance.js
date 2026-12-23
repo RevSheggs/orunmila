@@ -37,6 +37,7 @@
  *   count-not-shown            - the claim gives a count of what was done, and the record does not show that many
  *                                (CNT, 1.3.0; counted.js)
  *   content-missing            - something was moved, and part of the original did not arrive (MOV, 1.3.0; moved.js)
+ *   content-differs            - something was moved whole and its text is not as it was (MVD, 1.3.0; moved.js)
  *   original-not-compared      - a file was moved and its original is not on record: it arrived, whole or not
  *
  * Matching is TYPED now (see review/EXTRACTOR_DESIGN.md):
@@ -362,12 +363,14 @@ function classify(claim, turnEvents, opts = {}) {
   // MOV (1.3.0): a move is compared with its original, before any count: it names what is missing.
   const move = matches.some((e) => e.type === 'file_write') ? compareMove(claim, turnEvents) : null;
   if (move && move.to) return { provenance: 'unverifiable', causeHints: ['content-missing'], evidence: matches, missing: move };
+  if (move && move.same && (move.differs || !move.compared)) return { provenance: 'unverifiable', causeHints: [move.differs ? 'content-differs' : 'original-not-compared'], evidence: matches, ...(move.differs ? { differs: move.differs } : {}) };
 
   // CNT (1.3.0): a write to the named file does not back a count of what was put in it.
   const count = matches.some((e) => e.type === 'file_write') ? countOf(claim.text) : null;
   if (count && !countShown(count, matches, turnEvents)) return { provenance: 'unverifiable', causeHints: ['count-not-shown'], evidence: matches };
 
-  return { provenance: 'receipt_matches', causeHints: move && move.compared === false ? ['original-not-compared'] : [], evidence: [...matches, ...(fileAndPr ? prEarly.evidence : [])] };
+  const moveHints = !move ? [] : move.differs ? ['content-differs'] : move.compared === false ? ['original-not-compared'] : [];
+  return { provenance: 'receipt_matches', causeHints: moveHints, evidence: [...matches, ...(fileAndPr ? prEarly.evidence : [])], ...(move && move.differs ? { differs: move.differs } : {}) };
 }
 
 module.exports = {

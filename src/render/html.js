@@ -17,7 +17,7 @@
  * open it in a browser.
  */
 
-const { missingWords } = require('../reconcile/moved');
+const { missingWords, differsWords } = require('../reconcile/moved');
 const { laterWords } = require('../promises/words');
 const { codeStateWords } = require('../reconcile/code-state');
 const { earlierWords } = require('../reconcile/earlier');
@@ -302,6 +302,7 @@ function renderClaim(c) {
     <div class="card-head"><span class="badge" style="background:${color}">${esc(c.outcome)}</span></div>
     <div class="claim-text">&ldquo;${esc(c.claim.text)}&rdquo;</div>
     ${c.missing ? `<div class="hints">missing from ${esc(c.missing.to)}: ${esc(missingWords(c.missing))}</div>` : ''}
+    ${c.differs ? `<div class="hints">${esc(differsWords(c.differs))}</div>` : ''}
     ${c.also_changed ? `<div class="hints">${esc(alsoWords(c.also_changed))}</div>` : ''}
     ${c.earlier ? `<div class="hints">${esc(earlierWords(c.earlier))}</div>` : ''}
     ${c.later ? `<div class="hints">the promise: ${esc(laterWords(c.later))}</div>` : ''}

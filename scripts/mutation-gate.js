@@ -5050,7 +5050,7 @@ const MUTANTS = [
   {"id":"CNT-5 ways and times are counted as things","file":"src/reconcile/counted.js","test":"test/counted.js","from":"(?!(?:ways|times)\\b)","to":"","fails":["CNT10h. ","CNT10i. "]},
   {"id":"CNT-6 a file whose text before is unknown counts as added","file":"src/reconcile/counted.js","test":"test/counted.js","from":" && e.before_unknown !== true","to":"","fails":["CNT12. "]},
   {"id":"MOV-1 a move that lost content is verified","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"  if (move && move.to) return","to":"  if (false) return","fails":["MOV1. ","MOV3. "]},
-  {"id":"MOV-2 a cut the agent tells of is held against it","file":"src/reconcile/moved.js","test":"test/moved.js","from":" || CUT_RE.test(text)","to":"","fails":["MOV7. "]},
+  {"id":"MOV-2 a cut the agent tells of is held against it","file":"src/reconcile/moved.js","test":"test/moved.js","from":" || CUT_RE.test(text.replace(SAME_RE, ''))","to":"","fails":["MOV7. "]},
   {"id":"MOV-3 an edited line counts as lost","file":"src/reconcile/moved.js","test":"test/moved.js","from":"Math.max(0, lacking(left, arrived).length - lacking(arrived, left).length)","to":"lacking(left, arrived).length","fails":["MOV4. "]},
   {"id":"MOV-4 a link lost with its line kept is not seen","file":"src/reconcile/moved.js","test":"test/moved.js","from":"    if (n > 0) out[name] = n;\n","to":"","fails":["MOV5. "]},
   {"id":"MOV-5 the Sentinel's copy is not read","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  for (const own of [true, false]) {","to":"  for (const own of [true]) {","fails":["MOV1. ","MOV3. "]},
@@ -5059,7 +5059,7 @@ const MUTANTS = [
   {"id":"MOV-8 any claim is compared as a move","file":"src/reconcile/moved.js","test":"test/moved.js","from":"!MOVE_RE.test(text) || ","to":"","fails":["MOV10. "]},
   {"id":"MOV-9 an original never read is compared as empty","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (!from || from.unknown || to.unknown)","to":"if (!from)","fails":["MOV13. "]},
   {"id":"MOV-10 the report does not name what is missing","file":"src/render/terminal.js","test":"test/moved.js","from":"    if (c.missing) lines.push(","to":"    if (false) lines.push(","fails":["MOV11. "]},
-  {"id":"MOV-11 an original not on record goes unsaid","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"move && move.compared === false ? ['original-not-compared'] : []","to":"[]","fails":["MOV8. "]},
+  {"id":"MOV-11 an original not on record goes unsaid","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"move.compared === false ? ['original-not-compared'] : []","to":"[]","fails":["MOV8. "]},
   {"id":"MOV-12 what a command added to the copy is not read","file":"src/reconcile/moved.js","test":"test/moved.js","from":"[to, to.also]","to":"[to]","fails":["MOV14. "]},
   {"id":"MOV-13 the page does not name what is missing","file":"src/render/html.js","test":"test/moved.js","from":"${c.missing ? `<div","to":"${false ? `<div","fails":["MOV15. "]},
   {"id":"MOV-14 the JSON leaves it out","file":"src/render/json.js","test":"test/moved.js","from":"  if (claimResult.missing) entry.missing","to":"  if (false) entry.missing","fails":["MOV15. "]},
@@ -11399,6 +11399,21 @@ MUTANTS.push(
   {"id":"HCF-9 and nothing else, of anything","file":"src/reconcile/held.js","test":"test/held.js","from":"${FILE_VERB}\\b.*\\b(?:and\\s+nothing","to":"\\b.*\\b(?:and\\s+nothing","fails":["HC14: "]},
   {"id":"HCF-10 the edit hides the commit beside it","file":"src/reconcile/held.js","test":"test/held.js","from":"    if (g.provenance !== 'receipt_matches' && prov","to":"    if (false && prov","fails":["HC5: "]},
   {"id":"HCF-11 a shared page shows the other files' folder","file":"src/render/redact.js","test":"test/held.js","from":"{ also_changed: c.also_changed.map((p) => R.path(p)) }","to":"{}","fails":["HC13: "]},
+);
+
+// MVD (1.3.0; Dechive, #42): a list lost beside other lines, broken numbers, empty headings, lines that differ.
+MUTANTS.push(
+  {"id":"MVD-1 list items are not counted apart","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  items: (l) => (/^(?:[-*+]|\\d{1,9}[.)])\\s+\\S/.test(l) ? 1 : 0),\n","to":"","fails":["MVD1. "]},
+  {"id":"MVD-2 a list numbered anew passes","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  if (moved) out.renumbered = moved;\n","to":"","fails":["MVD2. "]},
+  {"id":"MVD-3 a renumbering told of is a loss","file":"src/reconcile/moved.js","test":"test/moved.js","from":"toldOfNumbers ? 0 : renumbered","to":"renumbered","fails":["MVD3. "]},
+  {"id":"MVD-4 an empty heading passes","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  if (empty) out.empty_headings = empty;\n","to":"","fails":["MVD4. "]},
+  {"id":"MVD-5 a heading empty before is a loss","file":"src/reconcile/moved.js","test":"test/moved.js","from":" && !emptyHeadings(left).includes(h)","to":"","fails":["MVD4. "]},
+  {"id":"MVD-6 code in a fence is a heading","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (fenced || !level(l)) return false;","to":"if (!level(l)) return false;","fails":["MVD10. "]},
+  {"id":"MVD-7 another order is not told","file":"src/reconcile/moved.js","test":"test/moved.js","from":"kept[0].some((l, i) => l !== kept[1][i])","to":"false","fails":["MVD6. "]},
+  {"id":"MVD-8 unchanged stands beside a changed line","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"if (move && move.same && (move.differs || !move.compared))","to":"if (false)","fails":["MVD7. ","MVD11. "]},
+  {"id":"MVD-9 a changed line is not told","file":"src/reconcile/moved.js","test":"test/moved.js","from":"...(size(differs) ? { differs:","to":"...(false ? { differs:","fails":["MVD5. ","MVD6. "]},
+  {"id":"MVD-10 a file's own terminal codes are printed","file":"src/reconcile/moved.js","test":"test/moved.js","from":".replace(/\\p{Cc}/gu, ' ')","to":"","fails":["MVD10. "]},
+  {"id":"MVD-11 a shared page shows the changed words","file":"src/render/redact.js","test":"test/moved.js","from":"function shownDiffers({ was: _was, ...d }, R)","to":"function shownDiffers(d, R)","fails":["MVD9. "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

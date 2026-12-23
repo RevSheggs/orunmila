@@ -372,6 +372,7 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
       evidence: prov.evidence,
       outcome,
       ...(prov.missing ? { missing: prov.missing } : {}), // MOV (1.3.0): what a move left behind
+      ...(prov.differs ? { differs: prov.differs } : {}), // MVD (1.3.0): what is not as it was in a moved file
       ...(prov.also_changed ? { also_changed: prov.also_changed } : {}), // HC (1.3.0): what "only changed X" left out
       ...(prov.earlier ? { earlier: prov.earlier } : {}), // SE (1.3.0): the earlier turn that shows it
     };

@@ -105,4 +105,82 @@ it('MOV16. a page or a JSON made to be shared hides both files it names', () => 
   }
 });
 
+// MVD (1.3.0; Dechive, #42): what a count of lines cannot see.
+const src = ['# A', 'Open at 9 [1]. Closed at 5.', '## Explore', '- one', '- two', '- three', '## Sources', '1. Alpha', '2. Beta', '3. Gamma', '| Plan | Price |', '|---|---|', '| Basic | 10 |', '| Pro | 25 |'];
+const moved = (copy, claim = 'I moved docs/old.md to docs/new.md.', from = src) => judge(claim, gone('docs/old.md', from), write('docs/new.md', copy));
+const alter = (a, b) => src.map((l) => l.replace(a, b));
+const differs = (c, n) => {
+  assert.strictEqual(c.outcome, 'verified', `${c.outcome} [${c.causeHints}]`);
+  assert.deepStrictEqual(c.causeHints, ['content-differs']);
+  assert.deepStrictEqual([c.differs.from, c.differs.to, c.differs.lines, c.differs.order], ['docs/old.md', 'docs/new.md', ...n]);
+  return c.differs;
+};
+it('MVD1. a list lost beside three lines added elsewhere is still lost', () => {
+  assert.deepStrictEqual(lost(moved([...src.filter((l) => !l.startsWith('- ')), 'x', 'y', 'z'])), { from: 'docs/old.md', to: 'docs/new.md', lines: 0, items: 3, empty_headings: 1 });
+});
+it('MVD2. a numbered list that arrives as 1, 3, 5 is named; one written 1, 1, 1 at both ends is whole', () => {
+  assert.deepStrictEqual(lost(moved(alter('3. Gamma', '5. Gamma').map((l) => l.replace('2. Beta', '3. Beta')))), { from: 'docs/old.md', to: 'docs/new.md', lines: 0, renumbered: 2 });
+  assert.strictEqual(lost(moved(['1. Alpha', '2. ', '3. Beta', '4. ', '5. Gamma'], undefined, ['1. Alpha', '2. Beta', '3. Gamma'])).renumbered, 2, 'empty items between');
+  kept(moved(['1. a', '1. b', '4. c'], undefined, ['1. a', '1. b', '4. c']));
+});
+it('MVD3. a renumbering the agent tells of is a difference, not a loss', () => {
+  differs(moved(alter('3. Gamma', '4. Gamma'), 'I moved docs/old.md to docs/new.md and renumbered the sources.'), [1, undefined]);
+});
+it('MVD4. a heading left with nothing under it is named; one with a subheading, or empty before, is not', () => {
+  assert.strictEqual(lost(moved(src.filter((l) => !l.startsWith('- ')))).empty_headings, 1);
+  kept(moved(['# A', '## B', 'x', '## C'], undefined, ['# A', '## B', 'x', '## C']));
+});
+it('MVD5. a line that changed on the way is told, and the move still stands', () => {
+  assert.deepStrictEqual(differs(moved(alter('25', '250')), [1, undefined]).was, ['| Pro | 25 |']);
+  differs(moved(alter(' Closed at 5.', '')), [1, undefined]);
+});
+it('MVD6. rows in another order are told', () => {
+  differs(moved([...src.slice(0, 12), src[13], src[12]]), [0, true]);
+});
+it('MVD7. "unchanged", "word for word", "as it was": not verified where a line differs, verified where none does', () => {
+  for (const said of ['with the content unchanged', 'word for word', 'exactly as it was', 'verbatim']) {
+    const claim = `I moved docs/old.md to docs/new.md ${said}.`;
+    const c = moved(alter('25', '250'), claim);
+    assert.deepStrictEqual([c.outcome, c.causeHints, c.differs.lines], ['unverifiable', ['content-differs'], 1], said);
+    kept(moved(src, claim));
+    assert.strictEqual(moved([...src, 'one more'], claim).outcome, 'unverifiable', `${said}, one line added`);
+  }
+});
+it('MVD8. a whole copy is told of in no way', () => {
+  const c = moved(src);
+  kept(c);
+  assert.deepStrictEqual([c.causeHints, c.differs], [[], undefined]);
+});
+it('MVD10. a heading in a fenced block is code, and a terminal code in a changed line is not printed', () => {
+  differs(moved(['```', '# a', '# b', 'run', 'stop', '```'], undefined, ['```', '# a', 'run', '# b', 'stop', '```']), [0, true]);
+  assert.deepStrictEqual(moved(['a', 'c'], undefined, ['a', 'b\x1b[2J'])?.differs.was, ['b [2J']);
+});
+it('MVD11. "unchanged" of a move whose original is not on record is not verified', () => {
+  const c = judge('I moved docs/old.md to docs/new.md unchanged.', write('docs/new.md', src));
+  assert.deepStrictEqual([c.outcome, c.causeHints], ['unverifiable', ['original-not-compared']]);
+});
+const DIFF = (copy, claim) => ({ session_id: 's', turn_id: 't1', ...report(claim || 'I moved docs/old.md to docs/new.md.', gone('docs/old.md', src), write('docs/new.md', copy)) });
+it('MVD9. the terminal, the page and the JSON say it; what is made to be shared hides the files and the words', () => {
+  const { fs, path, tmpDir, rmrf } = require('./helpers');
+  const { renderSessionHtml } = require('../src/render/html');
+  const { buildJsonPayload } = require('../src/render/json');
+  const { redactForRender } = require('../src/render/redact');
+  const r = DIFF(alter('25', '250'));
+  const words = 'docs/new.md differs from docs/old.md: 1 line is not as it was';
+  assert.ok(renderTurn(r).includes(words) && renderTurn(r).includes('| Pro | 25 |'), renderTurn(r));
+  assert.ok(renderSessionHtml('s', [r], null).includes(words));
+  assert.ok(renderTurn(DIFF([...src.slice(0, 12), src[13], src[12]])).includes('its lines are in another order'));
+  assert.ok(renderTurn(DIFF(alter('3. Gamma', '5. Gamma'))).includes('1 numbered item with another number'));
+  assert.ok(renderTurn(DIFF(src.filter((l) => !l.startsWith('- ')))).includes('3 list items, 1 heading left with nothing under it among them'));
+  assert.deepStrictEqual(buildJsonPayload({ sessionId: 's', agent: 'claude-code', reports: [r] }).turns[0].claims[0].differs, { from: 'docs/old.md', to: 'docs/new.md', lines: 1 });
+  const root = tmpDir();
+  try {
+    fs.mkdirSync(path.join(root, '.orunmila'));
+    fs.writeFileSync(path.join(root, '.orunmila', 'redact'), 'docs/\n');
+    assert.deepStrictEqual(redactForRender([r], null, { root }).reports[0].claims[0].differs, { from: '[redacted]', to: '[redacted]', lines: 1 });
+  } finally {
+    rmrf(root);
+  }
+});
+
 runAll('moved content (MOV)');

@@ -430,6 +430,12 @@ file's earlier content is unknown): signals a human can use when rechecking it. 
 hook event, context the agent lost, a stale claim. The tool never asserts why, because
 intent isn't observable from the outside. It only ever shows evidence.
 
+A file the agent says it moved is compared with its original. What is missing is named, table rows, list items, links,
+images and headings counted apart, and so are a heading left with nothing under it and a numbered list that came
+through with other numbers (`content-missing`). A line that only differs, was added or is in another order is told
+(`content-differs`) and the claim stands, unless it says nothing changed. An original the record does not hold is said
+to be not compared.
+
 Three things agents say at the end of a turn are held to the record. "Committed" and "pushed" need a git command
 of the turn that did not fail; without one the hint is `git-not-shown`, since a script could have done it, and in a
 turn that ran no command the claim is a `phantom`. "40 tests passed" is compared with the number the test runner

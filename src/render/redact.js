@@ -268,6 +268,7 @@ function redactReports(reports, R) {
       claim: c.claim ? { ...c.claim, text: R.text(c.claim.text) } : c.claim,
       evidence: (c.evidence || []).map((e) => redactEvidence(e, R)),
       ...(c.missing ? { missing: { ...c.missing, from: R.path(c.missing.from), to: R.path(c.missing.to) } } : {}), // MOV (1.3.0)
+      ...(c.differs ? { differs: shownDiffers(c.differs, R) } : {}), // MVD (1.3.0): the counts, never the file's words
       ...(c.also_changed ? { also_changed: c.also_changed.map((p) => R.path(p)) } : {}), // HC (1.3.0)
       ...(c.earlier && c.earlier.since ? { earlier: { ...c.earlier, since: R.path(c.earlier.since) } } : {}), // SE (1.3.0)
     })),
@@ -399,4 +400,9 @@ function redactDeep(v, R) {
 }
 const redactFacts = (facts, opts = {}) => redactDeep(facts, buildRedactor(opts));
 
-module.exports = { buildRedactor, homeForms, readRedactList, redactReports, redactTrail, redactForRender, redactDeep, redactFacts, PLACEHOLDER };
+/** MVD: what differs in a moved file, for a report to be shared: its counts and its files' shown names, not its words. */
+function shownDiffers({ was: _was, ...d }, R) {
+  return { ...d, from: R.path(d.from), to: R.path(d.to) };
+}
+
+module.exports = { shownDiffers, buildRedactor, homeForms, readRedactList, redactReports, redactTrail, redactForRender, redactDeep, redactFacts, PLACEHOLDER };

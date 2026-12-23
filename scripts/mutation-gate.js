@@ -10730,7 +10730,7 @@ MUTANTS.push(
   {"id":"RX-7 the intake's downtime reads as the Sentinel's own gap","file":"src/babalawo/report/index.js","test":"test/watch-proof.js","from":"    ownGap === 'intake_down'\n","to":"    ownGap === 'never'\n","fails":["N5b "]},
 );
 
-// 1.2.2 step 1.9 (#38, from Christian Lamas's report of a real Antigravity session on Windows 11): the bracket-aware
+// 1.2.2 step 1.9 (#38, from Christian Lamas's report of a real Antigravity session on Windows 10 Pro): the bracket-aware
 // ask splitter, and the Antigravity PostToolUse `result` and `toolCall.id` read as its docs give them.
 MUTANTS.push(
   {"id":"C38-1 the ask splits inside brackets again","file":"src/reconcile/task-extractor.js","test":"test/unit.js","from":"    if (depth[m.index] > 0) continue;\n","to":"","fails":["1.9 (#38, from Christian Lamas's report): the ask is split only outside brackets"]},

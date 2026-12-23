@@ -27,7 +27,7 @@ it('DOC6: every adapter has its support line, as the brief states it: Claude Cod
   for (const id of ['gemini-cli', 'codex']) assert.ok(/tested against a simulation built from its hook documentation \(read 2026-12-07\); not yet run on a real session/.test(supportOf(id).words), id);
   // S15 (1.2.2's grid sweep, G6): Antigravity's adapter was fixed from one user's real session (#38) and its docs read
   // again, so its words say so, and still that Orunmila's own tests have not run it on a real session.
-  for (const w of ['(read 2026-12-16)', "fixed from one user's report of a real session on Windows 11 (#38)", "Orunmila's own tests have not run it on a real session"]) assert.ok(supportOf('antigravity').words.includes(w), `${w}: ${supportOf('antigravity').words}`);
+  for (const w of ['(read 2026-12-16)', "fixed from one user's report of a real session on Windows 10 Pro (#38)", "Orunmila's own tests have not run it on a real session"]) assert.ok(supportOf('antigravity').words.includes(w), `${w}: ${supportOf('antigravity').words}`);
   assert.ok(/tested only with sample data; results may be wrong/.test(supportOf('generic').words));
   // AS4: Continue, like Aider, has no hooks Orunmila can use.
   assert.ok(/sentinel only/.test(supportOf('continue').words) && /watch-fs/.test(supportOf('continue').words), supportOf('continue').words);

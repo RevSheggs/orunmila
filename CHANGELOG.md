@@ -550,8 +550,8 @@ full list of this release's changes follows.
   that is not on record is said to be not compared (`original-not-compared`). A cut the agent tells of is not held against
   it; the number is checked, not that they are the right ones; and an import inside a website is outside what Orunmila
   watches. Over 2,989 claims recorded on one machine (one user's work), 10 changed, all from verified to unverifiable, by
-  the count. Raised by Dechive Wiki.
-- **A moved file is checked for what a count of lines cannot see** (#42, Dechive). A list lost beside other lines added
+  the count. Raised by Dechive ([@Aprasaks](https://github.com/Aprasaks)).
+- **A moved file is checked for what a count of lines cannot see** ([#42](https://github.com/RevSheggs/orunmila/issues/42), Dechive, [@Aprasaks](https://github.com/Aprasaks)). A list lost beside other lines added
   elsewhere, a footnote's text, a numbered list that arrives as 1, 3, 5, and a heading left with nothing under it are each
   named as missing. A line cut short, a value changed (a table's cell, or a number), a box ticked or unticked, garbled
   accents and table rows in another order are each named, and make the claim `unverifiable` (`content-differs`), unless the
@@ -706,7 +706,7 @@ full list of this release's changes follows.
 - **The intake's hook,** when the intake is not running, said the session was not being recorded. The Stain Map's
   hooks installed beside it may still record it, so it says the intake is not recording it.
 - **Antigravity's support words** (`orunmila agents`, install, the reports) say what was done: a simulation built from
-  its documentation, read again on 2026-12-16, and fixes from one user's report of a real session on Windows 11 (#38);
+  its documentation, read again on 2026-12-16, and fixes from one user's report of a real session on Windows 10 Pro (#38);
   Orunmila's own tests have not run it on a real session.
 - **A change credited to a command only because it was running then is named, with the doubt.** A change
   the Sentinel recorded while one of the agent's commands ran is credited to that command by its time (at medium
@@ -730,7 +730,7 @@ full list of this release's changes follows.
 - **After the intake restarts, a second session on the same folder** is told at once, in a gap, of a folder under it
   that cannot be watched (or past the watch budget), as the first session is. It was told only at its next hook.
 - From Christian Lamas's ([@Christianlamas062](https://github.com/Christianlamas062)) report of a real Antigravity
-  session on Windows 11 ([#38](https://github.com/RevSheggs/orunmila/issues/38)):
+  session on Windows 10 Pro ([#38](https://github.com/RevSheggs/orunmila/issues/38)):
   - **An Antigravity command's exit code, output and call id** were never read, so "tests pass" could not be backed and
     no event named its call. Antigravity's PostToolUse now carries the tool's text as `result` (App 2.38.0 and CLI
     1.5.22 and later) and the call's `toolCall.id`; both are read. The code comes only from the result's first line,

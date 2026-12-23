@@ -36,7 +36,7 @@ it("GS122-1: install --intake's line names the judge, the intake's hook says onl
   assert.ok(!send.includes('is not running, so this session is not being recorded.'), 'S14: the old words');
   const { SUPPORT } = require('../src/capture/support');
   const ag = SUPPORT.antigravity.words;
-  assert.ok(ag.includes("fixed from one user's report of a real session on Windows 11 (#38)"), 'S15: ' + ag);
+  assert.ok(ag.includes("fixed from one user's report of a real session on Windows 10 Pro (#38)"), 'S15: ' + ag);
   assert.ok(ag.includes("Orunmila's own tests have not run it on a real session"), 'S15: ' + ag);
 });
 

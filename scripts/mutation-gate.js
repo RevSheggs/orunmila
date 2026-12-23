@@ -11489,6 +11489,12 @@ MUTANTS.push(
   {"id":"SV-4 a list's \"written\" is a claim","file":"src/reconcile/claim-extractor.js","test":"test/file-claims.js","from":" || /^\\s*[-*•]?\\s*written\\b/i.test(sentence)","to":"","fails":["FC13: "]},
 );
 
+// TV (1.3.0): two versions on one record.
+MUTANTS.push(
+  {"id":"TV-1 a lost field is not looked for","file":"scripts/both-ways.js","test":"test/both-ways.js","from":"if (lost.length) bad.push(","to":"if (false) bad.push(","fails":["TV2: "]},
+  {"id":"TV-2 only one order is run","file":"scripts/both-ways.js","test":"test/both-ways.js","from":"[[oldRoot, newRoot], [newRoot, oldRoot]]","to":"[[oldRoot, newRoot]]","fails":["TV1: "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

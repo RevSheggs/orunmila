@@ -575,6 +575,9 @@ full list of this release's changes follows.
   it took up an order in at most 6 of 1,000 made-up histories; where two kinds are right 8 times in 10 and two 2 in 10, it
   had learned it by 120 answers in 9 histories of 10. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+- **You can go back to 1.2.0, or run both.** 1.2.0 and this version are run on one record, each reading, checking and going
+  on from what the other wrote, in both orders (`scripts/both-ways.js`, a new step of the CI). 1.2.0 finds a 1.3.0 log intact
+  and names the fields it does not know.
 - **Each turn says how many of the agent's sentences were not read as claims.** "12 of 15 sentences were not read as claims:
   nothing here checked them", in the terminal, on the page and in `orunmila json` (`sentences`), so a short list of claims is
   not taken for a whole message checked.

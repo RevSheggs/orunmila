@@ -153,11 +153,11 @@ it('MQ: one CI run asks for at most 5 macOS jobs, the most a Free plan runs at o
   const mac = macJobs(ciLines());
   assert.ok(mac.length <= 5, `${mac.length} macOS jobs: ${mac.join('; ')}`);
   const runs = ciLines().map((l) => l.trim().replace(/^- /, '')).filter((t) => t.startsWith('run:')).map((t) => t.slice(4).trim());
-  for (const script of ['node scripts/smoke-hooks.js', 'node scripts/install-routes.js', 'node scripts/upgrade-proof.js --from orunmila@0.2.4']) assert.ok(runs.includes(script), `${script} still runs`);
+  for (const script of ['node scripts/smoke-hooks.js', 'node scripts/install-routes.js', 'node scripts/upgrade-proof.js --from orunmila@0.2.4', 'node scripts/both-ways.js --from orunmila@1.2.0']) assert.ok(runs.includes(script), `${script} still runs`);
   const install = block('install-proofs-macos', 2, block('jobs', 0, ciLines()));
-  assert.ok(install && install.some((l) => l.trim() === 'runs-on: macos-15-intel'), 'the three install proofs run on macOS in one job');
-  for (const script of ['node scripts/smoke-hooks.js', 'node scripts/install-routes.js', 'node scripts/upgrade-proof.js --from orunmila@0.2.4']) assert.ok(install.some((l) => l.trim() === `run: ${script}`), `${script} on macOS`);
-  assert.strictEqual(install.filter((l) => l.trim() === 'if: success() || failure()').length, 2, 'each proof after the first runs even when one before it failed');
+  assert.ok(install && install.some((l) => l.trim() === 'runs-on: macos-15-intel'), 'the four install proofs run on macOS in one job');
+  for (const script of ['node scripts/smoke-hooks.js', 'node scripts/install-routes.js', 'node scripts/upgrade-proof.js --from orunmila@0.2.4', 'node scripts/both-ways.js --from orunmila@1.2.0']) assert.ok(install.some((l) => l.trim() === `run: ${script}`), `${script} on macOS`);
+  assert.strictEqual(install.filter((l) => l.trim() === 'if: success() || failure()').length, 3, 'each proof after the first runs even when one before it failed');
 });
 
 // 23 Dec 2026: 80 of the 100 macOS jobs cancelled since 3 December carried GitHub's note that macOS arm64 capacity was

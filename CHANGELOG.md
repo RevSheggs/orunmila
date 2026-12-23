@@ -93,6 +93,11 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   in the folder it began on before then was lost for good, though the record said the folder was watched. Both the
   Sentinel and `orunmila watch-fs` look again one second after they begin, by each file's size and times, and record what
   differs. A watch that ends while its log cannot be written also closes every folder it held open now.
+- **A computer that sleeps leaves no hole in the record.** Each sleep was written, at the session's end with the judge on,
+  as a gap in which marks "may have been lost (a hang, or the intake busy)", and could leave a watched session Unproven.
+  A heartbeat now carries how long the computer slept (`slept_ms`, a format addition), read from the system's own
+  counters; that time is no gap, a stall while the computer is awake still is, and the report and the pages say in one
+  line how long it slept. A session is also no longer let go for being quiet while the computer slept.
 - **A change missed in a followed worktree is found as the session ends.** The look at the session's end read the project
   only, so a change the live watch had missed in a worktree, or in a folder the agent wrote in, stayed missed. Each folder
   watched for the session is now looked at once more, and each file that differs from what the watch held is recorded, as

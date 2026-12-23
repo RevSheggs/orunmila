@@ -641,6 +641,7 @@ function lines(rep) {
   const out = [rep.top_line];
   if (rep.witnesses) out.push(rep.witnesses.sentence); // MR3 (LD316): the witness gap, second
   if (rep.watch) out.push(rep.watch.sentence); // W1: whether the Sentinel's rows prove it was watching
+  if (rep.watch && rep.watch.slept_sentence) out.push(rep.watch.slept_sentence); // 1.3.0: the computer slept
   if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
   if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
   if (rep.watch && rep.watch.worked_unwatched_sentence) out.push(rep.watch.worked_unwatched_sentence); // slice 2.1: the folders worked in that no watch covered

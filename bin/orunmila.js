@@ -3321,6 +3321,7 @@ async function cmdIntake() {
     const router = createRouter({
       home,
       clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }),
+      sleepMeter: require('../src/capture/sleep-meter').createSleepMeter(), // 1.3.0: how long the computer slept, beside that clock
       checkSender: require('../src/opon/intake/peer').isAgentProgram, // the pid runs claude (LD139)
       pinGone: (pid) => require('../src/opon/intake/server').pinGone(pid), // D12 (a), LD523: a resumed session re-pins once its process is gone
       codeRoot: path.join(__dirname, '..', 'src'),

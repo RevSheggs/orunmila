@@ -9,7 +9,7 @@
  * log per session (src/opon/ledger/session-log.js), sends it marks that an
  * adapter has already translated, and calls poll() on a timer.
  *
- *   createIntake({ openLog, clock, checkSender, pinGone, tickMs = 500, resumes = false, owedMs = null })
+ *   createIntake({ openLog, clock, checkSender, pinGone, tickMs = 500, resumes = false, owedMs = null, slept = null })
  *     resumes             LD286: a Glove prompt after the session's end resumes it (LD249): it ticks again
  *     owedMs              SG2c (LD470): a mark for a session that went more than owedMs with nothing
  *                         written, while it was ticked (not ended), gets the tick it was owed first,
@@ -17,6 +17,9 @@
  *                         of the intake's own thread a payload can be handled before the heartbeat's
  *                         timer runs, and replay's stall rule (settle/engine.js) needs that tick to
  *                         end the hole. Off (null) unless given; the router gives the lag grace
+ *     slept(monoNs)       how long the computer slept, in all so far (src/capture/sleep-meter.js look): a tick carries
+ *                         what it slept since the session's last mark (detail.slept_ms), so a hole made by a sleep is
+ *                         told from one made by a stall. None given: no tick says so
  *     checkSender(pid, mark)  required: whether a session's first HTTP sender
  *                         runs the agent's own program (LD58; the wiring reads it)
  *     pinGone(pid)        required (D12 a, LD523): whether the process a session is
@@ -98,8 +101,9 @@ const CHANNELS = ['http', 'command']; // detail.channel (decision I-3)
 const INTAKE_ONLY = ['sender_pid', 'pinned_pid', 'sender_lookup']; // detail fields only intake writes on a Glove mark
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const { LOOKUP_WORDS } = require('./peer');
+const { sleptDetail } = require('../../capture/sleep-meter');
 
-function createIntake({ openLog, clock, checkSender, pinGone, tickMs = TICK_MS, resumes = false, owedMs = null }) {
+function createIntake({ openLog, clock, checkSender, pinGone, tickMs = TICK_MS, resumes = false, owedMs = null, slept = null }) {
   if (typeof checkSender !== 'function') throw new Error("createIntake needs checkSender(pid, mark): whether a session's first HTTP sender runs the agent's own program (LD58)");
   if (typeof pinGone !== 'function') throw new Error('createIntake needs pinGone(pid): whether the process a session is pinned to is gone, so a resumed session can re-pin (D12 a, LD523)');
   const sessions = new Map(); // session id -> { log, last: bigint mono of the last mark written }
@@ -110,6 +114,7 @@ function createIntake({ openLog, clock, checkSender, pinGone, tickMs = TICK_MS, 
   function write(s, m, now, files = []) {
     const r = s.log.append(m, files);
     if (r.ok) s.last = BigInt(now.mono);
+    if (r.ok && slept) s.slept = slept(now.mono);
     return r;
   }
 
@@ -164,7 +169,7 @@ function createIntake({ openLog, clock, checkSender, pinGone, tickMs = TICK_MS, 
       // A log held again after a release keeps its pin, from the record (LD58, LD123).
       s = { log, last: BigInt(now.mono), pin: typeof log.pin === 'function' ? log.pin() : null, ended: typeof log.ended === 'function' && log.ended() };
       sessions.set(id, s);
-    } else if (owed !== null && !s.ended && BigInt(now.mono) - s.last > owed) write(s, tickAt(id, now), now); // SG2c: the tick it was owed
+    } else if (owed !== null && !s.ended && BigInt(now.mono) - s.last > owed) write(s, tickAt(id, now, s), now); // SG2c: the tick it was owed
     const glove = GLOVE_SOURCES.includes(m.source);
     const pid = Number.isInteger(from.pid) ? from.pid : null;
     let pins = false;
@@ -263,7 +268,7 @@ function createIntake({ openLog, clock, checkSender, pinGone, tickMs = TICK_MS, 
   const pinOf = (id) => (sessions.has(id) ? sessions.get(id).pin : null);
 
   /** A heartbeat tick for session `id` at `now` (line 360). */
-  const tickAt = (id, now) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'tick', detail: {}, cause_hint: null });
+  const tickAt = (id, now, s) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'tick', detail: slept && s.slept ? sleptDetail(slept(now.mono), s.slept) : {}, cause_hint: null });
 
   function poll() {
     if (stopped) return 0;
@@ -272,7 +277,7 @@ function createIntake({ openLog, clock, checkSender, pinGone, tickMs = TICK_MS, 
     for (const [id, s] of sessions) {
       if (s.ended) continue; // an ended session never ticks (LD55)
       if (BigInt(now.mono) - s.last < quiet) continue;
-      if (write(s, tickAt(id, now), now).ok) written++;
+      if (write(s, tickAt(id, now, s), now).ok) written++;
     }
     return written;
   }

@@ -989,6 +989,17 @@
           "type": "integer",
           "minimum": 0
         },
+        "slept_ms": {
+          "description": "On a heartbeat (a `tick`, or a watch row of the Sentinel): how many milliseconds the computer slept since the mark before it of its own kind, by the system's own counters. Nothing runs while it sleeps, so a hole that long is no gap. Absent when it slept for under a second.",
+          "$comment": "agent's choice (1.3.0, the sleep; approved by O)",
+          "type": "integer",
+          "minimum": 1
+        },
+        "slept_on_clock": {
+          "description": "With `slept_ms`: whether the clock `mono_ns` is read from ran on through the sleep. True: the sleep is part of the difference between two `mono_ns`. False: that clock stood still, and only `observed_at` shows the sleep.",
+          "$comment": "agent's choice (1.3.0, the sleep)",
+          "type": "boolean"
+        },
         "beat_ms": {
           "description": "On a watch row that starts a watch: how often, in milliseconds, the Sentinel writes a heartbeat row for it while it lasts. A reader takes a watch as lapsed when no row came for twice this long plus 5 s.",
           "$comment": "agent's choice (W1, fix round 3, 2026-12-02)",

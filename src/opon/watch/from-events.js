@@ -111,6 +111,7 @@ function watchFromEvents(events, sessionId) {
     if (mono_ns === null) continue;
     if (e.type === 'sentinel_watch' && typeof e.root === 'string' && ['started', 'tick', 'exited'].includes(e.says)) {
       const detail = { root: e.root, watchers: e.watchers };
+      if (Number.isInteger(e.slept_ms)) Object.assign(detail, { slept_ms: e.slept_ms, slept_on_clock: true }); // wall time, which a sleep never stops
       if (e.says === 'started') {
         detail.beat_ms = e.beat_ms;
         detail.watched_as = typeof e.watched_as === 'string' ? e.watched_as : 'project';

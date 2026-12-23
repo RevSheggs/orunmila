@@ -50,6 +50,7 @@ const { createStore } = require('./hasher');
 const { createUnread, codesOf } = require('./unread');
 const { saysGone, goneNow } = require('../../store/no-wait');
 const { effectiveIgnore, isIgnored } = require('./ignore');
+const { createSleepMeter, sleptDetail } = require('../sleep-meter');
 
 const DEBOUNCE_MS = 150;
 // NL1: how long a signal's stop waits first, so a raw event the system reports late (FSEvents batches it by tens of ms; a
@@ -228,10 +229,14 @@ function startSentinel(opts = {}) {
   } catch {
     /* a folder that cannot be resolved keeps its resolved path */
   }
+  const sleep = createSleepMeter(); // 1.3.0: looked at with each check of the folder, so a sleep is measured from the check before it
+  let slept = sleep.look(process.hrtime.bigint());
   let rowFailed = false;
   function row(says, extra = {}) {
+    const was = slept;
+    slept = sleep.look(process.hrtime.bigint());
     try {
-      append({ session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: TYPES.SENTINEL_WATCH, says, root: realRoot, watched_as: 'project', watchers: walker.watcherCount(), pid: process.pid, ...extra });
+      append({ session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: TYPES.SENTINEL_WATCH, says, root: realRoot, watched_as: 'project', watchers: walker.watcherCount(), pid: process.pid, ...sleptDetail(slept, was), ...extra });
     } catch (err) {
       // A row that cannot be written leaves a gap the proof reads as unproven; the watch itself goes on.
       if (!rowFailed) log(`[fs-sentinel] a watch row could not be written (${err.message}); the time it covers reads as unproven`);
@@ -261,6 +266,7 @@ function startSentinel(opts = {}) {
   };
   let rootId = idOf() || null;
   function rootCheck() {
+    sleep.look(process.hrtime.bigint());
     const id = idOf();
     if (id === undefined || id === rootId) return;
     const was = rootId;

@@ -1,5 +1,60 @@
 {
   "good": {
+    "process_tick_slept": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 7,
+      "source": "process",
+      "agent": null,
+      "turn": null,
+      "sub_agent": null,
+      "observed_at": "2026-11-16T09:00:00.123Z",
+      "mono_ns": "5000000000",
+      "target": null,
+      "says": "tick",
+      "detail": {
+        "slept_ms": 3600000,
+        "slept_on_clock": true
+      },
+      "cause_hint": null,
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "process_sentinel_tick_slept": {
+      "schema_version": 1,
+      "session_id": "ses_test_0001",
+      "seq": 7,
+      "source": "process",
+      "agent": null,
+      "turn": null,
+      "sub_agent": null,
+      "observed_at": "2026-11-16T09:00:00.123Z",
+      "mono_ns": "5000000000",
+      "target": {
+        "kind": "process",
+        "name": "sentinel"
+      },
+      "says": "tick",
+      "detail": {
+        "root": "/r/project",
+        "watchers": 4,
+        "skipped": {
+          ".git": 12,
+          "node_modules": 0
+        },
+        "git": {
+          "head": "refs/heads/main",
+          "refs": [
+            "refs/heads/main"
+          ]
+        },
+        "slept_ms": 3600000,
+        "slept_on_clock": false
+      },
+      "cause_hint": null,
+      "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
     "git_reflog_moved": {
       "schema_version": 1,
       "session_id": "ses_test_0001",
@@ -1601,6 +1656,42 @@
     "process_programs_unread": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "process", "agent": null, "turn": null, "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": {"kind": "process", "name": "programs"}, "says": "tick", "detail": {"programs": [], "unread": "timed_out"}, "cause_hint": null, "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"}
   },
   "bad": [
+    {
+      "name": "a sleep of no length",
+      "from": "process_tick_slept",
+      "set": {
+        "/detail/slept_ms": 0
+      },
+      "unset": [],
+      "error": {
+        "path": "/detail/slept_ms",
+        "keyword": "minimum"
+      }
+    },
+    {
+      "name": "a sleep given in words",
+      "from": "process_tick_slept",
+      "set": {
+        "/detail/slept_ms": "an hour"
+      },
+      "unset": [],
+      "error": {
+        "path": "/detail/slept_ms",
+        "keyword": "type"
+      }
+    },
+    {
+      "name": "a clock that ran on, in words",
+      "from": "process_tick_slept",
+      "set": {
+        "/detail/slept_on_clock": "yes"
+      },
+      "unset": [],
+      "error": {
+        "path": "/detail/slept_on_clock",
+        "keyword": "type"
+      }
+    },
     {
       "name": "schema version 2",
       "from": "hook_started",

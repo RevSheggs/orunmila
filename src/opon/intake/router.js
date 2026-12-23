@@ -205,6 +205,7 @@ function tooBroad(dir, { root, home, caseInsensitive = false }) {
   return false;
 }
 const crypto = require('crypto');
+const { sleptDetail } = require('../../capture/sleep-meter');
 
 const CC = getAdapter('claude-code');
 const RELEASE_MS = 30 * 60 * 1000;
@@ -469,11 +470,15 @@ function createRouter(o) {
   const sessionsDir = path.join(home, 'sessions');
   const intakeDir = path.join(home, 'intake');
   const states = new Map(); // session id -> { log, root, ci, n, open, pre, last, limit }
+  // 1.3.0: `sleepMeter` (sleep-meter.js; `orunmila intake run` gives it, for the clock it gives): looked at each poll, so a
+  // sleep is measured from the poll before it. None given, as with a made-up clock: no sleep is told.
+  const sleep = o.sleepMeter || { look: () => ({ ms: 0, clockMs: 0 }) };
+  let sleptWas = null;
   // SG2c (LD470): the tick a session was owed comes before a mark that ends a hole longer than its lag grace (the stall rule's
   // own threshold, settle/engine.js), so replay sees the stall whichever record the intake handles first after it.
   // D12 (a), LD523: `pinGone`, whether a session's pinned process is gone (server.js pinGone; `orunmila intake run` gives it).
   // Without it no pinned process is ever taken as gone, so no session re-pins: as before 1.2.1.
-  const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, pinGone: o.pinGone || (() => false), tickMs: o.tickMs, resumes: Boolean(o.judge), owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }); // LD286
+  const engine = createIntake({ openLog: (id) => states.get(id).log, clock, checkSender: o.checkSender, pinGone: o.pinGone || (() => false), tickMs: o.tickMs, resumes: Boolean(o.judge), slept: (t) => sleep.look(t), owedMs: { ...DEFAULT_CONFIG, ...(o.config || {}) }.lag_grace_ms }); // LD286
   // The Ọpọ́n live (slice L1c, LD200), with the live path's flag only: one engine per session it starts.
   // BB6 (plan section 5): with `judge` too (the judge on: orunmila install --with-judge, or ORUNMILA_JUDGE_LIVE=1; off by default), the closeout writes the verdict log.
   // AT1b (LD330): with `peerBusy` (on unless ORUNMILA_PEER_BUSY=0, PB1), each session's log notes when a peer sharing its folder works.
@@ -565,18 +570,21 @@ function createRouter(o) {
   const waitedFor = (s) => [...s.atWork].filter(([, c]) => c.to === null && !c.stays).map(([k]) => k);
   function rowsStart(id, s) {
     if (!watchRows || !s.watched || s.rows || s.ended) return;
-    s.rows = { beat: BigInt(clock().mono) };
+    s.rows = { beat: BigInt(clock().mono), slept: sleep.look(clock().mono) };
     for (const [root, as] of watchedRoots(s)) engine.receive(rowMark(id, 'started', { root, watched_as: as, watchers: sentinels.health(root).watchers, beat_ms: beatMs, ...summaryOf(root) }), {});
   }
   function rowsBeat(id, s, now) {
     if (!s.rows || now - s.rows.beat < beatNs) return;
     s.rows.beat = now;
-    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'tick', { root, watchers: sentinels.health(root).watchers, ...summaryOf(root) }), {});
+    const was = s.rows.slept;
+    s.rows.slept = sleep.look(now);
+    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'tick', { root, watchers: sentinels.health(root).watchers, ...sleptDetail(s.rows.slept, was), ...summaryOf(root) }), {});
   }
   function rowsEnd(id, s, reason) {
     if (!s.rows) return;
+    const slept = sleptDetail(sleep.look(clock().mono), s.rows.slept);
     s.rows = null;
-    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'exited', { root, exit_status: 'pass', reason, watchers: sentinels.health(root).watchers, ...summaryOf(root) }), {});
+    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'exited', { root, exit_status: 'pass', reason, watchers: sentinels.health(root).watchers, ...slept, ...summaryOf(root) }), {});
   }
   /** WB2: a watch that stopped at its budget: each session watching that folder gets a row saying it holds nothing, now. */
   function blinded(root) {
@@ -1993,7 +2001,9 @@ function createRouter(o) {
       if (ended || b.says === 'gap' || named.has(a.mono_ns)) continue;
       if (a.says === 'exited' && isObject(a.target) && a.target.kind === 'process' && a.target.name === 'intake') continue;
       const ns = BigInt(b.mono_ns) - BigInt(a.mono_ns);
-      if (ns <= s.graceNs) continue;
+      // 1.3.0: the time the computer slept is no hole, where the clock counted it.
+      const slept = b.says === 'tick' && isObject(b.detail) && b.detail.slept_on_clock === true && Number.isInteger(b.detail.slept_ms) ? BigInt(b.detail.slept_ms) * NS_PER_MS : 0n;
+      if (ns - slept <= s.graceNs) continue;
       const lost = `no record for ${ns / NS_PER_MS} ms while the intake held this session: no tick was written, so marks sent meanwhile may have been lost (a hang, or the intake busy)`;
       engine.receive(mark(null, 'gap', { lost, since: { mono_ns: a.mono_ns, observed_at: a.observed_at }, until: { mono_ns: b.mono_ns, observed_at: b.observed_at } }), {});
     }
@@ -2471,6 +2481,10 @@ function createRouter(o) {
     }
     const ticks = engine.poll();
     const now = BigInt(clock().mono);
+    // 1.3.0: a session is let go for being quiet while the computer was awake, not for a sleep.
+    const slept = sleep.look(now);
+    if (sleptWas !== null && slept.clockMs > sleptWas) for (const s of states.values()) s.last += BigInt(Math.floor(slept.clockMs - sleptWas)) * NS_PER_MS;
+    sleptWas = slept.clockMs;
     for (const [id, s] of states) if (!s.sweeping && s.watched && s.follows && s.follows.size) worktreeBeat(id, s, now); // step 2.2
     // WT28: once a watch beat, a watched folder removed whole between commands (a worktree's removal is worktreeBeat's).
     for (const s of states.values()) {

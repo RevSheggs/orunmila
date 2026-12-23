@@ -28,6 +28,8 @@
  *                      changed meanwhile; null when the rows name none
  *         skipped_edits  the agent's edits inside the project in a folder the Sentinel skips by design
  *         skipped_sentence  one sentence for them, or null when nothing there changed
+ *     1.3.0: slept_ms  how long the project's rows say the computer slept, with
+ *         slept_sentence   one sentence for it; neither when no row says so
  *     W2: outside      [{ folder, how: 'edited' | 'named', watched: 'followed' | 'memory' | 'extra' | null }]: each
  *                      folder outside the project the agent wrote in (a Glove edit there), or a command's text names
  *                      as a write target (a redirect, tee, touch, mkdir, or cp or mv's last word), in order
@@ -49,10 +51,12 @@
  *
  * A time is watched when it falls between two rows of one watch no more than twice its heartbeat interval plus 5 s
  * apart, the earlier row saying the watch held at least one folder; or after a watch's last row with no end row yet,
- * within that same allowance. A watch's end row closes it.
+ * within that same allowance. A watch's end row closes it. The time a row says the computer slept since the row before
+ * it (`slept_ms`) is taken out of the time between them, where the clock it is read on counted it.
  */
 
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
+const { sleptWords } = require('../../capture/sleep-meter');
 const { workedIn, workedUnwatched, workedInOn } = require('./worked-in');
 
 /** Slice 2.1: the words every surface gives `worked_unwatched` (the report's top line, verdictLine, the trailer). */
@@ -94,7 +98,8 @@ function spansOf(marks) {
       if (m.says === 'started' && r.watched_as === null && typeof d.watched_as === 'string') r.watched_as = d.watched_as;
     }
     const span = r.spans[r.spans.length - 1];
-    span.points.push({ at: t, holds: !(Number.isInteger(d.watchers) && d.watchers === 0) });
+    const slept = Number.isInteger(d.slept_ms) && d.slept_ms > 0 ? d.slept_ms : 0;
+    span.points.push({ at: t, holds: !(Number.isInteger(d.watchers) && d.watchers === 0), slept, sleptNs: d.slept_on_clock === true ? BigInt(slept) * NS_PER_MS : 0n });
     if (m.says === 'tick') r.beats++;
     if (m.says === 'exited') span.ended = true;
   }
@@ -120,7 +125,7 @@ function watchedAt(spans, t) {
       if (next && t > next.at) continue;
       if (!p[i].holds) break;
       if (next) {
-        if (next.at - p[i].at <= allow) return true;
+        if (next.at - p[i].at - next.sleptNs <= allow) return true;
         break;
       }
       if (!s.ended && t - p[i].at <= allow) return true;
@@ -137,14 +142,15 @@ function watchedAt(spans, t) {
  * (src/opon/intake/mono.js), not wall time, so it cannot be set against the event log's times. A root covers itself and
  * every folder in it, except a `followed` root, which covers only itself (as outsideOf reads it). `real` resolves a root
  * as the event log's folders were resolved (Windows 8.3 short names: from-events.js realNative). Answers true or false,
- * or null when `ts` is not a time. A sleep stops the heartbeats but not wall time, so it reads as a gap: unwatched then.
+ * or null when `ts` is not a time. A sleep stops the
+ * heartbeats but not wall time, so what the rows say the computer slept is always taken out here.
  */
 function wallWatch(marks, { caseFolds = false, real = (p) => p } = {}) {
   const wall = [];
   for (const m of marks || []) {
     if (!isRow(m)) continue;
     const ms = Date.parse(m.observed_at);
-    if (Number.isFinite(ms)) wall.push({ ...m, mono_ns: String(BigInt(Math.trunc(ms)) * NS_PER_MS) });
+    if (Number.isFinite(ms)) wall.push({ ...m, mono_ns: String(BigInt(Math.trunc(ms)) * NS_PER_MS), detail: { ...m.detail, slept_on_clock: true } });
   }
   const resolve = (p) => {
     try {
@@ -276,6 +282,8 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
   // S1b: on the watch route (`span` given) only a row whose time meets the session's: one from days before is not this
   // session's.
   const meets = (s, i) => !span || (s.points[i].at <= span.to && (i + 1 >= s.points.length || s.points[i + 1].at > span.from));
+  // 1.3.0: what the computer slept, this session's (S1b's rule: on the watch route the rows are from any time).
+  const slept = project ? project.spans.reduce((d, s) => s.points.reduce((x, pt, i) => (i && (!span || (pt.at > span.from && s.points[i - 1].at < span.to)) ? x + pt.slept : x), d), 0) : 0;
   const dropped = heldAny && project.spans.some((s) => s.points.slice(0, s.ended ? -1 : undefined).some((pt, i) => !pt.holds && meets(s, i)));
   const why = !project ? 'no_rows' : !heldAny ? 'held_nothing' : unproven.length || unprovenCommands.length ? 'edits_outside_watch' : dropped ? 'held_nothing' : null;
   const list = (a) => (a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', '));
@@ -353,6 +361,7 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
     skipped_edits: skippedEdits,
     sentence,
     skipped_sentence: skippedSentence,
+    ...(slept > 0 ? { slept_ms: slept, slept_sentence: sleptWords(slept) } : {}),
     outside,
     outside_sentence: outsideSentence,
     ...(workedList ? { worked_in: workedList, worked_checked: true, worked_unwatched: workedOut.map((e) => e.folder), worked_unwatched_sentence: workedSentence } : {}),

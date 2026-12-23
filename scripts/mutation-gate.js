@@ -605,7 +605,7 @@ const MUTANTS = [
     from: "m.detail = { ...m.detail, stamped_by: 'intake' };", to: 'void 0;',
     fails: ['a mark with no mono_ns is stamped with the intake clock'] },
   { id: 'B4 a tick stamped with the last write, not now', file: 'src/opon/intake/engine.js', test: 'test/intake-engine.js',
-    from: 'if (write(s, tickAt(id, now), now).ok) written++;', to: 'if (write(s, { ...tickAt(id, now), mono_ns: String(s.last) }, now).ok) written++;',
+    from: 'if (write(s, tickAt(id, now, s), now).ok) written++;', to: 'if (write(s, { ...tickAt(id, now, s), mono_ns: String(s.last) }, now).ok) written++;',
     fails: ['a tick is a process mark'] },
   { id: "B5 the caller's mark changed in place", file: 'src/opon/intake/engine.js', test: 'test/intake-engine.js',
     from: 'const m = JSON.parse(JSON.stringify(input));', to: 'const m = input;',
@@ -2668,7 +2668,7 @@ const MUTANTS = [
     from: "if (ended || b.says === 'gap' || named.has(a.mono_ns)) continue;", to: "if (b.says === 'gap' || named.has(a.mono_ns)) continue;",
     fails: ['BB5a (lines 670, 686)'] },
   { id: 'BB5a-3 every pause is a hole', file: 'src/opon/intake/router.js', test: 'test/judge-live.js',
-    from: '      if (ns <= s.graceNs) continue;', to: '      if (ns <= 0n) continue;',
+    from: '      if (ns - slept <= s.graceNs) continue;', to: '      if (ns <= 0n) continue;',
     fails: ['BB5a (lines 670, 686)'] },
   // BB5b: the gate's marks by an argument; install --intake turns them on where the gate is installed.
   { id: 'BB5b-1 the --marks argument is ignored', file: 'src/capture/claude-code/law-gate.js', test: 'test/gate-marks.js',
@@ -9534,7 +9534,7 @@ MUTANTS.push({
   "id": "SG2c-1 the engine writes no owed tick",
   "file": "src/opon/intake/engine.js",
   "test": "test/intake-engine.js",
-  "from": "} else if (owed !== null && !s.ended && BigInt(now.mono) - s.last > owed) write(s, tickAt(id, now), now); // SG2c: the tick it was owed",
+  "from": "} else if (owed !== null && !s.ended && BigInt(now.mono) - s.last > owed) write(s, tickAt(id, now, s), now); // SG2c: the tick it was owed",
   "to": "}",
   "fails": [
     "SG2c: with owedMs, a mark after more than owedMs"
@@ -9578,8 +9578,8 @@ MUTANTS.push({
   "id": "SG2c-5 the owed tick is stamped with the last write, not its arrival",
   "file": "src/opon/intake/engine.js",
   "test": "test/intake-engine.js",
-  "from": "> owed) write(s, tickAt(id, now), now); // SG2c",
-  "to": "> owed) write(s, { ...tickAt(id, now), mono_ns: String(s.last) }, now); // SG2c",
+  "from": "> owed) write(s, tickAt(id, now, s), now); // SG2c",
+  "to": "> owed) write(s, { ...tickAt(id, now, s), mono_ns: String(s.last) }, now); // SG2c",
   "fails": [
     "SG2c: with owedMs, a mark after more than owedMs"
   ]
@@ -9589,8 +9589,8 @@ MUTANTS.push({
   "id": "SG2c-6 the engine owes ticks with no option given",
   "file": "src/opon/intake/engine.js",
   "test": "test/intake-engine.js",
-  "from": "resumes = false, owedMs = null }) {",
-  "to": "resumes = false, owedMs = 1 }) {",
+  "from": "resumes = false, owedMs = null, slept = null }) {",
+  "to": "resumes = false, owedMs = 1, slept = null }) {",
   "fails": [
     "SG2c: no owed tick at or under owedMs"
   ]
@@ -11136,6 +11136,22 @@ MUTANTS.push(
   {"id":"BW4-D the intake holds every file as unchanged","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"held.mtimeMs !== st.mtimeMs || held.ctimeMs !== st.ctimeMs;","to":"false;","fails":["BW4-1"]},
   {"id":"BW4-E watch-fs does not look","file":"src/capture/fs-sentinel/index.js","test":"test/watch-blind.js","from":"        if (!had) return true;\n        try {","to":"        return false;\n        try {","fails":["BW4-2"]},
   {"id":"BX-11 a listener that fails at the close leaves the watches open","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    } finally {\n      shut();","to":"    } catch (e) {\n      throw e;\n    }\n    {\n      shut();","fails":["BX-11"]},
+  {"id":"SL-1 a stall counts as sleep","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"if (slept >= LEAST_MS && slept <= clock) {","to":"if (clock >= LEAST_MS) {","fails":["SL1:"]},
+  {"id":"SL-2 the least any processor counted is used","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"clock - Math.max(...","to":"clock - Math.min(...","fails":["SL1:"]},
+  {"id":"SL-3 a sleep the clock stopped in is missed","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"if (off >= COARSE_MS) total.ms += off;","to":"if (off < 0) total.ms += off;","fails":["SL1:"]},
+  {"id":"SL-4 a tick never says the computer slept","file":"src/opon/intake/engine.js","test":"test/sleep.js","from":"detail: slept && s.slept ? sleptDetail(slept(now.mono), s.slept) : {}","to":"detail: {}","fails":["SL2"]},
+  {"id":"SL-5 a sleep is written as a gap","file":"src/opon/intake/router.js","test":"test/sleep.js","from":"if (ns - slept <= s.graceNs) continue;","to":"if (ns <= s.graceNs) continue;","fails":["SL2"]},
+  {"id":"SL-6 a watch row never says the computer slept","file":"src/opon/intake/router.js","test":"test/sleep.js","from":"    s.rows.slept = sleep.look(now);\n","to":"","fails":["SL2"]},
+  {"id":"SL-7 a session is let go for a sleep","file":"src/opon/intake/router.js","test":"test/sleep.js","from":"if (sleptWas !== null && slept.clockMs > sleptWas)","to":"if (sleptWas === undefined)","fails":["SL3"]},
+  {"id":"SL-8 the proof reads a sleep as a lapse","file":"src/opon/watch/proof.js","test":"test/sleep.js","from":"next.at - p[i].at - next.sleptNs <= allow","to":"next.at - p[i].at <= allow","fails":["SL4"]},
+  {"id":"SL-9 a sleep the clock never counted is taken out","file":"src/opon/watch/proof.js","test":"test/sleep.js","from":"sleptNs: d.slept_on_clock === true ?","to":"sleptNs: slept ?","fails":["SL4"]},
+  {"id":"SL-10 a sleep of another day is told","file":"src/opon/watch/proof.js","test":"test/sleep.js","from":"(!span || (pt.at > span.from && s.points[i - 1].at < span.to))","to":"true","fails":["SL5"]},
+  {"id":"SL-11 on the event log a sleep is not taken out","file":"src/opon/watch/from-events.js","test":"test/sleep.js","from":"{ slept_ms: e.slept_ms, slept_on_clock: true }","to":"{ slept_ms: e.slept_ms, slept_on_clock: false }","fails":["SL5"]},
+  {"id":"SL-12 on wall time a sleep is not taken out","file":"src/opon/watch/proof.js","test":"test/sleep.js","from":"detail: { ...m.detail, slept_on_clock: true }","to":"detail: { ...m.detail, slept_on_clock: false }","fails":["SL5"]},
+  {"id":"SL-13 the report does not say it","file":"src/babalawo/report/index.js","test":"test/sleep.js","from":"if (rep.watch && rep.watch.slept_sentence)","to":"if (false)","fails":["SL6"]},
+  {"id":"SL-14 the pages do not say it","file":"src/render/html.js","test":"test/sleep.js","from":"watch.slept_sentence ?","to":"false ?","fails":["SL6"]},
+  {"id":"SL-15 the standalone Sentinel does not say it","file":"src/capture/fs-sentinel/index.js","test":"test/sleep.js","from":"...sleptDetail(slept, was), ","to":"","fails":["SL7"]},
+  {"id":"SL-16 the intake is given no measure","file":"bin/orunmila.js","test":"test/sleep.js","from":"      sleepMeter: require(","to":"      noMeter: require(","fails":["SL8"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

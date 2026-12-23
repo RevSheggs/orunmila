@@ -93,6 +93,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   in the folder it began on before then was lost for good, though the record said the folder was watched. Both the
   Sentinel and `orunmila watch-fs` look again one second after they begin, by each file's size and times, and record what
   differs. A watch that ends while its log cannot be written also closes every folder it held open now.
+- **A change to a very large file no longer holds up everything else.** Both Sentinels read a file whole to fingerprint
+  it, on the thread that takes every other change and hook: 3.5 s for 8 GiB, at each change of it. A file over 64 MiB
+  is now read beside it, one at a time, and its change recorded when that is done, at the time it was made. Such a file
+  is still read whole as a watch or a session begins.
 - **A computer that sleeps leaves no hole in the record.** Each sleep was written, at the session's end with the judge on,
   as a gap in which marks "may have been lost (a hang, or the intake busy)", and could leave a watched session Unproven.
   A heartbeat now carries how long the computer slept (`slept_ms`, a format addition), read from the system's own

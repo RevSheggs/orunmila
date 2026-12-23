@@ -482,7 +482,7 @@ function createRouter(o) {
   // The Ọpọ́n live (slice L1c, LD200), with the live path's flag only: one engine per session it starts.
   // BB6 (plan section 5): with `judge` too (the judge on: orunmila install --with-judge, or ORUNMILA_JUDGE_LIVE=1; off by default), the closeout writes the verdict log.
   // AT1b (LD330): with `peerBusy` (on unless ORUNMILA_PEER_BUSY=0, PB1), each session's log notes when a peer sharing its folder works.
-  const live = o.baseline ? createLive({ key: o.installKey, clock, judge: o.judge || false, peerBusy: o.peerBusy === true, receive: (m) => engine.receive(m, {}), error: (reason, payload) => error(reason, payload) }) : null;
+  const live = o.baseline ? createLive({ key: o.installKey, clock, judge: o.judge || false, peerBusy: o.peerBusy === true, heldLarge: (root, abs) => (sentinels ? sentinels.heldLarge(root, abs) : null), receive: (m) => engine.receive(m, {}), error: (reason, payload) => error(reason, payload) }) : null;
   let heldText = null;
   // Q12 (a) (LD212, LD289): extra folders the Sentinel watches for every held session (ORUNMILA_WATCH_EXTRA; none by
   // default), by their real paths; a mark there names its file's absolute path, so it reads as outside the project.
@@ -500,6 +500,8 @@ function createRouter(o) {
         debounceMs: o.sentinelDebounceMs, // SG1's tests: a change held in its debounce; 150 ms unless set
         unreadMs: o.sentinelUnreadMs, // UR's tests: when a file it was refused is looked at again (fs-sentinel/unread.js)
         unreadEveryMs: o.sentinelUnreadEveryMs,
+        largeBytes: o.sentinelLargeBytes, // LF's tests: over how many bytes a file is read in a worker (fs-sentinel/large.js)
+        largeRun: o.sentinelLargeRun,
         budget: o.sentinelBudget, // WB2, WB3: the watch budget (sentinel.js BUDGET unless set)
         onBlind: (root) => blinded(root), // WB2: a watch past its budget holds nothing from now: its rows say so at once
         emit: (root, mark, keep) => {

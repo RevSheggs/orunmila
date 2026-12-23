@@ -83,6 +83,7 @@ const path = require('path');
 const { createWalker, SWEEP_MS } = require('../../capture/fs-sentinel/walker');
 const { effectiveIgnore, isIgnored } = require('../../capture/fs-sentinel/ignore');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
+const { createLarge, LARGE_BYTES } = require('../../capture/fs-sentinel/large');
 const { createUnread, unreadOf, compare, codesOf } = require('../../capture/fs-sentinel/unread');
 const { fingerprint, fingerprintHash, onRedactionList } = require('./redact');
 const { regularBytes } = require('./regular-file');
@@ -153,7 +154,7 @@ const textless = (s) => Boolean(s) && !s.binary && !s.big && !s.buf;
 
 const ignoreFor = (root) => effectiveIgnore(root).filter((e) => String(e).replace(/\/+$/, '') !== WATCHED_ANYWAY);
 
-function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, maxPending = MAX_PENDING, budget = {}, onBlind = null, settleMs, sweepMs = SWEEP_MS, unreadMs, unreadEveryMs }) {
+function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, maxPending = MAX_PENDING, budget = {}, onBlind = null, settleMs, sweepMs = SWEEP_MS, unreadMs, unreadEveryMs, largeBytes = LARGE_BYTES, largeRun }) {
   const watched = new Map(); // root -> { users, walker, store, pending, limit, ignore, bytes, blind, textFull }
   const b = { ...BUDGET };
   for (const k of Object.keys(BUDGET)) if (budget && Number.isFinite(budget[k]) && budget[k] >= 0) b[k] = budget[k];
@@ -366,6 +367,8 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       looksMs: unreadMs,
       everyMs: unreadEveryMs,
     });
+    // LF (1.3.0): a very large file's change is recorded once a worker has read it, stamped at its own time.
+    w.large = createLarge({ bytes: largeBytes, run: largeRun, read: { module: __filename, fn: 'snapFile', args: (abs) => [abs, w.limit, key] }, done: (abs, at, reading) => { if (watched.get(root) === w) record(root, w, abs, at, reading); } });
     watched.set(root, w);
     begin(root, w, initial);
   }
@@ -425,7 +428,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
           w.pending.delete(abs);
           if (!w.pending.size) w.dropping = false; // the flood has drained: a later one is named again
           if (watched.get(root) !== w) return;
-          change(root, w, abs, at);
+          if (!w.large.take(abs, at)) change(root, w, abs, at); // LF: a very large file is read in a worker
         }, debounceMs);
         w.pending.set(abs, { timer, at });
       },
@@ -547,6 +550,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     }
   }
   function flushRoot(root, w) {
+    for (const [abs, at] of w.large.flush()) record(root, w, abs, at, undefined, ' still waiting when the watch ended');
     for (const [abs, p] of [...w.pending]) {
       clearTimeout(p.timer);
       w.pending.delete(abs);
@@ -589,7 +593,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   function health(root) {
     const w = watched.get(root);
     if (!w) return { watchers: 0, pending: 0, dropping: false, raw: 0 };
-    return { watchers: w.walker.watcherCount(), pending: w.pending.size + w.unread.waiting(), dropping: Boolean(w.dropping), raw: w.raw };
+    return { watchers: w.walker.watcherCount(), pending: w.pending.size + w.unread.waiting() + w.large.waiting(), dropping: Boolean(w.dropping), raw: w.raw };
   }
 
   /** SG1; SG1b: `only`, the roots to flush (a session's own, at its release); every root without it. */
@@ -710,11 +714,19 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     return acted;
   }
 
+  /** LF: a very large file as the watch of `root` holds it, where its size and times have not moved since; else null (read it). */
+  function heldLarge(root, abs) {
+    const w = watched.get(root);
+    const h = w && !w.blind ? w.store.get(abs) : null;
+    if (!h || h.size <= largeBytes || differs(w, abs) || fs.lstatSync(abs).isSymbolicLink()) return null;
+    return { exists: true, size: h.size, fingerprint: h.fingerprint };
+  }
+
   function stop() {
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, flush, gone, recheck, replaced, stop, ignoreFor, health, summary, blindWords, joinWords, sweepMs };
+  return { watch, unwatch, roots, flush, gone, recheck, replaced, stop, ignoreFor, health, heldLarge, summary, blindWords, joinWords, sweepMs };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS, BUDGET, MAX_PENDING };

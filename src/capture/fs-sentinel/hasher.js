@@ -135,4 +135,4 @@ function snapshot(absPath) {
   }
 }
 
-module.exports = { createStore, sha256, looksBinary, MAX_CONTENT_BYTES };
+module.exports = { createStore, snapshot, sha256, looksBinary, MAX_CONTENT_BYTES };

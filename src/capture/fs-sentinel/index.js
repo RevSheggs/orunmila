@@ -51,6 +51,7 @@ const { createUnread, codesOf } = require('./unread');
 const { saysGone, goneNow } = require('../../store/no-wait');
 const { effectiveIgnore, isIgnored } = require('./ignore');
 const { createSleepMeter, sleptDetail } = require('../sleep-meter');
+const { createLarge } = require('./large');
 
 const DEBOUNCE_MS = 150;
 // NL1: how long a signal's stop waits first, so a raw event the system reports late (FSEvents batches it by tens of ms; a
@@ -156,6 +157,9 @@ function startSentinel(opts = {}) {
     append(event);
   }
 
+  // LF (1.3.0): a very large file is read in a worker, and its change recorded when that is done, at its own time.
+  const large = createLarge({ bytes: opts.largeBytes, run: opts.largeRun, read: { module: require.resolve('./hasher'), fn: 'snapshot', args: (abs) => [abs] }, done: (abs, at, next) => emit(abs, { at, next }) });
+
   function onPath(absPath) {
     // Coalesce a burst of raw events for the same path (atomic-save dance).
     const prev = pending.get(absPath);
@@ -164,7 +168,8 @@ function startSentinel(opts = {}) {
       absPath,
       setTimeout(() => {
         pending.delete(absPath);
-        emit(absPath);
+        const at = new Date().toISOString();
+        if (!large.take(absPath, at)) emit(absPath);
       }, debounceMs)
     );
   }
@@ -271,6 +276,7 @@ function startSentinel(opts = {}) {
     if (id === undefined || id === rootId) return;
     const was = rootId;
     rootId = id;
+    for (const [absPath, at] of large.flush()) emit(absPath, { at });
     for (const [absPath, t] of [...pending]) {
       clearTimeout(t);
       pending.delete(absPath);
@@ -300,10 +306,10 @@ function startSentinel(opts = {}) {
     // the others are still recorded.
     const waiting = [...pending];
     pending.clear();
-    for (const [absPath, t] of waiting) {
+    for (const [absPath, t, at] of [...large.flush().map(([f, when]) => [f, null, when]), ...waiting]) {
       clearTimeout(t);
       try {
-        emit(absPath);
+        emit(absPath, { at });
       } catch (err) {
         log(`[fs-sentinel] a change to ${absPath} could not be recorded at the stop (${err.message})`);
       }

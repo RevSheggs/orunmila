@@ -4159,7 +4159,7 @@ const MUTANTS = [
     from: '  if (noted || spooled.full) {', to: '  if (false) {',
     fails: ['NL1: orunmila status names'] },
   { id: "NL1-20 the watcher's stop drops a change in its debounce", file: 'src/capture/fs-sentinel/index.js', test: 'test/watch-standalone.js',
-    from: '      try {\n        emit(absPath);\n      } catch (err) {', to: '      try {\n        void absPath;\n      } catch (err) {',
+    from: '      try {\n        emit(absPath, { at });\n      } catch (err) {', to: '      try {\n        void absPath;\n      } catch (err) {',
     fails: ['NL1: a change still in its debounce when the watcher stops'] }, // the SIGINT test's settle outlasts the debounce
   { id: "NL1-21 the watcher's debounce ignores its option", file: 'src/capture/fs-sentinel/index.js', test: 'test/watch-standalone.js',
     from: '      }, debounceMs)', to: '      }, DEBOUNCE_MS)',
@@ -11152,6 +11152,19 @@ MUTANTS.push(
   {"id":"SL-14 the pages do not say it","file":"src/render/html.js","test":"test/sleep.js","from":"watch.slept_sentence ?","to":"false ?","fails":["SL6"]},
   {"id":"SL-15 the standalone Sentinel does not say it","file":"src/capture/fs-sentinel/index.js","test":"test/sleep.js","from":"...sleptDetail(slept, was), ","to":"","fails":["SL7"]},
   {"id":"SL-16 the intake is given no measure","file":"bin/orunmila.js","test":"test/sleep.js","from":"      sleepMeter: require(","to":"      noMeter: require(","fails":["SL8"]},
+  {"id":"LF-1 a large file is read on the thread","file":"src/capture/fs-sentinel/large.js","test":"test/large-files.js","from":"st.size <= bytes","to":"st.size <= Infinity","fails":["LF1"]},
+  {"id":"LF-2 two readings run at once","file":"src/capture/fs-sentinel/large.js","test":"test/large-files.js","from":"line = line.then(","to":"line = Promise.resolve().then(","fails":["LF1"]},
+  {"id":"LF-3 a change during a reading is forgotten","file":"src/capture/fs-sentinel/large.js","test":"test/large-files.js","from":"      job.again = at;\n","to":"","fails":["LF1"]},
+  {"id":"LF-4 a flushed change is recorded twice","file":"src/capture/fs-sentinel/large.js","test":"test/large-files.js","from":"        if (jobs.get(abs) !== job) return; // flushed meanwhile\n","to":"","fails":["LF1","LF4"]},
+  {"id":"LF-5 a flush gives the first change's time","file":"src/capture/fs-sentinel/large.js","test":"test/large-files.js","from":"j.again !== null ? j.again : j.at","to":"j.at","fails":["LF1"]},
+  {"id":"LF-6 the key does not reach the worker as bytes","file":"src/capture/fs-sentinel/large.js","test":"test/large-files.js","from":"a instanceof Uint8Array ? Buffer.from(a) : a","to":"a instanceof Uint8Array ? null : a","fails":["LF2"]},
+  {"id":"LF-7 the intake reads every file on its thread","file":"src/opon/intake/sentinel.js","test":"test/large-files.js","from":"if (!w.large.take(abs, at)) change(root, w, abs, at);","to":"change(root, w, abs, at);","fails":["LF3","LF4"]},
+  {"id":"LF-8 what is being read is lost at a flush","file":"src/opon/intake/sentinel.js","test":"test/large-files.js","from":"for (const [abs, at] of w.large.flush())","to":"for (const [abs, at] of [])","fails":["LF4"]},
+  {"id":"LF-9 a large file that moved is taken as held","file":"src/opon/intake/sentinel.js","test":"test/large-files.js","from":"h.size <= largeBytes || differs(w, abs)","to":"h.size <= largeBytes","fails":["LF3"]},
+  {"id":"LF-10 the settled fingerprint is always read again","file":"src/opon/intake/live.js","test":"test/large-files.js","from":"heldLarge(st.root, path.join(st.root, rel)) || ","to":"","fails":["LF5"]},
+  {"id":"LF-11 watch-fs reads every file on its thread","file":"src/capture/fs-sentinel/index.js","test":"test/large-files.js","from":"if (!large.take(absPath, at)) emit(absPath);","to":"emit(absPath);","fails":["LF6"]},
+  {"id":"LF-12 watch-fs loses what is being read at the stop","file":"src/capture/fs-sentinel/index.js","test":"test/large-files.js","from":"...large.flush().map(([f, when]) => [f, null, when]), ","to":"","fails":["LF6"]},
+  {"id":"LF-13 a large change is stamped when read","file":"src/capture/fs-sentinel/index.js","test":"test/large-files.js","from":"done: (abs, at, next) => emit(abs, { at, next })","to":"done: (abs, at, next) => emit(abs, { next })","fails":["LF6"]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

@@ -17,6 +17,8 @@
  *              (stations 2-6, settings from the header, as replay takes them),
  *              its odù log (odu.jsonl beside the raw log, its header line
  *              written now) and its span
+ *              `heldLarge(root, abs)`, when given (LF, 1.3.0): a very large file's fingerprint as the Sentinel holds it,
+ *              where the file has not moved since, so it is not read whole a second time on this thread
  *   live.pair(state)  once the router holds the session (L2, Q11 (2) (a),
  *              LD202): for every other session it holds, not ended, whose root
  *              shares files with this one's, an `overlapped` mark in each
@@ -65,7 +67,7 @@ const { readFileNow, appendFileNow, openForWriteNow } = require('../../store/no-
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-function createLive({ key, clock, receive, error, judge = false, peerBusy = false }) {
+function createLive({ key, clock, receive, error, judge = false, peerBusy = false, heldLarge = () => null }) {
   const held = new Map(); // session id -> its live state, for pairing (L2)
 
   function stop(st, why) {
@@ -388,7 +390,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       mono_ns: now.mono,
       target: { kind: 'file', path: rel },
       says: 'fingerprinted',
-      detail: fingerprintNow(path.join(st.root, rel), rel, key),
+      detail: heldLarge(st.root, path.join(st.root, rel)) || fingerprintNow(path.join(st.root, rel), rel, key),
       cause_hint: null,
     };
   }

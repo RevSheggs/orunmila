@@ -1,5 +1,7 @@
 {
   "good": {
+    "process_gap_unheld": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "process", "agent": null, "turn": null, "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": null, "says": "gap", "detail": {"lost": "changes under /r/project in 12 folders the watch did not hold", "root": "/r/project", "unheld": {"folders": ["src/new", "src/new/deep"], "more": 10, "since": "2026-11-16T08:59:00.000Z", "until": "2026-11-16T09:00:00.000Z"}}, "cause_hint": null, "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
+    "process_gap_unheld_open": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "process", "agent": null, "turn": null, "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": null, "says": "gap", "detail": {"lost": "the watch of part of /r/project", "root": "/r/project", "unheld": {"folders": ["src/new"], "since": "2026-11-16T08:59:00.000Z", "until": null}}, "cause_hint": null, "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
     "process_tick_slept": {
       "schema_version": 1,
       "session_id": "ses_test_0001",
@@ -1656,6 +1658,21 @@
     "process_programs_unread": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "process", "agent": null, "turn": null, "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": {"kind": "process", "name": "programs"}, "says": "tick", "detail": {"programs": [], "unread": "timed_out"}, "cause_hint": null, "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"}
   },
   "bad": [
+    {"name": "what the watch did not hold, given in words", "from": "process_gap_unheld", "set": {"/detail/unheld": "src/new"}, "unset": [], "error": {"path": "/detail/unheld", "keyword": "type"}},
+    {"name": "no folder named", "from": "process_gap_unheld", "set": {"/detail/unheld/folders": []}, "unset": [], "error": {"path": "/detail/unheld/folders", "keyword": "minItems"}},
+    {"name": "the folders as one word", "from": "process_gap_unheld", "set": {"/detail/unheld/folders": "src/new"}, "unset": [], "error": {"path": "/detail/unheld/folders", "keyword": "type"}},
+    {"name": "a folder that is not a name", "from": "process_gap_unheld", "set": {"/detail/unheld/folders/0": 7}, "unset": [], "error": {"path": "/detail/unheld/folders/0", "keyword": "type"}},
+    {"name": "a folder with no name", "from": "process_gap_unheld", "set": {"/detail/unheld/folders/0": ""}, "unset": [], "error": {"path": "/detail/unheld/folders/0", "keyword": "minLength"}},
+    {"name": "no more folders, said", "from": "process_gap_unheld", "set": {"/detail/unheld/more": 0}, "unset": [], "error": {"path": "/detail/unheld/more", "keyword": "minimum"}},
+    {"name": "how many more, in words", "from": "process_gap_unheld", "set": {"/detail/unheld/more": "ten"}, "unset": [], "error": {"path": "/detail/unheld/more", "keyword": "type"}},
+    {"name": "a start that is not a time", "from": "process_gap_unheld", "set": {"/detail/unheld/since": "a minute ago"}, "unset": [], "error": {"path": "/detail/unheld/since", "keyword": "pattern"}},
+    {"name": "a start that is a number", "from": "process_gap_unheld", "set": {"/detail/unheld/since": 7}, "unset": [], "error": {"path": "/detail/unheld/since", "keyword": "type"}},
+    {"name": "an end that is not a time", "from": "process_gap_unheld", "set": {"/detail/unheld/until": "now"}, "unset": [], "error": {"path": "/detail/unheld/until", "keyword": "pattern"}},
+    {"name": "an end that is a number", "from": "process_gap_unheld", "set": {"/detail/unheld/until": 7}, "unset": [], "error": {"path": "/detail/unheld/until", "keyword": "type"}},
+    {"name": "no folders", "from": "process_gap_unheld", "set": {}, "unset": ["/detail/unheld/folders"], "error": {"path": "/detail/unheld/folders", "keyword": "required"}},
+    {"name": "no start", "from": "process_gap_unheld", "set": {}, "unset": ["/detail/unheld/since"], "error": {"path": "/detail/unheld/since", "keyword": "required"}},
+    {"name": "no end, not even null", "from": "process_gap_unheld", "set": {}, "unset": ["/detail/unheld/until"], "error": {"path": "/detail/unheld/until", "keyword": "required"}},
+    {"name": "a field the format does not hold", "from": "process_gap_unheld", "set": {"/detail/unheld/why": "x"}, "unset": [], "error": {"path": "/detail/unheld/why", "keyword": "additionalProperties"}},
     {
       "name": "a sleep of no length",
       "from": "process_tick_slept",

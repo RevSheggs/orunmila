@@ -84,7 +84,14 @@ const { goneNow, saysGone } = require('../../store/no-wait');
 const SETTLE_MS = 1000; // BW1
 const SETTLE_ROUNDS = 5;
 const SWEEP_MS = 60000; // BW1: how often the Sentinels (watch-fs and the intake's) sweep; the walker's own default is off
+const UNHELD_NAMED = 10;
 const SWEEP_SLICE = 500; // BW1c: folders a timed sweep checks per turn of the event loop
+
+/** UH (1.3.0): the folders a watch did not hold, and when, for the proof: UNHELD_NAMED named, the rest counted; `until` null while it lasts. */
+function unheldDetail(folders, since, until) {
+  const iso = (ms) => new Date(ms).toISOString();
+  return { folders: folders.slice(0, UNHELD_NAMED), ...(folders.length > UNHELD_NAMED ? { more: folders.length - UNHELD_NAMED } : {}), since: iso(since), until: until === null ? null : iso(until) };
+}
 
 function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkipped, maxDirs = Infinity, maxFiles = Infinity, onBudget = null, settleMs = SETTLE_MS, sweepMs = 0, onUnwatched = null, sweepSlice = SWEEP_SLICE, held = null }) {
   const watchers = new Map(); // absDir -> FSWatcher
@@ -295,6 +302,17 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     });
   }
 
+  /**
+   * UH (1.3.0): the folder an error leaves not watched, for the proof (src/opon/watch/proof.js): `unheld` on the error,
+   * { folder, since, until }, times in ms, `until` null while it lasts. Not one the user may not look into: the agent, run by
+   * the same user, may not either, and a project that holds one would never be proven. Nor one that is gone.
+   */
+  function unheld(e, absDir, err, since = Date.now(), until = null) {
+    const code = err && err.code;
+    if (code !== 'EACCES' && code !== 'EPERM' && !saysGone(err)) e.unheld = { folder: rel(absDir).split(path.sep).join('/') || '.', since, until };
+    return e;
+  }
+
   const errorOf = (kind, absDir, err) => (kind === 'read' ? reportReadError(absDir, err) : reportAttachError(absDir, err));
 
   /**
@@ -313,6 +331,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       if (had.named === sweeps) {
         had.owed = true; // N2: failed again before a sweep began: the next one names it
         had.err = err;
+        had.at = Date.now();
         return;
       }
     }
@@ -371,13 +390,14 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   /** F3 (1.3.0): one held back that is over by now (watched or read again, or gone): said as past, `past` true on the error. */
   function reportPast(f) {
     const e = Object.assign(new Error(`fs-sentinel: could not ${f.kind} ${f.dir} for a time since the last sweep: ${f.err && f.err.message}`), { past: true });
+    unheld(e, f.dir, f.err, f.at, Date.now());
     onError(e);
     return e;
   }
 
   /** N3b: the error named for a folder the walker cannot read, given to onError, and returned. */
   function reportReadError(absDir, err) {
-    const e = new Error(`fs-sentinel: cannot read ${absDir}: ${err && err.message}`);
+    const e = unheld(new Error(`fs-sentinel: cannot read ${absDir}: ${err && err.message}`), absDir, err);
     onError(e);
     return e;
   }
@@ -392,6 +412,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
               'sudo tee -a /etc/sysctl.conf && sudo sysctl -p'
           )
         : new Error(`fs-sentinel: cannot watch ${absDir}: ${err && err.message}`);
+    unheld(e, absDir, err);
     onError(e);
     return e;
   }
@@ -578,4 +599,4 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
   return { start, walk, attach, close, watcherCount, sweep, sweepSoon, unwatchable, nameOwed, forget };
 }
 
-module.exports = { createWalker, SETTLE_MS, SETTLE_ROUNDS, SWEEP_MS, SWEEP_SLICE };
+module.exports = { createWalker, unheldDetail, SETTLE_MS, SETTLE_ROUNDS, SWEEP_MS, SWEEP_SLICE };

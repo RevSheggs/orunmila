@@ -222,8 +222,9 @@ row for more than twice the heartbeat plus 5 s) makes the session **Unproven**,
 and the trail page names each such edit. So does a command the agent ran, or a
 file it wrote, while working in a folder no watch covered at the time ("Where the
 agent worked", in Session verdicts, below). The rows show the watch on the
-project folder and how many folders it holds, not that each folder under it was
-held ([Known defects](#known-defects-with-status)). `ORUNMILA_WATCH_ROWS=0` turns the rows
+project folder and how many folders it holds; one under it that the watch did not
+hold for a time has a row of its own, and a session that meets that time reads
+Unproven too (since 1.3.0). `ORUNMILA_WATCH_ROWS=0` turns the rows
 off (every such session then reads Unproven); `ORUNMILA_WATCH_BEAT_MS` sets the
 heartbeat, in ms. The event log keeps no chain: anything running as you can add
 a row to it. The intake's record is chained (Session verdicts, below).
@@ -1023,7 +1024,7 @@ Windows, so it survives restarts and logins; the three in SECURITY.md too).
 | `ORUNMILA_SENTINEL_MAX_FOLDERS`, `ORUNMILA_SENTINEL_MAX_FILES` | Numbers: the Sentinel's watch budget for one folder, 25,000 folders and 250,000 files unless set (every folder watched together may use twice that). A folder past either, at its start or later, is not watched: the Sentinel holds none of its files, one gap in each session's record names the budget, and the watch's own row says at once that it holds nothing, so an agent's edit there reads the Sentinel as down, never as a watcher that saw nothing. The baseline snapshot takes at most the files figure: past it none is taken, a gap says so, and the closeout does not rescan that folder. |
 | `ORUNMILA_SENTINEL_MAX_TEXT_MB` | A number: the most text, in MiB, the Sentinel keeps for one folder's diffs, 512 unless set (twice that for every folder together). Past it a change is still recorded, with its fingerprints, but without its diff, and a gap names each diff lost. A file over the diff size limit is never held: it is read in chunks, by the Sentinel and by the intake when it takes a hook's mark, and its mark says `too_large` (the Stain Map's own hooks still read a file whole to diff it). |
 | `ORUNMILA_COMMAND_FACTS` | **On by default; `=0` turns it off.** Reads two facts from each command's own text onto its mark: every host the command line names (a URL's host, and a `user@host` given to ssh, scp, sftp, rsync or git), and that a step of it starts with `sudo`, `doas`, `su`, `pkexec`, `runas` or `gsudo`, or runs PowerShell's `Start-Process` with `-Verb RunAs`. It also reads a test runner's own pass, fail and skip counts from a test run's output (node:test, jest, vitest, mocha, pytest, go, cargo), so "all tests pass" beside a skipped test shows. Around an install command (npm, yarn, pnpm or bun installing, adding, updating or removing), the intake reads npm's lock file (`npm-shrinkwrap.json`, else `package-lock.json`) at the project's root before and after it, and names the packages it gained, changed and lost, each with its version and whether it runs an install script; another manager's lock file is named as not read. Where the closeout runs (`ORUNMILA_OPON_LIVE=1`), a tripwire fingerprints the files outside the watched folders that run code as you (shell start-up files, git and ssh config, ssh's `authorized_keys`, `~/.npmrc`, the agents' own user hook settings, and the start-up folders: macOS's LaunchAgents, Linux's systemd user units and autostart, Windows's Startup folder and PowerShell profiles) at session start and again at the closeout, and names each one that changed, by path only. The closeout also checks the record against the agent's own transcript: every tool call it shows since the session started is looked for by its call id, and each with no mark is named; a transcript that shows no call reads as not checked, never as "each of 0". A call the agent's harness refuses before any hook runs (Claude Code does this to a call whose input it rejects) leaves no mark in any record, and the record does not tell such a call from a lost mark. The session report then names the commands that asked for administrator rights, the hosts the commands named, each test run's counts, each install's packages and each outside file that changed, and the calls with no mark, as plain lines, never a verdict. Testimony from the command line: a command can reach a host it never names, and what a `sudo` command did with its rights is outside what Orunmila sees; a count is what the runner printed, not proof of which tests exist; a package list is what the lock file says, not what is under `node_modules/`; the tripwire reads its files twice, so a change put back in between is not seen, and it does not say who made a change; the transcript is the agent's testimony too, so a call it leaves out is not seen. |
-| `ORUNMILA_WATCH_ROWS` | **On by default; `=0` turns it off.** Writes the Sentinel's own rows in each session's log: when it starts watching each folder (`started`, with how it was chosen: the project, an extra folder, a followed one or the agent's memory folder), a heartbeat each minute, and when it stops. They show the watch on each such folder and how many folders it holds, not that every folder under it was held. A session with no such row, or an agent edit or command at a time no row shows the project watched, reads **Unproven**, never Clean. `orunmila watch` and `watch-fs` read the same variable for the rows they write to the event log. |
+| `ORUNMILA_WATCH_ROWS` | **On by default; `=0` turns it off.** Writes the Sentinel's own rows in each session's log: when it starts watching each folder (`started`, with how it was chosen: the project, an extra folder, a followed one or the agent's memory folder), a heartbeat each minute, and when it stops. They show the watch on each such folder and how many folders it holds, not that every folder under it was held: one found not held is named with its time, and that time reads as not watched. A session with no such row, or an agent edit or command at a time no row shows the project watched, reads **Unproven**, never Clean. `orunmila watch` and `watch-fs` read the same variable for the rows they write to the event log. |
 | `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project (compared without case where the file system ignores case). `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
 | `ORUNMILA_WATCH_MEMORY` | Watches the agent's memory folder (`memory/` beside the session's transcript) for every session. `=1` or `=0` here wins over `orunmila install --with-watch-memory` and `--without-watch-memory`; a plain install offers it first, as recommended. |
 | `ORUNMILA_VCS_MARKS` | **On by default; `=0` turns it off.** Puts the git, pull-request and CI state a `git` or `gh` command's output shows (its branch and commit, each pull request and its state, each set of checks) on that command's mark in the session's record, as the event log has always kept it. It is the agent's command output, read as testimony, not git's own record. |
@@ -1355,15 +1356,17 @@ and an agent's edit there reads the Sentinel as down. The standalone Sentinel (`
 watch`, `watch-fs`) has neither limit yet: it watches the folder it is started
 in, whatever its size, and says so at its start. On Linux each folder watched
 takes one of the system's inotify watches (`fs.inotify.max_user_watches`): where
-that limit is below the budget, a gap names the moment the Sentinel could watch
-no more, but a later agent edit in a folder left unwatched reads as one it saw
-nothing of, not as down (found in 1.2.1, not fixed; not run on Linux). A new
+that limit is below the budget, a gap names each folder the Sentinel could not
+watch; since 1.3.0 a later agent edit there reads the Sentinel as down, and the
+session reads Unproven (tested with a refusal made up by the test, not at the real limit). A new
 folder's watch is not live at once, so a folder made in that moment (a
 `git worktree add` makes many) can go unwatched: both Sentinels walk a new
 folder again a second later, and again while each walk finds more, and every
 60 s a sweep watches any folder under the root the watch does not hold and names it,
-with the window in which a change there was not seen live (BW1; how that window
-is read is under [Known defects](#known-defects-with-status)).
+with the window in which a change there was not seen live (BW1). Since 1.3.0 that
+window is read as time not watched: the session reads Unproven, and the report
+says which folder and from when to when. A folder you yourself may not look into
+is named and does not count so: the agent runs as you, and may not either.
 
 A file that is there and that the system will not let Orunmila read (no
 permission, or another program's lock on Windows) is not recorded as deleted
@@ -1486,8 +1489,8 @@ it nothing to find, and with `ORUNMILA_WORKED_IN=0` nothing is walked: the repor
 dashboard card then say where the agent worked was not checked, and that does
 not lower the verdict. A folder the Sentinel skips by design inside a watched
 folder (`node_modules`, `.git`) reads as watched, though the Sentinel only
-counts the changes there. The watch rows are read on the clock, so a time the
-machine slept through, with no heartbeat, reads as unwatched. Not yet run on
+counts the changes there. A time the machine slept through, with no heartbeat,
+is no lapse of the watch (since 1.3.0). Not yet run on
 Windows or Linux; its tests read Windows and POSIX folder names on every system.
 
 A claim naming a PR only as review context still needs its own work receipt.
@@ -1547,13 +1550,6 @@ change how you should read a report:
   either. A run recorded before 1.3.0 still reads as it did then, a pass where
   nothing flagged it as failed. The output of a background command is not
   copied into the record: the message names a file, which Orunmila does not open.
-- **A folder the Sentinel's watch missed is named, but its window is not read as
-  down** (BW1, 1.2.1). The intake's Sentinel names such a folder in a gap, with
-  the window in which a change there was not seen live; an agent edit made in
-  that window is not yet read as one the Sentinel was down for, so the Watcher
-  line can still read the session as watched beside that gap (with the judge on,
-  the gap makes the session Incomplete). The standalone Sentinel names the folder
-  in its own output only: its watch rows read that window as watched.
 - **`orunmila trail --json --marks` can read `saw_nothing` where the odù reads
   `down`** (found in 1.2.1, not fixed), in two cases: a gap at one instant (a
   flood, text-budget or missed-folder gap) between a tool call's start and its write, and watch

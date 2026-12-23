@@ -88,6 +88,9 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   Orunmila had no claim checked, and the session could still read Clean. It reads Unproven now, "what the agent said as
   a turn ended was never read", wherever a verdict is given, and the report and the pages name the turns. An interrupted
   turn made no final claim and does not count; where its transcript is there and cannot be read, a gap says so.
+- **A session can read Unproven where the watch did not hold a folder of the project for a time.** It read as watched
+  beside the gap that named the folder. A session read from its log with an older Orunmila keeps the old reading: the gap
+  carries the folders and the time only since this version.
 - **Switching the model is no longer recorded as tampering.** Claude Code keeps the model, the permissions you grant and
   the theme in the same settings file as the hooks, and the intake took any change to that file for the hooks tampered
   with: a Violation (R12) with the judge on. Only a change to what can affect the hooks counts now: the hooks themselves,
@@ -286,6 +289,12 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   device at once: it is never opened, so a program waiting on its own pipe goes on waiting, and no approval is asked
   for. A write the agent makes to such a path is still recorded. A file you name yourself on the command line
   (`orunmila replay <folder> --expect <(…)`, `orunmila judge --rules`) is read as you gave it, a pipe included.
+- **Time in which the watch did not hold a folder no longer reads as watched.** A folder the Sentinel had missed until a
+  sweep found it, or one the system would not let it watch (Linux's limit on watches, for one), was named in words, and
+  the report still said "Watcher: proven on". The words now carry the folders and the time (`detail.unheld` on the gap; an
+  `unheld` row from `orunmila watch` and `watch-fs`), and the session reads Unproven, the line saying which folder and
+  from when to when. An agent's edit there then reads "the Sentinel was down", not "saw nothing". A folder you yourself may
+  not look into is named, and leaves the session proven: the agent runs as you.
 - **A folder that became unreadable while it was watched is named.** The sweep every minute passed over it in silence, so
   files made there after that had no row and no word said why. It is named once, in a gap, and a session that joins the
   watch later is told too.

@@ -18,7 +18,8 @@
  *     why              null, 'no_rows' (no row for the project folder), 'held_nothing' (every row for it says the watch
  *                      held no folder: one too broad to watch, or past the watch budget; 1.2.1 sweep; or, with no edit
  *                      or command outside a watched time, a row that opens watched time says so: down from then, S1) or
- *                      'edits_outside_watch' (edits or commands)
+ *                      'edits_outside_watch' (edits or commands), or 'unheld' (UH, 1.3.0): the watch did not hold a folder of
+ *                      the project for a time (`unheld`: [{ root, folders, more, since, until }], absent when there is none)
  *     unproven_edits   the paths of those edits at a time no row shows watched, in order
  *     unproven_commands  the first word of each such command, in order
  *     sentence         one plain sentence for the report and the pages
@@ -60,6 +61,7 @@
 const { isIgnored } = require('../../capture/fs-sentinel/ignore');
 const { sleptWords } = require('../../capture/sleep-meter');
 const { workedIn, workedUnwatched, workedInOn } = require('./worked-in');
+const { readUnheld } = require('./unheld');
 
 /** Slice 2.1: the words every surface gives `worked_unwatched` (the report's top line, verdictLine, the trailer). */
 const WORKED_UNWATCHED_WORDS = 'the agent worked in a folder no watch covered';
@@ -141,13 +143,17 @@ function watchedAt(spans, t) {
   return false;
 }
 
+/** UH (1.3.0): what the watch of each folder did not hold, and when (unheld.js), in order; `from` and `to` its wall times in ns. */
+const unheldOf = (marks) =>
+  (marks || []).map(readUnheld).filter(Boolean).map((u) => ({ ...u, from: BigInt(u.sinceMs) * NS_PER_MS, to: u.untilMs === null ? null : BigInt(u.untilMs) * NS_PER_MS }));
+
 /**
  * Slice 2.1: whether a folder was watched at a wall-clock time (an ISO `ts` from the event log), from the same watch rows
  * and the same allowance, read on each row's `observed_at`: the intake's `mono_ns` is time since boot
  * (src/opon/intake/mono.js), not wall time, so it cannot be set against the event log's times. A root covers itself and
  * every folder in it, except a `followed` root, which covers only itself (as outsideOf reads it). `real` resolves a root
  * as the event log's folders were resolved (Windows 8.3 short names: from-events.js realNative). Answers true or false,
- * or null when `ts` is not a time. A sleep stops the
+ * or null when `ts` is not a time. A folder the watch did not hold then (UH), or one in it, was not. A sleep stops the
  * heartbeats but not wall time, so what the rows say the computer slept is always taken out here.
  */
 function wallWatch(marks, { caseFolds = false, real = (p) => p } = {}) {
@@ -169,12 +175,15 @@ function wallWatch(marks, { caseFolds = false, real = (p) => p } = {}) {
     return caseFolds ? s.toLowerCase() : s;
   };
   const roots = [...spansOf(wall).roots.values()].map((r) => ({ at: key(resolve(r.root)), whole: r.watched_as !== 'followed', spans: r.spans }));
+  const unheld = unheldOf(marks).map((u) => ({ ...u, all: u.more > 0, at: key(resolve(u.root)), folders: u.folders.map((f) => key(resolve(f === '.' ? u.root : `${u.root}/${f}`))) }));
+  const under = (f, dir) => f === dir || f.startsWith(dir.endsWith('/') ? dir : dir + '/');
+  const missed = (f, t) => unheld.some((u) => t >= u.from && (u.to === null || t <= u.to) && (u.folders.some((d) => under(f, d)) || (u.all && under(f, u.at))));
   return (folder, ts) => {
     const ms = Date.parse(ts);
     if (typeof folder !== 'string' || !Number.isFinite(ms)) return null;
     const t = BigInt(Math.trunc(ms)) * NS_PER_MS;
     const f = key(folder);
-    return roots.some((r) => (f === r.at || (r.whole && f.startsWith(r.at.endsWith('/') ? r.at : r.at + '/'))) && watchedAt(r.spans, t));
+    return !missed(f, t) && roots.some((r) => (f === r.at || (r.whole && f.startsWith(r.at.endsWith('/') ? r.at : r.at + '/'))) && watchedAt(r.spans, t));
   };
 }
 
@@ -197,6 +206,15 @@ function claimsUnread(marks) {
     }
   }
   return [...ended].filter((t) => !read.has(t));
+}
+
+/** UH: the folders and the time of each, three said and the rest counted. */
+function unheldWords(list) {
+  const one = (u) => {
+    const all = u.more ? `${u.folders.join(', ')} and ${u.more} more` : u.folders.length > 1 ? `${u.folders.slice(0, -1).join(', ')} and ${u.folders[u.folders.length - 1]}` : u.folders[0] === '.' ? 'the project folder itself' : u.folders[0];
+    return `${all} from ${u.since} ${u.until === null ? 'on' : `to ${u.until}`}`;
+  };
+  return list.slice(0, 3).map(one).join('; ') + (list.length > 3 ? `; and ${list.length - 3} more times` : '');
 }
 
 /** W3: this session's counts in the folders skipped by design, and .git's move, from the project's first and last row. */
@@ -311,7 +329,10 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
   // 1.3.0: what the computer slept, this session's (S1b's rule: on the watch route the rows are from any time).
   const slept = project ? project.spans.reduce((d, s) => s.points.reduce((x, pt, i) => (i && (!span || (pt.at > span.from && s.points[i - 1].at < span.to)) ? x + pt.slept : x), d), 0) : 0;
   const dropped = heldAny && project.spans.some((s) => s.points.slice(0, s.ended ? -1 : undefined).some((pt, i) => !pt.holds && meets(s, i)));
-  const why = !project ? 'no_rows' : !heldAny ? 'held_nothing' : unproven.length || unprovenCommands.length ? 'edits_outside_watch' : dropped ? 'held_nothing' : null;
+  // UH (1.3.0): a folder of the project the watch did not hold for a time was not watched then: what a sweep found, or the
+  // system would not let it watch. On the watch route, one whose time meets the session's (S1b).
+  const unheld = project ? unheldOf(marks).filter((u) => posix(u.root) === posix(project.root) && (!span || (u.from <= span.to && (u.to === null || u.to >= span.from)))) : [];
+  const why = !project ? 'no_rows' : !heldAny ? 'held_nothing' : unproven.length || unprovenCommands.length ? 'edits_outside_watch' : dropped ? 'held_nothing' : unheld.length ? 'unheld' : null;
   const list = (a) => (a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', '));
   const beats = project ? project.beats : 0;
   const n = (k, one, many) => `${k} agent ${k === 1 ? one : many}`;
@@ -331,6 +352,8 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
       ? 'Watcher: down: every watch row for the project folder says the watch held no folder, so a change it did not record cannot be told from a change that did not happen.'
       : why === 'held_nothing'
       ? 'Watcher: down: every watch row for the project folder says the watch held no folder (a folder too broad to watch, or one past the watch budget), so a change it did not record cannot be told from a change that did not happen. Start the agent in a project folder to have both witnesses.'
+      : why === 'unheld'
+        ? `Watcher: down for part of the project: the watch did not hold ${unheldWords(unheld)}, so a change there then that it did not record cannot be told from a change that did not happen.`
       : why === 'edits_outside_watch'
         ? `Watcher: unproven for ${what}: at ${several ? 'their times' : 'its time'} no row shows the Sentinel watching (${list(whatList)}).`
         : watchRoute
@@ -383,6 +406,7 @@ function watchProof({ header, marks }, { route = 'intake', span = null, worked =
     why,
     unproven_edits: unproven,
     unproven_commands: unprovenCommands,
+    ...(unheld.length ? { unheld: unheld.map(({ root: r, folders, more, since, until }) => ({ root: r, folders, more, since, until })) } : {}),
     skipped,
     git,
     skipped_edits: skippedEdits,

@@ -45,7 +45,7 @@ const path = require('path');
 const { append, TYPES } = require('../../store/eventlog');
 const { unifiedDiff } = require('../../reconcile/difftool');
 const { redactString } = require('../../store/secrets');
-const { createWalker, SWEEP_MS } = require('./walker');
+const { createWalker, unheldDetail, SWEEP_MS } = require('./walker');
 const { createStore } = require('./hasher');
 const { createUnread, codesOf } = require('./unread');
 const { saysGone, goneNow } = require('../../store/no-wait');
@@ -177,13 +177,23 @@ function startSentinel(opts = {}) {
   // BW1 (the blind Sentinel of 2026-12-16; test/watch-blind.js): a folder that appeared is walked again once its watch
   // has had time to go live (opts.settleMs, the walker's 1000 ms unless given), and every opts.sweepMs (SWEEP_MS, 60 s,
   // unless given; 0 turns it off) a sweep watches any folder under root the watch does not hold, records each file that
-  // differs from what it held, as the sweep found it, and says so here. The event log has no row for that window yet (a format change: O's word).
+  // differs from what it held, as the sweep found it, and says so here. UH (1.3.0): with `rows`, an `unheld` row names the folders and that window too.
   const sweepMs = Number.isInteger(opts.sweepMs) && opts.sweepMs >= 0 ? opts.sweepMs : SWEEP_MS;
+  // UH: what the walker did not hold, kept until the `started` row is written (its first walk comes before it), then a row each.
+  let early = [];
+  function notHeld(folders, since, until) {
+    if (!opts.rows) return;
+    if (early) early.push([folders, since, until]);
+    else put({ says: 'unheld', ...unheldDetail(folders, since, until) });
+  }
   const walker = createWalker({
     root,
     isIgnored: (rel) => isIgnored(rel, ignoreList),
     onPath,
-    onError,
+    onError: (err) => {
+      onError(err);
+      if (err && err.unheld) notHeld([err.unheld.folder], err.unheld.since, err.unheld.until); // UH
+    },
     onWatcherCount: opts.onWatcherCount,
     // BW4: what it holds, by size and times, for the look a moment after the start (walker.js).
     held: {
@@ -206,6 +216,7 @@ function startSentinel(opts = {}) {
       const n = rels.length;
       const list = n > 10 ? `${rels.slice(0, 10).join(', ')} and ${n - 10} more` : rels.join(', ');
       log(`[fs-sentinel] ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold, found by a sweep at ${new Date(at).toISOString()}: ${list}; a change there after ${new Date(since).toISOString()} was not seen live; watching ${n === 1 ? 'it' : 'them'} now, each file that differs recorded as this sweep found it`);
+      notHeld(rels, since, at); // UH
     },
   });
 
@@ -240,8 +251,11 @@ function startSentinel(opts = {}) {
   function row(says, extra = {}) {
     const was = slept;
     slept = sleep.look(process.hrtime.bigint());
+    put({ says, watched_as: 'project', watchers: walker.watcherCount(), ...sleptDetail(slept, was), ...extra });
+  }
+  function put(fields) {
     try {
-      append({ session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: TYPES.SENTINEL_WATCH, says, root: realRoot, watched_as: 'project', watchers: walker.watcherCount(), pid: process.pid, ...sleptDetail(slept, was), ...extra });
+      append({ session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: TYPES.SENTINEL_WATCH, root: realRoot, pid: process.pid, ...fields });
     } catch (err) {
       // A row that cannot be written leaves a gap the proof reads as unproven; the watch itself goes on.
       if (!rowFailed) log(`[fs-sentinel] a watch row could not be written (${err.message}); the time it covers reads as unproven`);
@@ -297,6 +311,9 @@ function startSentinel(opts = {}) {
   let beat = null;
   if (rows) {
     row('started', { beat_ms: rows.beatMs, exclusions: ignoreList });
+    const waiting = early;
+    early = null;
+    for (const w of waiting) notHeld(...w);
     beat = setInterval(() => row('tick'), rows.beatMs);
     if (beat.unref) beat.unref();
   }

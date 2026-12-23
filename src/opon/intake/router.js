@@ -533,7 +533,7 @@ function createRouter(o) {
     const join = (root, ...rest) => {
       const was = sentinels.joinWords(root);
       sentinels.watch(root, ...rest);
-      for (const lost of was) joined.push({ lost, root });
+      for (const g of was) joined.push({ ...g, root });
     };
     // WB1: a folder too broad to watch is never walked; its rows say the watch held nothing, and a gap says why (apply).
     if (!s.refused) join(s.root, s.limit, initial); // SN1: `initial`, the Sentinel's first read made off the intake's thread
@@ -652,7 +652,7 @@ function createRouter(o) {
       s.wtStarting = null;
     }
     if (s.rows) engine.receive(rowMark(id, 'started', { root: dir, watched_as: as, watchers: sentinels.health(dir).watchers, beat_ms: beatMs, ...summaryOf(dir) }), {});
-    for (const lost of was) engine.receive(normalise(s, gapMark(id, { lost, root: dir })), {});
+    for (const g of was) engine.receive(normalise(s, gapMark(id, { ...g, root: dir })), {});
   }
 
   const gapMark = (id, detail) => {

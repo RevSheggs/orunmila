@@ -246,8 +246,18 @@ function pruneToRecentSessions(keep) {
   // (W-D9, corrected after the cold verify: without it a kept, proven session read Unproven after a prune).
   const from = all.filter((e) => kept.has(e.session_id) && e.ts).map((e) => e.ts).sort()[0] || null;
   const opener = new Map(); // root -> the last watch row before `from`
-  if (from !== null) for (const e of all) if (e.type === TYPES.SENTINEL_WATCH && e.ts && e.ts < from && (!opener.has(e.root) || opener.get(e.root).ts <= e.ts)) opener.set(e.root, e);
-  const openers = new Set(opener.values());
+  // UH (1.3.0): a folder a run named as not held, and never as held again, is still not held in the window, unless the run
+  // ended before it (its exited row, or the next run's started one). It opens no watch, so it is never the opener.
+  const unheld = new Map(); // root -> those rows
+  if (from !== null) {
+    for (const e of all) {
+      if (e.type !== TYPES.SENTINEL_WATCH || !e.ts || e.ts >= from) continue;
+      if (e.says === 'unheld' && e.until === null) unheld.set(e.root, [...(unheld.get(e.root) || []), e]);
+      else if (e.says === 'started' || e.says === 'exited') unheld.delete(e.root);
+    }
+  }
+  if (from !== null) for (const e of all) if (e.type === TYPES.SENTINEL_WATCH && e.ts && e.ts < from && e.says !== 'unheld' && (!opener.has(e.root) || opener.get(e.root).ts <= e.ts)) opener.set(e.root, e);
+  const openers = new Set([...opener.values(), ...[...unheld.values()].flat()]);
   // Both sources have sessionless rows. Retain them from the earliest kept
   // timestamp onward, without an upper bound or assigning them to a session.
   // An undated write or a missing lower bound is not grounds for deletion.

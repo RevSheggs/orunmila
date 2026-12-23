@@ -104,6 +104,7 @@ function watchFromEvents(events, sessionId) {
     return { path: (outside ? abs : rel || '.').split(path.sep).join('/'), outside };
   };
   const marks = [];
+  const open = new Map(); // UH: root -> what its run has not held and not ended yet
   let exclusions = null;
   for (const e of events) {
     if (!e || typeof e !== 'object') continue;
@@ -112,12 +113,23 @@ function watchFromEvents(events, sessionId) {
     if (e.type === 'sentinel_watch' && typeof e.root === 'string' && ['started', 'tick', 'exited'].includes(e.says)) {
       const detail = { root: e.root, watchers: e.watchers };
       if (Number.isInteger(e.slept_ms)) Object.assign(detail, { slept_ms: e.slept_ms, slept_on_clock: true }); // wall time, which a sleep never stops
+      if (e.says !== 'tick' && open.has(e.root)) {
+        for (const u of open.get(e.root)) u.until = e.ts; // a run's end, or the next one's start where it ended without a word
+        open.delete(e.root);
+      }
       if (e.says === 'started') {
         detail.beat_ms = e.beat_ms;
         detail.watched_as = typeof e.watched_as === 'string' ? e.watched_as : 'project';
         if (exclusions === null && root !== null && e.root === root && Array.isArray(e.exclusions)) exclusions = e.exclusions.filter((x) => typeof x === 'string');
       }
       marks.push({ source: 'process', target: { kind: 'process', name: 'sentinel' }, says: e.says, mono_ns, observed_at: e.ts, detail });
+      continue;
+    }
+    if (e.type === 'sentinel_watch' && e.says === 'unheld' && typeof e.root === 'string') {
+      // UH (1.3.0): what the watch did not hold, as the intake's gap says it (proof.js unheldOf).
+      const unheld = { folders: e.folders, more: e.more, since: e.since, until: e.until };
+      if (e.until === null) open.set(e.root, [...(open.get(e.root) || []), unheld]);
+      marks.push({ source: 'process', target: null, says: 'gap', mono_ns, observed_at: e.ts, detail: { root: e.root, unheld } });
       continue;
     }
     if (e.session_id !== sessionId || root === null) continue;

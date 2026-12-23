@@ -555,6 +555,10 @@ The event log has no `schema_version` and is not yet fully specified here.
   path; `watched_as` `"project"`; `watchers` how many folders the watch holds
   open (0: holding nothing); `pid`; on `started`, `beat_ms` and `exclusions`
   (the folders it skips by design); on `exited`, `reason` ("stopped by SIGINT").
+  `says` is `unheld` (since 1.3.0) on a row for folders under `root` its watch
+  did not hold: `folders` (up to ten, relative to `root`), `more` when there
+  were others, `since` and `until` (UTC; `until` null while it lasts, until the
+  run's end). A session whose time meets it is not proven watched.
   A session with no intake log is proven watched when these rows cover the time
   of each of its agent edits inside its project folder and of each command it
   ran (the intake's rule for the time between rows: two rows no more than twice

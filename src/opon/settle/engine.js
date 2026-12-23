@@ -268,6 +268,7 @@ const { differs, runsUnseen, mayWrite } = require('../corroborate/handshake');
 const { isTestRun } = require('../../laws/facts');
 const { hasUnguardedPipe } = require('../../laws/evaluate');
 const { isRow: isWatchRow } = require('../watch/proof');
+const { unheldAt } = require('../watch/unheld');
 const { isProgramsRow } = require('../watch/programs-read');
 
 const NS_PER_MS = 1000000n;
@@ -373,6 +374,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   const forcedLast = new Map(); // key -> { id, at }: the last group of the key force-settled at its ceiling
   const sealedLast = new Map(); // key -> { id, at, causes }: the key's last sealed group (rule 8)
   const gaps = []; // { from, to, who: 'both' | 'sentinel' | 'glove' } (G1)
+  const unheld = []; // UH (1.3.0): the folders a watch did not hold, and when: { from, to | null, covers } (../watch/unheld.js)
   const lastState = new Map(); // key -> the target's state at its last sealed group, or after a rename (N2)
   const calls = new Map(); // tool call id -> { keys, start, end }: the Glove's tool calls on files, for step 2 (A1b)
   const inFlight = new Map(); // tool call id -> { turn, start, done, interrupted, end }: every Glove call, for its outcome (C3b)
@@ -532,6 +534,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       if (!(g.target && g.target.outside) && inBlind(g)) return { status: 'down' }; // WB1: the rows say the watch held nothing
       const abs = followedAbs(g);
       if (abs !== null && inBlindFollowed(abs, g)) return { status: 'down' }; // WT4: the rows say a followed root's watch held nothing
+      const whole = abs !== null ? abs : g.target && typeof g.target.path === 'string' && root ? `${root}/${g.target.path}` : null;
+      if (whole !== null && unheld.some((u) => u.from <= g.last && (u.to === null || u.to >= g.first) && u.covers(whole))) return { status: 'down' }; // UH
     }
     if (gaps.some((x) => (x.who === 'both' || x.who === name) && x.from <= g.last && x.to >= g.first)) return { status: 'down' };
     return { status: 'saw_nothing' };
@@ -545,6 +549,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     const to = d.until && d.until.mono_ns ? BigInt(d.until.mono_ns) : seen;
     const who = d.since ? 'both' : d.root ? 'sentinel' : 'glove';
     gaps.push({ from, to, who, seq: m.seq });
+    const u = unheldAt(m, { caseFolds: ci === true });
+    if (u) unheld.push(u);
     // G3, C3b: a call started before the intake's downtime with no outcome yet may have lost it; a command's exit so (endCalls; G3b, LD205).
     // Q29 (LD245): the downtime no longer ends a turn (C3d2): the closeout seals whatever still waits (K1), and the verdict names the gap.
     if (who === 'both') endCalls((t) => t.start <= from, from);

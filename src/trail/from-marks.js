@@ -44,6 +44,7 @@ const path = require('path');
 const { buildTrail } = require('./index');
 const { isIgnored } = require('../capture/fs-sentinel/ignore');
 const { isRow } = require('../opon/watch/proof');
+const { unheldAt } = require('../opon/watch/unheld');
 const { readFileNow } = require('../store/no-wait');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -176,7 +177,7 @@ function toEvent(m, dir, spelled = new Map(), turnOf = new Map()) {
  * session's own marks as settle's witness() reads them (src/opon/settle/engine.js), so the trail and the odù say one
  * thing: in a folder the Sentinel skips by design, unless a row shows that folder followed then, out of scope
  * (`excluded`); while the project's rows say the watch held no folder (WB1), or a gap of the Sentinel's or the intake's
- * covers the write, `down`; otherwise `saw_nothing`. Paths compare as written (settle folds case where the file system
+ * covers the write, or it was in a folder the watch did not hold then (UH), `down`; otherwise `saw_nothing`. Paths compare as written (settle folds case where the file system
  * ignores it).
  */
 function sentinelReader(header, marks) {
@@ -187,10 +188,13 @@ function sentinelReader(header, marks) {
   const blind = [];
   const followed = [];
   const gaps = [];
+  const unheld = []; // UH (1.3.0): the folders a watch did not hold, and when
   for (const m of marks) {
     const d = isObject(m.detail) ? m.detail : {};
     if (m.source === 'process' && m.says === 'gap' && typeof m.mono_ns === 'string') {
       if (!d.since && !d.root) continue; // the Glove's own gap: not the Sentinel's
+      const u = unheldAt(m, { caseFolds: config.case_insensitive === true });
+      if (u) unheld.push(u);
       const seen = BigInt(m.mono_ns);
       gaps.push({ from: d.since && d.since.mono_ns ? BigInt(d.since.mono_ns) : seen, to: d.until && d.until.mono_ns ? BigInt(d.until.mono_ns) : seen });
       continue;
@@ -210,7 +214,7 @@ function sentinelReader(header, marks) {
   return (rel, mono) => {
     const t = typeof mono === 'string' ? BigInt(mono) : null;
     if (isIgnored(rel, exclusions) && !(root !== null && t !== null && inFollowed(root + '/' + fwd(rel), t))) return { status: 'out_of_scope', scope: 'excluded' };
-    if (t !== null && (blind.some((b) => b.from <= t && (b.to === null || b.to >= t)) || gaps.some((g) => g.from <= t && g.to >= t))) return { status: 'down' };
+    if (t !== null && (blind.some((b) => b.from <= t && (b.to === null || b.to >= t)) || gaps.some((g) => g.from <= t && g.to >= t) || (root !== null && unheld.some((u) => u.from <= t && (u.to === null || u.to >= t) && u.covers(`${root}/${fwd(rel)}`))))) return { status: 'down' };
     return { status: 'saw_nothing' };
   };
 }

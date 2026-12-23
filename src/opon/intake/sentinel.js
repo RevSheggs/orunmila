@@ -80,7 +80,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { createWalker, SWEEP_MS } = require('../../capture/fs-sentinel/walker');
+const { createWalker, unheldDetail, SWEEP_MS } = require('../../capture/fs-sentinel/walker');
 const { effectiveIgnore, isIgnored } = require('../../capture/fs-sentinel/ignore');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { createLarge, LARGE_BYTES } = require('../../capture/fs-sentinel/large');
@@ -229,7 +229,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     const n = rels.length;
     const list = n > 10 ? `${rels.slice(0, 10).join(', ')} and ${n - 10} more` : rels.join(', ');
     const them = n === 1 ? 'it' : 'them';
-    gap(root, `changes under ${root} in ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold (${list}): a sweep found ${them} at ${new Date(at).toISOString()}, so a change there after ${new Date(since).toISOString()} was not seen live; the Sentinel watches ${them} now and records each file that differs, as this sweep found it`);
+    gap(root, `changes under ${root} in ${n === 1 ? 'a folder' : `${n} folders`} the watch did not hold (${list}): a sweep found ${them} at ${new Date(at).toISOString()}, so a change there after ${new Date(since).toISOString()} was not seen live; the Sentinel watches ${them} now and records each file that differs, as this sweep found it`, null, { unheld: unheldDetail(rels, since, at) });
   }
 
   /** F5 (Fable's 1.2.1 check): the words of the gap a stopped watch of `root` wrote, or null: a session that joins it later is told the same. */
@@ -250,13 +250,16 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     const w = watched.get(root);
     if (!w) return [];
     const blind = blindWords(root);
-    if (blind) return [blind];
-    return w.walker.unwatchable().map((err) => attachLost(root, err));
+    if (blind) return [{ lost: blind }];
+    return w.walker.unwatchable().map((err) => ({ lost: attachLost(root, err), ...partOf(err) }));
   }
 
-  function gap(root, lost, at) {
+  /** UH (1.3.0): what an error of the walker's leaves not watched, as a gap's detail (walker.js `unheld`). */
+  const partOf = (err) => (err.unheld ? { unheld: unheldDetail([err.unheld.folder], err.unheld.since, err.unheld.until) } : {});
+
+  function gap(root, lost, at, more = {}) {
     const now = at || clock();
-    emit(root, { schema_version: 1, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root }, cause_hint: null }, []);
+    emit(root, { schema_version: 1, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: null, says: 'gap', detail: { lost, root, ...more }, cause_hint: null }, []);
   }
 
   const relOf = (root, abs) => path.relative(root, abs).split(path.sep).join('/');
@@ -432,7 +435,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
         }, debounceMs);
         w.pending.set(abs, { timer, at });
       },
-      onError: (err) => gap(root, attachLost(root, err)),
+      onError: (err) => gap(root, attachLost(root, err), null, partOf(err)),
     });
     const listed = w.walker.start();
     for (const f of w.blind ? [] : listed) {

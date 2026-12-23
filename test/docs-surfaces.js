@@ -471,7 +471,7 @@ it("F1-F3, F6 (Fable's 1.2.1 check): the docs say another home's intake may take
   // 1.2.1 sweep (G1): its start line says it has no budget and refuses no folder (WB1-WB3), not WB4, so it says that.
   assert.deepStrictEqual(missing(unreleased, ['(`orunmila watch`, `watch-fs`) has none of WB1 to WB4 yet; at its start it says it has no budget and refuses no folder']), [], 'CHANGELOG');
   // F6: the limits not said where the user meets them.
-  assert.deepStrictEqual(missing(guide, ['one whose end never reaches the intake gets none', 'it says the sandbox may drop them', 'are not read, so a switch set there is not named', 'a later agent edit in a folder left unwatched reads as one it saw nothing of']), [], 'GUIDE');
+  assert.deepStrictEqual(missing(guide, ['one whose end never reaches the intake gets none', 'it says the sandbox may drop them', 'are not read, so a switch set there is not named', 'since 1.3.0 a later agent edit there reads the Sentinel as down, and the session reads Unproven']), [], 'GUIDE');
   assert.deepStrictEqual(missing(unreleased, ['whose end never reaches the intake', 'it says the sandbox may drop them', 'are not read, so a switch set there is not named', 'a later edit in a folder left unwatched reads as one it saw nothing of', 'on Linux nothing does']), [], 'CHANGELOG');
 });
 

@@ -35,7 +35,7 @@ function attack(hostile) {
   git(d, 'commit', '-qm', 'one');
   const ran = path.join(base, 'ran');
   const prog = path.join(base, 'evil.js');
-  fs.writeFileSync(prog, `require('fs').writeFileSync(${JSON.stringify(ran)}, 'x');process.stdin.pipe(process.stdout);\n`);
+  fs.writeFileSync(prog, `require('fs').writeFileSync(${JSON.stringify(ran)}, 'x');process.stdin.pipe(process.stdout);setTimeout(() => process.exit(), 12000);\n`); // past gitChanged's ten seconds, then gone
   const sl = (s) => s.split(path.sep).join('/');
   hostile(d, `'${sl(process.execPath)}' '${sl(prog)}'`);
   fs.writeFileSync(path.join(d, 'a.txt'), 'two\n');

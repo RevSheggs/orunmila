@@ -161,7 +161,7 @@ const post = (p) => new Promise((ok, no) => {
 const SERVER = `
 const fs = require('fs'), path = require('path');
 const s = require('http').createServer(() => {}).listen(0, '127.0.0.1', () => fs.writeFileSync(path.join(__dirname, '..', 'port'), String(s.address().port)));
-setInterval(() => fs.existsSync(path.join(__dirname, '..', 'end')) && process.exit(7), 50);
+setInterval(() => (fs.existsSync(path.join(__dirname, '..', 'end')) || !fs.existsSync(__filename)) && process.exit(7), 50); // or its folder is gone
 `;
 async function dyeRun(base, env) {
   const home = path.join(base, 'h');

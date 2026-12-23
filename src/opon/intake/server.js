@@ -309,13 +309,52 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   let httpState = null;
   const pids = new WeakMap(); // socket -> Promise<pid | null>
 
+  /** IF4: a failure written to the error log; a log that cannot be written (a full disk) never ends the intake. */
+  function error(reason, payload) {
+    try {
+      router.error(reason, payload);
+    } catch {
+      /* nowhere left to write it: the sessions held are still recorded */
+    }
+  }
+
+  /**
+   * IF1, IF2: what the intake was handed and did not take, named in the record itself: in the session whose it was, else
+   * (it was never read) in every held session. The error log alone would leave that session's record looking whole.
+   */
+  function lostPayload(lost, sid = null) {
+    try {
+      router.gap(lost, sid);
+    } catch (e) {
+      error(`a lost hook payload could not be named in the record: ${e.message}`, null);
+    }
+  }
+  const tooLong = () => lostPayload(`a hook payload over ${maxLine} bytes: the intake did not read it, so what it told is not in the record; whose session it was is not known`);
+  function routerFailed(e, payload) {
+    error(`the router failed on a payload: ${e.message}`, payload);
+    const ev = payload.hook_event_name;
+    const named = typeof ev === 'string' && /^[A-Za-z]{1,40}$/.test(ev) ? ` (${ev})` : '';
+    const sid = typeof payload.session_id === 'string' && payload.session_id ? payload.session_id : null;
+    lostPayload(`a hook payload ${sid === null ? 'that names no session' : 'of this session'}${named}: the intake failed while taking it, so what it told may not be in this record; the error is in intake/errors.jsonl`, sid);
+  }
+
+  /** IF3: the lookup of an HTTP sender; one that throws or is rejected names no sender, and never ends the intake. */
+  const lookUp = async (sock) => {
+    try {
+      return lookups.peerLookup ? await lookups.peerLookup(sock) : { pid: await lookups.peerPid(sock), why: null };
+    } catch (e) {
+      error(`the lookup of a sender on the intake's HTTP port failed: ${e.message}`, null);
+      return { pid: null, why: 'failed' };
+    }
+  };
+
   function onHttp(req, res) {
     const answer = (code) => {
       res.statusCode = code;
       res.end(); // an empty 2xx is success with no output for Claude Code
     };
     if (req.method !== 'POST') {
-      router.error(`a ${req.method} request reached the intake's HTTP port; only POST is read`, null);
+      error(`a ${req.method} request reached the intake's HTTP port; only POST is read`, null);
       answer(405);
       return;
     }
@@ -323,7 +362,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
     // FV1: the lookup's answer and, with no pid, why (a caller's lookups with peerPid alone give no why)
     let lookup = pids.get(sock);
     if (!lookup) {
-      lookup = lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null }));
+      lookup = lookUp(sock);
       pids.set(sock, lookup); // while the connection is open, and (FV1c) only while it names a process
       const mine = lookup;
       mine.then((w) => {
@@ -338,7 +377,8 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       size += d.length;
       if (size > maxLine) {
         over = true;
-        router.error(`a request over ${maxLine} bytes reached the intake's HTTP port: it was not read`, null);
+        error(`a request over ${maxLine} bytes reached the intake's HTTP port: it was not read`, null);
+        tooLong();
         answer(413);
         req.destroy();
         return;
@@ -352,12 +392,12 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       try {
         payload = JSON.parse(text);
       } catch {
-        router.error("a request body that is not JSON reached the intake's HTTP port", text);
+        error("a request body that is not JSON reached the intake's HTTP port", text);
         answer(400);
         return;
       }
       if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
-        router.error("a request body that is not a JSON object reached the intake's HTTP port", payload);
+        error("a request body that is not a JSON object reached the intake's HTTP port", payload);
         answer(400);
         return;
       }
@@ -365,10 +405,10 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       try {
         const out = router.payload(payload, { channel: 'http', pid: who.pid, ...(who.pid === null && who.why ? { lookup: who.why } : {}) });
         for (const r of (out && out.results) || []) {
-          if (r && r.tampered === null) router.error(`a tampered mark could not be written to the session's log: ${r.refused}`, payload);
+          if (r && r.tampered === null) error(`a tampered mark could not be written to the session's log: ${r.refused}`, payload);
         }
       } catch (e) {
-        router.error(`the router failed on a payload: ${e.message}`, payload);
+        routerFailed(e, payload);
       }
       answer(200); // the same answer for a tampered payload: a forger learns nothing
     });
@@ -388,10 +428,10 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       });
     } catch (e) {
       if (e.code !== 'EADDRINUSE') {
-        router.error(`the intake's HTTP port 127.0.0.1:${httpState.port} could not be opened (${e.code || e.message}); it is tried again every ${httpRetryMs} ms`, null);
+        error(`the intake's HTTP port 127.0.0.1:${httpState.port} could not be opened (${e.code || e.message}); it is tried again every ${httpRetryMs} ms`, null);
       } else if (httpState.squat === false) {
         httpState.squat = lookups.holderPid(httpState.port);
-        router.error(
+        error(
           `squat: another process (${httpState.squat === null ? 'pid not known' : `pid ${httpState.squat}`}) holds the intake's HTTP port 127.0.0.1:${httpState.port}, so Claude Code's HTTP hook payloads go to it until the intake takes the port back; tried again every ${httpRetryMs} ms`,
           null,
         );
@@ -403,7 +443,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       s.close();
       return;
     }
-    s.on('error', (e) => router.error(`the intake's HTTP port failed: ${e.code || e.message}`, null));
+    s.on('error', (e) => error(`the intake's HTTP port failed: ${e.code || e.message}`, null));
     httpServer = s;
     httpState.port = s.address().port;
     httpState.listening = true;
@@ -522,9 +562,9 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   function readNotes() {
     spoolAt = Date.now();
     try {
-      drainSpool({ dir: p.spool, held: router.held(), gapIn: (id, words) => router.gap(words, id), error: (words) => router.error(words, null) });
+      drainSpool({ dir: p.spool, held: router.held(), gapIn: (id, words) => router.gap(words, id), error: (words) => error(words, null) });
     } catch (e) {
-      router.error(`the intake could not read its spool (${e.message}); notes of lost hook payloads stay there`, null);
+      error(`the intake could not read its spool (${e.message}); notes of lost hook payloads stay there`, null);
     }
   }
 
@@ -537,14 +577,14 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
     try {
       r = JSON.parse(line);
     } catch {
-      router.error('a line that is not JSON reached the intake\'s socket', line);
+      error('a line that is not JSON reached the intake\'s socket', line);
       return;
     }
     if (r && r.op === 'payload' && r.payload !== null && typeof r.payload === 'object') {
       try {
         router.payload(r.payload, { channel: 'command' });
       } catch (e) {
-        router.error(`the router failed on a payload: ${e.message}`, r.payload);
+        routerFailed(e, r.payload);
       }
       return;
     }
@@ -560,7 +600,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
         try {
           if (typeof router.refusedStop === 'function') router.refusedStop(refused);
         } catch (e) {
-          router.error(`a refused stop could not be recorded: ${e.message}`, null);
+          error(`a refused stop could not be recorded: ${e.message}`, null);
         }
         return;
       }
@@ -569,7 +609,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       onStop(typeof r.reason === 'string' && r.reason ? r.reason : 'orunmila intake stop');
       return;
     }
-    router.error('a line with no known op (payload, status or stop) reached the intake\'s socket', r);
+    error('a line with no known op (payload, status or stop) reached the intake\'s socket', r);
   }
 
   function onConnection(c) {
@@ -585,7 +625,8 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
         buf = buf.subarray(i + 1);
       }
       if (buf.length > maxLine) {
-        router.error(`a line over ${maxLine} bytes with no end reached the intake's socket: the connection was closed and the line not read`, buf.subarray(0, 4000).toString('utf8'));
+        error(`a line over ${maxLine} bytes with no end reached the intake's socket: the connection was closed and the line not read`, buf.subarray(0, 4000).toString('utf8'));
+        tooLong();
         buf = Buffer.alloc(0);
         closed = true;
         c.destroy();
@@ -596,7 +637,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       buf = Buffer.alloc(0);
     });
     c.on('error', (e) => {
-      if (buf.length) router.error(`a connection to the intake broke with part of a line unread (${e.code || e.message})`, buf.subarray(0, 4000).toString('utf8'));
+      if (buf.length) error(`a connection to the intake broke with part of a line unread (${e.code || e.message})`, buf.subarray(0, 4000).toString('utf8'));
       buf = Buffer.alloc(0);
     });
     c.on('close', () => conns.delete(c));
@@ -620,9 +661,9 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       if (squat && p.pipe) {
         // W4b (Windows): a named pipe cannot be taken back while another process listens on it, so the intake takes a
         // fresh name below, which that process could not know; the squat is written as what it is.
-        router.error(`squat: another process was listening on the intake's address ${p.sock} when the intake started; its pid is not known; the intake took a fresh named pipe, published in ${p.address}`, null);
+        error(`squat: another process was listening on the intake's address ${p.sock} when the intake started; its pid is not known; the intake took a fresh named pipe, published in ${p.address}`, null);
       } else if (squat) {
-        router.error(
+        error(
           `squat: another process was listening on the intake's socket ${p.sock} when the intake started; its pid is not known (Node cannot read a Unix socket's peer); the intake removed the path and took the address back`,
           null,
         );
@@ -652,7 +693,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
           resolve();
         });
       });
-      s.on('error', (e) => router.error(`the intake's socket failed: ${e.code || e.message}`, null));
+      s.on('error', (e) => error(`the intake's socket failed: ${e.code || e.message}`, null));
       if (!p.pipe) fs.chmodSync(p.sock, 0o600); // W2a: a named pipe has its own access list, not a file mode
       server = s;
       startedAt = new Date().toISOString();
@@ -660,7 +701,7 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
         try {
           router.poll();
         } catch (e) {
-          router.error(`the intake's poll failed: ${e.message}`, null);
+          error(`the intake's poll failed: ${e.message}`, null);
         }
         if (Date.now() - spoolAt >= spoolMs) readNotes(); // NL1
       }, pollMs);

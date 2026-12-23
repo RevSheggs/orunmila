@@ -11,9 +11,9 @@ change in what one means is named in this file first, in its release's upgrading
 
 A minor release, 1.3.0: Orunmila checks where the agent worked, not only the project folder. A session where the agent
 ran commands or wrote files in a folder no watch covered no longer reads Clean, and the Sentinel's reading of the
-folders it follows outside the project is corrected. The intake also watches four places an agent could act unseen,
-each on by default: the git worktrees it makes or enters, a folder its command runs in that no watch covers, git's
-own record of how refs moved, and the programs it leaves running. And the two witnesses now check each other by content: where a file held something else
+folders it follows outside the project is corrected. Protocol, Orunmila's third witness beside the Glove (the agent's
+hooks) and the Sentinel (the disk), is new in the intake: it watches four places an agent could act unseen, each on by default: the git worktrees it makes or enters, a folder its command runs in that no watch covers, git's
+own record of how refs moved, and the programs it leaves running. The three are joined in one record. And the Glove and the Sentinel now check each other by content: where a file held something else
 right after the agent wrote it, and nothing the agent did accounts for that, the record says something else changed it. It holds 1.2.2's changes too, given after its own.
 
 ### Upgrading from 1.2.2
@@ -104,6 +104,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   it, on the thread that takes every other change and hook: 3.5 s for 8 GiB, at each change of it. A file over 64 MiB
   is now read beside it, one at a time, and its change recorded when that is done, at the time it was made. Such a file
   is still read whole as a watch or a session begins.
+- **A hook message the intake was handed and could not take is named in the record.** One over 32 MiB, or one the intake
+  failed on, was written in its error log alone, so the session's record looked whole. A gap says so now: in the session
+  whose message it was, or in every session held where that is not known. And a failed lookup of the sender, or an error
+  log that cannot be written (a full disk), no longer ends the intake.
 - **A computer that sleeps leaves no hole in the record.** Each sleep was written, at the session's end with the judge on,
   as a gap in which marks "may have been lost (a hang, or the intake busy)", and could leave a watched session Unproven.
   A heartbeat now carries how long the computer slept (`slept_ms`, a format addition), read from the system's own

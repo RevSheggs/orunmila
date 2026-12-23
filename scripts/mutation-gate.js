@@ -1148,7 +1148,7 @@ const MUTANTS = [
     from: "+ (also ? `; ${also}` : '')", to: "+ ''",
     fails: ['test 83 (socket form)'] },
   { id: 'B1e-4 a line that is not JSON is dropped in silence', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
-    from: "router.error('a line that is not JSON reached the intake\\'s socket', line);", to: 'void line;',
+    from: "error('a line that is not JSON reached the intake\\'s socket', line);", to: 'void line;',
     fails: ['B1e: a line that is not JSON'] },
   { id: 'B1e-5 the server never polls', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
     from: 'router.poll();', to: 'void 0;',
@@ -1188,7 +1188,7 @@ const MUTANTS = [
     from: "router.payload(payload, { channel: 'http', pid: who.pid,", to: "router.payload(payload, { channel: 'command', pid: who.pid,",
     fails: ['H1: a POST to the HTTP port', 'test 82 (over HTTP)'] },
   { id: 'H1-2 the posting pid is never looked up', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
-    from: 'lookup = lookups.peerLookup ? lookups.peerLookup(sock) : Promise.resolve(lookups.peerPid(sock)).then((pid) => ({ pid, why: null }));', to: 'lookup = Promise.resolve({ pid: null, why: null });',
+    from: 'lookup = lookUp(sock);', to: 'lookup = Promise.resolve({ pid: null, why: null });',
     fails: ['H1: a POST to the HTTP port'] },
   { id: 'H1-3 an unnamed HTTP sender passes a pinned session', file: 'src/opon/intake/engine.js', test: 'test/intake-server.js',
     from: "} else if (glove && from.channel === 'http' && pid === null) {", to: '} else if (false) {',
@@ -10634,6 +10634,14 @@ MUTANTS.push(
   {"id":"TCH-10 the report says no command","file":"src/babalawo/report/index.js","test":"test/weakened.js","from":"  for (const s of w.scripts) did.push(","to":"  for (const s of []) did.push(","fails":["TC1: ","TC2: "]},
   {"id":"DC-1 a thing nothing uses is offered","file":"src/reconcile/task-extractor.js","test":"test/dead-code.js","from":"module.exports = { extractSubtasks, extractTargets,","to":"const nothingUsesThis = () => 1;\nmodule.exports = { nothingUsesThis, extractSubtasks, extractTargets,","fails":["DC2: "]},
   {"id":"C3A3-1 a late outcome is set against the file's last record alone","file":"src/opon/settle/engine.js","test":"test/conflicts.js","from":"(m.cause_hint && sealedBy.has(key) && sealedBy.get(key).get(m.cause_hint)) || sealedLast.get(key)","to":"sealedLast.get(key)","fails":["C3a3"]},
+  {"id":"IFL-1 a payload the router failed on is in the error log alone","file":"src/opon/intake/server.js","test":"test/intake-failures.js","from":"in intake/errors.jsonl`, sid);","to":"in intake/errors.jsonl`, 'none');","fails":["IF1: "]},
+  {"id":"IFL-2 a payload the router failed on is named in every session","file":"src/opon/intake/server.js","test":"test/intake-failures.js","from":"in intake/errors.jsonl`, sid);","to":"in intake/errors.jsonl`);","fails":["IF1: "]},
+  {"id":"IFL-3 a payload too large by the socket is in the error log alone","file":"src/opon/intake/server.js","test":"test/intake-failures.js","from":"        tooLong();\n        buf = Buffer.alloc(0);","to":"        buf = Buffer.alloc(0);","fails":["IF2: "]},
+  {"id":"IFL-4 a payload too large by HTTP is in the error log alone","file":"src/opon/intake/server.js","test":"test/intake-failures.js","from":"        tooLong();\n        answer(413);","to":"        answer(413);","fails":["IF2: "]},
+  {"id":"IFL-5 a failed lookup is not said","file":"src/opon/intake/server.js","test":"test/intake-failures.js","from":"return { pid: null, why: 'failed' };","to":"return { pid: null, why: null };","fails":["IF3: a sender lookup that throws","IF3: a sender lookup that is rejected"]},
+  {"id":"IFL-6 an error log that cannot be written ends the intake","file":"src/opon/intake/server.js","test":"test/intake-failures.js","from":"    } catch {\n      /* nowhere left to write it: the sessions held are still recorded */\n    }","to":"    } finally {\n      void 0;\n    }","fails":["IF4: "]},
+  {"id":"IFL-7 a start that failed keeps the lock","file":"src/opon/intake/server.js","test":"test/intake-failures.js","from":"      removeToken(); // D12 (c): a start that failed leaves no token behind\n      releaseLock();","to":"      removeToken(); // D12 (c): a start that failed leaves no token behind","fails":["IF7: "]},
+  {"id":"IFL-8 a key of another length is taken","file":"src/opon/intake/server.js","test":"test/intake-failures.js","from":"if (key.length !== KEY_BYTES) throw","to":"if (key.length > KEY_BYTES) throw","fails":["IF10: "]},
 );
 
 // 1.2.2 step 1.10, N5 (Fable's cold check of round 3, LD545): R9's two sentences, words only.

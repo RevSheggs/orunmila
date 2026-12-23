@@ -45,7 +45,7 @@ const EXPLAIN = {
   clean: 'Touched during the session; no check flagged it (not a verdict that it is right).',
   read: 'A file the agent read (a source of information).',
   write: 'A file the agent changed.',
-  disk: 'A change seen directly on disk by the independent watcher.',
+  disk: 'A change seen on disk by the independent watcher, or by Orunmila listing a command\'s folder.',
   command: 'A shell command the agent ran.',
   network: 'The agent reached out to the internet.',
   tool: 'Another tool the agent used.',
@@ -786,7 +786,7 @@ ${graph3d.source()}
     var channels = [
       { key: 'read', desc: 'A file the agent read. This is a source of information \\u2014 the agent looked at this file to understand something.' },
       { key: 'write', desc: 'A file the agent changed. The tool stream reported this modification.' },
-      { key: 'disk', desc: 'A change seen directly on disk by the independent watcher (fs-sentinel), regardless of what the agent claimed.' },
+      { key: 'disk', desc: 'A change seen on disk by the independent watcher (fs-sentinel), or found by Orunmila listing the folder a command ran in, regardless of what the agent claimed.' },
       { key: 'command', desc: 'A shell command the agent ran (npm test, git commit, etc.).' },
       { key: 'network', desc: 'The agent reached out to the internet (API calls, web fetches).' },
       { key: 'tool', desc: 'Another tool the agent used that doesn\\u2019t fit the categories above.' },

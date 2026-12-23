@@ -183,6 +183,23 @@ when the trail itself is the event log's; otherwise the event log's. A session
 log that is broken is named on stderr, and the command exits 1, as for any
 broken record; `sentinel_writes` then counts only its verified part.
 
+## `orunmila trail --marks --json`: a file a command changed where no watch looked
+
+Since 1.3.0 a `file_write` row can have `source` `command-stain`: a file one of
+the agent's commands made, changed or removed in a folder no watch covered,
+found by listing that folder when the command started and again when it ended.
+It stands in the command's turn, on the `disk` channel, with:
+
+- **`call_id`** — the command's call id.
+- **`change_kind`** — `create`, `modify` or `delete`.
+- **`at_work`** (optional) — the call ids of the agent's other commands still
+  running in that folder then. Any of them may have made the change.
+- **`witnesses`** — the Sentinel's `out_of_scope` outside the project; the
+  Glove's `saw` only when the agent's own tool wrote the file in that turn too.
+
+It is not counted in `sentinel_writes`. Its lines are not known: the file was
+not read before the command.
+
 ## `worked_in`: where the agent worked
 
 `orunmila trail --json` and `orunmila trail --marks --json` carry `worked_in`:

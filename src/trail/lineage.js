@@ -64,7 +64,7 @@ function channelOf(e) {
   if (e.type === 'network_call') return 'network';
   if (e.type === 'command_run') return 'command';
   if (e.type === 'file_read') return 'read';
-  if (e.type === 'file_write') return e.source === 'fs-sentinel' ? 'disk' : 'write';
+  if (e.type === 'file_write') return e.source === 'fs-sentinel' || e.source === 'command-stain' ? 'disk' : 'write';
   return 'tool';
 }
 
@@ -118,6 +118,10 @@ function lineageForTurn(turnEvents) {
     if (e.path || e.rel_path) trailEntry.path = e.rel_path || e.path;
     if (e.command) trailEntry.command = e.command;
     if (e.host) trailEntry.host = e.host;
+    if (e.source === 'command-stain') {
+      trailEntry.change_kind = e.change_kind; // 2.3: found by the listings of its command's folder
+      if (e.at_work) trailEntry.at_work = e.at_work;
+    }
     if (e.target) trailEntry.target = e.target;
     if (e.hash) trailEntry.hash = e.hash;
     if (typeof e.bytes === 'number') trailEntry.bytes = e.bytes;

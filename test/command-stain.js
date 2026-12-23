@@ -104,7 +104,7 @@ it('CS1b (UR, 1.3.0): a file the command made that cannot be read is recorded as
       return openSync.call(fs, p, flags, ...rest);
     };
     command(t, 'ses_cs1b', 'node build.js', () => fs.writeFileSync(shut, 'x\n'), t.scratch);
-    same(t.stained('ses_cs1b').map((m) => m.detail), [{ exists: true, size: null, fingerprint: null, entry: 'unreadable' }]);
+    same(t.stained('ses_cs1b').map((m) => m.detail), [{ exists: true, size: null, fingerprint: null, entry: 'unreadable', stained: 'created' }]);
   } finally {
     fs.openSync = openSync;
     t.done();

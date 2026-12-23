@@ -228,6 +228,8 @@ function ruleWords(v, o, bySeq) {
  *   witnessGap(odus, { watch }) -> counts, `joint`, and `sentence`
  */
 const CHANGE_VERBS = ['created', 'modified', 'deleted', 'renamed'];
+/** 2.3: a change only Orunmila's listings of a command's folder found: no witness recorded it, so it is no edit of theirs. */
+const byListing = (o) => !o.net_change && (o.witnesses || []).includes('process');
 function namesWords(a) {
   return a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', ');
 }
@@ -241,12 +243,19 @@ function witnessGap(odus, { watch = undefined } = {}) {
   // the sentence says so. It reads the records only, never a claim (Phase 0.3: a claim naming a file hid nine changes).
   const toolChanged = new Set();
   for (const o of odus) {
-    if (o.record === 'odu' && o.state === 'sealed' && CHANGE_VERBS.includes(o.action) && o.target && o.target.kind === 'file' && ((o.witness_status || {}).glove || {}).status === 'saw') toolChanged.add(String(o.target.path));
+    if (o.record === 'odu' && o.state === 'sealed' && CHANGE_VERBS.includes(o.action) && o.target && o.target.kind === 'file' && !byListing(o) && ((o.witness_status || {}).glove || {}).status === 'saw') toolChanged.add(String(o.target.path));
   }
   const byCommand = new Map(); // key -> the path as written
+  const listed = []; // 2.3
+  let unsure = 0; // 2.3: found with more than one command at work there
   for (const o of odus) {
     if (o.record !== 'odu' || o.state !== 'sealed' || !CHANGE_VERBS.includes(o.action) || !o.target || o.target.kind !== 'file') continue;
     if (o.net_change && o.net_change.changed === false) continue;
+    if (byListing(o)) {
+      listed.push(typeof o.target.as_written === 'string' && o.target.as_written ? o.target.as_written : String(o.target.path));
+      if (o.attribution !== 'explained') unsure++;
+      continue;
+    }
     c.changes++;
     const ws = o.witness_status || {};
     const sw = ws.sentinel || {};
@@ -319,7 +328,12 @@ function witnessGap(odus, { watch = undefined } = {}) {
     const who = c.sentinel_only && c.neither ? `the Sentinel alone recorded ${c.sentinel_only}; only the closeout's rescan or git found ${c.neither}` : c.neither ? `only the closeout's rescan or git found ${one ? 'it' : 'them'}` : `the Sentinel alone recorded ${one ? 'it' : 'them'}`;
     parts.push(`No agent action explains ${one ? 'this change' : `these ${j.unexplained.length} changes`}: ${namesWords(j.unexplained)} (${who}; it may have been you, a formatter or another program).`);
   }
-  c.sentence = c.changes ? `${parts.join(' ')} In all, ${plural(c.changes, 'file change', 'file changes')} on disk.` : 'What changed on disk: neither witness recorded a change to a file in this session.';
+  if (listed.length) {
+    c.by_listing = listed.length;
+    parts.push(`In folders no watch covered, listing them before and after the agent's commands found ${plural(listed.length, 'changed file', 'changed files')}: ${namesWords(listed)}.${unsure ? ` For ${unsure} of them more than one command was at work, so none is credited.` : ''}`);
+  }
+  const total = c.changes + listed.length;
+  c.sentence = total ? `${parts.join(' ')} In all, ${plural(total, 'file change', 'file changes')} on disk.` : 'What changed on disk: neither witness recorded a change to a file in this session.';
   // LD423 in JSON too (cold check C3): the joint figure and the sentence lead the object; the old counts follow.
   return { joint: j, sentence: c.sentence, ...c };
 }

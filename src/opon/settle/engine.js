@@ -232,6 +232,15 @@
  * witnesses contradict each other (C3e) says that instead. A header without
  * the field replays as before.
  *
+ * The command stain, read back (Protocol step 2.3; config.protocol, as above): a
+ * `fingerprinted` mark that says what a command's folder listings found
+ * (`detail.stained`) is a change of its file: the group's action is that
+ * change, and with no tool call of the agent's having written the file, its
+ * cause is the command its `cause_hint` names, medium. Where other commands
+ * were still at work there (`detail.at_work`), it is unexplained and
+ * `not_credited` names them all. It backs a claim that names the file. No
+ * net change is given: the file's content before the command was not read.
+ *
  * Group records (LD142) use the odù's field names where they apply, and are
  * not odù records.
  */
@@ -645,7 +654,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   /** C3c, C3d1: a claim's own sealed record (line 431): its claimed mark and the marks it cites, explained by its turn. */
   function claimRecord(g, at, c, cited, confidence, conflictsFor) {
     const rows = [...new Map([at.row, ...cited].map((r) => [r.seq, r])).values()].sort((a, b) => a.seq - b.seq);
-    const cg = { id: id(++made), key: `claim:${at.row.seq}`, state: 'sealed', target: { kind: 'claim', turn: at.turn, text: c.text }, seqs: rows.map((r) => r.seq), says: rows.map((r) => r.says), realSays: ['claimed'], sources: rows.map((r) => r.source), slots: rows.map((r) => r.slot), hints: rows.map((r) => r.hint), first: g.first, last: g.last, settledAt: g.settledAt, sealedAt: g.sealedAt, forced: false, parentId: null, childIds: [], amends: null, continues: null, net: undefined, notCredited: undefined };
+    const cg = { id: id(++made), key: `claim:${at.row.seq}`, state: 'sealed', target: { kind: 'claim', turn: at.turn, text: c.text }, seqs: rows.map((r) => r.seq), says: rows.map((r) => r.says), realSays: ['claimed'], sources: rows.map((r) => r.source), slots: rows.map((r) => r.slot), hints: rows.map((r) => r.hint), first: g.first, last: g.last, settledAt: g.settledAt, sealedAt: g.sealedAt, forced: false, parentId: null, childIds: [], amends: null, continues: null, net: undefined, notCredited: undefined, stains: [] };
     cg.attr = { attribution: 'explained', cause: { kind: 'turn', ref: at.turn } }; // line 413: made in its turn
     cg.confidence = confidence;
     cg.conflicts = conflictsFor(cg);
@@ -747,6 +756,10 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     if (!disk) {
       if (g.key.startsWith('turn:')) return explained('turn', [g.key.slice('turn:'.length)]);
       if (g.key.startsWith('session:')) return explained('session', [g.key.slice('session:'.length)]);
+      if (g.stains.length) {
+        // 2.3: the command its folder's listings name; with others still at work there, none is credited (notCreditedOf names them).
+        return g.stains.some((x) => x.refs.length > 1) ? UNEXPLAINED : explained('agent_command', [...new Set(g.stains.map((x) => x.refs[0]))]);
+      }
       const own = glove((v) => v !== 'started');
       return own.length ? explained('agent_tool_call', own) : UNEXPLAINED;
     }
@@ -809,6 +822,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       out.push({ kind: 'agent_tool_call', ref, says, ...rel });
     }
     for (const ref of g.overlap && g.overlap.length ? g.atChange || [] : []) out.push({ kind: 'agent_command', ref, seen: 'while_running' });
+    for (const ref of new Set(g.stains.flatMap((x) => x.refs))) out.push({ kind: 'agent_command', ref, seen: 'while_running' }); // 2.3
     for (const x of g.besideExit || []) out.push({ kind: 'agent_command', ref: x.ref, seen: 'after_exit', gap_ms: ms(x.gap) });
     return out.length ? out : undefined;
   }
@@ -820,7 +834,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       session_id: sessionId,
       state: g.state,
       target: g.target,
-      action: g.missed ? (net.before === 'absent' ? 'created' : net.after === 'absent' ? 'deleted' : 'modified') : actionOf(g.realSays.length ? g.realSays : g.says), // K2r3 (LD214): a missed change's latest rescan
+      action: g.missed ? (net.before === 'absent' ? 'created' : net.after === 'absent' ? 'deleted' : 'modified') : g.stains.length && !g.realSays.some((v) => DISK.has(v)) ? actionOf(g.stains.map((x) => x.says)) : actionOf(g.realSays.length ? g.realSays : g.says), // K2r3 (LD214): a missed change's latest rescan
       window: { first_seq: g.seqs[0], last_seq: g.seqs[g.seqs.length - 1] },
       mark_seqs: [...g.seqs],
       settled_at_ns: g.settledAt === null ? null : String(g.settledAt),
@@ -908,8 +922,8 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     g.confidence = confidenceOf(g, g.attr);
     g.conflicts = [...(g.attr.conflicts || []), ...conflictsOf(g)];
     const disk = (g.key.startsWith('file:') || g.key.startsWith('dirchange:')) && g.says.some((v) => DISK.has(v));
-    g.notCredited = disk && g.attr.attribution === 'unexplained' ? notCreditedOf(g) : undefined;
-    if (g.net !== undefined) changes.push({ path: g.target.path, first: g.first, attr: g.attr, changed: g.net.changed, rows: g.seqs.map((s, k) => ({ seq: s, says: g.says[k], source: g.sources[k], slot: g.slots[k], hint: g.hints[k] })), sessions: g.conflicts.filter((c) => c.kind === 'concurrent_sessions').flatMap((c) => c.sessions) }); // C3d1
+    g.notCredited = (disk || g.stains.length) && g.attr.attribution === 'unexplained' ? notCreditedOf(g) : undefined;
+    if (g.net !== undefined || g.stains.length) changes.push({ path: g.target.path, first: g.first, attr: g.attr, changed: g.net ? g.net.changed : null, rows: g.seqs.map((s, k) => ({ seq: s, says: g.says[k], source: g.sources[k], slot: g.slots[k], hint: g.hints[k] })), sessions: g.conflicts.filter((c) => c.kind === 'concurrent_sessions').flatMap((c) => c.sessions) }); // C3d1
     const seen = g.says.some((v, i) => DISK.has(v) && (g.sources[i] === 'sentinel' || g.sources[i] === 'git')); // C3a2
     sealedLast.set(g.key, { id: g.id, at: g.sealedAt, causes: g.causes, seen });
     if (live.get(g.key) === g) live.delete(g.key);
@@ -1000,6 +1014,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     if (b.atChange === null) b.atChange = a.atChange;
     if (b.besideExit === null) b.besideExit = a.besideExit;
     if (b.overlap === null) b.overlap = a.overlap;
+    b.stains = [...a.stains, ...b.stains];
     for (const c of a.causes) b.causes.add(c);
     if (a.first < b.first) b.first = a.first;
     if (a.last > b.last) b.last = a.last;
@@ -1095,7 +1110,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       const s = sealedLast.get(key);
       const amends = s && ((m.cause_hint && s.causes.has(m.cause_hint)) || BigInt(m.mono_ns) <= s.at) ? s.id : null;
       const amended = amends ? s : null; // C3a2: what the odù it amends saw
-      g = { n: ++made, id: id(made), key, state: 'open', parentId: null, childIds: [], startAt: null, exitAt: null, lost: false, target, seqs: [], says: [], real: [], realSays: [], sources: [], slots: [], first: now, last: now, settledAt: null, sealedAt: null, forced: false, continues, amends, amended, causes: new Set(), isCommand: key.startsWith('command:'), isTurn: key.startsWith('turn:'), turnEnded: false, fp: null, lastOther: 0, net: undefined, hints: [], shown: [], changeSeen: [], atChange: null, besideExit: null, overlap: null, attr: null, confidence: null, conflicts: null, notCredited: undefined };
+      g = { n: ++made, id: id(made), key, state: 'open', parentId: null, childIds: [], startAt: null, exitAt: null, lost: false, target, seqs: [], says: [], real: [], realSays: [], sources: [], slots: [], first: now, last: now, settledAt: null, sealedAt: null, forced: false, continues, amends, amended, causes: new Set(), isCommand: key.startsWith('command:'), isTurn: key.startsWith('turn:'), turnEnded: false, fp: null, lastOther: 0, net: undefined, hints: [], shown: [], changeSeen: [], atChange: null, besideExit: null, overlap: null, stains: [], attr: null, confidence: null, conflicts: null, notCredited: undefined };
       live.set(key, g);
       unsealed.set(g.id, g);
       all.push(g);
@@ -1142,6 +1157,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     g.slots.push(slotsOf(m));
     g.hints.push(m.cause_hint || null);
     g.shown.push(protocol ? shownBy(m, now) : null);
+    if (protocol && fingerprint && key.startsWith('file:') && m.detail && CHANGES_A_FILE.has(m.detail.stained) && m.cause_hint) g.stains.push({ says: m.detail.stained, refs: [m.cause_hint, ...(m.detail.at_work || [])] }); // 2.3
     if (DISK.has(m.says) && !GLOVE.has(m.source) && !fromGit && m.target && (m.target.kind === 'file' || m.target.kind === 'dir')) {
       // A1b: when the change was seen, for steps 2 (a file's own marks) and 3 (the commands running at its first).
       const seen = BigInt(m.mono_ns);

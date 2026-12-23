@@ -40,6 +40,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
     watch held there is recorded as deleted, and its exited row says "the worktree was removed".
   - **A command's folder no watch covers** is listed when the command starts and again when it ends. Each file it made,
     changed or removed is recorded as a `fingerprinted` mark of Orunmila's own, its `cause_hint` the command's call id,
+    and explained in the session's record by that command (medium confidence); where another of the agent's commands was
+    still at work in the folder, both are named and neither is credited. The judge gives it no verdict of its own; a claim
+    that names the file is backed by it; `orunmila trail --marks` shows it in the command's turn; and the report names
+    these files in a sentence of their own (`witnesses.by_listing`), outside the figure for what both witnesses saw;
     and watch rows (`watched_as: command`) cover the folder for the command's length, so the watch proof counts it as
     seen. A folder too broad to list (the home folder, the file system's root, Orunmila's record folder and the like),
     or one holding more than 20,000 files and folders, is named in one gap a session and not listed.
@@ -94,13 +98,16 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
 - A script that reads session records meets `detail.entry` `unreadable` on a change whose text could not be read (its
   `fingerprint` is null); the watch rows' `watched_as` values `worktree` and `command`; Orunmila's own
   `fingerprinted` marks (`source: process`) from the command stain, with `detail.entry` `other` for an empty folder it
-  made and `link` for a link; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
+  made and `link` for a link, `detail.stained` (`created`, `modified` or `deleted`) and, where other commands were at
+  work, `detail.at_work`; and `detail.reflog` on `git` marks, with `unlogged` on a move no reflog line gave.
   spec/FIELDS.md gives each.
 - A script that reads the event log or `orunmila trail --json` meets `background`, `background_end`, `interrupted` and
   `wrote_since` on a `command_run`; one that counts commands should skip the rows with `background_end`, each the end of a
   command already counted. In session records the same two notes are `detail.background_end` and `detail.wrote_since`
   (spec/FIELDS.md). Law findings can hold `still_running_commands` and `interrupted_commands`, and the Stain Map the
   cause hints `still-running` and `run-interrupted`.
+- A script that reads `orunmila trail --marks --json` meets rows with `source` `command-stain`, a file a command changed
+  in a folder no watch covered, with `change_kind` and, where other commands were at work, `at_work`.
 - A script that reads odù meets the conflict kind `fingerprint_mismatch`, with `wrote`, `found`, `ref`, `marks` and,
   where there were any, `commands` and `sessions`; a session's header holds `config.protocol: true`; and
   `orunmila report --verdicts --json` has `compared` and `matched` in `witnesses.joint`. To switch the finding off, set

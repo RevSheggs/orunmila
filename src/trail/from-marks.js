@@ -18,7 +18,10 @@
  * from its kept file (a kept file that is missing is lost evidence, never an
  * empty diff: the row says `diff_missing`, open question 4). `started` marks,
  * the intake's own process marks and law-gate checks have no event today and
- * are not rows.
+ * are not rows. One is, from 1.3.0 (step 2.3): a file a command changed in a
+ * folder no watch covered, found by Orunmila's own listings of that folder
+ * (`source: 'command-stain'`), in the turn of its command. Neither witness saw
+ * it, and its row says so.
  *
  * Two things today's path cannot do, and this one does:
  *   - NF25: a turn's Sentinel writes run to the next turn's first event (the
@@ -110,7 +113,7 @@ function spellings(marks) {
  * (spellings() above) where it has one, so a row names README.md, not the folded readme.md, and every row of one file
  * still carries one path, which the witnesses are matched on.
  */
-function toEvent(m, dir, spelled = new Map()) {
+function toEvent(m, dir, spelled = new Map(), turnOf = new Map()) {
   const d = isObject(m.detail) ? m.detail : {};
   const t0 = isObject(m.target) ? m.target : {};
   const t = typeof t0.path === 'string' && spelled.has(t0.path) ? { ...t0, path: spelled.get(t0.path) } : t0;
@@ -122,6 +125,9 @@ function toEvent(m, dir, spelled = new Map()) {
     // UR (1.3.0): there, and its text before or after could not be read, as the standalone Sentinel's own row says it.
     if (d.entry === 'unreadable' || (m.says === 'modified' && d.fingerprint_before === null)) ev.text_unread = true;
     return ev;
+  }
+  if (m.source === 'process' && m.says === 'fingerprinted' && t.kind === 'file' && CHANGE_KIND[d.stained]) {
+    return { ...e, turn_id: turnOf.get(m.cause_hint) || null, source: 'command-stain', type: 'file_write', path: t.path, change_kind: CHANGE_KIND[d.stained], hash: hex(d.fingerprint) || undefined, failed: false, outside: t.outside === true, ...(Array.isArray(d.at_work) ? { at_work: d.at_work } : {}) }; // 2.3
   }
   if (m.source === 'agent_claim' && m.says === 'claimed') return { ...e, type: 'turn_claim', text: d.text || '' };
   if (m.source !== 'hook') return null;
@@ -207,12 +213,12 @@ function sentinelReader(header, marks) {
 }
 
 function witnessesFor(rows, sentinelAt = () => ({ status: 'saw_nothing' }), monoOf = new Map()) {
-  const glovePaths = new Set(rows.filter((r) => r.type === 'file_write' && r.source !== 'fs-sentinel').map((r) => r.path));
+  const glovePaths = new Set(rows.filter((r) => r.type === 'file_write' && r.source !== 'fs-sentinel' && r.source !== 'command-stain').map((r) => r.path));
   const diskPaths = new Set(rows.filter((r) => r.source === 'fs-sentinel').map((r) => r.path));
   for (const r of rows) {
     if (r.source === 'fs-sentinel') r.witnesses = { glove: { status: glovePaths.has(r.path) ? 'saw' : 'saw_nothing' }, sentinel: { status: 'saw' } };
     else if (r.type === 'file_write') {
-      r.witnesses = { glove: { status: 'saw' }, sentinel: r.outside ? { status: 'out_of_scope', scope: 'outside_root' } : diskPaths.has(r.path) ? { status: 'saw' } : sentinelAt(r.path, monoOf.get(`${r.ts}|${r.path}`)) };
+      r.witnesses = { glove: { status: glovePaths.has(r.path) ? 'saw' : 'saw_nothing' }, sentinel: r.outside ? { status: 'out_of_scope', scope: 'outside_root' } : diskPaths.has(r.path) ? { status: 'saw' } : sentinelAt(r.path, monoOf.get(`${r.ts}|${r.path}`)) };
     } else r.witnesses = { glove: { status: 'saw' }, sentinel: { status: 'out_of_scope', scope: 'not_a_disk_event' } };
     delete r.outside;
   }
@@ -224,7 +230,9 @@ function trailFromSessionFolder(dir) {
   const recs = raw.records.filter(({ part, line }) => part === 1 || line !== 1).map(({ rec }) => rec);
   const sessionId = recs[0]?.session_id;
   const spelled = spellings(recs.slice(1));
-  const events = recs.slice(1).map((m) => toEvent(m, dir, spelled)).filter(Boolean);
+  const turnOf = new Map(); // 2.3: each command's turn, for what its folder's listings found
+  for (const m of recs.slice(1)) if (m.source === 'hook' && m.turn && m.cause_hint && !turnOf.has(m.cause_hint)) turnOf.set(m.cause_hint, m.turn);
+  const events = recs.slice(1).map((m) => toEvent(m, dir, spelled, turnOf)).filter(Boolean);
   // 1.2.1 sweep (G3): each Glove write's time on the session's own clock, and the Sentinel's state then.
   // Step 1.10: the reader takes the folded key, as before; a spelling folds to one key only, so the map back is exact.
   const keyOf = new Map([...spelled].map(([k, v]) => [v, k]));

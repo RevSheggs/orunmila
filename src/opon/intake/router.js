@@ -880,6 +880,12 @@ function createRouter(o) {
     const sigOf = (k) => (after.files.has(k) ? after.files.get(k) : pre.files.get(k));
     const changed = [...after.files].filter(([k, sig]) => pre.files.get(k) !== sig).map(([k]) => k);
     for (const k of pre.files.keys()) if (!after.files.has(k)) changed.push(k);
+    // 2.3: what happened to each, and the other commands still at work where it is: any of them may have made the change.
+    const others = [...s.csPre].filter(([k]) => k !== callId);
+    const found = (k) => {
+      const at = others.filter(([, p]) => inside(folded(s, k), folded(s, p.dir))).map(([c]) => c);
+      return { stained: !pre.files.has(k) ? 'created' : after.files.has(k) ? 'modified' : 'deleted', ...(at.length ? { at_work: at } : {}) };
+    };
     for (const [, other] of s.csPre) {
       for (const k of changed) {
         if (!inside(folded(s, k), folded(s, other.dir))) continue;
@@ -899,14 +905,14 @@ function createRouter(o) {
       }
     };
     const out = mine.slice(0, most).map((abs) => {
-      if (!after.files.has(abs)) return normalise(s, stainMark(id, abs, { exists: false }, callId));
+      if (!after.files.has(abs)) return normalise(s, stainMark(id, abs, { exists: false, ...found(abs) }, callId));
       // An entry that is not a regular file has no fingerprint, and says what it is (detail.entry, as the rescan's): an empty
       // folder, `other`; a link, `link`, named for itself, never read through (Fable 11c).
-      if (sigOf(abs) === 'd') return normalise(s, stainMark(id, abs, { exists: true, size: null, fingerprint: null, entry: 'other' }, callId));
-      if (after.files.get(abs).startsWith('l:') || linkNow(abs)) return normaliseLink(s, stainMark(id, abs, { exists: true, size: null, fingerprint: null, entry: 'link' }, callId));
+      if (sigOf(abs) === 'd') return normalise(s, stainMark(id, abs, { exists: true, size: null, fingerprint: null, entry: 'other', ...found(abs) }, callId));
+      if (after.files.get(abs).startsWith('l:') || linkNow(abs)) return normaliseLink(s, stainMark(id, abs, { exists: true, size: null, fingerprint: null, entry: 'link', ...found(abs) }, callId));
       const n = snap(abs, o.installKey, s.limit);
       const detail = n.exists ? { exists: true, size: n.regular ? n.size : null, fingerprint: n.regular ? n.fingerprint : null, ...(n.unread ? { entry: 'unreadable' } : {}) } : { exists: false };
-      return normalise(s, stainMark(id, abs, detail, callId));
+      return normalise(s, stainMark(id, abs, { ...detail, ...found(abs) }, callId));
     });
     const rest = mine.length - out.length;
     if (rest > 0) out.push(normalise(s, { ...gapMark(id, { lost: `${rest} more file${rest === 1 ? '' : 's'} changed under ${pre.dir} by this command: past the ${most} Protocol records for one command, ${rest === 1 ? 'it was' : 'they were'} not fingerprinted`, root: pre.dir }), cause_hint: callId || null }));

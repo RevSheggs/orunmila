@@ -192,6 +192,11 @@ function renderTrailEntry(t) {
   if (t.before_unknown) meta.push(typeof t.diff_volume === 'number' ? 'before unknown: the whole file shown' : 'before unknown');
   if (typeof t.bytes === 'number') meta.push(`${t.bytes} B`);
   if (t.source === 'fs-sentinel') meta.push('disk-observed');
+  if (t.source === 'command-stain') {
+    // 2.3: with other commands at work there too, none is named as its maker.
+    const did = { create: 'made', modify: 'changed', delete: 'removed' }[t.change_kind];
+    meta.push(`${did} ${t.at_work ? `while ${t.at_work.length + 1} commands ran` : 'by a command'}, in a folder no watch covered`);
+  }
   if (t.output_path) meta.push('full output saved');
   if (t.hash) meta.push(`sha ${t.hash.slice(0, 8)}`);
   const metaStr = meta.length ? ` <span class="dim">(${esc(meta.join(', '))})</span>` : '';

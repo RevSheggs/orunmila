@@ -65,8 +65,8 @@
  *
  * Each content change it sees becomes one `sentinel` mark (created, modified or
  * deleted; a touch that changes no byte is no mark), stamped at the last raw
- * event of its burst, after a 150 ms debounce per path, as today's Sentinel
- * does. Its detail names the root it watches (NF11, `root`), the size and
+ * event of its burst, after a 150 ms debounce per path (a minute at most, QW), as
+ * today's Sentinel does. Its detail names the root it watches (NF11, `root`), the size and
  * fingerprint after, the fingerprint before (left out on `created`, line 265),
  * the line counts, and the diff kept beside the log whole (NF14, NF21), or
  * `no_diff` `binary` or `too_large` (over the header's limit). A file on the
@@ -80,10 +80,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const { performance } = require('perf_hooks');
 const { createWalker, unheldDetail, SWEEP_MS } = require('../../capture/fs-sentinel/walker');
 const { effectiveIgnore, isIgnored } = require('../../capture/fs-sentinel/ignore');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { createLarge, LARGE_BYTES } = require('../../capture/fs-sentinel/large');
+const { quietIn } = require('../../capture/fs-sentinel/quiet');
 const { createUnread, unreadOf, compare, codesOf } = require('../../capture/fs-sentinel/unread');
 const { fingerprint, fingerprintHash, onRedactionList } = require('./redact');
 const { regularBytes } = require('./regular-file');
@@ -154,7 +156,7 @@ const textless = (s) => Boolean(s) && !s.binary && !s.big && !s.buf;
 
 const ignoreFor = (root) => effectiveIgnore(root).filter((e) => String(e).replace(/\/+$/, '') !== WATCHED_ANYWAY);
 
-function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, maxPending = MAX_PENDING, budget = {}, onBlind = null, settleMs, sweepMs = SWEEP_MS, unreadMs, unreadEveryMs, largeBytes = LARGE_BYTES, largeRun }) {
+function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, maxPending = MAX_PENDING, budget = {}, onBlind = null, settleMs, sweepMs = SWEEP_MS, unreadMs, unreadEveryMs, largeBytes = LARGE_BYTES, largeRun, maxWaitMs }) {
   const watched = new Map(); // root -> { users, walker, store, pending, limit, ignore, bytes, blind, textFull }
   const b = { ...BUDGET };
   for (const k of Object.keys(BUDGET)) if (budget && Number.isFinite(budget[k]) && budget[k] >= 0) b[k] = budget[k];
@@ -427,13 +429,14 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
           return;
         }
         if (prev) clearTimeout(prev.timer);
+        const since = prev ? prev.since : performance.now(); // QW: its first change not read yet
         const timer = setTimeout(() => {
           w.pending.delete(abs);
           if (!w.pending.size) w.dropping = false; // the flood has drained: a later one is named again
           if (watched.get(root) !== w) return;
           if (!w.large.take(abs, at)) change(root, w, abs, at); // LF: a very large file is read in a worker
-        }, debounceMs);
-        w.pending.set(abs, { timer, at });
+        }, quietIn(debounceMs, maxWaitMs, performance.now() - since));
+        w.pending.set(abs, { timer, at, since });
       },
       onError: (err) => gap(root, attachLost(root, err), null, partOf(err)),
     });

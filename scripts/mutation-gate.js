@@ -4149,7 +4149,7 @@ const MUTANTS = [
     from: '      try {\n        emit(absPath, { at });\n      } catch (err) {', to: '      try {\n        void absPath;\n      } catch (err) {',
     fails: ['NL1: a change still in its debounce when the watcher stops'] }, // the SIGINT test's settle outlasts the debounce
   { id: "NL1-21 the watcher's debounce ignores its option", file: 'src/capture/fs-sentinel/index.js', test: 'test/watch-standalone.js',
-    from: '      }, debounceMs)', to: '      }, DEBOUNCE_MS)',
+    from: 'quietIn(debounceMs, opts.maxWaitMs', to: 'quietIn(DEBOUNCE_MS, opts.maxWaitMs',
     fails: ['NL1: a change still in its debounce when the watcher stops'] },
   {"id":"NL2-1 the folder the standalone Sentinel watches, removed whole, never acted on","file":"src/capture/fs-sentinel/index.js","test":"test/watch-standalone.js","from":"    if (id === undefined || id === rootId) return;","to":"    return;","fails":["NL2 ("]},
   {"id":"NL2-2 the check of the folder never runs","file":"src/capture/fs-sentinel/index.js","test":"test/watch-standalone.js","from":"  const checker = setInterval(rootCheck, rootCheckMs);","to":"  const checker = setInterval(() => {}, rootCheckMs);","fails":["NL2 ("]},
@@ -11609,9 +11609,18 @@ MUTANTS.push(
   {"id":"TBL-7 an HTML list has no numbers","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"list && list.next !== undefined ? `${list.next++}. ` : '- '","to":"'- '","fails":["TBL6. "]},
   {"id":"TBL-8 an HTML list's own start is not read","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"Number((/\\sstart\\s*=\\s*[\"']?(\\d{1,9})/i.exec(part) || [0, 1])[1])","to":"1","fails":["TBL6. "]},
   {"id":"TBL-9 rows aligned anew are other rows","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"split(/(?<!\\\\)\\|/).map((c) => c.trim())","to":"split(/(?<!\\\\)\\|/)","fails":["TBL4. "]},
-  {"id":"TBL-10 a tag is looked for to the end of the line from each start","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"(?:\\s[^<>\\n]*)?\\/?>)/i","to":"(?:\\s[^\\n]*)?\\/?>)/i","fails":["TBL1. HTML, a line a cell"]},
+  {"id":"TBL-10 a tag is looked for to the end of the line from each start","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"(?:\\s[^<>\\n]*)?\\/?>)/i","to":"(?:\\s[^\\n]*)?\\/?>)/i","fails":["TBL3. Markdown: "]},
   {"id":"TBL-11 a table written another way has its lines counted as written","file":"src/reconcile/moved.js","test":"test/moved.js","from":"l.tables !== a.tables ? plain : plain && written","to":"plain && written","fails":["TBL9. "]},
   {"id":"TBL-12 a list item turned into a line of text reads as missing","file":"src/reconcile/moved.js","test":"test/moved.js","from":"else if (take(it[2])) out.unlisted++;","to":"","fails":["TBL9. "]},
+);
+
+// QW (1.3.0): a file that is never quiet.
+MUTANTS.push(
+  {"id":"QW-1 the intake waits for quiet without end","file":"src/opon/intake/sentinel.js","test":"test/large-files.js","from":"}, quietIn(debounceMs, maxWaitMs, performance.now() - since));","to":"}, debounceMs);","fails":["QW1: "]},
+  {"id":"QW-2 the standalone Sentinel waits without end","file":"src/capture/fs-sentinel/index.js","test":"test/large-files.js","from":"}, quietIn(debounceMs, opts.maxWaitMs, performance.now() - since));","to":"}, debounceMs);","fails":["QW2: "]},
+  {"id":"QW-3 the wait is counted from the last change","file":"src/opon/intake/sentinel.js","test":"test/large-files.js","from":"const since = prev ? prev.since : performance.now();","to":"const since = performance.now();","fails":["QW1: "]},
+  {"id":"QW-4 no limit unless one is given","file":"src/capture/fs-sentinel/quiet.js","test":"test/large-files.js","from":"? maxMs : MAX_WAIT_MS;","to":"? maxMs : Infinity;","fails":["QW2: "]},
+  {"id":"QW-5 a wait past its end is negative","file":"src/capture/fs-sentinel/quiet.js","test":"test/large-files.js","from":"Math.max(0, Math.min(quietMs, max - waited))","to":"Math.min(quietMs, max - waited)","fails":["QW2: "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

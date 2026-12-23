@@ -688,6 +688,9 @@ full list of this release's changes follows.
   now adds nothing. One refused for 2.1 seconds, or still refused as the session ends, is one `tampered` mark whose
   reason says the file is there and could not be read. One refused as the session starts is named in a gap, and its
   first reading later is no change.
+- **A file written again and again with no pause is recorded while that goes on.** Both Sentinels wait 150 ms for a file to
+  be quiet before they read it, so a busy log was recorded only once it stopped, and never if the watch was killed first.
+  It is recorded within a minute of its first change now, and each minute it goes on. Found by CI on Linux.
 - **`orunmila watch` and `orunmila watch-fs` record a change to a file over 2 GiB.** Node does not read a file of
   that size whole, and the change was passed over without a word. The file is read in pieces now.
 - **A `.env` Orunmila cannot read is named.** One that is a named pipe was passed over without a word, so

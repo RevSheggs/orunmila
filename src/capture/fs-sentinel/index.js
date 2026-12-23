@@ -26,7 +26,7 @@
  * adjacent turn) is visible, never silent.
  *
  * Pipeline per raw fs event:
- *   walker(onPath) -> debounce(~150ms per path) -> store.diffAndUpdate (hash
+ *   walker(onPath) -> debounce(~150ms per path, a minute at most: quiet.js) -> store.diffAndUpdate (hash
  *   compare, drops touch-without-modify) -> append file_write event.
  *
  * NL1 (step 1.2 of the 2026-12-16 plan, no silent loss): stop() records each
@@ -42,6 +42,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { performance } = require('perf_hooks');
 const { append, TYPES } = require('../../store/eventlog');
 const { unifiedDiff } = require('../../reconcile/difftool');
 const { redactString } = require('../../store/secrets');
@@ -52,6 +53,7 @@ const { saysGone, goneNow } = require('../../store/no-wait');
 const { effectiveIgnore, isIgnored } = require('./ignore');
 const { createSleepMeter, sleptDetail } = require('../sleep-meter');
 const { createLarge } = require('./large');
+const { quietIn } = require('./quiet');
 
 const DEBOUNCE_MS = 150;
 // NL1: how long a signal's stop waits first, so a raw event the system reports late (FSEvents batches it by tens of ms; a
@@ -164,14 +166,14 @@ function startSentinel(opts = {}) {
     // Coalesce a burst of raw events for the same path (atomic-save dance).
     const prev = pending.get(absPath);
     if (prev) clearTimeout(prev);
-    pending.set(
-      absPath,
-      setTimeout(() => {
-        pending.delete(absPath);
-        const at = new Date().toISOString();
-        if (!large.take(absPath, at)) emit(absPath);
-      }, debounceMs)
-    );
+    const since = prev ? prev.since : performance.now(); // QW: its first change not read yet
+    const timer = setTimeout(() => {
+      pending.delete(absPath);
+      const at = new Date().toISOString();
+      if (!large.take(absPath, at)) emit(absPath);
+    }, quietIn(debounceMs, opts.maxWaitMs, performance.now() - since));
+    timer.since = since;
+    pending.set(absPath, timer);
   }
 
   // BW1 (the blind Sentinel of 2026-12-16; test/watch-blind.js): a folder that appeared is walked again once its watch

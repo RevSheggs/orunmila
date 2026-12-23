@@ -208,6 +208,47 @@ it('LF7: a command that made a large file is still the one it is credited to, th
   }
 });
 
+// QW (1.3.0): each Sentinel waits for a file to be quiet before it reads it. One written again and again with no pause was
+// never read until it stopped (CI, Linux, 23 Dec: LF6's probe, written every 10 ms, went 10 s unrecorded).
+/** Writes `file` every few ms until `seen()`, for at most 5 s; whether it was seen while the writing went on. */
+const whileWriting = (file, seen) => {
+  let k = 0;
+  return until(() => { fs.writeFileSync(file, `line ${k++}\n`); return seen(); }, 5000);
+};
+it('QW1: the intake: a file written without a pause is recorded while it is written, at its last change so far, and again at the end', async () => {
+  await sentinels({ debounceMs: 400, maxWaitMs: 800 }, async ({ root, marks }) => {
+    const file = path.join(root, 'busy.log');
+    assert.ok(await whileWriting(file, () => marks('busy.log').length > 0), 'recorded while it is written');
+    fs.writeFileSync(file, 'last\n');
+    assert.ok(await until(() => marks('busy.log').slice(-1)[0][1] === `sha256:${sha('last\n')}`), 'and its end');
+  });
+});
+it('QW2: the standalone Sentinel does so too; by default each waits a minute at most', async () => {
+  const base = fs.realpathSync.native(tmpDir());
+  const prev = process.env.ORUNMILA_HOME;
+  const fresh = () => { for (const m of ['../src/store/eventlog', '../src/capture/fs-sentinel']) delete require.cache[require.resolve(m)]; };
+  process.env.ORUNMILA_HOME = path.join(base, 'home');
+  fresh();
+  let s = null;
+  try {
+    const root = path.join(base, 'project');
+    fs.mkdirSync(root);
+    s = require('../src/capture/fs-sentinel').startSentinel({ root, log: () => {}, debounceMs: 400, maxWaitMs: 800 });
+    const log = path.join(base, 'home', 'events.jsonl');
+    const rows = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.rel_path === 'busy.log') : []);
+    assert.ok(await whileWriting(path.join(root, 'busy.log'), () => rows().length > 0), 'recorded while it is written');
+    const { quietIn, MAX_WAIT_MS } = require('../src/capture/fs-sentinel/quiet');
+    assert.strictEqual(MAX_WAIT_MS, 60000);
+    assert.deepStrictEqual([quietIn(150, undefined, 0), quietIn(150, undefined, 59800), quietIn(150, undefined, 59900), quietIn(150, undefined, 70000)], [150, 150, 100, 0]);
+  } finally {
+    if (s) s.stop('x');
+    if (prev === undefined) delete process.env.ORUNMILA_HOME;
+    else process.env.ORUNMILA_HOME = prev;
+    fresh();
+    rmrf(base);
+  }
+});
+
 it('LF6: the standalone Sentinel: another change is recorded while a large file is read, and the large one at its own time; at the stop, what waits is read and recorded', async () => {
   const base = fs.realpathSync.native(tmpDir());
   const prev = process.env.ORUNMILA_HOME;
@@ -221,7 +262,7 @@ it('LF6: the standalone Sentinel: another change is recorded while a large file 
     const big = path.join(root, 'big.bin');
     fs.writeFileSync(big, BIG('a'));
     const h = held();
-    s = require('../src/capture/fs-sentinel').startSentinel({ root, log: () => {}, debounceMs: 20, largeBytes: 1000, largeRun: h.run });
+    s = require('../src/capture/fs-sentinel').startSentinel({ root, log: () => {}, debounceMs: 20, maxWaitMs: 200, largeBytes: 1000, largeRun: h.run });
     const file = path.join(base, 'home', 'events.jsonl');
     const of = (rel) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === 'file_write' && e.rel_path === rel) : []);
     let k = 0;

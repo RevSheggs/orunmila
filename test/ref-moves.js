@@ -19,7 +19,6 @@
  */
 
 const { assert, fs, path, tmpDir, rmrf, it, runAll, ROOT } = require('./helpers');
-const os = require('os');
 const { spawnSync } = require('child_process');
 const { makeLog, M, SID, as } = require('./helpers-opon');
 const { replayFolder } = require('../src/opon/replay');
@@ -119,7 +118,7 @@ function bench(fn) {
   let shift = 0;
   const git = (cwd, args, back = 0) => {
     const when = `${Math.floor((Date.now() + shift) / 1000) - back} +0000`;
-    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_COMMITTER_DATE: when, GIT_AUTHOR_DATE: when } });
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_COMMITTER_DATE: when, GIT_AUTHOR_DATE: when } });
     assert.strictEqual(r.status, 0, r.stderr);
   };
   git(root, ['init', '-q', '-b', 'main']);

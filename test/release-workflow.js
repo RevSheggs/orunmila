@@ -121,7 +121,7 @@ const ciLines = () => fs.readFileSync(CI, 'utf8').split('\n');
 const flowList = (v) => v.replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
 
 /** The macOS jobs a workflow's run asks for: each job's matrix expanded (its axes, or its include list), its runs-on resolved. */
-function macJobs(ls) {
+function macJobs(ls, prefix = 'macos') {
   const jobs = block('jobs', 0, ls);
   const out = [];
   for (const id of keysAt(jobs, 2)) {
@@ -143,7 +143,7 @@ function macJobs(ls) {
     }
     for (const c of combos) {
       const os = runsOn === '${{ matrix.os }}' ? c.os : runsOn;
-      if (String(os).startsWith('macos')) out.push(`${id} ${JSON.stringify(c)}`);
+      if (String(os).startsWith(prefix)) out.push(`${id} ${JSON.stringify(c)}`);
     }
   }
   return out;
@@ -155,9 +155,20 @@ it('MQ: one CI run asks for at most 5 macOS jobs, the most a Free plan runs at o
   const runs = ciLines().map((l) => l.trim().replace(/^- /, '')).filter((t) => t.startsWith('run:')).map((t) => t.slice(4).trim());
   for (const script of ['node scripts/smoke-hooks.js', 'node scripts/install-routes.js', 'node scripts/upgrade-proof.js --from orunmila@0.2.4']) assert.ok(runs.includes(script), `${script} still runs`);
   const install = block('install-proofs-macos', 2, block('jobs', 0, ciLines()));
-  assert.ok(install && install.some((l) => l.trim() === 'runs-on: macos-latest'), 'the three install proofs run on macOS in one job');
+  assert.ok(install && install.some((l) => l.trim() === 'runs-on: macos-15-intel'), 'the three install proofs run on macOS in one job');
   for (const script of ['node scripts/smoke-hooks.js', 'node scripts/install-routes.js', 'node scripts/upgrade-proof.js --from orunmila@0.2.4']) assert.ok(install.some((l) => l.trim() === `run: ${script}`), `${script} on macOS`);
   assert.strictEqual(install.filter((l) => l.trim() === 'if: success() || failure()').length, 2, 'each proof after the first runs even when one before it failed');
+});
+
+// 23 Dec 2026: 80 of the 100 macOS jobs cancelled since 3 December carried GitHub's note that macOS arm64 capacity was
+// short, and five were asked for by each run. An Intel Mac took each of three trial jobs within 12 seconds (run
+// 51217186314). So a run asks for two Apple-chip jobs, and the rest run on Intel; both chips are tested.
+it('MQ2: a CI run asks for at most two Apple-chip macOS jobs, and tests on both an Apple chip and an Intel one', () => {
+  const all = macJobs(ciLines());
+  const intel = all.filter((j) => macJobs(ciLines(), 'macos-15-intel').includes(j));
+  assert.ok(all.length - intel.length <= 2, all.join('; '));
+  for (const list of [intel, all.filter((j) => !intel.includes(j))]) assert.ok(list.some((j) => j.startsWith('test ')), all.join('; '));
+  assert.strictEqual(all.length, 5, all.join('; '));
 });
 
 it('MQ: a second CI run of the same commit (a push and its pull request) cancels the first', () => {

@@ -21,7 +21,9 @@ concurrency:
 
 # MQ: a Free plan runs at most 5 macOS jobs at once, and GitHub cancels a macOS job no runner takes in time ("not acquired
 # by Runner of type hosted even after multiple attempts", every cancelled macOS job of the 1.2.0 runs). So one run asks
-# for 5: test on three Nodes, the three install proofs in one job, and the mutation gate's own job.
+# for 5: test on three Nodes, the three install proofs in one job, and the mutation gate's own job. MQ2 (2026-12-23): it is
+# Apple-chip Macs GitHub runs short of, so two of the five ask for one (macos-latest) and three for an Intel Mac
+# (macos-15-intel), a standard runner too, free on a public repository.
 jobs:
   # The full test suite runs on every supported Node across all three OSes.
   # orunmila has zero runtime deps, so `npm ci` installs only its dev tooling (c8, eslint, @eslint/js, prettier).
@@ -31,8 +33,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [18, 20, 22]
+        include:
+          - { os: ubuntu-latest, node: 18 }
+          - { os: ubuntu-latest, node: 20 }
+          - { os: ubuntu-latest, node: 22 }
+          - { os: windows-latest, node: 18 }
+          - { os: windows-latest, node: 20 }
+          - { os: windows-latest, node: 22 }
+          - { os: macos-15-intel, node: 18 }
+          - { os: macos-latest, node: 20 }
+          - { os: macos-latest, node: 22 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -107,8 +117,8 @@ jobs:
   # MQ: on macOS, smoke (hooks as installed, sh), install routes and upgrade run one after another in one job, so a CI run
   # asks for 5 macOS jobs, not 7. Each step runs even when one before it failed, so one failure hides none of the others.
   install-proofs-macos:
-    name: install proofs (smoke, install routes, upgrade / macos-latest)
-    runs-on: macos-latest
+    name: install proofs (smoke, install routes, upgrade / macos-15-intel)
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -143,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6

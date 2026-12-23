@@ -40,7 +40,7 @@ it("EU2: CI runs the proof from the published 0.2.4 on Windows, Linux and macOS"
   // MQ (2026-12-10): on macOS the proof runs in the one job that holds the three install proofs, so a CI run asks for 5
   // macOS jobs, the most a Free plan runs at once (test/release-workflow.js, MQ).
   const mac = ci.slice(ci.indexOf('\n  install-proofs-macos:'), ci.indexOf('\n  mutation-gate-self:'));
-  assert.ok(mac.includes('runs-on: macos-latest'), mac);
+  assert.ok(mac.includes('runs-on: macos-15-intel'), mac);
   assert.ok(mac.includes('run: node scripts/upgrade-proof.js --from orunmila@0.2.4'), mac);
 });
 

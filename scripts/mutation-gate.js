@@ -11538,6 +11538,31 @@ MUTANTS.push(
   {"id":"SLW-5 a token inside a longer word is masked","file":"src/store/secrets.js","test":"test/secure.js","from":"search(/\\beyJ","to":"search(/eyJ","fails":["SLW2 "]},
 );
 
+// HL (1.3.0): the instruction files the harness loads.
+MUTANTS.push(
+  {"id":"HL-1 a load opens a turn","file":"src/opon/intake/router.js","test":"test/intake-router.js","from":"    if (ev === LOADS) {\n","to":"    if (false) {\n","fails":["HL1: "]},
+  {"id":"HL-2 a load before the first prompt is kept","file":"src/opon/intake/router.js","test":"test/intake-router.js","from":"if (s.n === 0) {","to":"if (false) {","fails":["HL1: "]},
+  {"id":"HL-3 the loaded file's fingerprint is left out","file":"src/opon/intake/router.js","test":"test/intake-router.js","from":"      if (n && n.regular) file = { size: n.size, fingerprint: n.fingerprint };\n    }\n    // CF3","to":"    }\n    // CF3","fails":["HL1: "]},
+  {"id":"HL-4 a load is a receipt of the agent's own check","file":"src/opon/intake/adapters/claude-code.js","test":"test/intake-router.js","from":"{ tool: ev, exit_status: 'unknown', read_kind: null","to":"{ tool: ev, exit_status: 'pass', read_kind: null","fails":["HL1: "]},
+  {"id":"HL-5 a load that names no file is dropped","file":"src/opon/intake/adapters/claude-code.js","test":"test/intake-router.js","from":"return reject('an instruction file loaded, and the payload names none');","to":"return { marks: [], rejects: [] };","fails":["HL1: "]},
+);
+
+// HL, its wording and its install.
+MUTANTS.push(
+  {"id":"HL-6 a load is said as the agent's own read","file":"src/babalawo/report/index.js","test":"test/suspects.js","from":"typeof m.detail.harness_load === 'string'); // HL","to":"false); // HL","fails":["SU10: "]},
+);
+
+// HL, its install.
+MUTANTS.push(
+  {"id":"HL-7 a version without the event is sent it","file":"bin/orunmila.js","test":"test/install-events.js","from":"gated.known && tellsLoads(cv.version) ? [LOADS] : []","to":"gated.known ? [LOADS] : []","fails":["HL2: "]},
+  {"id":"HL-8 an older version keeps the intake's hook","file":"bin/orunmila.js","test":"test/install-events.js","from":"[...INTAKE_EVENTS, ...gated.wire, LOADS] : INTAKE_EVENTS","to":"[...INTAKE_EVENTS, ...gated.wire] : INTAKE_EVENTS","fails":["HL2: "]},
+);
+
+// HL, in the trail.
+MUTANTS.push(
+  {"id":"HL-9 the trail shows a load as the agent's read","file":"src/trail/from-marks.js","test":"test/trail-marks.js","from":"if (typeof d.harness_load === 'string') return","to":"if (false) return","fails":["RN-F03: "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

@@ -257,6 +257,7 @@ it('RN-F03: trail reads every valid continuation part after a torn line', () => 
       log = openSessionLog(dir);
       add('read', { kind: 'file', path: name }, { tool: 'Read', exit_status: 'pass', read_kind: 'full' });
     }
+    add('read', { kind: 'file', path: 'CLAUDE.md' }, { tool: 'InstructionsLoaded', exit_status: 'unknown', read_kind: null, harness_load: 'compact' }); // HL: the harness's own load, no read of the agent's
     assert.ok(verifySession(dir).ok);
     assert.deepStrictEqual(trailFromSessionFolder(dir).turns.flatMap(t => t.trail).filter(r => r.path).map(r => r.path), ['one.txt', 'two.txt', 'three.txt']);
   } finally { rmrf(dir); }

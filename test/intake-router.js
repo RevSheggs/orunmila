@@ -303,6 +303,34 @@ it(
 );
 
 it(
+  "HL1: an instruction file the harness loads is a read of the turn, with why and the file's fingerprint; it opens no turn, and is no receipt of the agent's own check",
+  withRouter(({ router, project, dir }) => {
+    const file = path.join(project, 'CLAUDE.md');
+    fs.writeFileSync(file, 'be kind\n');
+    const p = cc(project);
+    const load = (load_reason) => ({ ...p.start(), hook_event_name: 'InstructionsLoaded', source: undefined, file_path: file, memory_type: 'Project', load_reason });
+    assert.strictEqual(router.payload(load('session_start')).ok, true);
+    assert.deepStrictEqual(marks(dir('ses_r1')), [], 'before the first prompt nothing in this record can have changed it');
+    router.payload(p.prompt('go'));
+    router.payload(load('nested_traversal'));
+    router.payload(p.stop('done'));
+    router.payload(load('compact'));
+    router.payload(p.prompt('more'));
+    const all = marks(dir('ses_r1'));
+    const loads = all.filter((m) => m.says === 'read');
+    assert.deepStrictEqual(loads.map((m) => [m.turn, m.target.as_written || m.target.path, m.cause_hint, m.detail.harness_load, m.detail.read_kind, m.detail.size]), [['t1', 'CLAUDE.md', 'harness:nested_traversal', 'nested_traversal', null, 8], ['t1', 'CLAUDE.md', 'harness:compact', 'compact', null, 8]]);
+    assert.match(loads[0].detail.fingerprint, /^sha256:/);
+    assert.deepStrictEqual(all.filter((m) => m.says === 'prompted').map((m) => m.turn), ['t1', 't2']);
+    assert.strictEqual(require('../src/opon/gate/receipts').receiptsOf(all).files.size, 0);
+    assert.strictEqual(verifySessionLog(dir('ses_r1')).ok, true);
+    fs.rmSync(file);
+    router.payload(load('compact')); // gone again by the time its hook ran
+    assert.strictEqual(marks(dir('ses_r1')).filter((m) => m.says === 'read')[2].detail.fingerprint, undefined);
+    assert.strictEqual(router.payload({ ...load('compact'), file_path: 7 }).ok, false, 'a payload that names no file is set aside, not lost');
+  }),
+);
+
+it(
   'test 14: two spellings of one file are one target; a path outside the project keeps its real path, outside: true',
   withRouter(({ router, project, dir }) => {
     fs.writeFileSync(path.join(project, 'src', 'A.ts'), 'x\n');

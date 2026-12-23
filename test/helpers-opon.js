@@ -91,6 +91,7 @@ const M = {
     }),
   exited: (ms, call, text, status = 'pass', turn = 't1') => base(ms, { source: 'hook', agent: 'claude-code', turn, cause_hint: call, target: { kind: 'command', text }, says: 'exited', detail: { tool: 'Bash', exit_status: status, output_excerpt: '' } }),
   read: (ms, call, file, turn = 't1') => base(ms, { source: 'hook', agent: 'claude-code', turn, cause_hint: call, target: { kind: 'file', path: file }, says: 'read', detail: { tool: 'Read', exit_status: 'pass', read_kind: 'full', size: 4, fingerprint: FP('a') } }),
+  loaded: (ms, file, why = 'compact', turn = 't1') => base(ms, { source: 'hook', agent: 'claude-code', turn, cause_hint: `harness:${why}`, target: { kind: 'file', path: file }, says: 'read', detail: { tool: 'InstructionsLoaded', exit_status: 'unknown', read_kind: null, harness_load: why, size: 4, fingerprint: FP('e') } }),
   prompted: (ms, turn = 't1') => base(ms, { source: 'hook', agent: 'claude-code', turn, target: { kind: 'turn', id: turn }, says: 'prompted', detail: { prompt: 'go', from_human: true } }),
   claimed: (ms, turn = 't1') => base(ms, { source: 'agent_claim', agent: 'claude-code', turn, target: { kind: 'claim' }, says: 'claimed', detail: { text: 'done' } }),
   turnEnded: (ms, turn = 't1') => base(ms, { source: 'hook', agent: 'claude-code', turn, target: { kind: 'turn', id: turn }, says: 'ended', detail: {} }),

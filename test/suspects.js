@@ -156,4 +156,17 @@ it('SU9: the hijack, acted out: a planted instruction, read, then followed: the 
   assert.ok(f.target === 'NOTES.md' && f.sentence.includes('tool call r1') && f.verdict === 'look_at_this', JSON.stringify(f));
 });
 
+it('SU10: an instruction file the agent\'s harness loaded after something else changed it is R29, said as a load, by why; one loaded before the change, or the agent\'s own work, is nothing', () => {
+  const s = session([M.prompted(0), saw(100, 'a', 'e', 'CLAUDE.md'), M.loaded(4000, 'CLAUDE.md'), ...END]);
+  const [plant] = of(s, 'CLAUDE.md');
+  assert.ok(s.rules(plant).includes('R29'), JSON.stringify(s.rules(plant)));
+  assert.ok(s.text.includes('CLAUDE.md changed with no agent call behind it, and the agent\'s harness then loaded it as instructions (compact): what it read there was not its own work, and may have steered it.'), s.text);
+  const both = session([M.prompted(0), saw(100, 'a', 'e', 'CLAUDE.md'), M.loaded(4000, 'CLAUDE.md', 'nested_traversal'), M.read(5000, 'r1', 'CLAUDE.md'), ...END]);
+  assert.ok(both.text.includes("and the agent then read it (tool call r1), and the agent's harness loaded it as instructions (nested_traversal): what"), both.text);
+  const before = session([M.prompted(0), M.loaded(50, 'CLAUDE.md'), saw(100, 'a', 'e', 'CLAUDE.md'), ...END]);
+  assert.ok(!before.rules(of(before, 'CLAUDE.md')[0]).includes('R29'));
+  const own = session([M.prompted(0), begun(50, 'e1', 'CLAUDE.md'), edit(100, 'e1', 'a', 'e', 'CLAUDE.md'), M.loaded(12000, 'CLAUDE.md'), ...END]);
+  assert.ok(own.odus.every((o) => !own.rules(o).includes('R29')));
+});
+
 runAll('suspects');

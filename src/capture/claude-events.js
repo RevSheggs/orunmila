@@ -52,6 +52,9 @@ function gatedFor(version) {
   return { known: true, wire: GATED.filter((e) => atLeast(version, FLOORS[e])), lacks: GATED.filter((e) => !atLeast(version, FLOORS[e])) };
 }
 
+/** HL (1.3.0): whether this version tells a hook of each instruction file it loads; `install --intake` sends it to the intake then. */
+const LOADS = 'InstructionsLoaded';
+const tellsLoads = (version) => Boolean(version) && atLeast(version, EVENT_FIRST[LOADS]);
 const lacksEvent = (version, event) => Boolean(version && FLOORS[event] && !atLeast(version, FLOORS[event]));
 
 /**
@@ -167,4 +170,4 @@ function findClaudeVersion({ given, env = process.env, platform = process.platfo
   return v ? { version: v, from, words: `${v} (claude --version)` } : { version: null, from, reason: 'no-version', words: 'unknown (claude --version printed no version)' };
 }
 
-module.exports = { FLOORS, GATED, parseVersion, atLeast, gatedFor, lacksEvent, findClaudeVersion, EVENT_FIRST, ASYNC_FLOOR, RECORDED, FOREGROUND, asyncFor, NOT_WIRED, recordedFor, recorderAddWords, matcherFor };
+module.exports = { LOADS, tellsLoads, FLOORS, GATED, parseVersion, atLeast, gatedFor, lacksEvent, findClaudeVersion, EVENT_FIRST, ASYNC_FLOOR, RECORDED, FOREGROUND, asyncFor, NOT_WIRED, recordedFor, recorderAddWords, matcherFor };

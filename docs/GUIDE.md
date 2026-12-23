@@ -187,7 +187,8 @@ then folds into the next one. Run `orunmila install` again after updating
 Claude Code to add them; for an older version it takes Orunmila's own entries
 out of an event that version lacks, and never touches your own hooks.
 `orunmila install --intake` does the same for the intake (Session verdicts,
-below): run it again after updating Claude Code to send it the two events.
+below), and for InstructionsLoaded (2.1.64 and later), the instruction files Claude
+Code loads: run it again after updating Claude Code to send it these events.
 `orunmila status` names the version and the two events, and exits 1 when
 Orunmila hooks an event the version found does not have. Each such turn's end
 says how it ended (`ended_by`, docs/SCHEMA.md); an interrupted turn's words are
@@ -1022,7 +1023,10 @@ it. A planted instruction reaches an agent that way, and so does your own edit:
 the finding says what the agent read was not its own work and may have steered
 it, never that it did. It names the read by its tool call. A command begun after
 the change whose own words print or run the file (`cat NOTES.md`, `node x.js`)
-counts too, and is said to be inferred from its words.
+counts too, and is said to be inferred from its words. So does an instruction file
+Claude Code itself loads in the middle of a session (`CLAUDE.md` or a rule, after a
+compaction or on entering a folder), where `orunmila install --intake` hooked
+InstructionsLoaded (Claude Code 2.1.64 and later).
 
 **Unexplained changes come in groups** (R6, since 1.3.0): one finding for the
 changes that share a likely source, each file still named. First by a program the
@@ -1489,8 +1493,10 @@ A file something else changed just before the agent wrote it is a record of its 
 since 1.3.0, where the Sentinel read its content before the agent's call began. Where
 that content could not be read, or the call's start was not recorded, the two stay
 one record, credited to the agent. That the agent read such a file (R29) is known
-from its Read calls and its commands' words: a file read inside a program, or loaded
-by the harness itself (`CLAUDE.md` at a session's start), is not seen as read. And
+from its Read calls and its commands' words: a file read inside a program is not seen
+as read; of the files the harness itself loads, those Claude Code names in its
+InstructionsLoaded hook after the session's first prompt are. One changed before the
+session began is in no record of that session. And
 the finding says the agent read it, never that it obeyed.
 
 The three places the intake watches since 1.3.0 have their own edges. A git

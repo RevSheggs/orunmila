@@ -247,10 +247,10 @@ it('S5b: install --intake for 2.1.336 sends StopFailure and Interrupt by the com
     const r = install(m, { version: '2.1.336', args: ['--intake'] });
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     const s = read(m);
-    assert.deepStrictEqual(Object.keys(s.hooks), [...INTAKE_COMMAND, ...INTAKE_HTTP, 'StopFailure', 'Interrupt']);
-    for (const ev of ['StopFailure', 'Interrupt']) assert.deepStrictEqual(s.hooks[ev], [{ matcher: '*', hooks: [{ type: 'command', command: m.senderCmd }] }], ev);
+    assert.deepStrictEqual(Object.keys(s.hooks), [...INTAKE_COMMAND, ...INTAKE_HTTP, 'StopFailure', 'Interrupt', 'InstructionsLoaded']);
+    for (const ev of ['StopFailure', 'Interrupt', 'InstructionsLoaded']) assert.deepStrictEqual(s.hooks[ev], [{ matcher: '*', hooks: [{ type: 'command', command: m.senderCmd }] }], ev);
     for (const ev of INTAKE_HTTP) assert.strictEqual(s.hooks[ev][0].hooks[0].type, 'http', ev);
-    assert.ok(r.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure, Interrupt'), r.stdout);
+    assert.ok(r.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure, Interrupt, InstructionsLoaded'), r.stdout);
     assert.ok(r.stdout.includes('2.1.336'), r.stdout);
     const bytes = fs.readFileSync(m.settings, 'utf8');
     assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'] }).status, 0);
@@ -274,7 +274,7 @@ it("S5b: install --intake for 2.1.100 sends StopFailure and not Interrupt, and t
     assert.deepStrictEqual(c.Interrupt, ['echo mine']);
     assert.deepStrictEqual(c.StopFailure, [m.stopCmd, m.senderCmd], 'what 2.1.100 has stays, the Stain Map\'s and the intake\'s');
     assert.ok(r.stdout.includes("Taken out (this Claude Code has no such event): Orunmila's Interrupt."), r.stdout);
-    assert.ok(r.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure\n'), r.stdout);
+    assert.ok(r.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure, InstructionsLoaded\n'), r.stdout);
   } finally {
     rmrf(m.base);
   }
@@ -292,7 +292,26 @@ it('S5b: install --intake with the version unknown sends neither new event, keep
     const again = install(m, { version: 'unknown', args: ['--intake'] });
     assert.strictEqual(again.status, 0, again.stdout + again.stderr);
     assert.deepStrictEqual(commandsOf(read(m)), known, 'an unknown version takes nothing out');
-    assert.ok(again.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure, Interrupt\n'), again.stdout);
+    assert.ok(again.stdout.includes('the command sender for SessionStart, PostToolUseFailure, SessionEnd, StopFailure, Interrupt, InstructionsLoaded\n'), again.stdout);
+  } finally {
+    rmrf(m.base);
+  }
+});
+
+it("HL2: install --intake sends the instruction files the harness loads only for a version that tells of them, takes its own hook out of an older one's, and leaves the recorder's and the user's beside it", () => {
+  const m = machine();
+  try {
+    assert.strictEqual(install(m, { version: '2.1.336' }).status, 0);
+    const [recorder] = commandsOf(read(m)).InstructionsLoaded;
+    assert.strictEqual(install(m, { version: '2.1.64', args: ['--intake'] }).status, 0);
+    assert.deepStrictEqual(commandsOf(read(m)).InstructionsLoaded, [recorder, m.senderCmd]);
+    const s = read(m);
+    s.hooks.InstructionsLoaded.push({ matcher: '*', hooks: [{ type: 'command', command: 'echo mine' }] });
+    fs.writeFileSync(m.settings, JSON.stringify(s, null, 2));
+    const r = install(m, { version: '2.1.63', args: ['--intake'] });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.deepStrictEqual(commandsOf(read(m)).InstructionsLoaded, [recorder, 'echo mine']);
+    assert.ok(!r.stdout.includes('SessionEnd, InstructionsLoaded'), r.stdout);
   } finally {
     rmrf(m.base);
   }
@@ -332,7 +351,7 @@ it('S5b (status): a file with the intake alone gets the version line: an event t
     const r = status(m, '2.1.336');
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     assert.ok(r.stdout.includes('  Claude Code: 2.1.336 (ORUNMILA_CLAUDE_VERSION); StopFailure and Interrupt not wired\n'), r.stdout);
-    assert.ok(r.stdout.includes('  This version has StopFailure and Interrupt, which the intake does not receive here: orunmila install --intake adds them.\n'), r.stdout);
+    assert.ok(r.stdout.includes('  This version has StopFailure, Interrupt and InstructionsLoaded, which the intake does not receive here: orunmila install --intake adds them.\n'), r.stdout);
     assert.strictEqual(install(m, { version: '2.1.336', args: ['--intake'] }).status, 0);
     const old = status(m, '2.1.100');
     assert.strictEqual(old.status, 1, old.stdout + old.stderr);
@@ -420,9 +439,9 @@ it("item 2: under Claude Code's sandbox (any settings file the folder loads, by 
       return;
     }
     const s = read(m);
-    assert.deepStrictEqual(Object.keys(s.hooks), [...INTAKE_COMMAND, ...INTAKE_HTTP, 'StopFailure', 'Interrupt'], 'the same events, in the same order');
+    assert.deepStrictEqual(Object.keys(s.hooks), [...INTAKE_COMMAND, ...INTAKE_HTTP, 'StopFailure', 'Interrupt', 'InstructionsLoaded'], 'the same events, in the same order');
     for (const ev of Object.keys(s.hooks)) assert.deepStrictEqual(s.hooks[ev], [{ matcher: '*', hooks: [{ type: 'command', command: m.senderCmd }] }], ev);
-    assert.ok(r.stdout.includes('  the command sender for SessionStart, PostToolUseFailure, SessionEnd, UserPromptSubmit, PreToolUse, PostToolUse, Stop, StopFailure, Interrupt\n'), r.stdout);
+    assert.ok(r.stdout.includes('  the command sender for SessionStart, PostToolUseFailure, SessionEnd, UserPromptSubmit, PreToolUse, PostToolUse, Stop, StopFailure, Interrupt, InstructionsLoaded\n'), r.stdout);
     assert.ok(r.stdout.includes(SANDBOXED.replace('FILE', local)), r.stdout);
     assert.ok(!r.stdout.includes('HTTP hooks to'), r.stdout);
     // The intake's host on the sandbox's list (the user's file; the lists merge): HTTP again, each earlier sender replaced.

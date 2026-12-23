@@ -158,6 +158,7 @@ function toEvent(m, dir, spelled = new Map(), turnOf = new Map()) {
     return ev;
   }
   if (m.says === 'read') {
+    if (typeof d.harness_load === 'string') return { ...e, turn_id: null, type: 'hook_event', hook: 'InstructionsLoaded', at_turn: m.turn, fields: { file_path: t.path, load_reason: d.harness_load } }; // HL: as the event log's own row
     if (d.read_kind === 'pattern') return { ...e, type: 'file_read', path: d.pattern || '', read_kind: 'pattern', failed: false };
     const ev = { ...e, type: 'file_read', path: t.path, read_kind: d.read_kind === null || d.read_kind === undefined ? 'full' : d.read_kind, failed: false };
     if (hex(d.fingerprint)) ev.hash = hex(d.fingerprint);

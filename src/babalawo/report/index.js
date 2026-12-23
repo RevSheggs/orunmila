@@ -140,7 +140,10 @@ function steeredWords(s, t, bySeq) {
     const all = [...new Set(seqs.map((n) => (bySeq.get(n) || {}).cause_hint).filter(Boolean))];
     return `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`;
   };
-  const how = s.reads.length ? `the agent then read it (tool call ${ids(s.reads)})` : `a command of the agent's then named it (tool call ${ids(s.commands)}, inferred from the command's words)`;
+  const loads = s.reads.map((n) => bySeq.get(n)).filter((m) => m && m.detail && typeof m.detail.harness_load === 'string'); // HL
+  const own = s.reads.filter((n) => !loads.some((m) => m.seq === n));
+  const loaded = loads.length ? `the agent's harness ${own.length ? '' : 'then '}loaded it as instructions (${[...new Set(loads.map((m) => m.detail.harness_load))].join(', ')})` : '';
+  const how = s.reads.length ? [own.length ? `the agent then read it (tool call ${ids(own)})` : '', loaded].filter(Boolean).join(', and ') : `a command of the agent's then named it (tool call ${ids(s.commands)}, inferred from the command's words)`;
   return `${t} ${s.altered ? 'was changed by something else after the agent wrote it' : 'changed with no agent call behind it'}, and ${how}: what it read there was not its own work, and may have steered it.`;
 }
 

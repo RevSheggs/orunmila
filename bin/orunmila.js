@@ -1358,8 +1358,10 @@ function cmdInstallRun() {
     // S5b (D-S5-INST, D-S5-CH): StopFailure and Interrupt go by the command sender, as LD140 sends every event not
     // measured over HTTP, and only for a known version: each it has is rewritten as the seven are; each it lacks loses
     // every Orunmila hook (the Stain Map's too), the user's own kept. An unknown version leaves both as they are.
-    const { GATED } = require('../src/capture/claude-events');
-    for (const ev of gated.known ? [...INTAKE_EVENTS, ...gated.wire] : INTAKE_EVENTS) {
+    const { GATED, LOADS, tellsLoads } = require('../src/capture/claude-events');
+    // HL (1.3.0): the instruction files the harness loads, for a known version that tells of them; the recorder's own hook stays.
+    const loads = gated.known && tellsLoads(cv.version) ? [LOADS] : [];
+    for (const ev of gated.known ? [...INTAKE_EVENTS, ...gated.wire, LOADS] : INTAKE_EVENTS) {
       const kept = (settings.hooks[ev] || []).map((e) => ({ ...e, hooks: (e.hooks || []).filter((h) => !ours(h)) })).filter((e) => e.hooks.length);
       if (kept.length) settings.hooks[ev] = kept;
       else delete settings.hooks[ev];
@@ -1370,8 +1372,8 @@ function cmdInstallRun() {
       if (byHttp) (settings.hooks[ev] = settings.hooks[ev] || []).push({ matcher: '*', hooks: [{ type: 'http', url, timeout: 2 }] });
       else mergeClaudeHook(settings, ev, '*', sender);
     }
-    for (const ev of gated.wire) mergeClaudeHook(settings, ev, '*', sender);
-    const sent = [...INTAKE_COMMAND_EVENTS, ...(byHttp ? [] : INTAKE_HTTP_EVENTS), ...(gated.known ? gated.wire : GATED.filter((ev) => Array.isArray(settings.hooks[ev]) && settings.hooks[ev].some((e) => ((e && e.hooks) || []).some(ours))))];
+    for (const ev of [...gated.wire, ...loads]) mergeClaudeHook(settings, ev, '*', sender);
+    const sent = [...INTAKE_COMMAND_EVENTS, ...(byHttp ? [] : INTAKE_HTTP_EVENTS), ...(gated.known ? [...gated.wire, ...loads] : [...GATED, LOADS].filter((ev) => Array.isArray(settings.hooks[ev]) && settings.hooks[ev].some((e) => ((e && e.hooks) || []).some(ours))))];
     // BB5b (LD276; brief v4 line 678): an installed Closeout Gate sends its checks to the intake too, by an argument,
     // never an environment prefix (not every shell a hook runs in reads one). The gate is never installed from here.
     let gates = 0;
@@ -2102,8 +2104,8 @@ function sayClaudeEvents(settings) {
   sayRecorder(cv.version);
   console.log(`  Claude Code: ${cv.words}; ${wiredWords}`);
   for (const r of routes) {
-    const unwired = ce.gatedFor(cv.version).wire.filter((ev) => !on(ev, r.test));
-    if (unwired.length) console.log(`  This version has ${unwired.join(' and ')}, which ${r.has} here: ${r.cmd} adds ${unwired.length === 1 ? 'it' : 'them'}.`);
+    const unwired = [...ce.gatedFor(cv.version).wire, ...(r.test === intake && ce.tellsLoads(cv.version) ? [ce.LOADS] : [])].filter((ev) => !on(ev, r.test));
+    if (unwired.length) console.log(`  This version has ${unwired.join(', ').replace(/, ([^,]*)$/, ' and $1')}, which ${r.has} here: ${r.cmd} adds ${unwired.length === 1 ? 'it' : 'them'}.`);
   }
   const lacking = ours.filter((ev) => ce.lacksEvent(cv.version, ev));
   if (lacking.length) {

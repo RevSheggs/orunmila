@@ -167,6 +167,7 @@ const { readRegular, regularBytes, readRange } = require('./regular-file');
 const { unifiedDiff } = require('../../reconcile/difftool');
 const { looksBinary } = require('../../capture/fs-sentinel/hasher');
 const { getAdapter } = require('../../capture/agents');
+const { LOADS } = require('../../capture/claude-events');
 const { createSentinels, BUDGET } = require('./sentinel');
 const { refusedRoot } = require('./root-guard');
 const { createTamperWatch } = require('./tamper');
@@ -2265,6 +2266,7 @@ function createRouter(o) {
   /** The file a write's or read's payload names, and its state now (a queued payload's facts are its arrival's). */
   function factsNow(root, p, limit) {
     if (p.hook_event_name === 'Interrupt') return turnTextNow(p); // S5a: the transcript as it was when the payload arrived
+    if (p.hook_event_name === LOADS) return typeof p.file_path === 'string' && p.file_path ? snap(path.resolve(root, p.file_path), o.installKey, limit) : null; // HL
     const toolName = CC.fields.toolName(p);
     const input = CC.fields.toolInput(p) || {};
     const kind = toolName ? CC.classifyTool(toolName, input) : null;
@@ -2405,7 +2407,14 @@ function createRouter(o) {
     }
     if (s.closeoutAt === true && ev === 'UserPromptSubmit') s.closeoutAt = null; // LD249: resumed after its closeout: its next end sweeps again
     let turn = null;
-    if (ev !== 'SessionEnd') {
+    if (ev === LOADS) {
+      // HL (1.3.0): it opens no turn. Before the first, nothing in this record can have changed the file: not kept.
+      if (s.n === 0) {
+        writeHeld();
+        return { ok: true, results: tampered };
+      }
+      turn = `t${s.n}`;
+    } else if (ev !== 'SessionEnd') {
       if (!s.open) {
         s.n++;
         s.open = true;
@@ -2462,6 +2471,10 @@ function createRouter(o) {
     } else if (abs && kind === 'read' && ev === 'PostToolUse') {
       const n = measured();
       if (n.regular) file = { size: n.size, fingerprint: n.fingerprint };
+    }
+    if (ev === LOADS && typeof p.file_path === 'string' && p.file_path) {
+      const n = item ? item.snap : snap(path.resolve(s.root, p.file_path), o.installKey, s.limit);
+      if (n && n.regular) file = { size: n.size, fingerprint: n.fingerprint };
     }
     // CF3 (LD385), with commandFacts: npm's lock file before an install command and after it; the change goes on its mark.
     let packages = null;

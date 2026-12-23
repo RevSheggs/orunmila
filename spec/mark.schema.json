@@ -630,6 +630,12 @@
           "type": ["string", "null"],
           "enum": ["full", "range", "pattern", "listing", null]
         },
+        "harness_load": {
+          "description": "Only on a read no tool call made: the agent's harness itself put the file before the agent (an instruction file such as CLAUDE.md), and why, in the harness's own word (Claude Code: `session_start`, `nested_traversal`, `path_glob_match`, `include`, `compact`; `unknown` when it gives none). Such a read's `cause_hint` is `harness:` and the same word, and its `exit_status` is `unknown`; it is no receipt of the agent's own check.",
+          "$comment": "agent: HL (1.3.0), LD621; from Claude Code's InstructionsLoaded hook",
+          "type": "string",
+          "minLength": 1
+        },
         "read_range": {
           "description": "On a read: the lines the agent asked for and the lines the tool's own result says it returned, each null when not given. Its read_kind is `range` when the tool returned fewer lines than the file holds, or cut its content at a token cap; `full` when its counts show the whole file came back.",
           "$comment": "agent's choice, LD94 and LD121 (format change, O's go 2026-11-22)",

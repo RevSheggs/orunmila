@@ -929,6 +929,7 @@
       "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
     },
+    "hook_read_by_harness": {"schema_version": 1, "session_id": "ses_test_0001", "seq": 7, "source": "hook", "agent": "claude-code", "turn": "t3", "sub_agent": null, "observed_at": "2026-11-16T09:00:00.123Z", "mono_ns": "5000000000", "target": {"kind": "file", "path": "CLAUDE.md"}, "says": "read", "detail": {"tool": "InstructionsLoaded", "exit_status": "unknown", "read_kind": null, "harness_load": "compact", "size": 4211, "fingerprint": "sha256:4444444444444444444444444444444444444444444444444444444444444444"}, "cause_hint": "harness:compact", "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
     "hook_read_range_cut": {
       "schema_version": 1,
       "session_id": "ses_test_0001",
@@ -3770,6 +3771,8 @@
         "keyword": "const"
       }
     },
+    {"name": "harness_load a number", "from": "hook_read_by_harness", "set": {"/detail/harness_load": 7}, "unset": [], "error": {"path": "/detail/harness_load", "keyword": "type"}},
+    {"name": "harness_load empty", "from": "hook_read_by_harness", "set": {"/detail/harness_load": ""}, "unset": [], "error": {"path": "/detail/harness_load", "keyword": "minLength"}},
     {
       "name": "read_range not an object (LD121)",
       "from": "hook_read_counted",

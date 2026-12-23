@@ -48,6 +48,9 @@
  *   claim_source 'transcript'.
  * - A prompt Claude Code wrote itself is noted `from_human: false` (NF54). Who
  *   the payload says sent it (`source`, H6) is kept as `prompt_source` (S5c).
+ * - InstructionsLoaded (HL, 1.3.0): an instruction file Claude Code itself put before the agent (CLAUDE.md, a rule), a
+ *   `read` no tool call made: its cause is `harness:` and why it was loaded, in Claude Code's word (`harness_load`), and its
+ *   exit status is unknown, so it is no receipt of the agent's own check. A 1.2.0 reader takes it too.
  * - SessionEnd: the session's `ended` mark, target the session, no turn, with
  *   Claude Code's reason when it gives one (LD55).
  */
@@ -101,7 +104,7 @@ function writeDetail(file, status) {
 function translatePayload(payload, ctx = {}) {
   const ev = payload && payload.hook_event_name;
   const reject = (reason) => ({ marks: [], rejects: [{ payload, reason }] });
-  if (!['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'Interrupt', 'SessionEnd'].includes(ev)) return reject(`no translation for hook event ${ev}`);
+  if (!['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'Interrupt', 'InstructionsLoaded', 'SessionEnd'].includes(ev)) return reject(`no translation for hook event ${ev}`);
   const f = CC.fields;
   if (ev === 'SessionEnd') {
     // The session's end belongs to no turn (LD55).
@@ -167,6 +170,14 @@ function translatePayload(payload, ctx = {}) {
       ],
       rejects: [],
     };
+  }
+
+  if (ev === 'InstructionsLoaded') {
+    if (typeof payload.file_path !== 'string' || !payload.file_path) return reject('an instruction file loaded, and the payload names none');
+    const why = typeof payload.load_reason === 'string' && payload.load_reason ? payload.load_reason : 'unknown';
+    const detail = { tool: ev, exit_status: 'unknown', read_kind: null, harness_load: why };
+    if (ctx.file) Object.assign(detail, { size: ctx.file.size, fingerprint: ctx.file.fingerprint });
+    return { marks: [{ mark: mark({ cause_hint: `harness:${why}`, target: { kind: 'file', path: payload.file_path }, says: 'read', detail }), keep: [] }], rejects: [] };
   }
 
   const toolName = f.toolName(payload);

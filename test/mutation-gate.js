@@ -14,6 +14,8 @@ require('./helpers').buildMachineOnly('mutation-gate', 'scripts/mutation-gate.js
  */
 
 const { spawnSync } = require('child_process');
+const Module = require('module');
+const vm = require('vm');
 const { assert, fs, path, ROOT, tmpDir, rmrf, it, runAll } = require('./helpers');
 const GATE = path.join(ROOT, 'scripts', 'mutation-gate.js');
 const { spawnGroupSync } = require(GATE);
@@ -542,6 +544,28 @@ it("MG-T: every real mutant's predictions start a title its suite has today, so 
     }
   }
   assert.deepStrictEqual(loose, [], 'a prediction that starts more than one title of its suite');
+});
+
+// PFR (1.3.0): the first whole run found faults that had lost their line, and others that left code no process could load,
+// so a suite that failed said nothing of the fault. Both are seen here, without planting one.
+it('MG-T5: every real mutant finds its text in its file and leaves code that still loads', () => {
+  const { MUTANTS } = node(`const g = require(${JSON.stringify(GATE)}); process.stdout.write(JSON.stringify({ MUTANTS: g.MUTANTS.map((m) => ({ id: m.id, file: m.file, from: m.from, to: m.to })) }))`);
+  const files = new Map();
+  const broken = [];
+  for (const m of MUTANTS) {
+    if (!files.has(m.file)) files.set(m.file, fs.readFileSync(path.join(ROOT, m.file), 'utf8'));
+    const src = files.get(m.file);
+    if (!src.includes(m.from)) broken.push(`${m.id}: its text is not in ${m.file}`);
+    else if (m.file.endsWith('.js')) {
+      try {
+        new vm.Script(Module.wrap(src.replace(m.from, () => m.to).replace(/^#!.*/, '')));
+      } catch (e) {
+        broken.push(`${m.id}: ${m.file} no longer loads (${e.message})`);
+      }
+    }
+  }
+  assert.ok(MUTANTS.length > 3000, `${MUTANTS.length} mutants read`);
+  assert.deepStrictEqual(broken, []);
 });
 
 // S5 (Fable's check of step 2.1): with ORUNMILA_TEST_TITLES=1 left in a shell, every suite listed its titles and exited 0,

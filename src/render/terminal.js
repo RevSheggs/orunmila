@@ -12,6 +12,7 @@
 
 const { missingWords } = require('../reconcile/moved');
 const { laterWords } = require('../promises/words');
+const { codeStateWords } = require('../reconcile/code-state');
 
 const C = {
   reset: '\x1b[0m',
@@ -77,6 +78,9 @@ function renderTurn(report) {
       lines.push(paint(`     evidence signals: ${c.causeHints.join(', ')} (inference, not a verdict)`, C.gray));
     }
   }
+
+  const tested = codeStateWords(report.code_state); // CS (1.3.0)
+  if (tested) lines.push(paint('\nThe code as it now stands:', C.bold), `  ${tested}`);
 
   if (report.subtasks && report.subtasks.length > 1) {
     lines.push(paint('\nOriginal ask, checked independently of what was claimed:', C.bold));

@@ -435,6 +435,20 @@ Reconciliation runs against **two** sources, not one:
 - the *original user prompt*, independently (catches things the agent just
   never mentioned again - the more common and harder-to-spot failure mode)
 
+### Was the code tested as it now stands?
+
+Every outcome above starts from a sentence, so a turn that says nothing about tests is never
+asked. For each turn that changed code, the report adds one line that reads no sentence:
+
+- **a test ran after the last change**, and whether it passed;
+- **code changed after the last test run**, with the file that changed last; or
+- **no test command Orunmila knows ran in this turn.**
+
+It is a line beside the claims, not a finding: it changes no verdict and blocks nothing. A pass
+that a pipe could hide (`npm test | tail`) reads "its result is not known". A project whose tests
+run under a name of their own (`./check.sh`) reads as not tested. A file a command wrote without
+naming it is missed, and so is one another program wrote.
+
 ### The glove: the recorded trail
 
 The stain model above is *skeptical* - it surfaces only the mismatches. **The

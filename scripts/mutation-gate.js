@@ -11347,6 +11347,19 @@ MUTANTS.push(
   {"id":"TR-7 Windows' .cmd and .exe are not dropped","file":"src/laws/facts.js","test":"test/test-runners.js","from":".replace(/\\.(?:cmd|exe|bat|ps1)$/i, '')","to":"","fails":["TR1 the runner by its path"]},
 );
 
+// CS (1.3.0): the state of the code a turn changed.
+MUTANTS.push(
+  {"id":"CST-1 a document counts as code","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && CODE.test(e.path)","to":"","fails":["CS5. ","CS6. "]},
+  {"id":"CST-2 any change on the disk is taken for the turn's","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && words.has(nameOf(e.path))","to":"","fails":["CS7. "]},
+  {"id":"CST-3 the Sentinel's copy of an edit is a change of its own","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":" && !own.has(e.path)","to":"","fails":["CS8. "]},
+  {"id":"CST-4 a test left running tested what was written while it ran","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":"when(launch || e)","to":"when(e)","fails":["CS9. "]},
+  {"id":"CST-5 a run that settles nothing undoes a pass","file":"src/reconcile/code-state.js","test":"test/code-state.js","from":"(list.filter((r) => r.run !== 'unknown').pop() || list[list.length - 1]).run","to":"list[list.length - 1].run","fails":["CS4. "]},
+  {"id":"CST-6 said of a session never recorded","file":"src/reconcile/matcher.js","test":"test/code-state.js","from":"evidenceDetached ? null : codeState(","to":"codeState(","fails":["CS10. "]},
+  {"id":"CST-7 a shared page shows the file's folder","file":"src/render/redact.js","test":"test/code-state.js","from":"{ code_state: { ...report.code_state, since: R.path(report.code_state.since) } }","to":"{}","fails":["CS12. "]},
+  {"id":"CST-8 the terminal does not say it","file":"src/render/terminal.js","test":"test/code-state.js","from":"  if (tested) lines.push(","to":"  if (false) lines.push(","fails":["CS12. "]},
+  {"id":"CST-9 the JSON shows the file's folder","file":"src/render/json.js","test":"test/code-state.js","from":"{ since: R.path(report.code_state.since) }","to":"{ since: report.code_state.since }","fails":["CS12. "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

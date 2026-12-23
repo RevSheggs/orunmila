@@ -37,6 +37,7 @@ const { extractClaims } = require('./claim-extractor');
 const { substanceStats } = require('./difftool');
 const provenance = require('./provenance');
 const { strictProofEnabled } = require('../laws/proof');
+const { codeState } = require('./code-state');
 
 const SUBSTANCE_RATIO_FLOOR = 0.5; // below this share of real-logic lines -> scaffolding-only
 // N2b (D2, Fable): a body that says it is not written yet is a stub too: throw new Error('not implemented'), Python's
@@ -429,12 +430,14 @@ function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evid
   // layers — see test/cases/precision/ (each case names its source report) (the 327-issue report had test/hooks.js
   // listed 13 times).
   const undisclosed = dedupeByPath(undisclosedRaw);
+  const state = evidenceDetached ? null : codeState(turnEvents, (p) => isInfrastructurePath(p, infra)); // CS (1.3.0)
 
   return {
     subtasks: subtaskResults,
     claims: claimResults,
     undisclosed,
     untracked,
+    ...(state ? { code_state: state } : {}),
     // 'receipted' = tool events were captured, so absence of a receipt is
     // meaningful. 'evidence-detached' = none were, so no-evidence findings are
     // suppressed and every render path inherits the caveat from this one field.

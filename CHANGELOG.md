@@ -565,6 +565,11 @@ full list of this release's changes follows.
 - **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
   new order is taken up only where it did better on later sessions it had not seen. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+- **Each turn that changed code says whether that code was tested as it now stands.** "A test ran after the last change: it
+  passed", "Code changed after the last test run", with the file, or "no test command Orunmila knows ran in this turn". It
+  is read from the record alone, so a turn that never mentions tests has it too: in the terminal, on the page and in
+  `orunmila json` (`code_state`). It changes no verdict and blocks nothing. Over 507 recorded turns that changed code (one
+  user's work), 60 show no test and in 52 code changed after the last one.
 - **Test commands are known in the forms agents type them.** The facts line, strict proof, the test counts and the judge
   knew `npm test`, not `npm --prefix apps/api test`, `node_modules/.bin/vitest`, `python3 -I -m unittest`,
   `uv run pytest` or `caffeinate -i npm test`, so a real test run could read as none. They are now read word by word, and

@@ -19,6 +19,7 @@
 
 const { missingWords } = require('../reconcile/moved');
 const { laterWords } = require('../promises/words');
+const { codeStateWords } = require('../reconcile/code-state');
 const { buildVizData, renderTrailVisual, turnEnding, STAIN_COLORS, CHANNEL_COLORS: TV_CHANNEL_COLORS, CHANNEL_GLYPH: TV_CHANNEL_GLYPH } = require('./trail-visual');
 const { ASYNC_FLOOR } = require('../capture/claude-events'); // HR6 (T6): the recorder's floor, one source
 const { unprovenWhy } = require('../opon/watch/proof'); // slice 2.1: the one rule the report and the trailer apply
@@ -348,6 +349,7 @@ function renderTurn(report, ended) {
       </div>`)
     .join('\n');
 
+  const tested = codeStateWords(report.code_state); // CS (1.3.0)
   const untrackedCount = (report.untracked || []).length;
   return `<details class="turn">
     <summary>Turn ${esc(report.turn_id)} - ${untrackedCount ? `<span style="color:${COLORS.untracked_write}">${untrackedCount} untracked</span> / ` : ''}${report.summary.verified} verified / ${report.summary.phantom + report.summary.phantom_verification} phantom / ${report.summary.silently_dropped} dropped / ${report.summary.undisclosed_changes} undisclosed</summary>
@@ -355,6 +357,7 @@ function renderTurn(report, ended) {
     ${untracked ? `<h4>Untracked writes (disk changed, no tool call disclosed it)</h4>${untracked}` : ''}
     <h4>Claims</h4>
     ${claims}
+    ${tested ? `<h4>The code as it now stands</h4><p class="hints">${esc(tested)}</p>` : ''}
     ${subtasks ? `<h4>Original ask (checked independently)</h4>${subtasks}` : ''}
     ${undisclosed ? `<h4>Undisclosed changes</h4>${undisclosed}` : ''}
   </details>`;

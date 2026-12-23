@@ -118,6 +118,13 @@ optional → they will never break 1.x. Downstream consumers should pin to
   or `refused`, when an agent's own command set its check, which is then never
   run), and `on`, the day it was checked, once held or broken. The claim's
   `outcome` does not change.
+- **`code_state`** (optional, on a turn; added in 1.3.0) — on a turn that
+  changed code: `state` is `"tested_after"` (a test run began after the last
+  change), `"tested_before"` (code changed after the last test run) or
+  `"not_tested"` (no test command Orunmila knows ran in the turn); `run` is how
+  that test ended, `"passed"`, `"failed"` or `"unknown"`; `files` is how many code
+  files changed; `since`, on `"tested_before"`, is the last file changed, a
+  sanitized path. No verdict and no count rests on it.
 - **`claims_not_read`** (optional, on a turn; added in 1.3.0) — why the
   turn's claims were not read: `"no claim was recorded for this turn"`, or that
   the agent's final message did not reach Orunmila (none came with the turn's

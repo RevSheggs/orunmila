@@ -262,6 +262,7 @@ function redactEvidence(ev, R) {
 function redactReports(reports, R) {
   return (reports || []).map((report) => ({
     ...report,
+    ...(report.code_state && report.code_state.since ? { code_state: { ...report.code_state, since: R.path(report.code_state.since) } } : {}), // CS (1.3.0)
     claims: (report.claims || []).map((c) => ({
       ...c,
       claim: c.claim ? { ...c.claim, text: R.text(c.claim.text) } : c.claim,

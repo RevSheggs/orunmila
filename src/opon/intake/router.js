@@ -823,7 +823,7 @@ function createRouter(o) {
    */
   function stainCoveredRoots(s) {
     if (!s.watched) return [];
-    return [s.root, ...(s.extras || []), ...[...(s.follows || new Map())].filter(([, a]) => a !== 'followed').map(([d]) => d)].filter(holding).map((d) => realNative(d) || d);
+    return [s.root, ...(s.extras || []), ...[...(s.follows || new Map())].filter(([, a]) => a !== 'followed').map(([d]) => d)].filter((d) => s.soon || holding(d)).map((d) => realNative(d) || d);
   }
   /** Step 2.3: whether a watch of this session covers all of `dir` (Fable 9: a watch that holds nothing covers nothing). */
   function stainCovered(s, dir) {
@@ -962,6 +962,59 @@ function createRouter(o) {
     return [normalise(s, gapMark(id, { lost, root: dir }))];
   }
 
+  /** Step 2.3: what to look at around a command, as it is now: its folder (`listed` when it is), and what lies beside it. */
+  function stainPlaces(s, command, cwd) {
+    const max = Number.isInteger(o.stainMaxFiles) ? o.stainMaxFiles : STAIN_FILES;
+    const dir = realNative(commandFolder(s, command, cwd));
+    const places = [];
+    const named = []; // [folder, why], each named in a gap
+    if (!dir) return { dir, places, named, listed: false };
+    const refusal = refusalFor(dir, s.ci);
+    if (stainCovered(s, dir)) {
+      /* the Sentinel's: only what it skips there, and what lies outside it, is looked at (stainBeside) */
+    } else if (refusal || tooBroad(dir, { root: null, home: userHome(), caseInsensitive: s.ci })) {
+      named.push([dir, `it is ${refusal ? refusal.words : 'a folder that holds the home folder'}, which Protocol does not list, because that would read every file under it at every command`]);
+    } else {
+      const p = { dir, skip: new Set(stainCoveredRoots(s).map((d) => folded(s, d))), ignore: effectiveIgnore(dir), max }; // a folder holding Orunmila's records is refused above
+      const list = stainLook(s, p);
+      if (list) places.push({ ...p, ...list });
+      else named.push([dir, `it holds more than ${max} files and folders, more than Protocol lists for one command`]);
+    }
+    const listed = places.length > 0;
+    stainBeside(s, command, dir, places);
+    // PC: and each file the agent left outside every watch, so one this command writes, its words not naming it, is its.
+    for (const abs of (s.left || new Map()).keys()) {
+      if (places.some((p) => stainHolds(s, p, abs)) || stainCovered(s, abs)) continue;
+      const sig = stainSig(abs);
+      places.push({ dir: abs, skip: new Set(), ignore: [], max, beside: true, files: new Map(sig === null ? [] : [[abs, sig]]), unreadable: [] });
+    }
+    return { dir, places, named, listed };
+  }
+
+  /**
+   * CS33: a command's hook that has to wait (`asyncStart`: its session is starting, or its closeout is walking) has its
+   * folder looked at now, as it arrives, and not when its turn comes, by when this command and later ones may have changed
+   * it. Kept on the queued payload (`looked`): a start's places, or at an end each of those places as it is now.
+   */
+  function stainArrives(q, p) {
+    const toolName = CC.fields.toolName(p);
+    const input = CC.fields.toolInput(p) || {};
+    if (o.commandStain !== true || !toolName || CC.classifyTool(toolName, input) !== 'command') return null;
+    const callId = CC.fields.callId(p);
+    q.looks = q.looks || new Map();
+    // A session not yet begun: its project is taken as watched, as it is about to be.
+    const s = q.s || (q.soon = q.soon || { root: q.f.root, ci: q.f.ci, watched: Boolean(sentinels), extras: sentinels ? extrasFor(q.f.root) : [], soon: true });
+    if (p.hook_event_name === 'PreToolUse') {
+      const pre = stainPlaces(s, CC.fields.command(input), p.cwd);
+      q.looks.set(callId, pre.places);
+      return pre;
+    }
+    if (p.hook_event_name !== 'PostToolUse' && p.hook_event_name !== 'PostToolUseFailure') return null;
+    const held = s.csPre && s.csPre.get(callId);
+    const places = q.looks.get(callId) || (held && held.places) || [];
+    return { after: new Map(places.map((x) => [x.dir, stainLook(s, x)])) };
+  }
+
   /**
    * Step 2.3 (Protocol, the command stain), at a command's hooks; the marks it returns are written after the command's
    * own. PreToolUse: the command's folder, when no watch of this session covers it, is listed (stainList), skipping each
@@ -973,34 +1026,12 @@ function createRouter(o) {
    * that its words name, are looked at the same way (stainBeside), with no row and no gap. Not seen: a write to a path
    * outside its folder that its words do not name.
    */
-  function commandStainAt(id, s, ev, callId, command, cwd, background = false) {
+  function commandStainAt(id, s, ev, callId, command, cwd, background = false, looked = null) {
     s.csPre = s.csPre || new Map();
-    const max = Number.isInteger(o.stainMaxFiles) ? o.stainMaxFiles : STAIN_FILES;
     if (ev === 'PreToolUse') {
       s.csPre.delete(callId);
-      const dir = realNative(commandFolder(s, command, cwd));
-      if (!dir) return [];
-      const out = [];
-      const places = [];
-      const refusal = refusalFor(dir, s.ci);
-      if (stainCovered(s, dir)) {
-        /* the Sentinel's: only what it skips there, and what lies outside it, is looked at (stainBeside) */
-      } else if (refusal || tooBroad(dir, { root: null, home: userHome(), caseInsensitive: s.ci })) {
-        out.push(...stainNamed(id, s, dir, `it is ${refusal ? refusal.words : 'a folder that holds the home folder'}, which Protocol does not list, because that would read every file under it at every command`));
-      } else {
-        const p = { dir, skip: new Set(stainCoveredRoots(s).map((d) => folded(s, d))), ignore: effectiveIgnore(dir), max }; // a folder holding Orunmila's records is refused above
-        const list = stainLook(s, p);
-        if (list) places.push({ ...p, ...list });
-        else out.push(...stainNamed(id, s, dir, `it holds more than ${max} files and folders, more than Protocol lists for one command`));
-      }
-      const listed = places.length > 0;
-      stainBeside(s, command, dir, places);
-      // PC: and each file the agent left outside every watch, so one this command writes, its words not naming it, is its.
-      for (const abs of (s.left || new Map()).keys()) {
-        if (places.some((p) => stainHolds(s, p, abs)) || stainCovered(s, abs)) continue;
-        const sig = stainSig(abs);
-        places.push({ dir: abs, skip: new Set(), ignore: [], max, beside: true, files: new Map(sig === null ? [] : [[abs, sig]]), unreadable: [] });
-      }
+      const { dir, places, named, listed } = looked || stainPlaces(s, command, cwd);
+      const out = named.flatMap(([d, why]) => stainNamed(id, s, d, why));
       if (!places.length) return out;
       s.csPre.set(callId, { places, background });
       if (listed && s.lv) live.share(s.lv, dir);
@@ -1019,6 +1050,7 @@ function createRouter(o) {
     if (pre && background && ev === 'PostToolUse') pre.background = true; // BG (1.3.0): Claude Code moved it there itself
     if (!pre || (pre.background && ev === 'PostToolUse')) return []; // it runs on: listed when its end is told, or at the session's end
     s.csPre.delete(callId);
+    if (looked) for (const p of pre.places) if (looked.after.has(p.dir)) p.after = looked.after.get(p.dir);
     return stainClose(id, s, callId, pre, STAIN_ENDED);
   }
 
@@ -1037,9 +1069,9 @@ function createRouter(o) {
   }
   function stainCloseOne(id, s, callId, pre, reason) {
     const max = pre.max;
-    const after = stainLook(s, pre);
+    const after = pre.after !== undefined ? pre.after : stainLook(s, pre); // CS33: as it was when its end arrived
     if (!after && pre.beside) {
-      s.csOver.add(folded(s, pre.dir));
+      (s.csOver = s.csOver || new Set()).add(folded(s, pre.dir));
       return [];
     }
     const ended = (watchers) => (s.rows && !pre.beside ? [rowMark(id, 'exited', { root: pre.dir, exit_status: watchers ? 'pass' : 'fail', reason, watchers })] : []);
@@ -1978,7 +2010,7 @@ function createRouter(o) {
   function sweepOffThread(id, s) {
     const ctx = sweepOpen(id);
     if (!s.baseMap || s.refused) return sweepClose(id, s, ctx, undefined); // F4: a refused folder is never walked
-    const q = { root: s.root, limit: s.limit, queue: [] };
+    const q = { root: s.root, limit: s.limit, queue: [], s };
     s.sweeping = q;
     const job = { root: s.root, exclusions: s.exclusions, key: o.installKey, envValues: readEnvEntries(s.root).entries.map((e) => e.value), sentinel: null };
     const done = (given) => {
@@ -2246,7 +2278,7 @@ function createRouter(o) {
   }
 
   function enqueue(q, p, from) {
-    q.queue.push({ p, from, at: clock(), snap: factsNow(q.root || q.f.root, p, q.limit !== undefined ? q.limit : q.f.header.config.diff_size_limit_bytes) });
+    q.queue.push({ p, from, at: clock(), looked: stainArrives(q, p), snap: factsNow(q.root || q.f.root, p, q.limit !== undefined ? q.limit : q.f.header.config.diff_size_limit_bytes) });
     return { ok: true, queued: true, results: [] };
   }
 
@@ -2410,7 +2442,7 @@ function createRouter(o) {
       }
       if (turnEnds) s.writing.clear();
     }
-    const stained = o.commandStain !== true ? [] : kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd, left) : turnEnds ? stainPendingEnd(id, s, STAIN_TURN, false) : [];
+    const stained = o.commandStain !== true ? [] : kind === 'command' ? commandStainAt(id, s, ev, callId, CC.fields.command(input), p.cwd, left, item && item.looked) : turnEnds ? stainPendingEnd(id, s, STAIN_TURN, false) : [];
     for (const { call } of o.commandStain === true ? ended : []) {
       const pre = s.csPre && s.csPre.get(call);
       if (!pre) continue;

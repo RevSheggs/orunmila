@@ -711,4 +711,28 @@ it('CS32 (the record): such a file is explained by its command, and the report s
 });
 
 
+it('CS33 (ORUNMILA_ASYNC_START): a command whose hooks wait for the session to start has its folder looked at as each arrived, so its changes are its own', async () => {
+  const jobs = [];
+  const { prepare } = require('../src/opon/intake/start-worker');
+  const t = setup({ asyncStart: true, baseline: true, prepare: (job) => new Promise((ok) => jobs.push(() => ok(prepare(job)))) });
+  try {
+    prompt(t, 'ses_cs33');
+    const one = command(t, 'ses_cs33', 'node build.js', threeChanges(t), t.scratch);
+    const two = command(t, 'ses_cs33', `node pack.js > ${path.join(t.base, 'out.txt')}`, () => {
+      fs.writeFileSync(path.join(t.scratch, 'two.js'), 'two\n');
+      fs.writeFileSync(path.join(t.base, 'out.txt'), 'out\n');
+    }, t.scratch);
+    const three = command(t, 'ses_cs33', 'node build.js', () => fs.writeFileSync(path.join(t.root, 'sub', 'b.js'), 'b\n'));
+    same(jobs.length, 1, 'the start is still being made');
+    jobs[0]();
+    for (let i = 0; i < 100 && !fs.existsSync(path.join(t.home, 'sessions', 'ses_cs33', 'raw.jsonl')); i++) await new Promise((r) => setTimeout(r, 20));
+    const got = t.stained('ses_cs33').map((m) => [path.basename(m.target.path), m.cause_hint]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    same(got, [['edit.js', one], ['gone.js', one], ['new.js', one], ['out.txt', two], ['two.js', two]]);
+    same(got.some(([, c]) => c === three), false, 'the project is the Sentinel\'s, as ever');
+    same(t.gaps('ses_cs33'), []);
+  } finally {
+    t.done();
+  }
+});
+
 runAll('command-stain');

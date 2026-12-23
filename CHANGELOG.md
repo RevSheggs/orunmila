@@ -154,6 +154,8 @@ here.
   read the file is no longer credited to the read.
 - **Unexplained changes are reported in groups,** one finding for the changes that share a likely source, every file named;
   each had a finding of its own. The verdict log still judges each one.
+- **With `ORUNMILA_ASYNC_START=1`, a command run while its session is still starting is looked at in time.** Its folder is
+  listed as each of its hooks arrives, not once the session is ready, by when its changes could no longer be told.
 - **The trail names the files a command read, as inferred.** `cat a.js` or `node b.js` reads a file, and no hook or watch
   records it: the command's row now names the files its own words print or run (`reads_named` in `orunmila trail --json`),
   marked inferred, and left out by `--facts-only`. A read inside a program is still not seen.

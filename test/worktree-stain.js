@@ -813,11 +813,13 @@ it('WT28b (a removed root, in the router): a folder outside the project the agen
     wtCommand(t, 'ses_wt28b', `rm -rf ${quoted(out)}`, () => fs.rmSync(out, { recursive: true, force: true }));
     allDeleted(out, "at the command's end");
     fs.rmSync(out2, { recursive: true, force: true }); // no command of this session
-    for (let i = 0; i < 40 && deletedOut(out2).length < held.get(out2).sure.length; i++) {
+    const told = () => t.marks('ses_wt28b').filter((m) => m.says === 'gap' && m.detail.lost.startsWith(`changes under ${out2}: the folder itself was removed`)).length;
+    for (let i = 0; i < 40 && (!told() || deletedOut(out2).length < held.get(out2).sure.length); i++) {
       await sleep(50);
       t.router.poll();
     }
     allDeleted(out2, 'at a beat');
+    same(told(), 1, 'and the removal itself is named, once');
     await sleep(300);
     t.router.poll();
     allDeleted(out, 'never twice');

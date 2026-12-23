@@ -124,7 +124,7 @@ it('SU6: read through a command that prints or runs the file, as its words name 
   };
   for (const text of [`cat ${F}`, `cd x; head -5 './${F}'`, `node ${F}`, `cat ROOT/${F}`, `sh -c "cat ${F}"`, `./${F} --now`]) assert.ok(run(text)[0], text);
   assert.ok(run(`cat ${F}`)[1].includes(`a command of the agent's then named it (tool call c1, inferred from the command's words)`));
-  for (const text of [`rm ${F}`, `git add ${F}`, 'cat src/b.ts', `echo hi > ${F}`]) assert.ok(!run(text)[0], text);
+  for (const text of [`rm ${F}`, `git add ${F}`, 'cat src/b.ts', `echo hi > ${F}`, `cat src/b.ts > ${F}`, `node gen.js >> ${F}`]) assert.ok(!run(text)[0], text);
 });
 
 it('SU7: unexplained changes are grouped, one finding a group: a program the agent left running there first, else folder and time', () => {

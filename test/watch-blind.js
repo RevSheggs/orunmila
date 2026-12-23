@@ -1013,7 +1013,7 @@ async function main() {
         const says = { create: 'created', modify: 'modified', delete: 'deleted' };
         list = () => eventlog.readAll().filter((e) => e.type === 'file_write').map((e) => `${says[e.change_kind]} ${e.rel_path}`).sort();
       }
-      fs.writeFileSync(path.join(root, 'sub', 'a.txt'), 'changed');
+      fs.writeFileSync(path.join(root, 'sub', 'a.txt'), 'A'); // as long as it was: told by its times alone
       fs.rmSync(path.join(root, 'sub', 'b.txt'));
       fs.mkdirSync(path.join(root, 'new'));
       fs.writeFileSync(path.join(root, 'new', 'c.txt'), 'c');

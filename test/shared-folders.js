@@ -57,6 +57,8 @@ it("SF1: a change in the shared folder while the peer was at work is nobody's, a
   for (const note of [peer(100, { shared: undefined }), peer(100, { busy: false }), peer(100, { ended: true, to: '1' }), peer(100, { shared: ['/made/up/w'] })]) {
     assert.deepStrictEqual(run(note)(`${WT}/x.js`).cause, { kind: 'agent_command', ref: 'c1' }, JSON.stringify(note.detail));
   }
+  const left = odus([peer(100), peer(1000, { shared: undefined }), M.started(5000, 'c1', cmd('make'), 'Bash'), sawAt(6000, `${WT}/x.js`), M.exited(7000, 'c1', 'make')]);
+  assert.deepStrictEqual(left(`${WT}/x.js`).cause, { kind: 'agent_command', ref: 'c1' }, 'a peer at work that shares the folder no longer');
   assert.deepStrictEqual(kinds(run(peer(100, { shared: undefined, root: WT }))(`${WT}/x.js`)), BOTH, "the folder is the peer's own project");
 });
 

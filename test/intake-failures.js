@@ -112,17 +112,27 @@ for (const [how, peerLookup] of [['throws', () => { throw new Error('made up'); 
 }
 
 it('IF4: an error log that cannot be written (a full disk) does not end the intake', withIntake({}, async (t) => {
+  let took; // an error nothing in the intake took: what would have ended it
+  const ended = new Promise((_, no) => { took = (e) => no(new Error(`the intake would have ended: ${e.message}`)); });
+  process.on('uncaughtException', took);
   t.router.error = () => { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); };
-  await t.send('not json\n');
-  await t.send('{"op":"no such thing"}\n');
-  assert.strictEqual(await t.post('not json'), 400);
-  assert.strictEqual(await t.post('[1]'), 400);
-  assert.strictEqual(await t.post('', 'GET'), 405);
-  t.router.payload = () => { throw new Error('made up'); };
-  await t.send(line(t.say('a', 'x')));
-  t.router.poll = () => { throw new Error('made up'); };
-  await sleep(50);
-  await serving(t);
+  const asked = async () => {
+    await t.send('not json\n');
+    await t.send('{"op":"no such thing"}\n');
+    assert.strictEqual(await t.post('not json'), 400);
+    assert.strictEqual(await t.post('[1]'), 400);
+    assert.strictEqual(await t.post('', 'GET'), 405);
+    t.router.payload = () => { throw new Error('made up'); };
+    await t.send(line(t.say('a', 'x')));
+    t.router.poll = () => { throw new Error('made up'); };
+    await sleep(50);
+    await serving(t);
+  };
+  try {
+    await Promise.race([asked(), ended]);
+  } finally {
+    process.removeListener('uncaughtException', took);
+  }
 }));
 
 it("IF5: a poll, a gap or a refused stop's record that fails is written down, and the intake goes on", withIntake({ onStop: () => assert.fail('no stop was allowed') }, async (t) => {

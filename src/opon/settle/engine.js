@@ -979,7 +979,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
    * content is not known or is what the agent wrote, or a command or MCP tool of the agent's at work then.
    */
   function takeEarly(g) {
-    if (!protocol || g.missed || !g.key.startsWith('file:')) return null;
+    if (g.missed || !g.key.startsWith('file:')) return null;
     const wrote = g.says.map((v, i) => (g.sources[i] === 'hook' && CHANGES_A_FILE.has(v) ? i : -1)).filter((i) => i >= 0);
     const starts = [...calls].filter(([id, c]) => c.writes && c.keys.has(g.key) && g.hints.includes(id)).map(([, c]) => c.start);
     if (!wrote.length || !starts.length || starts.includes(null)) return null;
@@ -1262,7 +1262,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     g.sources.push(m.source);
     g.slots.push(slotsOf(m));
     g.hints.push(m.cause_hint || null);
-    g.shown.push(protocol ? shownBy(m, now) : null);
+    g.shown.push(protocol ? shownBy(m, now) : null); // null in an older session: takeEarly then finds nothing to take apart
     if (protocol && key.startsWith('file:') && m.detail) {
       // PC: Protocol found that the file no longer holds what the agent's call left there, before anything of its own began.
       const was = left.get(key);

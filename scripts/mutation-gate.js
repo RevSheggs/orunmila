@@ -5051,7 +5051,7 @@ const MUTANTS = [
   {"id":"CNT-6 a file whose text before is unknown counts as added","file":"src/reconcile/counted.js","test":"test/counted.js","from":" && e.before_unknown !== true","to":"","fails":["CNT12. "]},
   {"id":"MOV-1 a move that lost content is verified","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"  if (move && move.to) return","to":"  if (false) return","fails":["MOV1. ","MOV3. "]},
   {"id":"MOV-2 a cut the agent tells of is held against it","file":"src/reconcile/moved.js","test":"test/moved.js","from":" || CUT_RE.test(text.replace(SAME_RE, ''))","to":"","fails":["MOV7. "]},
-  {"id":"MOV-3 an edited line counts as lost","file":"src/reconcile/moved.js","test":"test/moved.js","from":"Math.max(0, lacking(left, arrived).length - lacking(arrived, left).length)","to":"lacking(left, arrived).length","fails":["MOV4. "]},
+  {"id":"MOV-3 an edited line counts as lost","file":"src/reconcile/moved.js","test":"test/moved.js","from":"Math.max(0, lacking(x, y).length - lacking(y, x).length)","to":"lacking(x, y).length","fails":["MOV4. "]},
   {"id":"MOV-4 a link lost with its line kept is not seen","file":"src/reconcile/moved.js","test":"test/moved.js","from":"    if (n > 0) out[name] = n;\n","to":"","fails":["MOV5. "]},
   {"id":"MOV-5 the Sentinel's copy is not read","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  for (const own of [true, false]) {","to":"  for (const own of [true]) {","fails":["MOV1. ","MOV3. "]},
   {"id":"MOV-6 an original picked among several by guess","file":"src/reconcile/moved.js","test":"test/moved.js","from":"(list.length === 1 ? list[0] : null)","to":"(list.length ? list[0] : null)","fails":["MOV8. "]},
@@ -11407,7 +11407,7 @@ MUTANTS.push(
   {"id":"MVD-2 a list numbered anew passes","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  if (moved) out.renumbered = moved;\n","to":"","fails":["MVD2. "]},
   {"id":"MVD-3 a renumbering told of is a loss","file":"src/reconcile/moved.js","test":"test/moved.js","from":"toldOfNumbers ? 0 : renumbered","to":"renumbered","fails":["MVD3. "]},
   {"id":"MVD-4 an empty heading passes","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  if (empty) out.empty_headings = empty;\n","to":"","fails":["MVD4. "]},
-  {"id":"MVD-5 a heading empty before is a loss","file":"src/reconcile/moved.js","test":"test/moved.js","from":" && !emptyHeadings(left).includes(h)","to":"","fails":["MVD4. "]},
+  {"id":"MVD-5 a heading empty before is a loss","file":"src/reconcile/moved.js","test":"test/moved.js","from":" && !bareBefore.has(h)","to":"","fails":["MVD4. "]},
   {"id":"MVD-6 code in a fence is a heading","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (fenced || !level(l)) return false;","to":"if (!level(l)) return false;","fails":["MVD10. "]},
   {"id":"MVD-7 another order is not told","file":"src/reconcile/moved.js","test":"test/moved.js","from":"whole && ls[0].some((l, i) => l !== ls[1][i])","to":"false","fails":["MVD6. "]},
   {"id":"MVD-8 unchanged stands beside a changed line","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"if (move && (move.silent || (move.same && (move.differs || !move.compared))))","to":"if (false)","fails":["MVD7. ","MVD11. "]},
@@ -11426,17 +11426,17 @@ MUTANTS.push(
 
 // MVN (1.3.0): each way a moved file can change unsaid, by name.
 MUTANTS.push(
-  {"id":"MVN-1 a line cut short has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  cut_short: (was, now) => now.length >= 3","to":"  cut_short: (was, now) => false && now.length >= 3","fails":["MVN1. "]},
-  {"id":"MVN-2 a changed cell has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"return a.length === b.length && a.some((c, i) => c && c === b[i]);","to":"return false;","fails":["MVN2. "]},
-  {"id":"MVN-3 a changed number has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"return bare(was) !== bare(now) && bare(was)","to":"return false && bare(was)","fails":["MVN2. "]},
-  {"id":"MVN-4 a box ticked has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  boxes: (was, now) => BOX","to":"  boxes: (was, now) => false && BOX","fails":["MVN3. "]},
+  {"id":"MVN-1 a line cut short has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  cut_short: { was: (l, lengths) => (","to":"  cut_short: { was: (l, lengths) => true ? [] : (","fails":["MVN1. "]},
+  {"id":"MVN-2 a changed cell has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"(isRow(l) ? cellsOf(l).flatMap((c, i, all) => (c ? [`${all.length} ${i} ${c}`] : [])) :","to":"(isRow(l) ? [] :","fails":["MVN2. "]},
+  {"id":"MVN-3 a changed number has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"[`= ${bare(l).replace(NUMBER, '0')}`]","to":"[]","fails":["MVN2. "]},
+  {"id":"MVN-4 a box ticked has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"(BOX.test(l) ? [l.replace(BOX, '[]')] : [])","to":"[]","fails":["MVN3. "]},
   {"id":"MVN-5 bytes read as Windows-1252 are not known","file":"src/reconcile/moved.js","test":"test/moved.js","from":"return [latin, latin.replace(","to":"return [latin, latin] || [latin.replace(","fails":["MVN4. "]},
-  {"id":"MVN-6 a letter lost to a mark is not known","file":"src/reconcile/moved.js","test":"test/moved.js","from":"[was.replace(re, '?'), was.replace(re, '\\uFFFD')].includes(now)","to":"false","fails":["MVN4. "]},
-  {"id":"MVN-7 rows in another order have no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"moved(kept.map((ls) => ls.filter(PARTS.rows)))","to":"false","fails":["MVN5. "]},
+  {"id":"MVN-6 a letter lost to a mark is not known","file":"src/reconcile/moved.js","test":"test/moved.js","from":", ...[/[^\\p{ASCII}]/gu, /[^\\p{ASCII}]+/gu].flatMap((re) => [l.replace(re, '?'), l.replace(re, '\\uFFFD')])","to":"","fails":["MVN4. "]},
+  {"id":"MVN-7 rows in another order have no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"moved(both(l, a).map((ls) => ls.filter(isRow)))","to":"false","fails":["MVN5. "]},
   {"id":"MVN-8 a footnote lost beside a line added passes","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  footnotes: (l) => (/^\\[[^\\]]+\\]:\\s*\\S/.test(l) ? 1 : 0),\n","to":"","fails":["MVN6. "]},
   {"id":"MVN-9 a change told of is held against the move","file":"src/reconcile/moved.js","test":"test/moved.js","from":"return [c, ...near].some(tells) ?","to":"return false ?","fails":["MVN7. "]},
   {"id":"MVN-10 a change to another file excuses this one","file":"src/reconcile/moved.js","test":"test/moved.js","from":".filter((o) => pathsOf(o).every((p) => mine.includes(p)))","to":"","fails":["MVN7. "]},
-  {"id":"MVN-11 one line answers for two","file":"src/reconcile/moved.js","test":"test/moved.js","from":"      free.splice(i, 1);\n      gone.splice(gone.indexOf(was), 1);\n","to":"","fails":["MVN8. "]},
+  {"id":"MVN-11 one line answers for two","file":"src/reconcile/moved.js","test":"test/moved.js","from":"      taken.add(Math.min(...fits));\n","to":"","fails":["MVN8. "]},
   {"id":"MVN-12 a copy is not compared","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  if (COPY_RE.test(text)) {","to":"  if (false) {","fails":["MVN9. "]},
   {"id":"MVN-13 a silent change stands","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"(move.silent || (move.same","to":"(false || (move.same","fails":["MVN1. "]},
 );
@@ -11596,6 +11596,22 @@ MUTANTS.push(
 // DW: what is said of a renamed agent.
 MUTANTS.push(
   {"id":"DW-9 the support line forgets the new name","file":"src/capture/support.js","test":"test/support.js","from":"renamedAgent(id) || 'no adapter exists'","to":"'no adapter exists'","fails":["DOC6: every adapter has its support line"]},
+);
+
+// TBL (1.3.0): a moved table, however it is written.
+MUTANTS.push(
+  {"id":"TBL-1 HTML is not read as rows","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"const html = lines.some((l) => TAG.test(l));","to":"const html = false;","fails":["TBL1. HTML, on one line"]},
+  {"id":"TBL-2 a table without outer pipes is no table","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"if (table || isRow(l) ||","to":"if (isRow(l) ||","fails":["TBL1. Markdown, no outer pipes"]},
+  {"id":"TBL-3 a flattened table reads as rows missing","file":"src/reconcile/moved.js","test":"test/moved.js","from":"const flat = came.length ? flattened(gone.filter(isRow), came) : { rows: 0, used: 0 };","to":"const flat = { rows: 0, used: 0 };","fails":["TBL2. Markdown:"]},
+  {"id":"TBL-4 a flattening the agent tells of is a silent one","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (!told) out.flattened = flat.rows;","to":"out.flattened = flat.rows;","fails":["TBL2. Markdown:"]},
+  {"id":"TBL-5 numbers lost to bullets have no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (unnumbered && !told && !toldOfNumbers) out.unnumbered = unnumbered;","to":"","fails":["TBL5. "]},
+  {"id":"TBL-6 a list told to be made bullets is a silent change","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (unnumbered && !told && !toldOfNumbers)","to":"if (unnumbered)","fails":["TBL5. "]},
+  {"id":"TBL-7 an HTML list has no numbers","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"list && list.next !== undefined ? `${list.next++}. ` : '- '","to":"'- '","fails":["TBL6. "]},
+  {"id":"TBL-8 an HTML list's own start is not read","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"Number((/\\sstart\\s*=\\s*[\"']?(\\d{1,9})/i.exec(part) || [0, 1])[1])","to":"1","fails":["TBL6. "]},
+  {"id":"TBL-9 rows aligned anew are other rows","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"split(/(?<!\\\\)\\|/).map((c) => c.trim())","to":"split(/(?<!\\\\)\\|/)","fails":["TBL4. "]},
+  {"id":"TBL-10 a tag is looked for to the end of the line from each start","file":"src/reconcile/plain-form.js","test":"test/moved.js","from":"(?:\\s[^<>\\n]*)?\\/?>)/i","to":"(?:\\s[^\\n]*)?\\/?>)/i","fails":["TBL1. HTML, a line a cell"]},
+  {"id":"TBL-11 a table written another way has its lines counted as written","file":"src/reconcile/moved.js","test":"test/moved.js","from":"l.tables !== a.tables ? plain : plain && written","to":"plain && written","fails":["TBL9. "]},
+  {"id":"TBL-12 a list item turned into a line of text reads as missing","file":"src/reconcile/moved.js","test":"test/moved.js","from":"else if (take(it[2])) out.unlisted++;","to":"","fails":["TBL9. "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

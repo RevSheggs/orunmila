@@ -75,7 +75,7 @@ function renderTurn(report) {
     const style = OUTCOME_STYLE[c.outcome] || { icon: '?', color: C.reset, label: c.outcome };
     lines.push(`  ${style.icon} ${paint(style.label, style.color)}`);
     lines.push(paint(`     "${c.claim.text}"`, C.dim));
-    if (c.missing) lines.push(paint(`     missing from ${c.missing.to}: ${missingWords(c.missing)}`, C.yellow)); // MOV
+    if (c.missing) lines.push(paint(`     ${missingWords(c.missing)}`, C.yellow)); // MOV
     if (c.differs) lines.push(paint(`     ${differsWords(c.differs)}`, C.yellow), ...(c.differs.was || []).map((l) => paint(`       was: ${l}`, C.dim))); // MVD
     if (c.also_changed) lines.push(paint(`     ${alsoWords(c.also_changed)}`, C.yellow)); // HC
     if (c.earlier) lines.push(paint(`     ${earlierWords(c.earlier)}`, C.cyan)); // SE

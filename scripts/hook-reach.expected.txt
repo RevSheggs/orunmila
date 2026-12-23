@@ -34,6 +34,7 @@ src/reconcile/held.js
 src/reconcile/index.js
 src/reconcile/matcher.js
 src/reconcile/moved.js
+src/reconcile/plain-form.js
 src/reconcile/pr-claim.js
 src/reconcile/promise.js
 src/reconcile/provenance.js

@@ -581,6 +581,11 @@ full list of this release's changes follows.
   agent tells of a change. Any other difference is told, "docs/new.md differs from docs/old.md: 1 line is not as it was", with
   the first few of the original's lines in the terminal, and the move stays `verified`, unless it says "unchanged", "word for
   word" or the like. "I copied a file" is read as a claim now too, and compared where the turn wrote the original.
+- **A moved table is compared row by row, however it is written** ([#42](https://github.com/RevSheggs/orunmila/issues/42),
+  Dechive's second report). A table in HTML on one line could lose seven of eight rows and read as whole. Tables in Markdown
+  (with outer pipes or without) and HTML, and lists in both, are now read in one form. A table flattened to plain text is
+  named as that ("9 table rows of docs/old.md turned into plain text"), a list that lost its bullets or numbers likewise, and
+  a table written whole in the other form, or only aligned anew, is no loss.
 - **A promise can be given a day, and Orunmila checks it then.** `orunmila promise ID --by 2027-01-15 --check "npm test"`:
   on that day the intake runs the command, not the agent, and "held when checked on" or "did not hold" stands beside
   the claim in the terminal, on the page and in the JSON (`later`). One no command can check waits for your word. Only a person can set a

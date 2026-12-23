@@ -114,7 +114,10 @@ optional → they will never break 1.x. Downstream consumers should pin to
   (`cause_hint: "content-missing"`): `from` and `to`, both sanitized paths,
   `lines`, and `rows`, `items` (list items), `links`, `images`, `headings`
   and `footnotes` where any are missing; `empty_headings`, headings left with nothing under
-  them; `renumbered`, numbered items that arrived with another number.
+  them; `renumbered`, numbered items that arrived with another number. And what
+  came in another shape without the claim saying so: `flattened`, table rows
+  now plain text; `unlisted`, list items now plain lines; `unnumbered`,
+  numbered items now bullets.
 - **`differs`** (optional, on a claim; added in 1.3.0) — on a claim that
   something was moved whole, where its text is not as it was
   (`cause_hint: "content-differs"`): `from` and `to`, both sanitized paths,

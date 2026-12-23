@@ -205,6 +205,82 @@ it('MVN9. a file said to be copied is compared with an original the turn wrote, 
   assert.deepStrictEqual(copy(src).causeHints, ['original-not-compared']);
   for (const said of ['Every figure is copied by a script from headline.py.', 'I copied them from docs/old.md.', 'Each release is copied to mirrors.', 'The quotes are copied word for word from notes.md.']) assert.deepStrictEqual(report(said).claims, [], said);
 });
+// TBL (1.3.0; Dechive's second report: tables come off worst, rows lost or flattened to plain text; a source list all there, its
+// numbers wrong). Each shape a table is written in, and each way it is lost.
+const EIGHT = [1, 2, 3, 4, 5, 6, 7, 8];
+const page = (table) => ['# Checklist', 'Intro.', ...table, '## Sources', '1. A', '2. B', '3. C'];
+const SHAPES = {
+  'Markdown': (ns) => ['| Step | State |', '|---|---|', ...ns.map((i) => `| step ${i} | done ${i} |`)],
+  'Markdown, no outer pipes': (ns) => ['Step | State', '--- | ---', ...ns.map((i) => `step ${i} | done ${i}`)],
+  'HTML, a line a row': (ns) => ['<table>', '<tr><th>Step</th><th>State</th></tr>', ...ns.map((i) => `<tr><td>step ${i}</td><td>done ${i}</td></tr>`), '</table>'],
+  'HTML, a line a cell': (ns) => ['<table>', '<tr>', '<th>Step</th>', '<th>State</th>', '</tr>', ...ns.flatMap((i) => ['<tr>', `<td class="x">step ${i}</td>`, `<td>done ${i}</td>`, '</tr>']), '</table>'],
+  'HTML, on one line': (ns) => [`<table><tbody><tr><th>Step</th><th>State</th></tr>${ns.map((i) => `<tr><td>step ${i}</td><td>done ${i}</td></tr>`).join('')}</tbody></table>`],
+};
+const FLAT = { 'a line a row': ['Step State', ...EIGHT.map((i) => `step ${i} done ${i}`)], 'a line a cell': ['Step', 'State', ...EIGHT.flatMap((i) => [`step ${i}`, `done ${i}`])], 'one line': [`Step State ${EIGHT.map((i) => `step ${i} done ${i}`).join(' ')}`] };
+for (const [shape, table] of Object.entries(SHAPES)) {
+  it(`TBL1. ${shape}: one row of eight, or seven, arrived: the rows lost are counted; all eight: verified`, () => {
+    assert.strictEqual(lost(moved(page(table([1])), undefined, page(table(EIGHT)))).rows, 7);
+    assert.strictEqual(lost(moved(page(table([1, 2, 3, 4, 6, 7, 8])), undefined, page(table(EIGHT)))).rows, 1);
+    kept(moved(page(table(EIGHT)), undefined, page(table(EIGHT))));
+  });
+  it(`TBL2. ${shape}: a table flattened to plain text is named as that, its rows not called missing`, () => {
+    for (const [way, text] of Object.entries(FLAT)) {
+      const m = lost(moved(page(text), undefined, page(table(EIGHT))));
+      assert.deepStrictEqual([m.flattened, m.rows, m.lines], [9, undefined, 0], `${way}: ${JSON.stringify(m)}`);
+      kept(moved(page(text), 'I moved docs/old.md to docs/new.md and converted the table to plain text.', page(table(EIGHT))));
+    }
+    const some = lost(moved(page(FLAT['a line a row'].slice(0, 4)), undefined, page(table(EIGHT))));
+    assert.deepStrictEqual([some.flattened, some.rows], [4, 5], 'three rows flattened, five lost');
+  });
+  it(`TBL3. ${shape}: written whole in another shape, no row is lost and none is flattened`, () => {
+    for (const [other, to] of Object.entries(SHAPES)) {
+      if (other === shape) continue;
+      const c = moved(page(to(EIGHT)), undefined, page(table(EIGHT)));
+      assert.deepStrictEqual([c.outcome, c.missing], ['verified', undefined], `${other}: ${JSON.stringify(c.missing || c.differs)}`);
+      assert.strictEqual(lost(moved(page(to([1])), undefined, page(table(EIGHT)))).rows, 7, other);
+    }
+  });
+}
+it('TBL4. a table only aligned anew has no value changed; one value changed in it still has', () => {
+  const wide = SHAPES.Markdown(EIGHT).map((l) => (l.startsWith('|-') ? '| ------ | ------ |' : l.replace(/ \|/g, '   |')));
+  const c = moved(page(wide), undefined, page(SHAPES.Markdown(EIGHT)));
+  assert.deepStrictEqual([c.outcome, c.differs.values], ['verified', undefined]);
+  assert.strictEqual(moved(page(wide.map((l) => l.replace('done 3', 'done 9'))), undefined, page(SHAPES.Markdown(EIGHT))).differs.values, 1);
+});
+it('TBL5. a source list all there with its numbers gone is named; one the agent says it made bullets is not', () => {
+  const from = page([]);
+  const bullets = from.map((l) => l.replace(/^\d\. /, '- '));
+  assert.deepStrictEqual(lost(moved(bullets, undefined, from)), { from: 'docs/old.md', to: 'docs/new.md', lines: 0, unnumbered: 3 });
+  kept(moved(bullets, 'I moved docs/old.md to docs/new.md and changed the sources to bullets.', from));
+});
+it('TBL6. an HTML list has its numbers from its place: one list broken into two starts again at 1; Markdown written as HTML keeps them', () => {
+  const ol = (...lists) => lists.map((l) => `<ol>${l.map((x) => `<li>${x}</li>`).join('')}</ol>`);
+  assert.strictEqual(lost(moved(ol(['A', 'B'], ['C']), undefined, ol(['A', 'B', 'C']))).renumbered, 1);
+  assert.strictEqual(moved(ol(['A', 'B', 'C']), undefined, ['1. A', '2. B', '3. C']).outcome, 'verified');
+  assert.strictEqual(lost(moved(ol(['A']), undefined, ol(['A', 'B', 'C']))).items, 2);
+  assert.strictEqual(moved(['<ol start="4">', '<li>D</li>', '</ol>'], undefined, ['4. D']).outcome, 'verified');
+  kept(moved(['<ul>', '<li>A', '<ul><li>a</li></ul>', '</li>', '</ul>'], undefined, ['<ul>', '<li>A', '<ul><li>a</li></ul>', '</li>', '</ul>']));
+});
+it('TBL7. an attribute changed is still a difference under "unchanged", and a row\'s words found by chance in kept text are no flattening', () => {
+  assert.strictEqual(moved(['<p class="b">x</p>'], 'I moved docs/old.md to docs/new.md unchanged.', ['<p class="a">x</p>']).outcome, 'unverifiable');
+  const from = ['It is on. Off at 9.', '| on | off |', '|---|---|', '| on | 9 |'];
+  assert.deepStrictEqual([lost(moved(from.slice(0, 1), undefined, from)).rows, lost(moved(from.slice(0, 1), undefined, from)).flattened], [2, undefined]);
+});
+it('TBL9. list items that came as plain lines are named as that, not as missing; and the lines of a table written another way are its rows', () => {
+  assert.deepStrictEqual(lost(moved(page([]).map((l) => l.replace(/^\d\. /, '')), undefined, page([]))), { from: 'docs/old.md', to: 'docs/new.md', lines: 0, unlisted: 3 });
+  const m = lost(moved(page(SHAPES['HTML, a line a cell']([1])), undefined, page(SHAPES.Markdown(EIGHT))));
+  assert.deepStrictEqual([m.lines, m.rows], [7, 7]);
+});
+it('TBL8. a long line of tags, closed or not, is read in time that grows with its length', () => {
+  const t = Date.now();
+  for (const one of ['<tr', '<td>', '<tr><td>x', '</li>', '<p ', '|', '| - ']) moved([one.repeat(40000), 'x'], undefined, [one.repeat(40000), 'y']);
+  const rows = (word) => Array.from({ length: 4000 }, (_, i) => `| step ${i} | ${word} ${i} |`);
+  assert.strictEqual(moved(rows('was'), undefined, rows('done')).differs.values, 4000);
+  assert.strictEqual(lost(moved([rows('done').join(' ').replace(/\|/g, '')], undefined, rows('done'))).flattened, 4000);
+  moved(rows('zz').map((l) => l.replace('step', 'x')), undefined, rows('done'));
+  moved(Array(4000).fill('a step on the way, done here'), undefined, rows('done'));
+  assert.ok(Date.now() - t < 5000, `${Date.now() - t} ms`);
+});
 const DIFF = (copy, claim) => ({ session_id: 's', turn_id: 't1', ...report(claim || 'I moved docs/old.md to docs/new.md.', gone('docs/old.md', src), write('docs/new.md', copy)) });
 it('MVD9. the terminal, the page and the JSON say it; what is made to be shared hides the files and the words', () => {
   const { fs, path, tmpDir, rmrf } = require('./helpers');
@@ -218,6 +294,9 @@ it('MVD9. the terminal, the page and the JSON say it; what is made to be shared 
   assert.ok(renderTurn(DIFF([...src.slice(0, 12), src[13], src[12]])).includes('table rows in another order'));
   assert.ok(renderTurn(DIFF(alter('3. Gamma', '5. Gamma'))).includes('1 numbered item with another number'));
   assert.ok(renderTurn(DIFF(src.filter((l) => !l.startsWith('- ')))).includes('3 list items, 1 heading left with nothing under it among them'));
+  const flat = { session_id: 's', turn_id: 't1', ...report('I moved docs/old.md to docs/new.md.', gone('docs/old.md', page(SHAPES.Markdown(EIGHT))), write('docs/new.md', page(FLAT['one line']))) };
+  assert.ok(renderTurn(flat).includes('changed on the way to docs/new.md: 9 table rows of docs/old.md turned into plain text'), renderTurn(flat));
+  assert.ok(renderTurn(DIFF(src.map((l) => l.replace(/^\d\. /, '- ')))).includes('3 numbered items without their number'));
   assert.deepStrictEqual(buildJsonPayload({ sessionId: 's', agent: 'claude-code', reports: [r] }).turns[0].claims[0].differs, { from: 'docs/old.md', to: 'docs/new.md', lines: 1, values: 1 });
   const root = tmpDir();
   try {

@@ -229,9 +229,4 @@ function extractTargets(text) {
   return targets;
 }
 
-// Backwards-compatible shim: some call sites only need the flat values.
-function extractKeywords(text) {
-  return extractTargets(text).map((t) => t.value);
-}
-
-module.exports = { extractSubtasks, extractTargets, extractKeywords, basename, SQUOTE_RE };
+module.exports = { extractSubtasks, extractTargets, basename, SQUOTE_RE };

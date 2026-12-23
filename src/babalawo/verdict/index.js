@@ -44,7 +44,6 @@ const CONFLICT_RULE = {
   unfingerprinted: 'R19',
   fingerprint_mismatch: 'R28',
 };
-const TAMPER_RULES = ['R4', 'R8', 'R12', 'R16', 'R17', 'R26'];
 const CHANGES = ['created', 'modified', 'deleted', 'renamed'];
 const FROZEN_FILES = ['rules', 'byproducts', 'ignore', 'laws.json'];
 const posix = (p) => String(p).replace(/\\/g, '/');
@@ -127,7 +126,7 @@ function fired(o, rules, header, diffs = {}, steered = new Map()) {
   if (steered.has(o.odu_id)) give('R29', set.R29); // 2.7
   if (looksAtRecord(o)) give('R25', set.R25);
   // MR2 (LD317): the agent's own change to a test file that makes the suite easier to pass (line 176's example).
-  if (weakening(o, diffs[o.odu_id] || [])) give('R27', strong('R27'));
+  if (weakening(o, diffs[o.odu_id] || [], header)) give('R27', strong('R27'));
   // Q40 (LD284; line 692): a turn the law gate blocked is its own finding, from the law_gate witness's result slots.
   const lg = o.witness_status && o.witness_status.law_gate;
   if (lg && lg.status === 'saw' && (lg.slots || []).some((s) => s.result === 'blocked')) give('R21', set.R21);
@@ -202,4 +201,4 @@ function judgeOdus({ header, odus, rules, diffs = {} }) {
   return { verdicts, session: { verdict: reasons.length ? 'incomplete' : most, reasons, counts, law_gate } };
 }
 
-module.exports = { judgeOdus, tamperRule, looksAtRecord, TAMPER_RULES, CONFLICT_RULE };
+module.exports = { judgeOdus, tamperRule, looksAtRecord, CONFLICT_RULE };

@@ -918,10 +918,14 @@ Each way the report, the session page and the dashboard card say "Where the
 agent worked: not checked", with why, and the session is read by the rule above
 alone. Its limits are under [By design](#by-design).
 
-Rule R27, **tests weakened**, is a **Look at this** when the agent deletes a
-test file, adds skip or only markers to one, or removes more assertions from one
-than it adds, read from the diffs kept beside the log; the report says so, and
-says when that turn's claim says the tests pass.
+Rule R27, **tests weakened**, is a **Look at this** when the agent deletes a test
+file, adds skip or only markers to one, or removes more assertions from one than
+it adds, read from the diffs kept beside the log. Since 1.3.0 so is a change to
+the test command itself in a `package.json`: a script that runs the tests
+(`test`, `pretest`, `test:unit`, `e2e`), or one the project's test command runs,
+changed or taken out (`"test": "exit 0"` passes with no test run). The report
+gives both commands, and says when that turn's claim says the tests pass. Another
+tool's test command (a Makefile, `tox.ini`) is not read.
 
 Rule R28, **something else changed it** (since 1.3.0), is a **Look at this**
 where a file the agent wrote with its own tool then held something else, and

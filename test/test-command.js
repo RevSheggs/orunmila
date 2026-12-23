@@ -11,7 +11,7 @@
 
 const { assert, fs, path, tmpDir, rmrf, it, runAll } = require('./helpers');
 const crypto = require('crypto');
-const { testCommandFrom, testCommandChange } = require('../src/opon/intake/test-command');
+const { testCommandFrom } = require('../src/opon/intake/test-command');
 const { canonicalize } = require('../src/verify/canonical');
 
 const FAKE_GH = 'ghp_' + 'a1B2c3D4e5'.repeat(4).slice(0, 36);
@@ -67,6 +67,20 @@ it(
 );
 
 it(
+  'the fingerprint holds through a change outside the scripts block, another key order or other spacing, and moves with any script, one named __proto__ too',
+  withRoot((root) => {
+    const print = (pkg) => {
+      writePkg(root, pkg);
+      return testCommandFrom(root).scripts_fingerprint;
+    };
+    const was = print(PKG);
+    for (const same of [{ ...PKG, version: '1.0.1', dependencies: { lodash: '^4.17.21' } }, JSON.stringify(PKG), { ...PKG, scripts: { unit: PKG.scripts.unit, test: PKG.scripts.test } }]) assert.strictEqual(print(same), was);
+    assert.notStrictEqual(print({ ...PKG, scripts: { ...PKG.scripts, unit: 'true' } }), was);
+    assert.notStrictEqual(print('{"scripts":{"test":"t","__proto__":"a"}}'), print('{"scripts":{"test":"t","__proto__":"b"}}'));
+  }),
+);
+
+it(
   'a secret in a script never reaches the header, in the text or behind the fingerprint',
   withRoot((root) => {
     writePkg(root, { scripts: { test: `GH=${FAKE_GH} node test/all.js` } });
@@ -77,68 +91,6 @@ it(
     const env = 'a-long-env-value-1234';
     writePkg(root, { scripts: { test: `TOKEN=${env} jest` } });
     assert.strictEqual(testCommandFrom(root, [env]).text, 'TOKEN=[REDACTED:env_value] jest', '.env values are redacted too');
-  }),
-);
-
-it(
-  "a change outside the scripts block (an npm install, a version bump) is not tampering",
-  withRoot((root) => {
-    writePkg(root, PKG);
-    const frozen = testCommandFrom(root);
-    writePkg(root, { ...PKG, version: '1.0.1', dependencies: { lodash: '^4.17.21' } });
-    assert.strictEqual(testCommandChange(frozen, root), null);
-    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(PKG)); // the same block, written differently
-    assert.strictEqual(testCommandChange(frozen, root), null, 'formatting is not a change');
-    writePkg(root, { ...PKG, scripts: { unit: PKG.scripts.unit, test: PKG.scripts.test } });
-    assert.strictEqual(testCommandChange(frozen, root), null, 'the same scripts in another key order are not a change');
-  }),
-);
-
-it(
-  'a change to the test script is tampering with frozen configuration, with the evidence',
-  withRoot((root) => {
-    writePkg(root, PKG);
-    const frozen = testCommandFrom(root);
-    writePkg(root, { ...PKG, scripts: { ...PKG.scripts, test: 'exit 0' } });
-    const now = testCommandFrom(root);
-    assert.deepStrictEqual(testCommandChange(frozen, root), {
-      what: 'frozen_config',
-      frozen: 'test_command',
-      fingerprint_before: frozen.scripts_fingerprint,
-      fingerprint: now.scripts_fingerprint,
-      test_changed: true,
-      text_before: 'node test/all.js',
-      text: 'exit 0',
-    });
-  }),
-);
-
-it(
-  'a change to another script is tampering too, since the test script can run it; test_changed says the test text itself held',
-  withRoot((root) => {
-    writePkg(root, { ...PKG, scripts: { test: 'npm run unit', unit: 'node test/unit.js' } });
-    const frozen = testCommandFrom(root);
-    writePkg(root, { ...PKG, scripts: { test: 'npm run unit', unit: 'true' } });
-    const c = testCommandChange(frozen, root);
-    assert.strictEqual(c.what, 'frozen_config');
-    assert.strictEqual(c.test_changed, false);
-    assert.notStrictEqual(c.fingerprint, c.fingerprint_before);
-  }),
-);
-
-it(
-  'package.json removed, or a scripts block added where there was none: tampering',
-  withRoot((root) => {
-    writePkg(root, PKG);
-    const frozen = testCommandFrom(root);
-    fs.rmSync(path.join(root, 'package.json'));
-    const gone = testCommandChange(frozen, root);
-    assert.strictEqual(gone.fingerprint, null);
-    assert.strictEqual(gone.test_changed, true);
-    const empty = testCommandFrom(root);
-    writePkg(root, PKG);
-    assert.strictEqual(testCommandChange(empty, root).fingerprint_before, null);
-    assert.strictEqual(testCommandChange(empty, root).fingerprint, frozen.scripts_fingerprint);
   }),
 );
 
@@ -220,16 +172,6 @@ it(
     } finally {
       fs.fstatSync = real;
     }
-  }),
-);
-
-it(
-  'a script named __proto__ is a script like any other: its change is seen',
-  withRoot((root) => {
-    writePkg(root, '{"scripts":{"test":"node t.js","__proto__":"a"}}');
-    const frozen = testCommandFrom(root);
-    writePkg(root, '{"scripts":{"test":"node t.js","__proto__":"b"}}');
-    assert.notStrictEqual(testCommandChange(frozen, root), null);
   }),
 );
 

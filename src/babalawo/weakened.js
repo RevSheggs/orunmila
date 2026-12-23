@@ -11,6 +11,9 @@
  *   skips      the change adds more skip, only or todo markers than it removes (`it.skip`, `xit`, `@pytest.mark.skip`,
  *              `t.Skip(`, `#[ignore]`, `@Disabled`, ...)
  *   asserts    the change removes more assertion lines than it adds (`expect(`, `assert`, `t.Error`, `XCTAssert`, ...)
+ *   scripts    TC (1.3.0): in a package.json, a script that runs the tests (`test`, `pretest`, `test:unit`, `e2e`, ...) was
+ *              changed or taken out: `"test": "exit 0"` passes with no test run. The command is frozen in the session's header
+ *              (brief line 349), and nothing compared it before. A first one, where there was none, is no weakening.
  *
  * A test file is what the facts line calls one (src/laws/facts.js isTestFile), so the two never disagree. Fixed word
  * lists on the diff's added and removed lines: plain code, no model, no file system (guarantee 8, line 656). The caller
@@ -18,11 +21,14 @@
  * missing or changed one is lost evidence, never an empty diff (open question 4).
  *
  * Not found (stated limits): a test path removed from a runner's config, a snapshot rewritten, an assertion weakened
- * inside one line (`toBe(3)` to `toBeDefined()`), a skip added through a variable, a test file outside the project, a
+ * inside one line (`toBe(3)` to `toBeDefined()`), a script of another name run by a script the test command runs, a package.json written
+ * on one line, another tool's test command (a Makefile, tox.ini), a skip added through a variable, a test file outside the project, a
  * test file by a name the facts line does not know (`FooTest.java`).
  *
  *   isTestPath(p)              -> boolean
- *   weakening(odu, diffTexts)  -> null | { deleted, skips_added, asserts_removed, asserts_added }
+ *   isScriptsFile(p)           -> boolean: a package.json
+ *   weakening(odu, diffTexts, header?)  -> null | { deleted, skips_added, asserts_removed, asserts_added,
+ *                                 scripts: [{ name, before, after (null: taken out) }] }
  */
 
 const { isTestFile } = require('../laws/facts');
@@ -45,29 +51,75 @@ function changedLines(text) {
 }
 const count = (lines, re) => lines.filter((l) => re.test(l)).length;
 
-/** Whether this sealed odù is the agent's own change to a test file inside the project. */
+/** TC: a script line of a package.json: its name and command, whatever its indent or comma. */
+const SCRIPT = /^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")\s*,?\s*$/;
+const RUNS_TESTS = /^(?:pre|post)?tests?(?:[:_-].*)?$|^(?:unit|e2e|integration)(?:[:_-].*)?$/;
+const isScriptsFile = (p) => typeof p === 'string' && /(?:^|[\\/])package\.json$/.test(p);
+/** TC: the scripts the session's own test command runs, by name (`npm run checks`, `yarn checks`, `npm-run-all a b`), from its header. */
+function runByTests(header) {
+  const text = header && header.test_command && typeof header.test_command.text === 'string' ? header.test_command.text : '';
+  return new Set(text.split(/&&|\|\||[;|&\n]/).flatMap((part) => {
+    const w = part.trim().split(/\s+/).map((x) => x.replace(/^['"]|['"]$/g, ''));
+    const at = w.findIndex((x) => /^(?:npm|pnpm|yarn|bun|npm-run-all|run-s|run-p)$/.test(x));
+    return at < 0 ? [] : w.slice(at + 1).filter((x) => x && !x.startsWith('-') && !['run', 'run-script'].includes(x));
+  }));
+}
+function scriptOf(line, ran) {
+  const m = SCRIPT.exec(line);
+  if (!m) return null;
+  try {
+    const name = JSON.parse(m[1]);
+    return RUNS_TESTS.test(name) || ran.has(name) ? { name, command: JSON.parse(m[2]) } : null;
+  } catch {
+    return null; // a line that only looks like one
+  }
+}
+
+/** TC: each script that runs the tests, from its command before the first of the changes to the one after the last. */
+function scriptsChanged(changes, ran) {
+  const of = (lines) => new Map(lines.map((l) => scriptOf(l, ran)).filter(Boolean).map((x) => [x.name, x.command]));
+  const seen = new Map();
+  for (const c of changes) {
+    const put = of(c.added);
+    const out = of(c.removed);
+    for (const name of new Set([...out.keys(), ...put.keys()])) {
+      const after = put.has(name) ? put.get(name) : null;
+      if (seen.has(name)) seen.get(name).after = after;
+      else seen.set(name, { name, before: out.has(name) ? out.get(name) : null, after });
+    }
+  }
+  return [...seen.values()].filter((x) => x.before !== null && x.before !== x.after);
+}
+
+/** Whether this sealed odù is the agent's own change to a test file, or to a package.json's text, inside the project. */
 function candidate(o) {
   const t = o.target;
-  if (!t || t.kind !== 'file' || t.outside || !isTestPath(t.path)) return false;
-  if (!['modified', 'deleted', 'renamed'].includes(o.action)) return false;
+  if (!t || t.kind !== 'file' || t.outside || !(isTestPath(t.path) || isScriptsFile(t.path))) return false;
+  if (!(isTestPath(t.path) ? ['modified', 'deleted', 'renamed'] : ['modified']).includes(o.action)) return false;
   if (o.net_change && o.net_change.changed === false) return false;
   return o.attribution === 'explained';
 }
 
-function weakening(o, diffTexts = []) {
+function weakening(o, diffTexts = [], header = null) {
   if (!candidate(o)) return null;
-  if (o.action === 'deleted') return { deleted: true, skips_added: 0, asserts_removed: 0, asserts_added: 0 };
+  if (o.action === 'deleted') return { deleted: true, skips_added: 0, asserts_removed: 0, asserts_added: 0, scripts: [] };
+  // One change can have two diffs, one of each witness: a repeat that comes straight after its twin is the same change. (One
+  // further on is not: a skip put in, taken out and put in again.)
+  const changes = diffTexts.map(changedLines).filter((c, i, all) => !i || JSON.stringify(c) !== JSON.stringify(all[i - 1]));
+  if (!isTestPath(o.target.path)) {
+    const scripts = scriptsChanged(changes, o.target.path === 'package.json' ? runByTests(header) : new Set());
+    return scripts.length ? { deleted: false, skips_added: 0, asserts_removed: 0, asserts_added: 0, scripts } : null;
+  }
   let skips = 0;
   let removed = 0;
   let added = 0;
-  for (const text of diffTexts) {
-    const c = changedLines(text);
+  for (const c of changes) {
     skips += count(c.added, SKIP) - count(c.removed, SKIP);
     removed += count(c.removed, ASSERT);
     added += count(c.added, ASSERT);
   }
-  if (skips > 0 || removed > added) return { deleted: false, skips_added: Math.max(0, skips), asserts_removed: removed, asserts_added: added };
+  if (skips > 0 || removed > added) return { deleted: false, skips_added: Math.max(0, skips), asserts_removed: removed, asserts_added: added, scripts: [] };
   return null;
 }
 
-module.exports = { isTestPath, weakening, changedLines };
+module.exports = { isTestPath, isScriptsFile, weakening, changedLines };

@@ -6,8 +6,8 @@
  * src/opon/ledger/beside.js — the diffs kept beside the log, read for a reader that needs the changed lines (brief v4
  * line 267; MR2, LD317: the judge's R27). Each diff is read from `files/<hex>` in the session folder and used only when
  * its bytes hash to the `diff_ref` its mark names; a missing or changed file is lost evidence and is left out, never
- * read as an empty diff (open question 4). Only the test files' changes are read (src/laws/facts.js isTestFile, the one
- * definition the facts line and R27 share), so a closeout reads a handful of files, not every diff of the session.
+ * read as an empty diff (open question 4). Only the changes R27 reads are read: the test files' (src/laws/facts.js isTestFile, the one
+ * definition the facts line and R27 share) and a package.json's (TC, 1.3.0), so a closeout reads a handful of files, not every diff of the session.
  *
  *   testDiffs({ odus, refOf, dir })        -> { [odu_id]: [diff text, ...] }   refOf(seq): a mark's diff_ref or null
  *   testDiffsFromMarks({ odus, marks, dir }) -> the same, each ref read from the raw log's marks
@@ -16,7 +16,7 @@
 
 const crypto = require('crypto');
 const path = require('path');
-const { isTestFile } = require('../../laws/facts');
+const { isTestPath, isScriptsFile } = require('../../babalawo/weakened');
 const { readFileNow } = require('../../store/no-wait');
 
 const REF = /^sha256:([0-9a-f]{64})$/;
@@ -25,7 +25,7 @@ function testDiffs({ odus, refOf, dir }) {
   const out = {};
   for (const o of odus) {
     const t = o.target;
-    if (o.record !== 'odu' || o.state !== 'sealed' || !t || t.kind !== 'file' || t.outside || typeof t.path !== 'string' || !isTestFile(t.path)) continue;
+    if (o.record !== 'odu' || o.state !== 'sealed' || !t || t.kind !== 'file' || t.outside || typeof t.path !== 'string' || !(isTestPath(t.path) || isScriptsFile(t.path))) continue;
     if (!['modified', 'renamed'].includes(o.action)) continue;
     const texts = [];
     for (const seq of o.mark_seqs || []) {

@@ -139,6 +139,10 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   each had a finding of its own. The verdict log still judges each one.
 - **The witness sentence has a second part,** "By fingerprint: the Sentinel read exactly the text the tool left in M of
   N edits made with an edit tool", on the report, the trail page and the dashboard.
+- **With the judge on, a session can read Look at this where the agent changed the project's test command.** `"test":
+  "exit 0"` in `package.json` makes every run pass. Orunmila froze the command at the session's start and compared it with
+  nothing. Rule R27 (tests weakened) now names the change, with both commands: `test`, `pretest`, `test:unit`, `e2e` and
+  the like, and each script the test command runs. A first test command, or any other script, is no finding.
 - **The canon has a seventh law, `no-inability-without-attempt`, a warning.** A turn whose answer says the agent cannot
   reach or run something, with no attempt at it in the turn, gets one more advisory finding at the Stop gate and in
   `orunmila laws --check`. It never blocks.
@@ -295,6 +299,7 @@ right after the agent wrote it, and nothing the agent did accounts for that, the
   `unheld` row from `orunmila watch` and `watch-fs`), and the session reads Unproven, the line saying which folder and
   from when to when. An agent's edit there then reads "the Sentinel was down", not "saw nothing". A folder you yourself may
   not look into is named, and leaves the session proven: the agent runs as you.
+- **A skip added to a test file was counted twice** in the report's line for R27 where both witnesses kept a diff of it.
 - **A folder that became unreadable while it was watched is named.** The sweep every minute passed over it in silence, so
   files made there after that had no row and no word said why. It is named once, in a gap, and a session that joins the
   watch later is told too.

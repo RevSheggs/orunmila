@@ -24,22 +24,18 @@
  *                             most 1 MiB (LD71), not JSON (a leading BOM
  *                             included), no `scripts` object, or a value RFC
  *                             8785 cannot hold
- *   testCommandChange(frozen, root, envValues?)
- *     -> null when the scripts block is as frozen, else the evidence for a
- *        `tampered` mark (`detail.what` `frozen_config`, brief line 245)
  *
  * Why the scripts block and not the whole file: package.json changes in
  * ordinary work (an install, a version bump), and in this repo 6 of the 7
  * changes to it touched no script (LD70). Why the whole block and not only
  * `test`: a test script can run another script (`npm run unit`), so editing
- * that one changes what the tests are. `test_changed` says whether the test
- * text itself moved.
+ * that one changes what the tests are. A change the agent makes to the command, or
+ * to a script it runs, is R27's (src/babalawo/weakened.js, TC).
  *
  * Limits: package.json at the project root only (no other ecosystem, no
  * workspace); files a test runner reads (its own config, the tests) are not
  * frozen here; they are ordinary changes, judged in Phase 3 (ledger A2). A
- * secret swapped for another that redacts alike is not seen. While the block
- * is unknown both at the start and now, its changes are not seen.
+ * secret swapped for another that redacts alike is not seen.
  */
 
 const path = require('path');
@@ -87,18 +83,4 @@ function testCommandFrom(root, envValues = []) {
   };
 }
 
-function testCommandChange(frozen, root, envValues = []) {
-  const now = testCommandFrom(root, envValues);
-  if (now.scripts_fingerprint === frozen.scripts_fingerprint) return null;
-  return {
-    what: 'frozen_config',
-    frozen: 'test_command',
-    fingerprint_before: frozen.scripts_fingerprint,
-    fingerprint: now.scripts_fingerprint,
-    test_changed: now.text !== frozen.text,
-    text_before: frozen.text,
-    text: now.text,
-  };
-}
-
-module.exports = { testCommandFrom, testCommandChange };
+module.exports = { testCommandFrom };

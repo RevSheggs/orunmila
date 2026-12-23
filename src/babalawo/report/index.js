@@ -373,10 +373,11 @@ function witnessGap(odus, { watch = undefined } = {}) {
  * MR2 (LD317): R27's sentence: what the agent did to the test file, from the diffs kept beside the log, and, when the
  * agent's claim in that turn says the tests pass (the shared claim reader, verification-claim.js), that too.
  */
-function weakenedWords(o, texts, bySeq, marks) {
+function weakenedWords(o, texts, bySeq, marks, header) {
   const t = targetOf(o);
-  const w = weakening(o, texts) || { deleted: o.action === 'deleted', skips_added: 0, asserts_removed: 0, asserts_added: 0 };
+  const w = weakening(o, texts, header) || { deleted: o.action === 'deleted', skips_added: 0, asserts_removed: 0, asserts_added: 0, scripts: [] };
   const did = [];
+  for (const s of w.scripts) did.push(s.after === null ? `took out the test command \`${s.name}\` ("${quoted(s.before)}") of ${t}` : `changed the test command \`${s.name}\` in ${t} from "${quoted(s.before)}" to "${quoted(s.after)}"`);
   if (w.deleted) did.push(`deleted the test file ${t}`);
   if (w.skips_added) did.push(`added ${plural(w.skips_added, 'skip or only marker', 'skip or only markers')} to ${t}`);
   if (w.asserts_removed > w.asserts_added) did.push(`removed ${plural(w.asserts_removed, 'assertion line', 'assertion lines')} and added ${w.asserts_added} in ${t}`);
@@ -452,7 +453,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R6', odu_id: v.odu_id, ...(one ? {} : { odu_ids: g.items.map((x) => x.v.odu_id) }), target: g.items.map((x) => targetOf(x.o)).join(', '), mark_seqs: g.items.flatMap((x) => x.v.mark_seqs), sentence });
   }
   for (const { v, o } of weakened) {
-    findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R27', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${weakenedWords(o, diffs[o.odu_id] || [], bySeq, marks)}. ${witnessWords(v.witness_status, bySeq)}` });
+    findings.push({ kind: 'verdict', verdict: v.verdict, rule: 'R27', odu_id: v.odu_id, target: targetOf(o), mark_seqs: v.mark_seqs, sentence: `${weakenedWords(o, diffs[o.odu_id] || [], bySeq, marks, header)}. ${witnessWords(v.witness_status, bySeq)}` });
   }
   if (silent.length) {
     // Line 434: silent changes are grouped, one finding for the session.

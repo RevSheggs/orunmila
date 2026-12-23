@@ -862,7 +862,7 @@ it('cli: watch-fs boots the sentinel, prints a banner, and stops cleanly on SIGI
   rmrf(work);
 });
 
-it('cli: watch boots the combined observer and tails new turn reports', () => {
+it('cli: watch boots the combined observer and tails new turn reports', async () => {
   const home = tmpHome();
   const work = tmpDir();
   // seed a persisted report so the watch tick has something to print
@@ -877,11 +877,25 @@ it('cli: watch boots the combined observer and tails new turn reports', () => {
   fs.writeFileSync(tr, JSON.stringify({ role: 'assistant', content: 'I wrote a.js.' }) + '\n');
   run(HOOK('stop.js'), { env: { ORUNMILA_HOME: home }, input: JSON.stringify({ session_id: 'S', transcript_path: tr }) });
 
-  const r = runUntil('bin/orunmila.js', { args: ['watch', '--root', work], env: { ORUNMILA_HOME: home }, ms: 2200 });
-  assert.ok(r.stdout.includes('Watching for new turn reports'), 'watch banner printed');
-  assert.ok(r.stdout.includes('orunmila'), 'the tick rendered the seeded report');
-  rmrf(home);
-  rmrf(work);
+  // Waited for, not given a fixed time: on a slow Mac the start and the first look (1.5 s) took longer than 2.2 s.
+  const child = require('child_process').spawn('node', [path.join(__dirname, '..', 'bin', 'orunmila.js'), 'watch', '--root', work], { env: { ...process.env, ORUNMILA_HOME: home } });
+  let out = '';
+  let ended = false;
+  child.stdout.on('data', (d) => (out += d));
+  child.on('exit', () => (ended = true));
+  const until = async (ok, ms) => {
+    for (const end = Date.now() + ms; Date.now() < end && !ok(); ) await new Promise((res) => setTimeout(res, 50));
+    return ok();
+  };
+  try {
+    assert.ok(await until(() => out.includes(WATCH_HEADER) || ended, 20000) && !ended, `the tick rendered the seeded report: ${out}`);
+    assert.ok(out.includes('Watching for new turn reports'), 'watch banner printed');
+  } finally {
+    child.kill('SIGINT');
+    await until(() => ended, 5000);
+    rmrf(home);
+    rmrf(work);
+  }
 });
 
 /** F20: one real turn report for session S in `home` (the hooks, as in the case above); returns the report file. */
@@ -911,7 +925,7 @@ it('F20: watch keeps running when the event log holds the disk watcher\'s rows (
   // starts that Sentinel itself, so any change on disk while it runs puts such a row in the log.
   const row = { ts: new Date().toISOString(), session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: 'file_write', path: path.join(work, 'b.js'), rel_path: 'b.js', diff: '', hash_before: null, hash_after: 'x', binary: false, change_kind: 'created', failed: false };
   fs.appendFileSync(path.join(home, 'events.jsonl'), JSON.stringify(row) + '\n');
-  const r = runUntil('bin/orunmila.js', { args: ['watch', '--root', work], env: { ORUNMILA_HOME: home }, ms: 4000 }); // two ticks (1.5 s, 3 s)
+  const r = runUntil('bin/orunmila.js', { args: ['watch', '--root', work], env: { ORUNMILA_HOME: home }, ms: 8000 }); // two ticks (1.5 s, 3 s), and room for a slow start
   try {
     assert.ok(r.timedOut, `watch was still running when stopped (it ended on its own, exit ${r.status}): ${r.stderr.split('\n').slice(0, 6).join(' | ')}`);
     assert.strictEqual(countOf(r.stdout, WATCH_HEADER), 1, 'the seeded report printed once over two ticks');

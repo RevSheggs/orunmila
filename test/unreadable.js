@@ -423,20 +423,27 @@ it('UR9b: a file refused, changed and then put back is read again as it was: the
 // --- gone, or only out of reach -------------------------------------------------------------------
 
 it('UR10: a folder that cannot be looked into is not gone: neither it nor a file the watch holds there is recorded as deleted', async () => {
-  const t = watched({ files: { 'd/a.txt': 'one\n', 'd/b.txt': 'one\n', 'c.txt': 'one\n' } });
-  try {
-    await t.live();
-    for (const p of ['d', path.join('d', 'a.txt'), path.join('d', 'b.txt')]) hidden.set(t.at(p), 'EACCES');
-    assert.strictEqual(t.s.gone(t.root), 0, 'the root\'s own check read a refusal as a removal');
-    fs.renameSync(t.at('d'), t.at('d2')); // an event for `d`, whose path is refused
-    await sleep(LOOKS + 300);
-    assert.deepStrictEqual(t.says('d/a.txt'), []);
-    assert.deepStrictEqual(t.says('d/b.txt'), []);
-    hidden.clear();
-    assert.strictEqual(t.s.gone(t.root), 2, 'a removal is still one once the system says so');
-    assert.deepStrictEqual(t.says('d/a.txt'), ['deleted']);
-  } finally {
-    t.done();
+  // Without, and with, an event for one of its files too: such a file is recorded as deleted by the flush gone() begins with,
+  // and is not in its count (a slow Mac on GitHub brought one by itself, 24 Dec 2026).
+  for (const own of [false, true]) {
+    const t = watched({ files: { 'd/a.txt': 'one\n', 'd/b.txt': 'one\n', 'c.txt': 'one\n' } });
+    try {
+      await t.live();
+      for (const p of ['d', path.join('d', 'a.txt'), path.join('d', 'b.txt')]) hidden.set(t.at(p), 'EACCES');
+      assert.strictEqual(t.s.gone(t.root), 0, 'the root\'s own check read a refusal as a removal');
+      if (own) {
+        fs.utimesSync(t.at(path.join('d', 'b.txt')), 1, 1);
+        await sleep(150);
+      }
+      fs.renameSync(t.at('d'), t.at('d2')); // an event for `d`, whose path is refused
+      await sleep(LOOKS + 300);
+      assert.deepStrictEqual([t.says('d/a.txt'), t.says('d/b.txt')], [[], []]);
+      hidden.clear();
+      t.s.gone(t.root);
+      assert.deepStrictEqual([t.says('d/a.txt'), t.says('d/b.txt')], [['deleted'], ['deleted']], `a removal is still one once the system says so, once each (an event of its own: ${own})`);
+    } finally {
+      t.done();
+    }
   }
 });
 

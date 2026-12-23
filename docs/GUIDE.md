@@ -431,10 +431,12 @@ hook event, context the agent lost, a stale claim. The tool never asserts why, b
 intent isn't observable from the outside. It only ever shows evidence.
 
 A file the agent says it moved is compared with its original. What is missing is named, table rows, list items, links,
-images and headings counted apart, and so are a heading left with nothing under it and a numbered list that came
-through with other numbers (`content-missing`). A line that only differs, was added or is in another order is told
-(`content-differs`) and the claim stands, unless it says nothing changed. An original the record does not hold is said
-to be not compared.
+images, headings and footnotes counted apart, and so are a heading left with nothing under it and a numbered list that
+came through with other numbers (`content-missing`). Changes with a name are told by it: a line cut short, a value
+changed (a table's cell, or a number in a sentence), a box ticked or unticked, garbled accents, table rows in another
+order. One the agent did not tell of leaves the claim `unverifiable` (`content-differs`). Any other line that differs,
+was added or moved is told and the claim stands, unless it says nothing changed. A copy is compared the same way where
+the turn wrote its original; an original the record does not hold is said to be not compared.
 
 Three things agents say at the end of a turn are held to the record. "Committed" and "pushed" need a git command
 of the turn that did not fail; without one the hint is `git-not-shown`, since a script could have done it, and in a

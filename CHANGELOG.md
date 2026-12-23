@@ -552,11 +552,12 @@ full list of this release's changes follows.
   watches. Over 2,989 claims recorded on one machine (one user's work), 10 changed, all from verified to unverifiable, by
   the count. Raised by Dechive Wiki.
 - **A moved file is checked for what a count of lines cannot see** (#42, Dechive). A list lost beside other lines added
-  elsewhere, a numbered list that arrives as 1, 3, 5, and a heading left with nothing under it are each named as missing.
-  Any other difference is told too: "docs/new.md differs from docs/old.md: 1 line is not as it was", with the first few of
-  the original's lines in the terminal, and lines added or in another order (`content-differs`). The move stays `verified`,
-  since a line can be edited on the way, unless the claim says "unchanged", "word for word" or the like: then it is
-  `unverifiable`.
+  elsewhere, a footnote's text, a numbered list that arrives as 1, 3, 5, and a heading left with nothing under it are each
+  named as missing. A line cut short, a value changed (a table's cell, or a number), a box ticked or unticked, garbled
+  accents and table rows in another order are each named, and make the claim `unverifiable` (`content-differs`), unless the
+  agent tells of a change. Any other difference is told, "docs/new.md differs from docs/old.md: 1 line is not as it was", with
+  the first few of the original's lines in the terminal, and the move stays `verified`, unless it says "unchanged", "word for
+  word" or the like. "I copied a file" is read as a claim now too, and compared where the turn wrote the original.
 - **A promise can be given a day, and Orunmila checks it then.** `orunmila promise ID --by 2027-01-15 --check "npm test"`:
   on that day the intake runs the command, not the agent, and "held when checked on" or "did not hold" stands beside
   the claim in the terminal, on the page and in the JSON (`later`). One no command can check waits for your word. Only a person can set a

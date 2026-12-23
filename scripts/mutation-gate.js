@@ -5057,7 +5057,7 @@ const MUTANTS = [
   {"id":"MOV-6 an original picked among several by guess","file":"src/reconcile/moved.js","test":"test/moved.js","from":"(list.length === 1 ? list[0] : null)","to":"(list.length ? list[0] : null)","fails":["MOV8. "]},
   {"id":"MOV-7 the original of the same name is not told from another","file":"src/reconcile/moved.js","test":"test/moved.js","from":"pick(others.filter((f) => f.gone && basename(f.path) === basename(to.path))) || ","to":"","fails":["MOV9. "]},
   {"id":"MOV-8 any claim is compared as a move","file":"src/reconcile/moved.js","test":"test/moved.js","from":"!MOVE_RE.test(text) || ","to":"","fails":["MOV10. "]},
-  {"id":"MOV-9 an original never read is compared as empty","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (!from || from.unknown || to.unknown)","to":"if (!from)","fails":["MOV13. "]},
+  {"id":"MOV-9 an original never read is compared as empty","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (from.unknown || to.unknown)","to":"if (false)","fails":["MOV13. "]},
   {"id":"MOV-10 the report does not name what is missing","file":"src/render/terminal.js","test":"test/moved.js","from":"    if (c.missing) lines.push(","to":"    if (false) lines.push(","fails":["MOV11. "]},
   {"id":"MOV-11 an original not on record goes unsaid","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"move.compared === false ? ['original-not-compared'] : []","to":"[]","fails":["MOV8. "]},
   {"id":"MOV-12 what a command added to the copy is not read","file":"src/reconcile/moved.js","test":"test/moved.js","from":"[to, to.also]","to":"[to]","fails":["MOV14. "]},
@@ -11409,8 +11409,8 @@ MUTANTS.push(
   {"id":"MVD-4 an empty heading passes","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  if (empty) out.empty_headings = empty;\n","to":"","fails":["MVD4. "]},
   {"id":"MVD-5 a heading empty before is a loss","file":"src/reconcile/moved.js","test":"test/moved.js","from":" && !emptyHeadings(left).includes(h)","to":"","fails":["MVD4. "]},
   {"id":"MVD-6 code in a fence is a heading","file":"src/reconcile/moved.js","test":"test/moved.js","from":"if (fenced || !level(l)) return false;","to":"if (!level(l)) return false;","fails":["MVD10. "]},
-  {"id":"MVD-7 another order is not told","file":"src/reconcile/moved.js","test":"test/moved.js","from":"kept[0].some((l, i) => l !== kept[1][i])","to":"false","fails":["MVD6. "]},
-  {"id":"MVD-8 unchanged stands beside a changed line","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"if (move && move.same && (move.differs || !move.compared))","to":"if (false)","fails":["MVD7. ","MVD11. "]},
+  {"id":"MVD-7 another order is not told","file":"src/reconcile/moved.js","test":"test/moved.js","from":"whole && ls[0].some((l, i) => l !== ls[1][i])","to":"false","fails":["MVD6. "]},
+  {"id":"MVD-8 unchanged stands beside a changed line","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"if (move && (move.silent || (move.same && (move.differs || !move.compared))))","to":"if (false)","fails":["MVD7. ","MVD11. "]},
   {"id":"MVD-9 a changed line is not told","file":"src/reconcile/moved.js","test":"test/moved.js","from":"...(size(differs) ? { differs:","to":"...(false ? { differs:","fails":["MVD5. ","MVD6. "]},
   {"id":"MVD-10 a file's own terminal codes are printed","file":"src/reconcile/moved.js","test":"test/moved.js","from":".replace(/\\p{Cc}/gu, ' ')","to":"","fails":["MVD10. "]},
   {"id":"MVD-11 a shared page shows the changed words","file":"src/render/redact.js","test":"test/moved.js","from":"function shownDiffers({ was: _was, ...d }, R)","to":"function shownDiffers(d, R)","fails":["MVD9. "]},
@@ -11422,6 +11422,28 @@ MUTANTS.push(
   {"id":"CTL-2 a few answers are a test","file":"src/answers/learn.js","test":"test/answers.js","from":"next.length < Math.max(TEST, seen.length / 2) || split(next).some((l) => l.length < EACH)","to":"next.length < 10","fails":["LRN5: "]},
   {"id":"CTL-3 the odds take no account of how few there are","file":"src/answers/learn.js","test":"test/answers.js","from":"  const t = Z + (Z ** 3 + Z) / (4 * v) + (5 * Z ** 5 + 16 * Z ** 3 + 3 * Z) / (96 * v ** 2); // Student's t from the normal","to":"  const t = 0 * v;","fails":["LRN6: "]},
   {"id":"CTL-4 no order is ever sure enough","file":"src/answers/learn.js","test":"test/answers.js","from":"own.low > 0.5","to":"own.low > 1","fails":["LRN2: ","LRN8: "]},
+);
+
+// MVN (1.3.0): each way a moved file can change unsaid, by name.
+MUTANTS.push(
+  {"id":"MVN-1 a line cut short has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  cut_short: (was, now) => now.length >= 3","to":"  cut_short: (was, now) => false && now.length >= 3","fails":["MVN1. "]},
+  {"id":"MVN-2 a changed cell has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"return a.length === b.length && a.some((c, i) => c && c === b[i]);","to":"return false;","fails":["MVN2. "]},
+  {"id":"MVN-3 a changed number has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"return bare(was) !== bare(now) && bare(was)","to":"return false && bare(was)","fails":["MVN2. "]},
+  {"id":"MVN-4 a box ticked has no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  boxes: (was, now) => BOX","to":"  boxes: (was, now) => false && BOX","fails":["MVN3. "]},
+  {"id":"MVN-5 bytes read as Windows-1252 are not known","file":"src/reconcile/moved.js","test":"test/moved.js","from":"return [latin, latin.replace(","to":"return [latin, latin] || [latin.replace(","fails":["MVN4. "]},
+  {"id":"MVN-6 a letter lost to a mark is not known","file":"src/reconcile/moved.js","test":"test/moved.js","from":"[was.replace(re, '?'), was.replace(re, '\\uFFFD')].includes(now)","to":"false","fails":["MVN4. "]},
+  {"id":"MVN-7 rows in another order have no name","file":"src/reconcile/moved.js","test":"test/moved.js","from":"moved(kept.map((ls) => ls.filter(PARTS.rows)))","to":"false","fails":["MVN5. "]},
+  {"id":"MVN-8 a footnote lost beside a line added passes","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  footnotes: (l) => (/^\\[[^\\]]+\\]:\\s*\\S/.test(l) ? 1 : 0),\n","to":"","fails":["MVN6. "]},
+  {"id":"MVN-9 a change told of is held against the move","file":"src/reconcile/moved.js","test":"test/moved.js","from":"return [c, ...near].some(tells) ?","to":"return false ?","fails":["MVN7. "]},
+  {"id":"MVN-10 a change to another file excuses this one","file":"src/reconcile/moved.js","test":"test/moved.js","from":".filter((o) => pathsOf(o).every((p) => mine.includes(p)))","to":"","fails":["MVN7. "]},
+  {"id":"MVN-11 one line answers for two","file":"src/reconcile/moved.js","test":"test/moved.js","from":"      free.splice(i, 1);\n      gone.splice(gone.indexOf(was), 1);\n","to":"","fails":["MVN8. "]},
+  {"id":"MVN-12 a copy is not compared","file":"src/reconcile/moved.js","test":"test/moved.js","from":"  if (COPY_RE.test(text)) {","to":"  if (false) {","fails":["MVN9. "]},
+  {"id":"MVN-13 a silent change stands","file":"src/reconcile/provenance.js","test":"test/moved.js","from":"(move.silent || (move.same","to":"(false || (move.same","fails":["MVN1. "]},
+);
+
+// MVN (1.3.0): 'copied' is a claim only with where to.
+MUTANTS.push(
+  {"id":"MVN-14 any copying is a claim","file":"src/reconcile/claim-extractor.js","test":"test/moved.js","from":"(?!\\s+(?:by|from|word)\\b).*\\bto\\b/i","to":"/i","fails":["MVN9. "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

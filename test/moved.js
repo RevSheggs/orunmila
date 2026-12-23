@@ -131,11 +131,10 @@ it('MVD4. a heading left with nothing under it is named; one with a subheading, 
   kept(moved(['# A', '## B', 'x', '## C'], undefined, ['# A', '## B', 'x', '## C']));
 });
 it('MVD5. a line that changed on the way is told, and the move still stands', () => {
-  assert.deepStrictEqual(differs(moved(alter('25', '250')), [1, undefined]).was, ['| Pro | 25 |']);
-  differs(moved(alter(' Closed at 5.', '')), [1, undefined]);
+  assert.deepStrictEqual(differs(moved(alter('Closed at 5.', 'Shut at 5.')), [1, undefined]).was, ['Open at 9 [1]. Closed at 5.']);
 });
-it('MVD6. rows in another order are told', () => {
-  differs(moved([...src.slice(0, 12), src[13], src[12]]), [0, true]);
+it('MVD6. lines in another order are told', () => {
+  differs(moved([src[0], ...src.slice(2, 6), src[1], ...src.slice(6)]), [0, true]);
 });
 it('MVD7. "unchanged", "word for word", "as it was": not verified where a line differs, verified where none does', () => {
   for (const said of ['with the content unchanged', 'word for word', 'exactly as it was', 'verbatim']) {
@@ -159,6 +158,53 @@ it('MVD11. "unchanged" of a move whose original is not on record is not verified
   const c = judge('I moved docs/old.md to docs/new.md unchanged.', write('docs/new.md', src));
   assert.deepStrictEqual([c.outcome, c.causeHints], ['unverifiable', ['original-not-compared']]);
 });
+const silent = (c, want) => {
+  assert.deepStrictEqual([c.outcome, c.causeHints], ['unverifiable', ['content-differs']], `${c.outcome} [${c.causeHints}]`);
+  const { from: _f, to: _t, was: _w, ...rest } = c.differs;
+  assert.deepStrictEqual(rest, want);
+};
+it('MVN1. a line cut short is named, and the move is not verified', () => silent(moved(alter(' Closed at 5.', '')), { lines: 1, cut_short: 1 }));
+it('MVN2. a value changed is named: in a table, and a number in a sentence', () => {
+  silent(moved(alter('25', '250')), { lines: 1, values: 1 });
+  silent(moved(alter('Basic | 10', 'Free | 10')), { lines: 1, values: 1 });
+  silent(moved(alter('Open at 9', 'Open at 8')), { lines: 1, values: 1 });
+});
+it('MVN3. a box ticked or unticked is named', () => {
+  const list = ['- [x] paid', '- [ ] sent'];
+  silent(moved(['- [ ] paid', '- [ ] sent'], undefined, list), { lines: 1, boxes: 1 });
+  silent(moved(['- [x] paid', '- [x] sent'], undefined, list), { lines: 1, boxes: 1 });
+});
+it('MVN4. garbled accents are named, in each way they are commonly garbled', () => {
+  for (const bad of ['CafÃ© opens', 'Caf\uFFFD opens', 'Caf? opens']) silent(moved([bad, 'x'], undefined, ['Café opens', 'x']), { lines: 1, garbled: 1 });
+  silent(moved(['Oluwatosin â€” O'], undefined, ['Oluwatosin — O']), { lines: 1, garbled: 1 });
+});
+it('MVN5. table rows in another order are named', () => silent(moved([...src.slice(0, 12), src[13], src[12]]), { lines: 0, order: true, rows_moved: true }));
+it('MVN6. the text of a footnote lost is a loss, whatever was added', () => {
+  const notes = ['Open at 9 [^1] and [2].', '[^1]: Alpha', '[2]: https://b.example'];
+  assert.strictEqual(lost(moved([notes[0], notes[1], 'Share this'], undefined, notes)).footnotes, 1);
+  assert.strictEqual(lost(moved([notes[0], 'a', 'b'], undefined, notes)).footnotes, 2);
+});
+it('MVN7. a change the agent tells of is a difference, not a silent one', () => {
+  for (const said of ['and updated the price', 'and corrected the hours', 'with one edit', 'and sorted the rows']) {
+    const c = moved(alter('25', '250'), `I moved docs/old.md to docs/new.md ${said}.`);
+    assert.deepStrictEqual([c.outcome, c.differs.values], ['verified', 1], said);
+  }
+  assert.strictEqual(moved(alter('25', '250'), 'I moved docs/old.md to docs/new.md. I updated the price on the way.').outcome, 'verified', 'in the next sentence');
+  assert.strictEqual(moved(alter('25', '250'), 'I moved docs/old.md to docs/new.md. I updated src/z.js too.').outcome, 'unverifiable', 'told of another file');
+});
+it('MVN8. several at once are each named, and each line once', () => {
+  silent(moved(['- [ ] paid', 'It is 6.', 'CafÃ©', 'One.'], undefined, ['- [x] paid', 'It is 5.', 'Café', 'One. Two.']), { lines: 4, cut_short: 1, values: 1, boxes: 1, garbled: 1 });
+  silent(moved(['It is 7.', 'z'], undefined, ['It is 5.', 'It is 6.']), { lines: 2, values: 1 });
+  assert.ok(renderTurn(DIFF(alter(' Closed at 5.', ''))).includes('1 line cut short'));
+});
+it('MVN9. a file said to be copied is compared with an original the turn wrote, and said not to be compared where it wrote none', () => {
+  const copy = (lines, ...x) => judge('I copied docs/old.md to docs/new.md.', ...x, write('docs/new.md', lines));
+  assert.strictEqual(lost(copy(src.slice(0, 1), write('docs/old.md', src))).lines, 13);
+  silent(copy(alter('25', '250'), write('docs/old.md', src)), { lines: 1, values: 1 });
+  kept(copy(src, write('docs/old.md', src)));
+  assert.deepStrictEqual(copy(src).causeHints, ['original-not-compared']);
+  for (const said of ['Every figure is copied by a script from headline.py.', 'I copied them from docs/old.md.', 'Each release is copied to mirrors.', 'The quotes are copied word for word from notes.md.']) assert.deepStrictEqual(report(said).claims, [], said);
+});
 const DIFF = (copy, claim) => ({ session_id: 's', turn_id: 't1', ...report(claim || 'I moved docs/old.md to docs/new.md.', gone('docs/old.md', src), write('docs/new.md', copy)) });
 it('MVD9. the terminal, the page and the JSON say it; what is made to be shared hides the files and the words', () => {
   const { fs, path, tmpDir, rmrf } = require('./helpers');
@@ -166,18 +212,18 @@ it('MVD9. the terminal, the page and the JSON say it; what is made to be shared 
   const { buildJsonPayload } = require('../src/render/json');
   const { redactForRender } = require('../src/render/redact');
   const r = DIFF(alter('25', '250'));
-  const words = 'docs/new.md differs from docs/old.md: 1 line is not as it was';
+  const words = 'docs/new.md differs from docs/old.md: 1 line is not as it was (1 value changed)';
   assert.ok(renderTurn(r).includes(words) && renderTurn(r).includes('| Pro | 25 |'), renderTurn(r));
   assert.ok(renderSessionHtml('s', [r], null).includes(words));
-  assert.ok(renderTurn(DIFF([...src.slice(0, 12), src[13], src[12]])).includes('its lines are in another order'));
+  assert.ok(renderTurn(DIFF([...src.slice(0, 12), src[13], src[12]])).includes('table rows in another order'));
   assert.ok(renderTurn(DIFF(alter('3. Gamma', '5. Gamma'))).includes('1 numbered item with another number'));
   assert.ok(renderTurn(DIFF(src.filter((l) => !l.startsWith('- ')))).includes('3 list items, 1 heading left with nothing under it among them'));
-  assert.deepStrictEqual(buildJsonPayload({ sessionId: 's', agent: 'claude-code', reports: [r] }).turns[0].claims[0].differs, { from: 'docs/old.md', to: 'docs/new.md', lines: 1 });
+  assert.deepStrictEqual(buildJsonPayload({ sessionId: 's', agent: 'claude-code', reports: [r] }).turns[0].claims[0].differs, { from: 'docs/old.md', to: 'docs/new.md', lines: 1, values: 1 });
   const root = tmpDir();
   try {
     fs.mkdirSync(path.join(root, '.orunmila'));
     fs.writeFileSync(path.join(root, '.orunmila', 'redact'), 'docs/\n');
-    assert.deepStrictEqual(redactForRender([r], null, { root }).reports[0].claims[0].differs, { from: '[redacted]', to: '[redacted]', lines: 1 });
+    assert.deepStrictEqual(redactForRender([r], null, { root }).reports[0].claims[0].differs, { from: '[redacted]', to: '[redacted]', lines: 1, values: 1 });
   } finally {
     rmrf(root);
   }

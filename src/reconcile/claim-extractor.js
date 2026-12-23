@@ -35,6 +35,7 @@ const { prLandingClaim } = require('./pr-claim');
 const { sanitize } = require('./sanitize');
 const { splitPromise } = require('./promise');
 const { gitClaim, onlyClaim } = require('./held');
+const { markTold } = require('./moved');
 const { findExecutionClaims, maskQuoted: maskForReader, MECHANISM_FRAME_RE } = require('./verification-claim');
 
 const HEDGE_WORDS = [
@@ -266,8 +267,13 @@ function isAssertiveAboutWork(sentence) {
 
   // Action claims need an assertive anchor (first-person past-tense, passive,
   // bullet-led participle, or a "done:" headline).
-  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed) || gitClaim(trimmed) !== null || onlyClaim(trimmed);
+  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed) || gitClaim(trimmed) !== null || onlyClaim(trimmed) || copyClaim(trimmed);
 }
+
+// MVN (1.3.0): copying is a claim only where the sentence says a file was copied TO somewhere it names. "The figures are
+// copied from the page" tells where words came from.
+const COPIED_TO_RE = /(?:^\s*(?:[-*•]\s*)?|\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:(?:also|then|just)\s+)*|\b(?:is|are|was|were|been)\s+)(?:copied|duplicated)\b(?!\s+(?:by|from|word)\b).*\bto\b/i;
+const copyClaim = (sentence) => COPIED_TO_RE.test(maskQuoted(sentence)) && extractTargets(sentence).some((t) => t.kind === 'path');
 
 function extractClaims(claimText) {
   if (!claimText || !claimText.trim()) return [];
@@ -288,7 +294,7 @@ function extractClaims(claimText) {
       // Verbs/verifications must be detected on the QUOTED-MASKED form so
       // a verb mentioned inside backticks/quotes doesn't trigger.
       const lowerMasked = maskQuoted(sentence.toLowerCase());
-      const verbs = containsAny(lowerMasked, ACTION_VERBS);
+      const verbs = containsAny(lowerMasked, ACTION_VERBS).concat(copyClaim(sentence) ? ['copied'] : []);
       const hedges = containsAny(lowerMasked, HEDGE_WORDS);
       const verifications = [...new Set(verificationWordsIn(sentence, lowerMasked).concat(findExecutionClaims(sentence)))];
 
@@ -336,7 +342,7 @@ function extractClaims(claimText) {
     }
   }
 
-  return claims;
+  return markTold(claims); // MVN (1.3.0)
 }
 
 module.exports = {

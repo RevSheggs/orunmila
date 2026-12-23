@@ -143,7 +143,7 @@ it('NL2 (O, 18 Dec: "orunmila shouldnt miss anything"): the folder the standalon
     fs.writeFileSync(path.join(root, 'a.js'), 'a\n');
     fs.writeFileSync(path.join(root, 'sub', 'b.js'), 'b\n');
     const said = [];
-    s = startSentinel({ root, log: (m) => said.push(m), debounceMs: 20, rootCheckMs: 50 });
+    s = startSentinel({ root, log: (m) => said.push(m), debounceMs: 20, rootCheckMs: 50, settleMs: 20 }); // its look after the start is over before the folder is made again
     const writes = (kind) => readLog(home).filter((e) => e.type === 'file_write' && e.change_kind === kind).map((e) => e.rel_path).sort();
     fs.rmSync(root, { recursive: true, force: true }); // macOS reports nothing for this (measured 18 Dec)
     assert.ok(await until(() => writes('delete').length >= 2, 5000), JSON.stringify(readLog(home)));

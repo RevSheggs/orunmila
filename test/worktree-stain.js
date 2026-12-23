@@ -703,7 +703,7 @@ it("WT28 (O, 18 Dec: \"orunmila shouldnt miss anything\"; a removed root): a wat
     for (const n of ['x', 'y']) fs.writeFileSync(path.join(root, 'a', `${n}.js`), n);
     fs.writeFileSync(path.join(root, 'top.js'), 't');
     const got = [];
-    const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: Buffer.alloc(32, 3), diffOf: () => 'd', debounceMs: 20, emit: (r, m) => got.push(m) });
+    const s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: Buffer.alloc(32, 3), diffOf: () => 'd', debounceMs: 20, settleMs: 20, emit: (r, m) => got.push(m) }); // its look after the start is over before the folder is made again
     s.watch(root, 1 << 20, null, { depth: 'tree' });
     same(s.replaced([root]), [], 'the folder its watch began on: nothing to do');
     fs.rmSync(root, { recursive: true, force: true }); // macOS reports nothing for this (measured 18 Dec)

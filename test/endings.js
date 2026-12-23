@@ -20,17 +20,22 @@ const osm = os || require('os');
 const WIN = process.platform === 'win32';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A program started by a program that then ends, so it is not this one's child. Its number. */
-function orphan(code) {
-  const mid = `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(code)}],{detached:true,stdio:'ignore',windowsHide:true});c.unref();console.log(c.pid)`;
-  return Number(spawnSync(process.execPath, ['-e', mid], { encoding: 'utf8' }).stdout);
+/**
+ * A program started by another program, so it is not this one's child. Its number. The one that started it stays until it
+ * ends, as an agent's shell does: Linux says how a program ended once its parent has taken note of it, and inside the
+ * mutation gate one whose parent has gone is given to a launcher that never does.
+ */
+async function other(code) {
+  const mid = `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(code)}],{stdio:'ignore',windowsHide:true});console.log(c.pid)`;
+  const m = spawn(process.execPath, ['-e', mid], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  return Number(await new Promise((r) => m.stdout.once('data', r)));
 }
 const tells = process.platform === 'darwin' || WIN || linuxTells(osm.release());
 
 it('EN1: exit 0, exit 7 and a kill are told as they were, or null where this system does not say', async () => {
-  const ok = orphan('setTimeout(()=>process.exit(0),4000)');
-  const seven = orphan('setTimeout(()=>process.exit(7),4000)');
-  const killed = orphan('setTimeout(()=>{},60000)');
+  const ok = await other('setTimeout(()=>process.exit(0),4000)');
+  const seven = await other('setTimeout(()=>process.exit(7),4000)');
+  const killed = await other('setTimeout(()=>{},60000)');
   const got = new Map();
   const w = watchEndings([ok, seven, killed], (pid, how) => got.set(pid, how));
   try {
@@ -57,7 +62,7 @@ it('EN2: a program already gone, or a helper that cannot run, is null; stop() en
   watchEndings([1, 2], (pid, how) => none.push([pid, how]), { platform: 'aix' });
   await sleep(20);
   assert.deepStrictEqual(none, [[1, null], [2, null]]);
-  const long = orphan('setTimeout(()=>{},20000)');
+  const long = await other('setTimeout(()=>{},20000)');
   const late = [];
   const v = watchEndings([long], (pid, how) => late.push([pid, how]));
   await sleep(300);

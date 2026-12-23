@@ -37,7 +37,7 @@ const { watchEndings } = require('../watch/endings');
 
 const MOST = 50; // programs named in one row
 const SETTLE_MS = 1000;
-const HELPERS = 16; // helpers asking how programs ended, at once: past it, how one ended is not known
+const HELPERS = 16; // helpers asking how programs ended, at once: past it, one is asked about when a helper is free
 
 function createDye({ agentOf, emit, list = listPrograms, details = detailsOf, endings = watchEndings, nowMs = () => Number(process.hrtime.bigint() / 1000000n), ordered = process.platform === 'win32', graceMs = 1000 }) {
   const sessions = new Map();
@@ -46,9 +46,9 @@ function createDye({ agentOf, emit, list = listPrograms, details = detailsOf, en
   let helpers = 0;
   /** How each of these ends, asked of the system while they run (endings.js); an end asks for a look, which tells it. */
   function askEnds(id, d, xs) {
-    if (!xs.length || helpers >= HELPERS) return;
+    if (!xs.length || helpers >= HELPERS) return; // asked at a later look, once a helper is free
     const by = new Map(xs.map((x) => [x.pid, x]));
-    for (const x of xs) x.answer = new Promise((resolve) => (x.answered = resolve));
+    for (const x of xs) Object.assign(x, { asked: true, answer: new Promise((resolve) => (x.answered = resolve)) });
     helpers++;
     let open = true;
     const done = () => {
@@ -62,6 +62,7 @@ function createDye({ agentOf, emit, list = listPrograms, details = detailsOf, en
       if (!x) return;
       x.how = how;
       x.answered();
+      if (!x.told) return; // a command's own short program: nobody waits for its end
       if (!how) return;
       d.asked = true;
     });
@@ -138,6 +139,8 @@ function createDye({ agentOf, emit, list = listPrograms, details = detailsOf, en
     d.first = false;
     row(id, 'exited', lost);
     if (d.live.size) {
+      // Before their folders and ports are read, which takes a second on Windows: one that ends meanwhile is known too.
+      askEnds(id, d, [...d.live.values()].filter((x) => !x.asked));
       const read = await details([...d.live.values()].map((x) => x.pid));
       if (sessions.get(id) !== d) return;
       const started = [];
@@ -156,7 +159,6 @@ function createDye({ agentOf, emit, list = listPrograms, details = detailsOf, en
         }
       }
       row(id, 'started', started);
-      askEnds(id, d, [...d.live.values()].filter((x) => x.told && !x.asked && (x.asked = true)));
       row(id, 'tick', more);
     }
     d.last = nowMs();

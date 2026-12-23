@@ -19,6 +19,7 @@
  *   DT10 a session let go and back is told only what changed meanwhile
  *   DT9  a command that ended before any look saw what it began is still named with it
  *   DT13 a command that begins while a listing is being made is named with what that listing shows
+ *   DT14 how one ends is asked as soon as it is seen; DT15 with no helper free, once one is
  *   DT8  after a restart, a program the record says was left running is still the agent's, though its parent has ended
  */
 
@@ -254,6 +255,40 @@ it('DT12: a program gone from the listing before the system has said how it ende
   w.rows = BASE; // 21's end is never answered
   await w.at(12000);
   assert.deepStrictEqual(w.take().map((r) => r.programs), [[{ name: 'b', pid: 21 }]]);
+});
+
+it('DT14: the system is asked how a program ends as soon as it is seen, before its folder and ports are read; the end of one never told asks for no look', async () => {
+  const w = rig();
+  await w.at(0);
+  let first = null;
+  w.details = { get: () => { first = first || [...w.asked]; return { folder: '/w', ports: [3000] }; } }; // reading them takes a second on Windows
+  w.rows = [...BASE, p(30, AGENT, 'server')];
+  w.dye.ask('s', ['c1']);
+  await w.at(1000, ['c1']);
+  assert.deepStrictEqual([first, w.asked, w.take().length], [[30], [30], 1]);
+  w.details = new Map();
+  w.rows = [...BASE, p(30, AGENT, 'server'), p(31, AGENT, 'brief')];
+  await w.at(9000, ['c1']);
+  assert.deepStrictEqual([w.asked, w.lists], [[30, 31], 3]);
+  w.ends.get(31)({ code: 0 });
+  await w.at(9500, ['c1']);
+  assert.strictEqual(w.lists, 3);
+});
+
+it('DT15: with as many helpers as it may have, a program is asked about once one is free', async () => {
+  const w = rig();
+  await w.at(0);
+  const rows = [...BASE];
+  for (let i = 0; i < 17; i++) {
+    rows.push(p(100 + i, AGENT));
+    w.rows = [...rows];
+    await w.at(10000 * (i + 1), ['c1']);
+  }
+  assert.deepStrictEqual([w.asked.length, w.asked.includes(116)], [16, false]);
+  w.ends.get(100)({ code: 0 });
+  w.rows = rows.filter((r) => r.pid !== 100);
+  await w.at(200000, ['c1']);
+  assert.ok(w.asked.includes(116));
 });
 
 runAll('dye');

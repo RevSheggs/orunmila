@@ -188,6 +188,7 @@ async function dyeRun(base, env) {
     const said = (says) => until(() => programs().some((m) => m.says === says), 20000);
     assert.ok(await until(() => all().some((m) => m.says === 'exited' && m.cause_hint === 'dye_server'), 20000), 'the command ended: ' + JSON.stringify(all().map((m) => [m.source, m.says, m.cause_hint, m.detail])) + out);
     if (env.ORUNMILA_DYE !== '0') assert.ok(await said('started'), 'told: ' + JSON.stringify(programs()) + out);
+    if (process.platform === 'win32') await sleep(5000); // the system is asked through PowerShell, which takes a moment to start
     fs.writeFileSync(path.join(base, 'end'), '');
     if (env.ORUNMILA_DYE !== '0') assert.ok(await said('exited'), 'its end: ' + JSON.stringify(programs()) + out);
     else await sleep(1500);

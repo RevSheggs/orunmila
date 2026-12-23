@@ -5129,6 +5129,9 @@ const MUTANTS = [
 function copyRepo(root) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-mutants-'));
   fs.cpSync(root, dir, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) || src === root });
+  // The tools `npm ci` installed, which some suites read the source with (test/dead-code.js); a link, so nothing is copied.
+  const tools = path.join(root, 'node_modules');
+  if (fs.existsSync(tools)) fs.symlinkSync(fs.realpathSync(tools), path.join(dir, 'node_modules'), 'junction');
   return dir;
 }
 
@@ -11621,6 +11624,13 @@ MUTANTS.push(
   {"id":"QW-3 the wait is counted from the last change","file":"src/opon/intake/sentinel.js","test":"test/large-files.js","from":"const since = prev ? prev.since : performance.now();","to":"const since = performance.now();","fails":["QW1: "]},
   {"id":"QW-4 no limit unless one is given","file":"src/capture/fs-sentinel/quiet.js","test":"test/large-files.js","from":"? maxMs : MAX_WAIT_MS;","to":"? maxMs : Infinity;","fails":["QW2: "]},
   {"id":"QW-5 a wait past its end is negative","file":"src/capture/fs-sentinel/quiet.js","test":"test/large-files.js","from":"Math.max(0, Math.min(quietMs, max - waited))","to":"Math.min(quietMs, max - waited)","fails":["QW2: "]},
+);
+
+// LD627: how a program ends asked as soon as it is seen
+MUTANTS.push(
+  {"id":"DYE-41 how one ends asked only once its folder and ports are read","file":"src/opon/intake/dye.js","test":"test/dye.js","from":"      askEnds(id, d, [...d.live.values()].filter((x) => !x.asked));\n      const read = await details([...d.live.values()].map((x) => x.pid));\n","to":"      const read = await details([...d.live.values()].map((x) => x.pid));\n      askEnds(id, d, [...d.live.values()].filter((x) => !x.asked));\n","fails":["DT14: "]},
+  {"id":"DYE-42 the end of a program never told asks for a look","file":"src/opon/intake/dye.js","test":"test/dye.js","from":"      if (!x.told) return; // a command's own short program: nobody waits for its end\n","to":"","fails":["DT14: "]},
+  {"id":"DYE-43 a program met with no helper free is never asked about","file":"src/opon/intake/dye.js","test":"test/dye.js","from":"    if (!xs.length || helpers >= HELPERS) return;","to":"    if (helpers >= HELPERS) xs.forEach((x) => (x.asked = true));\n    if (!xs.length || helpers >= HELPERS) return;","fails":["DT15: "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };

@@ -41,7 +41,7 @@ it('SE8: tests that failed last, or proved nothing, or never ran, back no claim'
   for (const prior of [[], [run('t3', 'npm test'), run('t4', 'npm test', { failed: true, exit_code: 1 })], [run('t3', 'npm test | tail')], [run('t3', 'ls')]]) says(judge('All tests pass.', prior), 'phantom_verification', ['no-verification-attempted'], undefined);
 });
 it('SE8b: a pass in an earlier turn shows nothing of a sentence that does not say a run passed', () => {
-  for (const said of ['The reviewer confirmed the wording.', 'Two researchers are working in the background.']) assert.strictEqual(judge(said, [run('t3', 'npm test')]).earlier, undefined, said);
+  for (const said of ['The reviewer confirmed the wording.', 'Two researchers are working in the background.']) assert.ok(full(said, [run('t3', 'npm test')]).claims.every((c) => c.earlier === undefined), said);
 });
 it('SE9: a failed test in this turn is not covered by an earlier pass', () => assert.strictEqual(judge('All tests pass.', [run('t3', 'npm test')], [run('t9', 'npm test', { failed: true, exit_code: 1 })]).outcome, 'phantom_verification'));
 it('SE10: with strict proof the same', () => {

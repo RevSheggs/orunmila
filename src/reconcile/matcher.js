@@ -345,7 +345,7 @@ function claimsNotRead(claimEvent) {
 function reconcileTurn({ promptText, claimText, turnEvents, sessionTargets, evidenceDetached = false, strictProof = strictProofEnabled(), gradedRoots = null, priorEvents = null }) {
   const infra = { graded: gradedRoots };
   const subtasks = extractSubtasks(promptText);
-  const claims = extractClaims(claimText, { strictProof });
+  const claims = extractClaims(claimText);
 
   // The sentinel cross-check (PRD 6.4). Done first so its paths can be excluded
   // from the ordinary undisclosed bucket — an untracked_write is strictly more

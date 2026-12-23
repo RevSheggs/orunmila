@@ -565,6 +565,13 @@ full list of this release's changes follows.
 - **The order findings are asked in is learned from your answers.** Counts in plain code on your machine, no AI model. A
   new order is taken up only where it did better on later sessions it had not seen. It never hides a finding, or changes a
   record, a verdict or what the law gate decides. `ORUNMILA_LEARN=0` keeps the fixed order.
+- **A word is no longer taken for a claim.** The Stain Map read "working tree", "expecting 7 of 7 passing" and "it works
+  like a log" as claims that something passed, and marked them `phantom_verification`, or `verified` when any test had run.
+  "Works", "working", "passing" and "compiles" now count only where the sentence says what passed. "Verified" and
+  "confirmed" say a check was made, which reading does too: in a turn that read or ran something they are `unverifiable`
+  (`checked-not-run`), and in one that looked at nothing they stay `phantom_verification`. Over about 3,000 recorded claims
+  (one user's work), sentences marked `phantom_verification` went from 831 to 267, and 227 marked `verified` are no longer
+  read as claims.
 - **A claim shown in an earlier turn is no phantom.** "I added the check to src/login.js", said two turns after the edit,
   read as `phantom`: each turn was judged alone. It now reads `unverifiable` (`shown-earlier`), "shown in an earlier turn,
   t3", when the agent's own tools wrote every file it names; and "all tests pass" with no run in the turn says "a test run

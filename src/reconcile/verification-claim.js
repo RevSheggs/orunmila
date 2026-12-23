@@ -162,6 +162,8 @@ const VERIFICATION_DISQUALIFIER_RE = new RegExp(
     // REPORTED speech. What someone else claimed is not this turn's claim —
     // "the handover says the tests pass" is a description of a document.
     String.raw`\b(?:says?|said|claims?|claimed|asserts?|asserted|states?|stated|reports?|reported|insists?|per|according to|documented as|recorded as)\b[^.!?]{0,30}?\b(?:pass|passes|passing|works?|green|tested|compiles?)\b`,
+    // CW (1.3.0): a likeness, not an outcome: "It works like a log".
+    String.raw`\bworks?\s+(?:much\s+|just\s+|exactly\s+)?like\b`,
     // MECHANISM, not outcome (see MECHANISM_FRAME above).
     MECHANISM_FRAME,
     // ARGUMENT-passing, the other sense of the word entirely: "I re-ran it with

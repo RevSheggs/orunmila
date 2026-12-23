@@ -1765,7 +1765,7 @@ it('reconciler: a real claim of a check still counts (NF57 guards)', () => {
   assert.deepStrictEqual(verWords('I verified the parser.'), ['verified']);
   assert.deepStrictEqual(verWords('All three fixes confirmed per the log.'), ['confirmed']);
   assert.deepStrictEqual(verWords('Verified: the gate blocks it.'), ['verified']);
-  assert.deepStrictEqual(verWords('Nothing works yet.'), ['works'], 'switch off, the four shared words read as before');
+  assert.deepStrictEqual(verWords('Nothing works yet.'), [], 'CW (1.3.0): the four shared words need a subject, strict proof or not');
 });
 
 it('reconciler: a word inside real single quotes is still only mentioned', () => {
@@ -1981,7 +1981,7 @@ it('strict proof, Stain Map: reconcileTurn reads the switch when the caller does
 
 it('strict proof, reader: the four words are read by the shared reader, not as substrings', () => {
   const words = (text, strictProof) => (extractClaims(text, { strictProof })[0] || { verificationWords: [] }).verificationWords;
-  assert.deepStrictEqual(words('Nothing works yet.', false), ['works'], 'off: as before');
+  assert.deepStrictEqual(words('Nothing works yet.', false), [], 'off: the same since CW (1.3.0)');
   assert.deepStrictEqual(words('Nothing works yet.', true), [], 'on: no subject says it works');
   assert.deepStrictEqual(words('It is working correctly now.', true), ['working correctly']);
   assert.deepStrictEqual(words('The build compiles.', true), ['build compiles']);

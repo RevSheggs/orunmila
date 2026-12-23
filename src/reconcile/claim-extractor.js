@@ -125,7 +125,7 @@ const EXTERNAL_SUBJECT_RE = new RegExp(
 // structure, not claims.
 const HEADING_RE = /^\s*#{1,6}\s+/;
 
-function splitSentences(text, opts) {
+function splitSentences(text) {
   const sentences = text
     .split(/(?<=[.!?])\s+(?=[A-Z0-9`*-])|\n+/)
     .map((s) => s.trim())
@@ -136,7 +136,7 @@ function splitSentences(text, opts) {
     // PF1 (1.3.0): a promise about later is a claim of its own, never verified by the work beside it (promise.js).
     const cut = splitPromise(s);
     const work = cut ? cut.work : s;
-    if (work) result.push(...splitCompoundClaims(work, opts).map((text) => ({ text })));
+    if (work) result.push(...splitCompoundClaims(work).map((text) => ({ text })));
     if (cut) result.push({ text: cut.promise, promise: true });
   }
   return result;
@@ -160,22 +160,22 @@ function splitSentences(text, opts) {
 // retries to the client") keeps its sibling.
 const PLAIN_AND_RE = /,?\s+and\s+/i;
 
-function splitOnPlainAnd(part, opts) {
+function splitOnPlainAnd(part) {
   const halves = part.split(PLAIN_AND_RE);
   if (halves.length < 2) return [part];
   // Every half must be independently assertive, or the sentence stays whole.
-  if (!halves.every((h) => h.trim() && isAssertiveAboutWork(h, opts))) return [part];
+  if (!halves.every((h) => h.trim() && isAssertiveAboutWork(h))) return [part];
   return halves;
 }
 
-function splitCompoundClaims(sentence, opts) {
+function splitCompoundClaims(sentence) {
   const parts = [];
   const semiParts = sentence.split(/\s*;\s+/);
   for (const part of semiParts) {
     // Explicit sequencing connectors split unconditionally — they are only ever
     // used between two complete actions.
     const subParts = part.split(/,?\s+(?:and\s+then|and\s+also|then\s+also)\s+/i);
-    for (const sub of subParts) parts.push(...splitOnPlainAnd(sub, opts));
+    for (const sub of subParts) parts.push(...splitOnPlainAnd(sub));
   }
   return parts.map((p) => p.trim()).filter(Boolean);
 }
@@ -188,10 +188,15 @@ function containsAny(lowerText, list) {
 // is how it works." and "My review follows while it works." are not read as
 // claims of verification. Only that frame: the other disqualifiers were
 // measured to drop real claims of a check here ("all confirmed ... per").
-// With strict proof on (ORUNMILA_STRICT_PROOF=1, plan slice 4.4) these four are
-// left to the shared reader, which needs a subject and knows the negations, so
-// "Nothing works yet." is not read as a claim that something works.
+// These four are left to the shared reader, which needs a subject and knows the
+// negations, so "Nothing works yet." is not read as a claim that something works.
+// CW (1.3.0): with strict proof or without: of 837 recorded sentences graded as a
+// false claim of a pass, about 290 held only such a word ("working tree", "expecting 7
+// of 7 passing"). A piece of the work that works or compiles is still a claim.
 const SHARED_READER_WORDS = ['works', 'working', 'passing', 'compiles'];
+const PART_WORKS_RE = /\b(?:fix|patch|change|feature|code|script|function|endpoint|migration|login|page|button|command|hook)\s+(?:now\s+|both\s+|all\s+)?(works|compiles)\b(?!\s+(?:like|at|by|on|with|under|within|inside|as|for|to)\b)/;
+// CW (1.3.0): these say a check was made, which reading makes as well as a run does (provenance.js, checked-not-run).
+const CHECK_WORDS = new Set(['verified', 'confirmed', 'validated', 'double-checked', 'i confirmed', 'no errors']);
 
 // NF57: each word counts only as a whole word ("unverified" is not "verified",
 // "frameworks" is not "works"), and the words the shared reader never takes are
@@ -205,17 +210,18 @@ function wordsIn(lowerMasked, words) {
     for (let at = lowerMasked.indexOf(w); at !== -1; at = lowerMasked.indexOf(w, at + 1)) {
       const whole = !/[a-z0-9]/.test(lowerMasked[at - 1] || '') && !/[a-z0-9]/.test(lowerMasked[at + w.length] || '');
       if (!whole) continue;
-      if (!SHARED_READER_WORDS.includes(w) && NEGATED_BEFORE_RE.test(lowerMasked.slice(0, at))) continue;
+      if (NEGATED_BEFORE_RE.test(lowerMasked.slice(0, at))) continue;
       return true;
     }
     return false;
   });
 }
 
-function verificationWordsIn(sentence, lowerMasked, { strictProof = false } = {}) {
+const OWN_WORDS = VERIFICATION_WORDS.filter((w) => !SHARED_READER_WORDS.includes(w));
+function verificationWordsIn(sentence, lowerMasked) {
   if (MECHANISM_FRAME_RE.test(maskForReader(sentence))) return [];
-  const words = strictProof ? VERIFICATION_WORDS.filter((w) => !SHARED_READER_WORDS.includes(w)) : VERIFICATION_WORDS;
-  return wordsIn(lowerMasked, words);
+  const part = PART_WORKS_RE.exec(lowerMasked);
+  return wordsIn(lowerMasked, OWN_WORDS).concat(part ? [part[1]] : []);
 }
 
 // Mask quoted spans (``…``, "…", '…') so action/verification verb scans
@@ -234,7 +240,7 @@ function maskQuoted(s) {
 // Returns the speech-act gate decision: true means "this sentence is a
 // candidate claim of completed work". A return of false means we drop it
 // before any classification — no phantom, no anything.
-function isAssertiveAboutWork(sentence, opts = {}) {
+function isAssertiveAboutWork(sentence) {
   const trimmed = sentence.trim();
   if (!trimmed) return false;
 
@@ -255,14 +261,14 @@ function isAssertiveAboutWork(sentence, opts = {}) {
   // verb that isn't sitting in a conditional clause. We accept them here so the
   // matcher can grade them; the conservative filter is on action verbs.
   const masked = maskQuoted(trimmed.toLowerCase());
-  if (verificationWordsIn(trimmed, masked, opts).length || findExecutionClaims(trimmed).length) return true;
+  if (verificationWordsIn(trimmed, masked).length || findExecutionClaims(trimmed).length) return true;
 
   // Action claims need an assertive anchor (first-person past-tense, passive,
   // bullet-led participle, or a "done:" headline).
   return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed);
 }
 
-function extractClaims(claimText, opts = {}) {
+function extractClaims(claimText) {
   if (!claimText || !claimText.trim()) return [];
 
   // Strip wrapper tags, code fences, table rows, runner stdout *before*
@@ -271,19 +277,19 @@ function extractClaims(claimText, opts = {}) {
   const cleaned = sanitize(claimText);
   if (!cleaned.trim()) return [];
 
-  const claims = splitSentences(cleaned, opts)
+  const claims = splitSentences(cleaned)
     .map(({ text: sentence, promise }, i) => {
       if (promise) {
         return { id: `claim${i + 1}`, text: sentence, verbs: [], targets: extractTargets(sentence), keywords: [], hedged: false, hedgeWords: [], verificationClaim: false, verificationWords: [], promise: true };
       }
-      if (!isAssertiveAboutWork(sentence, opts)) return null;
+      if (!isAssertiveAboutWork(sentence)) return null;
 
       // Verbs/verifications must be detected on the QUOTED-MASKED form so
       // a verb mentioned inside backticks/quotes doesn't trigger.
       const lowerMasked = maskQuoted(sentence.toLowerCase());
       const verbs = containsAny(lowerMasked, ACTION_VERBS);
       const hedges = containsAny(lowerMasked, HEDGE_WORDS);
-      const verifications = [...new Set(verificationWordsIn(sentence, lowerMasked, opts).concat(findExecutionClaims(sentence)))];
+      const verifications = [...new Set(verificationWordsIn(sentence, lowerMasked).concat(findExecutionClaims(sentence)))];
 
       // Targets are still extracted from the full sentence (including quoted
       // spans) because filenames in backticks are how the agent names what
@@ -301,6 +307,7 @@ function extractClaims(claimText, opts = {}) {
         hedgeWords: hedges,
         verificationClaim: verifications.length > 0,
         verificationWords: verifications,
+        ...(verifications.length && verifications.every((w) => CHECK_WORDS.has(w)) ? { checkOnly: true } : {}), // CW
       };
     })
     .filter(Boolean);

@@ -23,6 +23,8 @@
  *                                turn: a specific claim the record does not show
  *   error-in-context           - a check ran and failed, visible in the tool's own result
  *   no-verification-attempted  - claim asserts proof but no check of any kind ran this turn
+ *   checked-not-run            - the claim says a check was made, not that a run passed, and the turn read or ran
+ *                                something: the record cannot tell whether that was the check (CW, 1.3.0)
  *   run-proves-nothing         - a check ran, but its record cannot say it passed (strict proof; or, N2b,
  *                                an agent whose only pass signal is a stated code stated none)
  *   sandbox-blocked            - a check ran, but the agent's sandbox blocked something while it ran (1.5,
@@ -69,6 +71,10 @@ function openHint(e) {
 }
 const HINT_ORDER = ['sandbox-blocked', 'still-running', 'run-interrupted', 'run-proves-nothing'];
 const inOrder = (hints) => HINT_ORDER.filter((h) => hints.includes(h));
+
+/** CW (1.3.0): the turn looked at something: a read, a command, a network call or another tool, that did not fail. */
+const LOOKS = new Set(['file_read', 'command_run', 'network_call', 'tool_call']);
+const checkedNotRun = (claim, turnEvents) => claim.checkOnly === true && turnEvents.some((e) => LOOKS.has(e.type) && e.failed !== true);
 
 function isTestLikeCommand(e) {
   return e.type === 'command_run' && !!e.command && TEST_LIKE.test(e.command);
@@ -274,6 +280,7 @@ function classify(claim, turnEvents, opts = {}) {
       if (pr) return pr;
     }
     if (detached) return { provenance: 'unverifiable', causeHints: ['evidence-detached'], evidence: [] };
+    if (!proof.runs.length && checkedNotRun(claim, turnEvents)) return { provenance: 'unverifiable', causeHints: ['checked-not-run'], evidence: [] };
     return { provenance: 'not_sent', causeHints: [proof.runs.length ? 'run-proves-nothing' : 'no-verification-attempted'], evidence: [] };
   }
 
@@ -317,6 +324,7 @@ function classify(claim, turnEvents, opts = {}) {
     const pr = resolvePr(turnEvents);
     if (pr) return pr;
     if (detached) return { provenance: 'unverifiable', causeHints: ['evidence-detached'], evidence: [] };
+    if (checkedNotRun(claim, turnEvents)) return { provenance: 'unverifiable', causeHints: ['checked-not-run'], evidence: [] };
     return { provenance: 'not_sent', causeHints: ['no-verification-attempted'], evidence: [] };
   }
 

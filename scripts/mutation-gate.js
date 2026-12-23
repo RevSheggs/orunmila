@@ -11375,6 +11375,17 @@ MUTANTS.push(
   {"id":"SEA-11 a shared page shows the file's folder","file":"src/render/redact.js","test":"test/shown-earlier.js","from":"{ earlier: { ...c.earlier, since: R.path(c.earlier.since) } }","to":"{}","fails":["SE12: "]},
 );
 
+// CW (1.3.0): words that are not claims.
+MUTANTS.push(
+  {"id":"CWD-1 working and passing alone are claims again","file":"src/reconcile/claim-extractor.js","test":"test/check-words.js","from":"const OWN_WORDS = VERIFICATION_WORDS.filter((w) => !SHARED_READER_WORDS.includes(w));","to":"const OWN_WORDS = VERIFICATION_WORDS;","fails":["CW1: ","CW7: "]},
+  {"id":"CWD-2 a fix said to work is no claim","file":"src/reconcile/claim-extractor.js","test":"test/check-words.js","from":".concat(part ? [part[1]] : [])","to":"","fails":["CW2: "]},
+  {"id":"CWD-3 a likeness is read as an outcome","file":"src/reconcile/verification-claim.js","test":"test/check-words.js","from":"    String.raw`\\bworks?\\s+(?:much\\s+|just\\s+|exactly\\s+)?like\\b`,\n","to":"","fails":["CW1: "]},
+  {"id":"CWD-4 any word with a check word beside it needs no run","file":"src/reconcile/claim-extractor.js","test":"test/check-words.js","from":"verifications.every((w) => CHECK_WORDS.has(w))","to":"verifications.some((w) => CHECK_WORDS.has(w))","fails":["CW6: "]},
+  {"id":"CWD-5 a turn that looked at nothing is let off","file":"src/reconcile/provenance.js","test":"test/check-words.js","from":"claim.checkOnly === true && turnEvents.some((e) => LOOKS.has(e.type) && e.failed !== true)","to":"claim.checkOnly === true","fails":["CW4: "]},
+  {"id":"CWD-6 a look that failed counts","file":"src/reconcile/provenance.js","test":"test/check-words.js","from":"LOOKS.has(e.type) && e.failed !== true","to":"LOOKS.has(e.type)","fails":["CW4: "]},
+  {"id":"CWD-7 a claim of a passing run is let off","file":"src/reconcile/provenance.js","test":"test/check-words.js","from":"claim.checkOnly === true && turnEvents","to":"turnEvents","fails":["CW2: "]},
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS, DEFAULT_SUITE };
 
 if (require.main === module) {

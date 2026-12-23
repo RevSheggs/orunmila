@@ -1,37 +1,17 @@
 name: CI
-
+# A trial, never merged: do GitHub's Intel Macs take our jobs, and does the suite pass there?
 on:
   push:
-    # ci/** (W1, W2, LD297): a test branch pushed so a branch's code runs on Linux and Windows before it reaches main.
-    # release/** (O, 2026-12-06): a release is gathered on its own branch before it reaches main, so each merge into it
-    # runs here too.
-    branches: [main, 'ci/**', 'release/**']
-  pull_request:
-    # release/**: a contributor's pull request into a release branch is tested as one into main is.
-    branches: [main, 'release/**']
-
+    branches: ['ci/mac-intel-probe']
 permissions:
   contents: read
-
-# MQ (2026-12-10): a push to a branch with an open pull request runs the same commit twice; the second run cancels the
-# first, so macOS jobs are not asked for twice (test/release-workflow.js, MQ).
-concurrency:
-  group: ci-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: true
-
-# MQ: a Free plan runs at most 5 macOS jobs at once, and GitHub cancels a macOS job no runner takes in time ("not acquired
-# by Runner of type hosted even after multiple attempts", every cancelled macOS job of the 1.2.0 runs). So one run asks
-# for 5: test on three Nodes, the three install proofs in one job, and the mutation gate's own job.
 jobs:
-  # The full test suite runs on every supported Node across all three OSes.
-  # orunmila has zero runtime deps, so `npm ci` installs only its dev tooling (c8, eslint, @eslint/js, prettier).
   test:
-    name: test (node ${{ matrix.node }} / ${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: test (node ${{ matrix.node }} / macos-15-intel)
+    runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
         node: [18, 20, 22]
     steps:
       - uses: actions/checkout@v7
@@ -41,143 +21,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-
-  # W1 (LD297): the hooks as a user's machine runs them. The package is packed, installed globally into a prefix whose
-  # path holds a space, and every installed hook command is run exactly as written, through the platform's shell
-  # (cmd.exe on Windows) and, on Windows, through Git Bash too; the events are read back with `orunmila trail --json`.
-  # (npm test runs the cmd.exe and /bin/sh form on every OS through test/smoke-hooks.js.)
-  smoke:
-    name: smoke (hooks as installed / ${{ matrix.os }} / ${{ matrix.shell }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: windows-latest, shell: cmd }
-          - { os: windows-latest, shell: bash }
-          - { os: ubuntu-latest, shell: sh }
-          # macOS: in install-proofs-macos (MQ)
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: The hooks, run as written
-        run: node scripts/smoke-hooks.js ${{ matrix.shell == 'bash' && '--bash' || '' }}
-
-  # PM1, PM4 (LD335, LD337): every install route (npm i -g, npx, npm i -D, pnpm dlx, pnpm add -g, pnpm add -D) into a
-  # throwaway machine: every hook names the starter in Orunmila's home, runs, and still runs once the route's copy is
-  # removed. pnpm comes through corepack. (npm test runs the npm routes on every OS through test/install-routes.js.)
-  routes:
-    name: install routes (npm and pnpm / ${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS: in install-proofs-macos (MQ)
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Every route, run and checked
-        run: node scripts/install-routes.js
-
-  # EU2 (LD371, LD379): an existing user's upgrade, from the published 0.2.4 (fetched from npm) to this build, in a
-  # throwaway machine: installed and used, upgraded, install run again (every hook moved onto the starter, none added),
-  # capture continuing, the old log kept and owner-only, status, and the kept JSON commands. (npm test runs the same
-  # script offline, from a local build, through test/upgrade-proof.js.)
-  upgrade:
-    name: upgrade (from the published 0.2.4 / ${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS: in install-proofs-macos (MQ)
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: 0.2.4, then this build over it
-        run: node scripts/upgrade-proof.js --from orunmila@0.2.4
-
-  # MQ: on macOS, smoke (hooks as installed, sh), install routes and upgrade run one after another in one job, so a CI run
-  # asks for 5 macOS jobs, not 7. Each step runs even when one before it failed, so one failure hides none of the others.
-  install-proofs-macos:
-    name: install proofs (smoke, install routes, upgrade / macos-latest)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: The hooks, run as written
-        run: node scripts/smoke-hooks.js
-      - name: Every route, run and checked
-        if: success() || failure()
-        run: node scripts/install-routes.js
-      - name: 0.2.4, then this build over it
-        if: success() || failure()
-        run: node scripts/upgrade-proof.js --from orunmila@0.2.4
-
-  # F44 (LD399): the mutation gate's own suite, run inside the gate as `npm publish` runs it (prepublishOnly). On Linux
-  # the gate's launcher is a subreaper, so a child its tests kill is handed to it and stays a zombie, which the tests
-  # took for alive; npm test runs that suite outside the gate, so no CI job saw it, and the 1.0.0 release stopped inside
-  # npm publish (run 46172084773). Linux is where the release publishes; macOS for the other table reader. Not run on
-  # Windows: the release does not publish there, and no process table is read there (the gate's reach line says so).
-  # F45 (LD400): the second 1.0.0 attempt (run 46186236382) stopped on the next suite, test/crash.js, for the same
-  # kind of reason. The first step runs every suite the gate names, unmutated, inside the gate, to its end however many
-  # fail, with what each failure printed (F46: its message, on stdout) and its stderr, so every suite that fails only
-  # inside the gate shows in one run. Run 46239651310 showed one: test/crash.js, a killed intake left a zombie whose
-  # lock refused the restart (F46, LD401).
-  # F47 (LD404): the next attempt (run 46249888824) ran every suite green and stopped on four mutants whose code runs on
-  # macOS only (the launchd plist, ps), each killed on macOS and unkillable on Linux, where the release publishes. Such a
-  # mutant names its platforms; the third step runs the platform-bound mutants here, each where its code runs, and the
-  # gate names the rest as not run on this platform. On Linux that is F46's /proc twin; on macOS the four of that run.
-  mutation-gate-self:
-    name: mutation gate, every suite's baseline and its own mutants inside the gate (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Every suite the gate runs, unmutated, inside the gate
-        run: node scripts/mutation-gate.js --baseline
-      - name: The gate's own mutants (MG2-MG4)
-        if: success() || failure()
-        run: |
-          node -e "const g = require('./scripts/mutation-gate.js'); process.exit(g.runGate({ mutants: g.MUTANTS.filter((m) => m.test === 'test/mutation-gate.js') }))"
-      - name: The platform-bound mutants (F47), each run where its code runs; the rest named as not run here
-        if: success() || failure()
-        run: node scripts/mutation-gate.js --platform-bound
-
-  # The coverage gate (c8 check-coverage in .c8rc.json) and the detection
-  # accuracy gate are the two quality bars. They are deterministic on Linux;
-  # we run them once on the primary OS/Node to keep the matrix fast and the
-  # gates authoritative in one place.
-  gates:
-    name: coverage + accuracy gates
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
-      - name: Lint (eslint flat config)
-        run: npm run lint
-      - name: Coverage gate (enforced thresholds in .c8rc.json)
-        run: npm run coverage
-      - name: Detection accuracy gate (>= 95% with the sentinel on)
-        run: npm run accuracy:gate

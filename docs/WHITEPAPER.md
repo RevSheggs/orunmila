@@ -2,9 +2,9 @@
 
 **Orunmila 1.3.0, the free tool: what it checks, what it measured, what it cannot yet see, and what comes next**
 
-Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Third edition · 2026-12-25 · software under the Apache License 2.0
+Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Third edition · 2026-12-24 · software under the Apache License 2.0
 
-> **Status of this paper.** It describes Orunmila **1.3.0**, released on 2026-12-25 (tag v1.3.0, on `main` at
+> **Status of this paper.** It describes Orunmila **1.3.0**, released on 2026-12-24 (tag v1.3.0, on `main` at
 > github.com/RevSheggs/orunmila) and on npm. Each number
 > below names how it was made. The figures read from the event log (the joint coverage, the session counts and the
 > field notes) come from the scripts in scripts/measure/; everything in this paper can be re-run

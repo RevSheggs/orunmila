@@ -55,6 +55,8 @@ it('SL1: a sleep is measured on each system, by the clock that ran on through it
   const c = computer('darwin');
   c.look(); c.awake(30000, [0]);
   assert.strictEqual(c.look().ms, 0, 'a processor switched off for a while is no sleep');
+  c.awake(30000); c.asleep(600); // counters move in steps, so awake too the clock can run a little past every processor's
+  assert.deepStrictEqual(c.look(), { ms: 0, clockMs: 0 }, 'under a second no processor counted is no sleep');
 });
 
 it('SL1b: the real counters, awake: no sleep; counters the system does not give: none, and no throw', () => {

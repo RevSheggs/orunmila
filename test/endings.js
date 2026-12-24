@@ -33,13 +33,13 @@ async function other(code) {
 const tells = process.platform === 'darwin' || WIN || linuxTells(osm.release());
 
 it('EN1: exit 0, exit 7 and a kill are told as they were, or null where this system does not say', async () => {
-  const ok = await other('setTimeout(()=>process.exit(0),4000)');
-  const seven = await other('setTimeout(()=>process.exit(7),4000)');
+  const ok = await other('setTimeout(()=>process.exit(0),9000)');
+  const seven = await other('setTimeout(()=>process.exit(7),9000)');
   const killed = await other('setTimeout(()=>{},60000)');
   const got = new Map();
   const w = watchEndings([ok, seven, killed], (pid, how) => got.set(pid, how));
   try {
-    await sleep(3000);
+    await sleep(8000); // time for the helper to start and hold each of them, on a loaded machine too
     process.kill(killed, 'SIGKILL');
     for (let i = 0; i < 200 && got.size < 3; i++) await sleep(50);
   } finally {

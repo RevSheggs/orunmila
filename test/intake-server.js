@@ -326,8 +326,8 @@ it(
   }),
 );
 
-/** Start `n` children at once on one home; resolve when all but one exited (or ms passed). */
-function startMany(n, argv, env, ms = 6000) {
+/** Start `n` children at once on one home; resolve when all but one exited, or after ms: long, since a slow machine takes over 10 s to start eight (GitHub's Intel Mac, run 51591938436), and waited out only when a second one stays. */
+function startMany(n, argv, env, ms = 60000) {
   const { spawn } = require('child_process');
   return new Promise((resolve) => {
     const kids = [];
@@ -390,8 +390,8 @@ it('B1f (silence): twelve processes reading the install key at once, three times
     const code = `try { process.stdout.write(require(${JSON.stringify(server)}).readInstallKey(process.env.H).toString('hex')) } catch (e) { process.stdout.write('ERR ' + e.message); process.exitCode = 9 }`;
     for (let round = 0; round < 3; round++) {
       rmrf(home);
-      const kids = await startMany(12, ['-e', code], { H: home }, 8000);
-      await until(() => kids.every((k) => k.code !== undefined), 5000);
+      const kids = await startMany(12, ['-e', code], { H: home });
+      await until(() => kids.every((k) => k.code !== undefined), 30000);
       assert.deepStrictEqual(kids.map((k) => k.code), Array(12).fill(0), `round ${round}: ${kids.filter((k) => k.code !== 0).map((k) => k.out).join(' | ')}`);
       const keys = new Set(kids.map((k) => k.out));
       assert.strictEqual(keys.size, 1, `round ${round}: ${keys.size} different keys`);

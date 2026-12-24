@@ -44,6 +44,9 @@
  *   BW3-1, BW3-2 the intake starts again while it holds a session whose watch names a gap as it begins: a folder it
  *          cannot watch, a folder past the watch budget (N1)
  *   BW4-1, BW4-2 what changes in the first moments of a watch, in the folder it begins on (1.3.0): both Sentinels
+ *   BW4-3 to BW4-6 a file written just before the watch read it, and again at once with as many letters: a system's file
+ *          times move in steps, so its size and times can stay as they were (GitHub run 51523081152); both Sentinels'
+ *          second look, the intake's last look, and a drive that keeps whole seconds
  *   BX-11 a listener that fails at the close leaves no watch open (Fable's F2)
  *   BW3-3 after a restart, a session that joins the watch another began is told at once what that watch named (W122 F1)
  */
@@ -992,6 +995,7 @@ async function main() {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-first-')));
     fs.mkdirSync(path.join(root, 'sub'));
     for (const n of ['a', 'b', 'same']) fs.writeFileSync(path.join(root, 'sub', `${n}.txt`), n);
+    await sleep(150); // so its next write has a time of its own on every system: BW4-3 to BW4-6 are for one that has not
     const prevHome = process.env.ORUNMILA_HOME;
     process.env.ORUNMILA_HOME = home;
     delete require.cache[require.resolve('../src/store/eventlog')];
@@ -1033,6 +1037,65 @@ async function main() {
       if (prevHome === undefined) delete process.env.ORUNMILA_HOME;
       else process.env.ORUNMILA_HOME = prevHome;
     }
+  }
+
+  // BW4-3 to BW4-6 (GitHub run 51523081152, Linux: BW4-1's edit was missed): file times move in steps (some thousandths of a
+  // second on Linux, whole seconds or two on some drives), so a file written, read by the watch and written again at once
+  // can keep its size and its times. The step is made here on every OS: a.txt's times stay those of its first write.
+  for (const [n, which, look, whole] of [
+    [3, 'intake', 'second', false],
+    [4, 'watch-fs', 'second', false],
+    [5, 'intake', 'last', false],
+    [6, 'intake', 'second', true],
+  ]) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-home-'));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-blind-step-')));
+    const prevHome = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = home;
+    delete require.cache[require.resolve('../src/store/eventlog')];
+    delete require.cache[require.resolve('../src/capture/fs-sentinel')];
+    const a = path.join(root, 'a.txt');
+    const real = { statSync: fs.statSync, fstatSync: fs.fstatSync };
+    const marks = [];
+    let s;
+    let got;
+    let list;
+    fs.watch = () => Object.assign(new (require('events'))(), { close() {} }); // reports nothing: only a look can find it
+    try {
+      fs.writeFileSync(path.join(root, 'same.txt'), 's');
+      fs.writeFileSync(a, 'a');
+      const { ino } = fs.statSync(a);
+      const at = whole ? Math.floor((Date.now() - 200) / 1000) * 1000 : Date.now();
+      for (const k of ['statSync', 'fstatSync'])
+        fs[k] = (...args) => {
+          const st = real[k].apply(fs, args);
+          return st && st.ino === ino ? Object.assign(st, { mtimeMs: at, ctimeMs: at }) : st;
+        };
+      const settleMs = look === 'last' ? 0 : 300;
+      if (which === 'intake') {
+        const { createSentinels } = require('../src/opon/intake/sentinel');
+        const { nowMono } = require('../src/opon/intake/mono');
+        s = createSentinels({ clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), key: Buffer.alloc(32, 3), diffOf: () => 'd', emit: (r, m) => marks.push(m), settleMs, sweepMs: 0 });
+        s.watch(root, 65536);
+        list = () => marks.filter((m) => m.source === 'sentinel').map((m) => `${m.says} ${m.target.path}`);
+      } else {
+        const eventlog = require('../src/store/eventlog');
+        s = require('../src/capture/fs-sentinel').startSentinel({ root, log: () => {}, settleMs, sweepMs: 0 });
+        list = () => eventlog.readAll().filter((e) => e.type === 'file_write').map((e) => `${e.change_kind === 'modify' ? 'modified' : e.change_kind} ${e.rel_path}`);
+      }
+      fs.writeFileSync(a, 'A');
+      if (look === 'last') s.recheck([root]);
+      await waitFor(() => list().length >= 1, 2000);
+      await sleep(300);
+      got = list();
+    } finally {
+      Object.assign(fs, real);
+      liveStart();
+      s.stop();
+      if (prevHome === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = prevHome;
+    }
+    ok(`BW4-${n} (${which}): a file written again so soon that its size and times did not move is recorded by the ${look} look${whole ? ', on a drive that keeps whole seconds' : ''}`, () => assert.deepStrictEqual(got, ['modified a.txt']));
   }
 
   // BX-11 (Fable's F2): a listener that throws as the walker names what it held back leaves no watch open.

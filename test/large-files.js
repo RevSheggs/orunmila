@@ -75,6 +75,7 @@ it('LF2: the worker reads as the thread does; a reading it cannot give is left t
   try {
     const f = path.join(dir, '.env.big');
     fs.writeFileSync(f, BIG('K'));
+    await sleep(150); // FT: past a step of the file clock, so both readings say the same of its times
     const { snapFile } = require('../src/opon/intake/sentinel');
     const got = [];
     const key = Buffer.alloc(32, 7);
@@ -120,6 +121,7 @@ it('LF3: the intake: while a large file is read, another change is recorded; the
     assert.ok(await until(() => marks('small.txt').length === 1), 'recorded meanwhile');
     assert.deepStrictEqual(marks('big.bin'), []);
     const { job, resolve } = h.runs[0];
+    await sleep(150); // as the real wait for a quiet file is: one read sooner is held as not settled (FT), and read again
     resolve(require(job.module)[job.fn](...job.args));
     assert.ok(await until(() => marks('big.bin').length === 1));
     assert.deepStrictEqual(marks('big.bin'), [['modified', `sha256:${sha(BIG('b'))}`, 'too_large']]);

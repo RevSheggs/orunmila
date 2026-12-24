@@ -60,7 +60,7 @@
  *                           the watch held that is not there now is recorded as deleted (macOS reports nothing under a
  *                           watched folder that is itself removed); past maxPending of them, one gap names the rest
  *     .recheck(roots)       WT29: a last look at each root as a session ends: each file that differs from what its watch
- *                           holds is recorded, so a change the watch missed is not lost; how many it looked at
+ *                           holds is recorded, so a change the watch missed is not lost; how many had moved
  *     .stop()               close every watcher, each change still waiting recorded first (SG1)
  *
  * Each content change it sees becomes one `sentinel` mark (created, modified or
@@ -83,7 +83,7 @@ const path = require('path');
 const { performance } = require('perf_hooks');
 const { createWalker, unheldDetail, SWEEP_MS } = require('../../capture/fs-sentinel/walker');
 const { effectiveIgnore, isIgnored } = require('../../capture/fs-sentinel/ignore');
-const { looksBinary } = require('../../capture/fs-sentinel/hasher');
+const { looksBinary, freshAt } = require('../../capture/fs-sentinel/hasher');
 const { createLarge, LARGE_BYTES } = require('../../capture/fs-sentinel/large');
 const { quietIn } = require('../../capture/fs-sentinel/quiet');
 const { createUnread, unreadOf, compare, codesOf } = require('../../capture/fs-sentinel/unread');
@@ -122,17 +122,18 @@ function countLines(diff) {
 }
 
 /**
- * A file's state: { size, fingerprint, buf (text within the limit, else null), binary, big, mtimeMs, ctimeMs }, or null
- * when no regular file is there. UR: one that is there and cannot be read is { unread (the error's code), size, mtimeMs,
- * ctimeMs }, never null. WB4: a file within the limit is read once, at most `limit` bytes; one over it (or grown past it since its
- * stat) is read in chunks and hashed as it goes, never held whole. A text file within the limit that could only be read
+ * A file's state: { size, fingerprint, buf (text within the limit, else null), binary, big, mtimeMs, ctimeMs, fresh (FT:
+ * read so soon after it was written that its times cannot tell a later write; hasher.js) }, or null when no regular file
+ * is there. UR: one that is there and cannot be read is { unread (the error's code), size, mtimeMs, ctimeMs }, never
+ * null. WB4: a file within the limit is read once, at most `limit` bytes; one over it (or grown past it since its stat) is read in chunks and hashed as it goes, never held whole. A text file within the limit that could only be read
  * in chunks (it shrank meanwhile) has no text: a change to it has no diff, and a gap says so (change below).
  */
 function snapFile(abs, limit, key) {
   try {
+    const from = Date.now();
     const st = fs.statSync(abs);
     if (!st.isFile()) return null;
-    const times = { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs }; // from before the read: a change during it moves them again
+    const times = { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, fresh: freshAt(st, from) }; // from before the read: a change during it moves them again
     if (st.size <= limit) {
       const buf = regularBytes(abs, limit);
       if (buf !== null) {
@@ -302,7 +303,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
         if (goneNow(abs)) for (const k of heldBy(w)) if (k.startsWith(prefix) && goneNow(k)) change(root, w, k, at);
         return; // never known, now gone (or not a file)
       }
-      if (prev) Object.assign(prev, { mtimeMs: next.mtimeMs, ctimeMs: next.ctimeMs }); // a touch without a change
+      if (prev) Object.assign(prev, { mtimeMs: next.mtimeMs, ctimeMs: next.ctimeMs, fresh: next.fresh }); // a touch without a change
       else w.store.set(abs, hold(root, w, next)); // UR: refused since the watch began, read now, and nothing of it had moved
       if (c.owed) unknownBefore();
       if (!prev && w.store.size > fileCap(w)) blindRoot(root, w, 'files', fileCap(w));
@@ -629,12 +630,13 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
 
   /**
    * BW4, WT29: whether a file there is not as w holds it, told by its size and times alone, so none is read for it. One
-   * the watch was refused has looks of its own (UR); one it cannot look at now is looked at by its own change.
+   * the watch was refused has looks of its own (UR); one it cannot look at now is looked at by its own change. FT: one
+   * held `fresh` may differ, its size and times the same: it is read again too (`sure` leaves it out).
    */
-  function differs(w, f) {
+  function differs(w, f, sure = false) {
     if (w.unread.holds(f)) return false;
     const held = w.store.get(f);
-    if (!held) return true;
+    if (!held || (held.fresh && !sure)) return true;
     try {
       const st = fs.statSync(f);
       return held.size !== st.size || held.mtimeMs !== st.mtimeMs || held.ctimeMs !== st.ctimeMs;
@@ -646,8 +648,8 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   /**
    * WT29 (1.3.0): a last look at each root in `only`, as a session ends: what waits is recorded, then each file whose size
    * or times are not those the watch holds, each it does not hold, and each it holds that is gone is looked at, and one
-   * that differs is recorded as this look found it, stamped now. A file that has not moved is not read. Past maxPending,
-   * the rest are named in one gap (T32's rule). Returns how many it looked at.
+   * that differs is recorded as this look found it, stamped now. A file that has not moved is not read, unless it is held
+   * `fresh` (FT). Past maxPending, the rest are named in one gap (T32's rule). Returns how many had moved, of those it took.
    */
   function recheck(only) {
     let looked = 0;
@@ -655,13 +657,16 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       const w = watched.get(root);
       if (!w || w.blind) continue;
       flushRoot(root, w);
-      const moved = w.walker.walk(root).filter((f) => differs(w, f));
+      const asked = w.walker.walk(root).filter((f) => differs(w, f));
+      const moved = asked.filter((f) => differs(w, f, true));
+      const sure = new Set(moved);
+      const fresh = asked.filter((f) => !sure.has(f)); // FT: read again, and never counted as changed until they are
       if (w.blind) continue; // the walk went past its budget, and a gap said so
       moved.push(...heldBy(w).filter(goneNow));
       moved.sort();
       const at = clock();
       const take = moved.slice(0, maxPending);
-      for (const f of take) record(root, w, f, at);
+      for (const f of [...take, ...fresh]) record(root, w, f, at);
       const rest = moved.length - take.length;
       if (rest) gap(root, `${rest} more file${rest === 1 ? '' : 's'} changed under ${root}: the last look at it, as the session ended, found more than ${maxPending} the watch had not reported, so the Sentinel recorded the first ${maxPending} and not the rest`, at);
       looked += take.length;

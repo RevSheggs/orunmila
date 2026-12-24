@@ -202,7 +202,7 @@ function startSentinel(opts = {}) {
       differs: (f) => {
         if (unread.holds(f)) return false; // UR: it has looks of its own
         const had = store.get(f);
-        if (!had) return true;
+        if (!had || had.fresh) return true; // FT: read too soon after it was written for its times to tell
         try {
           const st = fs.statSync(f);
           return had.size !== st.size || had.mtimeMs !== st.mtimeMs || had.ctimeMs !== st.ctimeMs;

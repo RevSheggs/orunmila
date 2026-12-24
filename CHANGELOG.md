@@ -113,7 +113,10 @@ here.
 - **A change made in the first moments of a watch is recorded.** On macOS a new watch is not live at once, and what changed
   in the folder it began on before then was lost for good, though the record said the folder was watched. Both the
   Sentinel and `orunmila watch-fs` look again one second after they begin, by each file's size and times, and record what
-  differs. A watch that ends while its log cannot be written also closes every folder it held open now.
+  differs. A system's file times move in steps, some thousandths of a second on Linux and whole seconds on some drives, so
+  a file written twice within one, with as many bytes, can keep both; one read that soon after it was written is read
+  again, here and in the look at the session's end. A watch that ends while its log cannot be written also closes every
+  folder it held open now.
 - **A change to a very large file no longer holds up everything else.** Both Sentinels read a file whole to fingerprint
   it, on the thread that takes every other change and hook: 3.5 s for 8 GiB, at each change of it. A file over 64 MiB
   is now read beside it, one at a time, and its change recorded when that is done, at the time it was made. Such a file

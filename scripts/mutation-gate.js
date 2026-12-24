@@ -4833,7 +4833,7 @@ const MUTANTS = [
   {"id":"UR-21 a folder that cannot be looked at is a folder removed","file":"src/opon/intake/sentinel.js","test":"test/unreadable.js","from":"if (id === undefined || sameRoot(id, w.rootId)) continue;","to":"if (sameRoot(id || null, w.rootId)) continue;","fails":["UR10b: "]},
   {"id":"UR-22 the Sentinel's flush leaves a refused file unsaid","file":"src/opon/intake/sentinel.js","test":"test/unreadable.js","from":"      w.unread.settle(); //","to":"      //","fails":["UR7: "]},
   {"id":"UR-23 what is not said yet is not in the watch's count","file":"src/opon/intake/sentinel.js","test":"test/unreadable.js","from":"pending: w.pending.size + w.unread.waiting()","to":"pending: w.pending.size","fails":["UR7: "]},
-  {"id":"UR-24 a touch that changed nothing is not taken in","file":"src/opon/intake/sentinel.js","test":"test/unreadable.js","from":"      if (prev) Object.assign(prev, { mtimeMs: next.mtimeMs, ctimeMs: next.ctimeMs }); // a touch without a change\n      else w.store.set(","to":"      if (!prev) w.store.set(","fails":["UR4b: "]},
+  {"id":"UR-24 a touch that changed nothing is not taken in","file":"src/opon/intake/sentinel.js","test":"test/unreadable.js","from":"      if (prev) Object.assign(prev, { mtimeMs: next.mtimeMs, ctimeMs: next.ctimeMs, fresh: next.fresh }); // a touch without a change\n      else w.store.set(","to":"      if (!prev) w.store.set(","fails":["UR4b: "]},
   {"id":"UR-25 a file a watch made whole no longer lists stays with the refused","file":"src/opon/intake/sentinel.js","test":"test/unreadable.js","from":"      w.unread.take(k);\n","to":"","fails":["UR19b: "]},
   {"id":"UR-26 the standalone records a refused file as gone","file":"src/capture/fs-sentinel/hasher.js","test":"test/unreadable.js","from":"    if (next && next.unread) return next;\n","to":"","fails":["UR13: "]},
   {"id":"UR-27 the standalone holds a refusal as the text","file":"src/capture/fs-sentinel/hasher.js","test":"test/unreadable.js","from":"if (snap && !snap.unread) map.set(absPath, snap);","to":"if (snap) map.set(absPath, snap);","fails":["UR13b: "]},
@@ -11264,7 +11264,7 @@ MUTANTS.push(
   {"id":"SF-11 a peer told of though it shares nothing","file":"src/opon/intake/live.js","test":"test/shared-folders.js","from":"(!known && near)","to":"!known","fails":["SF4:"]},
   {"id":"RCK-1 no last look as the session ends","file":"src/opon/intake/router.js","test":"test/worktree-stain.js","from":"    if (sentinels && s.watched) sentinels.recheck(","to":"    if (false) sentinels.recheck(","fails":["WT29b"]},
   {"id":"RCK-2 only the project looked at","file":"src/opon/intake/router.js","test":"test/worktree-stain.js","from":"([, as]) => as !== 'project' || !s.baseMap","to":"([, as]) => as === 'project'","fails":["WT29b"]},
-  {"id":"RCK-3 a file made and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"    if (!held) return true;","to":"    if (!held) return false;","fails":["WT29 ("]},
+  {"id":"RCK-3 a file made and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"    if (!held || (held.fresh && !sure)) return true;","to":"    if (!held) return false;","fails":["WT29 ("]},
   {"id":"RCK-4 a file removed and missed not recorded","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"      moved.push(...heldBy(w).filter(goneNow));\n      moved.sort();","to":"      moved.sort();","fails":["WT29 ("]},
   {"id":"RCK-5 every file read again","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"held.size !== st.size || held.mtimeMs","to":"true || held.mtimeMs","fails":["WT29 ("]},
   {"id":"RCK-6 the rest of a flood not named","file":"src/opon/intake/sentinel.js","test":"test/worktree-stain.js","from":"      if (rest) gap(root,","to":"      if (false) gap(root,","fails":["WT29 ("]},
@@ -11281,7 +11281,7 @@ MUTANTS.push(
   {"id":"BW4-B a file removed then is not found","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"      else for (const f of held.files()) if (goneNow(f)) onPath(f);","to":"","fails":["BW4-1","BW4-2"]},
   {"id":"BW4-C a folder made then is not watched","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"        const fresh = attach(dir);","to":"        const fresh = false;","fails":["BW4-1","BW4-2"]},
   {"id":"BW4-D the intake holds every file as unchanged","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"held.mtimeMs !== st.mtimeMs || held.ctimeMs !== st.ctimeMs;","to":"false;","fails":["BW4-1"]},
-  {"id":"BW4-E watch-fs does not look","file":"src/capture/fs-sentinel/index.js","test":"test/watch-blind.js","from":"        if (!had) return true;\n        try {","to":"        return false;\n        try {","fails":["BW4-2"]},
+  {"id":"BW4-E watch-fs does not look","file":"src/capture/fs-sentinel/index.js","test":"test/watch-blind.js","from":"        if (!had || had.fresh) return true; // FT: read too soon after it was written for its times to tell\n        try {","to":"        return false;\n        try {","fails":["BW4-2"]},
   {"id":"BX-11 a listener that fails at the close leaves the watches open","file":"src/capture/fs-sentinel/walker.js","test":"test/watch-blind.js","from":"    } finally {\n      shut();","to":"    } catch (e) {\n      throw e;\n    }\n    {\n      shut();","fails":["BX-11"]},
   {"id":"SL-1b a stall counts as sleep","file":"src/capture/sleep-meter.js","test":"test/sleep.js","from":"const slept = clock - Math.max(...now.ran.map((x, i) => x - last.ran[i]));","to":"const slept = clock;","fails":["SL1:"]},
   // Linux's clock stops in a sleep, so its processors are not asked (sleep-meter.js)
@@ -11818,6 +11818,15 @@ MUTANTS.push(
   {"id":"CIL-4 the fields asked for tell the checks apart","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"String(command || '').replace(SHAPE, ' ')","to":"String(command || '')","fails":["CIL3. "]},
   {"id":"CIL-5 the first pass is taken, not the last","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"c.conclusion === 'pass')).pop());","to":"c.conclusion === 'pass')).shift());","fails":["CIL1. "]},
   {"id":"CIL-6 a look that ended in an error is left out","file":"src/reconcile/provenance.js","test":"test/vcs-evidence.js","from":"[...again.filter((run) => run.failed === true), ...states]","to":"states","fails":["CIL2. ","CIL5. "]},
+);
+
+// FT (24 Dec 2026, GitHub run 51523081152): a file read so soon after it was written that its times cannot tell a later write.
+MUTANTS.push(
+  {"id":"FT-1 the intake trusts the times of a file just written","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"if (!held || (held.fresh && !sure)) return true;","to":"if (!held) return true;","fails":["BW4-3 "]},
+  {"id":"FT-2 the standalone trusts the times of a file just written","file":"src/capture/fs-sentinel/index.js","test":"test/watch-blind.js","from":"if (!had || had.fresh) return true;","to":"if (!had) return true;","fails":["BW4-4 "]},
+  {"id":"FT-3 the last look leaves out a file just written","file":"src/opon/intake/sentinel.js","test":"test/watch-blind.js","from":"for (const f of [...take, ...fresh]) record(","to":"for (const f of take) record(","fails":["BW4-5 "]},
+  {"id":"FT-4 a drive that keeps whole seconds is taken for one that does not","file":"src/capture/fs-sentinel/hasher.js","test":"test/watch-blind.js","from":"t % 1000 === 0 ? WHOLE_MS : STEP_MS","to":"STEP_MS","fails":["BW4-6 "]},
+  {"id":"FT-5 a step of the file clock is taken for none","file":"src/capture/fs-sentinel/hasher.js","test":"test/watch-blind.js","from":"const STEP_MS = 100;","to":"const STEP_MS = -1;","fails":["BW4-3 "]},
 );
 
 module.exports = { runGate, spawnGroupSync, reach, partOf, MUTANTS, DEFAULT_SUITE };

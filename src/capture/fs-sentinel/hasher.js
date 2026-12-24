@@ -26,6 +26,10 @@
  * UR (1.3.0): a file that is there and cannot be read gives { unread, size,
  * mtimeMs, ctimeMs }, never null, so it is never taken for a deletion
  * (unread.js; index.js keeps the list of such files).
+ *
+ * FT (1.3.0): a system's file times move in steps, so a file read just after it was written can be written again with as
+ * many bytes and keep the same times. A snapshot read that soon has `fresh` true: its times cannot say it is unchanged,
+ * so whoever compares by them reads it again.
  */
 
 const path = require('path');
@@ -34,6 +38,12 @@ const { chunksNow } = require('../../store/no-wait');
 const { unreadOf, compare } = require('./unread');
 
 const MAX_CONTENT_BYTES = 2 * 1024 * 1024; // 2 MB: above this we keep hash only.
+
+const STEP_MS = 100; // FT: longer than a step of the clock file times are taken from: up to 10 ms on Linux, 16 on Windows
+const WHOLE_MS = 2000; // and than one of a drive that keeps whole seconds, or every other one (exFAT, FAT)
+
+/** FT: whether a file with these times, read at `at` (ms), could be written again and keep them. */
+const freshAt = (st, at) => [st.mtimeMs, st.ctimeMs].some((t) => at - t <= (t % 1000 === 0 ? WHOLE_MS : STEP_MS));
 
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
@@ -50,7 +60,7 @@ function looksBinary(buf) {
 }
 
 /**
- * A store mapping absolute path -> { hash, content|null, binary, size, mtimeMs, ctimeMs }.
+ * A store mapping absolute path -> { hash, content|null, binary, size, mtimeMs, ctimeMs, fresh }.
  * `content` is null when the file is too large or binary (hash-only tracking).
  */
 function createStore() {
@@ -114,6 +124,7 @@ const KINDS = { created: 'create', modified: 'modify', deleted: 'delete' };
 /** Read a file and produce its snapshot: null when no regular file is there, { unread, ... } when one is and cannot be read. */
 function snapshot(absPath) {
   try {
+    const from = Date.now();
     const h = crypto.createHash('sha256');
     const parts = [];
     let binary = false;
@@ -129,10 +140,11 @@ function snapshot(absPath) {
       size,
       mtimeMs: st.mtimeMs,
       ctimeMs: st.ctimeMs,
+      fresh: freshAt(st, from),
     };
   } catch (err) {
     return unreadOf(absPath, err);
   }
 }
 
-module.exports = { createStore, snapshot, sha256, looksBinary, MAX_CONTENT_BYTES };
+module.exports = { createStore, snapshot, sha256, looksBinary, freshAt, MAX_CONTENT_BYTES };

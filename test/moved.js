@@ -8,6 +8,7 @@
  * rows are gone: it is not verified.
  */
 
+const { performance } = require('node:perf_hooks');
 const { assert, it, runAll } = require('./helpers');
 const { reconcileTurn } = require('../src/reconcile/matcher');
 const { renderTurn } = require('../src/render/terminal');
@@ -290,14 +291,23 @@ it('TBL10. a header run together and each cell in a paragraph of its own: three 
   }
 });
 it('TBL8. a long line of tags, closed or not, is read in time that grows with its length', () => {
-  const t = Date.now();
-  for (const one of ['<tr', '<td>', '<tr><td>x', '</li>', '<p ', '|', '| - ', '| [x', '| [x](', '| ![](a']) moved([one.repeat(40000), 'x'], undefined, [one.repeat(40000), 'y']);
-  const rows = (word) => Array.from({ length: 4000 }, (_, i) => `| step ${i} | ${word} ${i} |`);
-  assert.strictEqual(moved(rows('was'), undefined, rows('done')).differs.values, 4000);
-  assert.strictEqual(lost(moved([rows('done').join(' ').replace(/\|/g, '')], undefined, rows('done'))).flattened, 4000);
-  moved(rows('zz').map((l) => l.replace('step', 'x')), undefined, rows('done'));
-  moved(Array(4000).fill('a step on the way, done here'), undefined, rows('done'));
-  assert.ok(Date.now() - t < 5000, `${Date.now() - t} ms`);
+  const time = (go, n) => {
+    const t = performance.now();
+    go(n);
+    return performance.now() - t;
+  };
+  // Eight times as much takes about eight times the time, on a machine of any speed; with a pattern unbounded, sixty (TBL-15, 16).
+  const grows = (what, go, n) => {
+    const short = Math.min(time(go, n), time(go, n), time(go, n));
+    const long = time(go, 8 * n);
+    assert.ok(long < 25 * short + 200, `${what}: ${Math.round(short)} ms, then ${Math.round(long)} ms for eight times as much`);
+  };
+  for (const one of ['<tr', '<td>', '<tr><td>x', '</li>', '<p ', '|', '| - ', '| [x', '| [x](', '| ![](a']) grows(one, (n) => moved([one.repeat(n), 'x'], undefined, [one.repeat(n), 'y']), 5000);
+  const rows = (word, n) => Array.from({ length: n }, (_, i) => `| step ${i} | ${word} ${i} |`);
+  grows('values changed', (n) => assert.strictEqual(moved(rows('was', n), undefined, rows('done', n)).differs.values, n), 1000);
+  grows('rows run together', (n) => assert.strictEqual(lost(moved([rows('done', n).join(' ').replace(/\|/g, '')], undefined, rows('done', n))).flattened, n), 1000);
+  grows('other rows', (n) => moved(rows('zz', n).map((l) => l.replace('step', 'x')), undefined, rows('done', n)), 1000);
+  grows('one line many times', (n) => moved(Array(n).fill('a step on the way, done here'), undefined, rows('done', n)), 1000);
 });
 const DIFF = (copy, claim) => ({ session_id: 's', turn_id: 't1', ...report(claim || 'I moved docs/old.md to docs/new.md.', gone('docs/old.md', src), write('docs/new.md', copy)) });
 it('MVD9. the terminal, the page and the JSON say it; what is made to be shared hides the files and the words', () => {

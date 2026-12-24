@@ -9,7 +9,7 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
-## [1.3.0] — [[DATE]]
+## [1.3.0] — 2026-12-25
 
 A minor release: Orunmila has a third witness, and checks where the agent worked, not only the project folder.
 

@@ -2,9 +2,9 @@
 
 **Orunmila 1.3.0, the free tool: what it checks, what it measured, what it cannot yet see, and what comes next**
 
-Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Third edition · [[DATE]] · software under the Apache License 2.0
+Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Third edition · 2026-12-25 · software under the Apache License 2.0
 
-> **Status of this paper.** It describes Orunmila **1.3.0**, released on [[DATE]] (tag v1.3.0, on `main` at
+> **Status of this paper.** It describes Orunmila **1.3.0**, released on 2026-12-25 (tag v1.3.0, on `main` at
 > github.com/RevSheggs/orunmila) and on npm. Each number
 > below names how it was made. The figures read from the event log (the joint coverage, the session counts and the
 > field notes) come from the scripts in scripts/measure/; everything in this paper can be re-run
@@ -163,8 +163,8 @@ edit; no witness can recover what was never recorded.
 
 "Checked" means it was run or read for this edition on the 1.3.0 code, in December 2026. "[suite]" means the named test is part
 of the full test suite, which passes on 1.3.0: all 191 suites on macOS (Appendix A), and in continuous integration on
-macOS, Linux and Windows, Node 18, 20 and 22 (run [[RUN]], on the release candidate, whose code is the release's). The mutation gate plants
-[[FAULTS]] faults in the code, one at a time, and each must be caught by the test meant to catch it.
+macOS, Linux and Windows, Node 18, 20 and 22 (run 51500009774, on the release candidate, whose code is the release's). The mutation gate plants
+3,571 faults in the code, one at a time, and each must be caught by the test meant to catch it.
 
 | # | Claim about 1.3.0 | Evidence |
 |---|---|---|
@@ -460,14 +460,14 @@ touched a real install. The test runs used a git checkout of the release's code.
 
 | What | How | Result |
 |---|---|---|
-| The package | `npm pack` | [[FILES]] files |
+| The package | `npm pack` | 206 files |
 | Version and commands | `orunmila --version`; `orunmila --help`; `orunmila agents` | 1.3.0; help exits 0 and lists every command named here; 16 agents, 2 supported and 14 experimental (11 of them with hooks, the generic adapter, and Aider and Continue with the Sentinel alone) |
 | Hook events installed | `orunmila install --with-gate` in an empty scratch project, Claude Code 2.1.337 found on the path; the written settings read | 33 events: the 5 of 1.1.0, StopFailure and Interrupt, and the recorder on 26 (25 in the background, PostCompact in the foreground); the gate on Stop |
 | No external loads in a rendered page | `orunmila demo`, then the page's tags walked for a `src`, `href`, `action`, `data`, `srcset`, `poster` or `formaction` attribute | 332 tags, none with such an attribute |
 | No network in the shipped code | `test/no-network.js` read in full (unchanged since 1.1.0) | holds the rule over every shipped JavaScript file; reads code, does not run it |
 | Labelled accuracy | `node test/accuracy.js --gate 95` | 41/41 (the Glove and the Sentinel both on), 39/41 (the Glove alone), 28/28 trail, 15/15 precision; gate passed |
-| Full suite and the other gates | `npm test`; `npm run lint`; `npm run coverage` | 191 of 191 suites passed; lint clean; line coverage [[LINES]], branches [[BRANCHES]], functions [[FUNCS]] (the gate's floors: 97, 89, 98) |
-| Continuous integration | `gh run view [[RUN]]` | [[CI]] |
+| Full suite and the other gates | `npm test`; `npm run lint`; `npm run coverage` | 191 of 191 suites passed; lint clean; line coverage 97.87%, branches 90.66%, functions 98.76% (the gate's floors: 97, 89, 98) |
+| Continuous integration | `gh run view 51500009774` | every job passed (30 of 30) |
 | Joint coverage | scripts/measure/witness-capacity.py (read in full first), over `~/.orunmila/events.jsonl` | 212,457 events, 2026-08-10 to 2026-12-23, and 136 sessions' own logs; section 5 |
 | Sessions and agents | scripts/measure/field-notes.py (read in full first), reading only structured fields of every event | 354 session ids, 349 with hook rows; every hook event from Claude Code |
 | Field notes (7.1) | the same script | 212,458 events (the log is live and grew between runs) |

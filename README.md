@@ -14,5 +14,5 @@ It loads nothing from the network.
 
 Not shown: the judge's session verdicts, which need the intake's record, and the rows of Protocol, the third witness.
 
-Made with `npx orunmila@1.3.0 demo`: the release on npm, built from `main` at 2e246f9.
+Made with `npx orunmila@1.3.1 demo`: the release on npm, built from `main` at c901616.
 Regenerate it with `npx orunmila demo`. Source: https://github.com/RevSheggs/orunmila

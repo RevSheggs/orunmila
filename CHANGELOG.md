@@ -25,7 +25,8 @@ A small repair to 1.3.0. No command, flag or output field changes.
   each with the same content. The README, the guide and the white paper carry it.
 - **The lifetime measurement** (`scripts/measure/witness-capacity.py`) also counts an edit the Sentinel recorded later,
   where the content is the same, and can leave out a stretch of time (`--without`), saying so in its output.
-- **A test that judged the machine's speed waits for the event instead** (`test/unreadable.js` UR21).
+- **Three tests no longer judge the machine's speed** (`test/unreadable.js` UR21, `test/intake-server.js` B1f and
+  `test/secure.js`), so a slow machine does not fail right code.
 
 ## [1.3.0] — 2026-12-24
 

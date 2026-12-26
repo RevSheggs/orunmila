@@ -9,6 +9,25 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-26
+
+A small repair to 1.3.0. No command, flag or output field changes.
+
+- **A branch made with a git worktree is recorded by its own name.** `git worktree add -b feature` moves two refs: the
+  new worktree's HEAD and the branch `feature`. The intake took the second for a repeat of the first, so the record
+  showed the move and not the branch's name. It shows both now, each once; a repository's first commit is still one
+  row, HEAD's. A branch made with no words of its own (`git update-ref`), then taken by a worktree in the same second, was
+  lost the same way, and is named too. Found by measuring 1.3.0 by itself; `test/ref-stain.js` NB1 to NB4.
+- **Each release's own coverage is measured and published.** `scripts/measure/release-score.py` (in a clone) runs one
+  release by itself on real Claude Code sessions, reads what was done from the agent's own stream of tool calls and
+  from git, and counts what the record holds, beside what the hook rows alone name. On 26 December 2026, seven scripted
+  sessions on one Mac: the Glove and the Sentinel both recorded 555 of 555 agent edits on 1.3.0 and 623 of 623 on 1.3.1,
+  each with the same content. The README, the guide and the white paper carry it.
+- **The lifetime measurement** (`scripts/measure/witness-capacity.py`) also counts an edit the Sentinel recorded later,
+  where the content is the same, and can leave out a stretch of time (`--without`), saying so in its output.
+- **Three tests no longer judge the machine's speed** (`test/unreadable.js` UR21, `test/intake-server.js` B1f and
+  `test/secure.js`), so a slow machine does not fail right code.
+
 ## [1.3.0] — 2026-12-24
 
 A minor release: Orunmila has a third witness, and checks where the agent worked, not only the project folder.
@@ -2845,7 +2864,8 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/RevSheggs/orunmila/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/RevSheggs/orunmila/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/RevSheggs/orunmila/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...v1.1.1

@@ -152,11 +152,7 @@ Other routes and what an install leaves in `~/.orunmila/`: [Quickstart: every ro
 
 ## Security
 
-Report a vulnerability privately: [SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md). The only official
-sources are github.com/RevSheggs/orunmila and the `orunmila` npm package. Releases from 1.0.0 carry npm provenance, a signed
-record of the commit and workflow run that built them: `npm audit signatures`, run in a project that installs `orunmila`, checks
-it. On a version before 0.2.2, upgrade, then run `orunmila log redact`: those versions stored the log readable by other accounts
-and did not redact secrets ([0.2.2 advisory](CHANGELOG.md#022--2026-11-10-security-patch)).
+Report a vulnerability privately: [SECURITY.md](https://github.com/RevSheggs/orunmila/blob/main/SECURITY.md). The only official sources are github.com/RevSheggs/orunmila and the `orunmila` npm package. Releases from 1.0.0 carry npm provenance, a signed record of the commit and workflow run that built them: `npm audit signatures`, run in a project that installs `orunmila`, checks it. On a version before 0.2.2, upgrade, then run `orunmila log redact`: those versions stored the log readable by other accounts and did not redact secrets ([0.2.2 advisory](CHANGELOG.md#022--2026-11-10-security-patch)).
 
 ## The three lenses
 
@@ -185,8 +181,7 @@ which you have. [The three lenses](docs/GUIDE.md#the-three-lenses) in the guide 
 | `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither the hooks nor the Sentinel recorded a write to a README |
 | `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
 
-Every finding is evidence, never a verdict on intent: a red stain means the receipt is missing, not that the agent lied. The Report tab of `orunmila
-trail` turns the findings into a message you paste back to the agent, asking for the evidence or a fix on each.
+Every finding is evidence, never a verdict on intent: a red stain means the receipt is missing, not that the agent lied. The Report tab of `orunmila trail` turns the findings into a message you paste back to the agent, asking for the evidence or a fix on each.
 
 ## What it cannot see
 
@@ -212,6 +207,22 @@ the [changelog](CHANGELOG.md) for findings since.
 
 ## How accurate is it?
 
+**Coverage: 100%**, with the intake, in seven scripted real sessions on one Mac. The Glove and the Sentinel both recorded every agent edit, with the same content: 555 of 555 on 1.3.0, 623 of 623 on 1.3.1.
+
+| What happened, in seven real sessions | Hooks only | Orunmila |
+|---|---|---|
+| Agent edits recorded | 623 of 623 | 623 of 623 |
+| Those edits confirmed on disk, with the same content | none: the hooks are the agent's own report | **623 of 623** (the Sentinel) |
+| Commands the agent ran | 82 of 82 | 82 of 82 |
+| Project files a command wrote | 0 of 14 | **14 of 14** (the Sentinel) |
+| Files a command changed in a folder no watch covers | 0 of 49 | **49 of 49** (Protocol) |
+| Git's moves: commits, resets, a branch, a worktree | 0 of 38 | **38 of 38** (Protocol) |
+| Programs left running | 0 of 7 | **7 of 7** (Protocol) |
+
+Each release was measured by itself on Claude Code (26 December 2026); the table is 1.3.1's. "Hooks only" is what the hook rows of the same record name: the command, not the files it changed. [How it was measured, and the lifetime figure](docs/GUIDE.md#coverage-orunmila-beside-hooks-only).
+
+**Detection,** on a labelled set:
+
 | Measure | Result | Source |
 |---|---|---|
 | Detection accuracy, sentinel ON | **100%** (41 of 41 assertions over 20 turns) | `npm run accuracy` |
@@ -219,16 +230,12 @@ the [changelog](CHANGELOG.md) for findings since.
 | **What the sentinel is worth** | **+4.9 percentage points** | the delta between those two |
 | Trail completeness (the glove) | 100% (28/28 events in the trail) | `npm run accuracy` |
 | False alarms on ordinary non-work text | 0 — 15/15 cases stayed clean | `test/cases/precision/` |
-| Release gate | publish refused under 95% detection accuracy | `prepublishOnly` in `package.json` |
 
-**Read that honestly: the labelled set is 20 turns and 41 assertions.** That is small. "100% on our labelled set" is
-the claim; "100% accurate" is not. The test suite fails when these figures differ from what `npm run accuracy`
-measures; CI runs it on Windows, Linux and macOS. How each figure was made, and the three false-green defects real
-sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accurate-is-it) in the guide, and
-[**I measured how often AI coding agents claim work they didn't do**](https://github.com/RevSheggs/orunmila/blob/main/docs/MEASURING_AGENT_CLAIMS.md).
+**Read that honestly: the labelled set is 20 turns and 41 assertions.** That is small. "100% on our labelled set" is the claim; "100% accurate" is not. The test suite fails when these figures differ from what `npm run accuracy` measures; CI runs it on Windows, Linux and macOS. How each figure was made, and the three false-green defects real sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accurate-is-it) in the guide, and [**I measured how often AI coding agents claim work they didn't do**](https://github.com/RevSheggs/orunmila/blob/main/docs/MEASURING_AGENT_CLAIMS.md).
 
 ## What's new
 
+- **1.3.1 (2026-12-26):** a branch made with a git worktree is recorded by its own name, and each release's own coverage score is published, beside what hooks alone record. [Changelog](CHANGELOG.md#131--2026-12-26).
 - **1.3.0 (2026-12-24):** a third witness, Protocol, watches worktrees, the other folders a command runs in, git's own record and the programs left running; the witnesses are compared by content; work in a folder no watch covered reads Unproven; the intake's Sentinel has a watch budget; you can say whether a finding was right (`orunmila review`, `orunmila score`) and give an agent's promise a day to be checked (`orunmila promise`); and a repository can no longer have a program of its own run at the closeout. [Upgrading from 1.2.0](CHANGELOG.md#upgrading-from-120).
 - **1.2.0 (2026-12-10):** eight more agents (experimental), Claude Code's other 26 hook events recorded (not judged), and Codex, Gemini CLI and Antigravity recording again. [Upgrading from 1.1.x](CHANGELOG.md#upgrading-from-11x).
 - **1.1.1 (2026-12-04):** documents: the free white paper, and the README and the guide brought up to date.
@@ -236,22 +243,14 @@ sessions found in Orunmila itself: [How accurate is it?](docs/GUIDE.md#how-accur
 - **1.0.1 (2026-11-30):** Orunmila's home moved to github.com/RevSheggs/orunmila, and a Windows intake start was fixed.
 - **1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification ([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
 
-
 ## The guide
 
-Everything else is in [docs/GUIDE.md](docs/GUIDE.md), one section per subject: every install route; the trail page
-and its tabs; the Closeout Gate's eight laws, its block budget, the facts line, the claims block and what counts as
-proof; session verdicts and the intake's switches; the supported agents; every limit and known defect; JSON output,
-exit codes and the feedback loop; cross-agent comparison; the architecture; sharing a report safely; and prior art.
+Everything else is in [docs/GUIDE.md](docs/GUIDE.md), one section per subject: every install route; the trail page and its tabs; the Closeout Gate's eight laws, its block budget, the facts line, the claims block and what counts as proof; session verdicts and the intake's switches; the supported agents; every limit and known defect; JSON output, exit codes and the feedback loop; cross-agent comparison; the architecture; sharing a report safely; and prior art.
 
 ## Contributing
 
-[CONTRIBUTING.md](https://github.com/RevSheggs/orunmila/blob/main/CONTRIBUTING.md) has a map of the system, how to run
-it from a clone, and the gates a change must pass. The most valuable contributions are sharper claim reading without
-paid API calls, a new agent's adapter, and `orunmila feedback` cases from your own sessions.
+[CONTRIBUTING.md](https://github.com/RevSheggs/orunmila/blob/main/CONTRIBUTING.md) has a map of the system, how to run it from a clone, and the gates a change must pass. The most valuable contributions are sharper claim reading without paid API calls, a new agent's adapter, and `orunmila feedback` cases from your own sessions.
 
 ## License
 
-Apache License 2.0 ([`LICENSE`](LICENSE)), copyright Olusegun Oluwatosin Ayoade ([`NOTICE`](NOTICE)); versions up to
-0.2.1 stay MIT. It grants no rights to the Orunmila name or logo: see [`TRADEMARKS.md`](TRADEMARKS.md). Third-party
-licences: [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES).
+Apache License 2.0 ([`LICENSE`](LICENSE)), copyright Olusegun Oluwatosin Ayoade ([`NOTICE`](NOTICE)); versions up to 0.2.1 stay MIT. It grants no rights to the Orunmila name or logo: see [`TRADEMARKS.md`](TRADEMARKS.md). Third-party licences: [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES).

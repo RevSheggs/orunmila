@@ -1483,7 +1483,7 @@ function createRouter(o) {
       const target = headTarget(g);
       if (target) onHead.add(target);
       if (logs.length >= max) full = true;
-      else logs.push({ file: path.join(g.gitdir, 'logs', 'HEAD'), ref: path.join(g.gitdir, 'HEAD'), head: true, branch: false, group, target });
+      else logs.push({ file: path.join(g.gitdir, 'logs', 'HEAD'), ref: path.join(g.gitdir, 'HEAD'), head: true, branch: false, group, target, linked: g.gitdir !== g.common });
       if (commons.has(g.common)) continue;
       commons.add(g.common);
       groups.add(`refs ${g.common}`);
@@ -1632,7 +1632,7 @@ function createRouter(o) {
    *   - a line not in git's shape is counted in a gap; a line longer than the read limit is named and skipped; half a
    *     line waits for its end.
    * A branch's line that gives the move its HEAD's log gave, in this read or the last, for the branch that HEAD points at,
-   * is not recorded twice (git writes the two one after the other); another branch's, a remote-tracking ref's, a tag's
+   * is not recorded twice (git writes the two one after the other); a branch made with a worktree is its own (NB); another branch's, a remote-tracking ref's, a tag's
    * and the stash's are their own moves.
    */
   function refStainRead(id, s, init = false, ending = []) {
@@ -1777,16 +1777,21 @@ function createRouter(o) {
       return normalise(s, { schema_version: 1, session_id: id, source: 'git', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'file', path: x.ref }, says: 'modified', detail: { reflog: { from: x.from, to: x.to, message: x.message, ...(x.unlogged ? { unlogged: true } : {}), ...(by.untimed ? { untimed: true } : {}) }, ...by.detail, ...(x.kinds && x.kinds.length ? { redactions: x.kinds } : {}) }, cause_hint: null });
     };
     const out = [];
+    // NB (1.3.1): a ref made has no commit before it, and a new worktree's HEAD line has none either: the same move only
+    // where git gave both the same words (a first commit, a clone), or the new branch would never be named.
+    // With no words at all nothing says a linked worktree's HEAD line and its branch's are one, so each is kept; the main
+    // checkout's HEAD has a line with no commit before it only when its own branch is made, so there the two are one.
+    const moveKey = (ref, x) => (!/^0+$/.test(x.from) ? `${ref} ${x.from} ${x.to} ${x.time}` : x.message || !x.linked ? `${ref} ${x.from} ${x.to} ${x.time} ${x.message}` : null);
     for (const x of heads) {
-      const k = x.target ? `${x.target} ${x.from} ${x.to} ${x.time}` : null;
+      const k = x.target ? moveKey(x.target, x) : null;
       if (k && prev.branch.has(k)) continue; // its branch's line came in the last read
       if (k) cur.head.add(k);
       out.push(mark(x));
     }
     for (const x of branches) {
-      const k = `${x.ref} ${x.from} ${x.to} ${x.time}`;
+      const k = moveKey(x.ref, x);
       if (x.branch && onHead.has(x.ref) && (cur.head.has(k) || prev.head.has(k))) continue; // the move HEAD's log gave
-      if (x.branch) cur.branch.add(k);
+      if (x.branch && k) cur.branch.add(k);
       out.push(mark(x));
     }
     // Owed item 2: each ref, or HEAD, that moved with no reflog line giving the move (refsNow), after the moves the

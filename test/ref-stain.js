@@ -872,4 +872,75 @@ it("RS24l (a restart, where the refs stood not kept or not in its shape): one ga
   }
 });
 
+/** NB1 and NB2 (1.3.1, found 26 Dec 2026 scoring 1.3.0 on real sessions): what the record names when a branch is made. */
+const namedMoves = (t, id) => t.moves(id).map((m) => [t.ref(m).split(path.sep).join('/'), m.detail.reflog.message]);
+
+it("NB1 (1.3.1): a worktree made with a new branch: the branch is named by a row of its own, beside the worktree's HEAD", () => {
+  const t = setup({ followWorktrees: true });
+  try {
+    prompt(t, 'ses_nb1');
+    const wt = path.join(t.base, 'wt');
+    command(t, 'ses_nb1', `git worktree add ${wt} -b feature`, () => t.git('worktree', 'add', '-q', wt, '-b', 'feature'));
+    const rows = namedMoves(t, 'ses_nb1');
+    same(rows.filter(([ref]) => ref === '.git/refs/heads/feature'), [['.git/refs/heads/feature', 'branch: Created from HEAD']], JSON.stringify(rows));
+    same(rows.some(([ref]) => ref.endsWith('worktrees/wt/HEAD')), true, "the worktree's HEAD still has its row");
+  } finally {
+    t.done();
+  }
+});
+
+it('NB2 (1.3.1): a first commit, which git writes for HEAD and for its branch in the same words, is still one row', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_nb2');
+    command(t, 'ses_nb2', 'git checkout --orphan fresh && git commit -m first', () => {
+      t.git('checkout', '-q', '--orphan', 'fresh');
+      t.git('commit', '-q', '--no-verify', '-m', 'first');
+    });
+    same(namedMoves(t, 'ses_nb2').filter(([, words]) => words === 'commit (initial): first'), [['.git/HEAD', 'commit (initial): first']]);
+  } finally {
+    t.done();
+  }
+});
+
+it('NB3 (1.3.1): a branch made with no words of its own, then taken by a worktree in the same second, is still named', () => {
+  const t = setup({ followWorktrees: true });
+  try {
+    prompt(t, 'ses_nb3');
+    const wt = path.join(t.base, 'wt');
+    command(t, 'ses_nb3', `git update-ref --create-reflog refs/heads/quiet HEAD && git worktree add ${wt} quiet`, () => {
+      const at = `${Math.floor(Date.now() / 1000)} +0000`; // one second for both, whatever the machine's speed
+      const was = process.env.GIT_COMMITTER_DATE;
+      process.env.GIT_COMMITTER_DATE = at;
+      try {
+        t.git('update-ref', '--create-reflog', 'refs/heads/quiet', 'HEAD');
+        t.git('worktree', 'add', '-q', wt, 'quiet');
+      } finally {
+        if (was === undefined) delete process.env.GIT_COMMITTER_DATE;
+        else process.env.GIT_COMMITTER_DATE = was;
+      }
+    });
+    const rows = namedMoves(t, 'ses_nb3');
+    same(rows.filter(([ref]) => ref === '.git/refs/heads/quiet').length, 1, JSON.stringify(rows));
+  } finally {
+    t.done();
+  }
+});
+
+it('NB4 (1.3.1): a first commit written straight to HEAD with no words is one row, not one for HEAD and one for its branch', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_nb4');
+    const one = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_nb4', 'git checkout --orphan bare && git update-ref HEAD <commit>', () => {
+      t.git('checkout', '-q', '--orphan', 'bare');
+      t.git('update-ref', 'HEAD', one);
+    });
+    const made = t.moves('ses_nb4').filter((m) => /^0+$/.test(m.detail.reflog.from)).map((m) => t.ref(m).split(path.sep).join('/'));
+    same(made, ['.git/HEAD'], JSON.stringify(namedMoves(t, 'ses_nb4')));
+  } finally {
+    t.done();
+  }
+});
+
 runAll('ref-stain');

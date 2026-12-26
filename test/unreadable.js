@@ -962,9 +962,9 @@ it('UR21: files past their first looks are looked at in turn, at most so many at
     await sleep(20);
     looks.clear();
     most = 0;
-    await sleep(40);
+    // Until each is reached, not for a set time: a busy machine's timers ran too few turns in 40 ms (26 Dec, 1.3.0 on macOS).
+    assert.ok(await until(() => looks.size === 5), 'one was never reached');
     assert.ok(most <= 2, `${most} looks at once`);
-    assert.strictEqual(looks.size, 5, 'one was never reached');
   } finally {
     u.close();
   }

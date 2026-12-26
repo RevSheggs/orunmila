@@ -6,7 +6,7 @@ the bottom. Updated 2026-11-28: the field figures below say which were retired a
 what replaced them, and the closing paragraph says what the tool is today (Apache
 2.0, one network call). Updated 2026-12-04 for 1.1.1: the suite count, and the update's
 provenance check. Updated 2026-12-07: the current detection accuracy, now held to the corpus by a test. Updated
-2026-12-09 for 1.2.0: the suite count. Updated 2026-12-23 for 1.3.0: the suite count, and the laws in force today. The three findings are as measured then.*
+2026-12-09 for 1.2.0: the suite count. Updated 2026-12-23 for 1.3.0: the suite count, and the laws in force today. Checked 2026-12-26 for 1.3.1: nothing here changed; Orunmila's own coverage score is in the guide. The three findings are as measured then.*
 
 ---
 

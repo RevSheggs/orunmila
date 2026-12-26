@@ -15,6 +15,7 @@
  * Run: node test/secure.js
  */
 
+const { performance } = require('node:perf_hooks');
 const { assert, fs, path, tmpHome, tmpDir, rmrf, run, sleep, it, runAll } = require('./helpers');
 const { redactString, redactEvent, PEM_TAIL_MAX, PEM_LINE_MAX, COUNT_WORDS } = require('../src/store/secrets');
 
@@ -260,12 +261,21 @@ it('a complete JSON-escaped key (a service-account file) is removed whole and th
   assert.strictEqual(whole.text, '"[REDACTED:private_key]\\n", "x": 1');
 });
 
-it('PEM redaction stays linear: 50k cut headers and a header before 20 MB finish in under 3 s', () => {
-  const start = Date.now();
-  redactString((PEM_BEGIN + '\nQUJDxxxx\n').repeat(50000));
-  redactString(PEM_BEGIN + '\nQUJD\n' + 'plain text line\n'.repeat(1300000));
-  redactString(PEM_BEGIN + '\n' + 'A'.repeat(20e6) + '!');
-  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+it('PEM redaction stays linear: 50k cut headers and a header before 20 MB take time that grows with their length', () => {
+  const time = (go, n) => {
+    const t = performance.now();
+    go(n);
+    return performance.now() - t;
+  };
+  // Eight times as much takes about eight times the time, on a machine of any speed; time that grows with the square, sixty-four.
+  const grows = (what, go, n) => {
+    const short = Math.min(time(go, n), time(go, n), time(go, n));
+    const long = time(go, 8 * n);
+    assert.ok(long < 25 * short + 200, `${what}: ${Math.round(short)} ms, then ${Math.round(long)} ms for eight times as much`);
+  };
+  grows('cut headers', (n) => redactString((PEM_BEGIN + '\nQUJDxxxx\n').repeat(n)), 6250);
+  grows('a header before plain lines', (n) => redactString(PEM_BEGIN + '\nQUJD\n' + 'plain text line\n'.repeat(n)), 162500);
+  grows('a header before one long line', (n) => redactString(PEM_BEGIN + '\n' + 'A'.repeat(n) + '!'), 2.5e6);
 });
 
 it('keeps the readable prefix of bearer tokens, URL credentials and env assignments', () => {

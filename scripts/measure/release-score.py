@@ -12,7 +12,8 @@ What was done is read from Claude Code's own stream of tool calls, from the file
 Orunmila's record; then each is looked up in the record. An edit counts for the Glove by its call id, and for the Sentinel only
 where a row of its own holds the very fingerprint the tool left, each row used once, and
 a row with no fingerprint matches nothing. A git move counts where a row names its ref; the same move in the same words twice is
-one. A session that ended in an error, or did none of one kind of thing, makes the run no score (exit 1). "Hooks alone" counts what the hook rows of the same record name:
+one. A run with fewer sessions than --sessions, or a session that ended in an error, made fewer edits than it was asked for
+(--edits, each made and then changed) or did none of one kind of thing, is no score (exit 1). "Hooks alone" counts what the hook rows of the same record name:
 the edit or command by its call id, a file by its path, a git move by its log line, a program as one. Structured fields only; prints counts.
 macOS and Linux (run on macOS only).
 """
@@ -84,15 +85,19 @@ def score():
     c = collections.Counter(); of = collections.Counter(); alone = collections.Counter(); short = []
     def tally(what, hit, hooks):
         of[what] += 1; c[what] += bool(hit); alone[what] += bool(hooks)
-    for w in sorted(glob.glob(OUT + "/work/*")):
-        use, ok, sid, before = {}, {}, None, collections.Counter(of)
+    works = sorted(glob.glob(OUT + "/work/*"))
+    if len(works) != a.sessions: short.append(f"{len(works)} sessions, not the {a.sessions} asked for")
+    for w in works:
+        use, ok, sid, before, end = {}, {}, None, collections.Counter(of), None
         for line in open(w + "/stream.jsonl", encoding="utf-8"):
             e = json.loads(line); sid = sid or e.get("session_id"); m = e.get("message")
+            if e.get("type") == "result": end = e
             for b in (m.get("content") if isinstance(m, dict) and isinstance(m.get("content"), list) else []):
                 if b.get("type") == "tool_use": use[b["id"]] = b
                 if b.get("type") == "tool_result": ok[b["tool_use_id"]] = not b.get("is_error")
         proj = w + "/proj"; at = lambda p: os.path.realpath(os.path.join(proj, p)).lower()
         raw = [json.loads(x) for f in glob.glob(f"{HOME}/sessions/{sid}/raw*.jsonl") for x in open(f, encoding="utf-8")]
+        made = set()
         glove, calls, disk, prot, moves, programs, named = {}, set(), collections.defaultdict(list), collections.defaultdict(set), [], False, set()
         for m in raw:
             t, d, src, says = m.get("target") or {}, m.get("detail") or {}, m.get("source"), m.get("says")
@@ -103,6 +108,7 @@ def score():
             if src == "hook" and says in ("created", "modified"): glove[m["cause_hint"]] = d.get("fingerprint")
             if src == "hook" and says in ("created", "modified", "deleted"): named.add(at(t["path"]))
             if src == "sentinel" and says in ("created", "modified", "deleted"): disk[at(t["path"])].append(d.get("fingerprint"))
+            if src == "sentinel" and says in ("created", "modified"): made.add(at(t["path"]))
             if src == "process" and d.get("stained"): prot[at(t["path"])].add(d["stained"])
         for i, b in use.items():
             if b["name"] == "Bash": tally("commands the agent ran: the Glove", i in calls, i in calls)
@@ -111,7 +117,7 @@ def score():
             if hit: rows.remove(glove[i])
             tally("edits in " + ("a new worktree" if p.startswith(at(w + "/wt") + "/") else "the project") + ": the Glove and the Sentinel, the same content", hit, i in glove)
         for f in ("src/index.js", "notes.txt"):
-            if os.path.exists(f"{proj}/{f}"): tally("project files a command wrote: the Sentinel", at(f) in disk, at(f) in named)
+            if os.path.exists(f"{proj}/{f}"): tally("project files a command wrote: the Sentinel", at(f) in made, at(f) in named)
         out = w + "/outside/"
         if os.path.exists(out + "data1.txt"):
             for f, how in [(f"data{i}.txt", "created") for i in range(1, 6)] + [("data1.txt", "modified"), ("data5.txt", "deleted")]:
@@ -124,12 +130,15 @@ def score():
                 h, _, words = x.partition("\t"); lines[(*h.split()[:2], words)].add("/.git/" + f[len(g):].replace("logs/", "", 1).lower())
         for x, refs in lines.items():
             if x[2] != "commit (initial): start": tally("git's moves (commits, resets, a branch, a worktree): Protocol", any(x == m[1:] and any(("/" + m[0].replace("\\", "/").lower()).endswith(r) for r in refs) for m in moves), any(m.get("source") == "hook" and (m.get("detail") or {}).get("reflog") for m in raw))
-        short += [f"{os.path.basename(w)}: {k}" for k in KINDS if not any(of[x] > before[x] for x in of if x.startswith(k))]
+        name = os.path.basename(w); did = sum(of[x] - before[x] for x in of if x.startswith("edits in "))
+        if not end or end.get("is_error") or end.get("subtype") != "success": short.append(f"{name}: it did not end well ({end.get('subtype') if end else 'no result'})")
+        if did < 2 * (N + WT): short.append(f"{name}: {did} edits, fewer than the {2 * (N + WT)} asked for")
+        short += [f"{name}: it did none of these: {k}" for k in KINDS if not any(of[x] > before[x] for x in of if x.startswith(k))]
     ed = [k for k in of if k.startswith("edits in ")]
     print("  Orunmila        hooks alone")
     for k in sorted(of): print(f"{c[k]:6d} of {of[k]:<6d} {alone[k]:6d}   {k}")
-    print(f"\nAgent edits, joined: {sum(c[k] for k in ed)} of {sum(of[k] for k in ed)} = {100 * sum(c[k] for k in ed) / max(1, sum(of[k] for k in ed)):.1f}% ({len(glob.glob(OUT + '/work/*'))} sessions)")
-    for x in short: print("NOT A SCORE: a session did none of these, so nothing was checked:", x)
+    print(f"\nAgent edits, joined: {sum(c[k] for k in ed)} of {sum(of[k] for k in ed)} = {100 * sum(c[k] for k in ed) / max(1, sum(of[k] for k in ed)):.1f}% ({len(works)} sessions)")
+    for x in short: print("NOT A SCORE:", x)
     return all(c[k] == of[k] for k in of) and bool(ed) and not short
 
 if not a.score_only:

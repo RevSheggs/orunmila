@@ -927,4 +927,20 @@ it('NB3 (1.3.1): a branch made with no words of its own, then taken by a worktre
   }
 });
 
+it('NB4 (1.3.1): a first commit written straight to HEAD with no words is one row, not one for HEAD and one for its branch', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_nb4');
+    const one = t.git('rev-parse', 'HEAD');
+    command(t, 'ses_nb4', 'git checkout --orphan bare && git update-ref HEAD <commit>', () => {
+      t.git('checkout', '-q', '--orphan', 'bare');
+      t.git('update-ref', 'HEAD', one);
+    });
+    const made = t.moves('ses_nb4').filter((m) => /^0+$/.test(m.detail.reflog.from)).map((m) => t.ref(m).split(path.sep).join('/'));
+    same(made, ['.git/HEAD'], JSON.stringify(namedMoves(t, 'ses_nb4')));
+  } finally {
+    t.done();
+  }
+});
+
 runAll('ref-stain');

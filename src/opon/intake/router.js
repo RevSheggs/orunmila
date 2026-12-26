@@ -1483,7 +1483,7 @@ function createRouter(o) {
       const target = headTarget(g);
       if (target) onHead.add(target);
       if (logs.length >= max) full = true;
-      else logs.push({ file: path.join(g.gitdir, 'logs', 'HEAD'), ref: path.join(g.gitdir, 'HEAD'), head: true, branch: false, group, target });
+      else logs.push({ file: path.join(g.gitdir, 'logs', 'HEAD'), ref: path.join(g.gitdir, 'HEAD'), head: true, branch: false, group, target, linked: g.gitdir !== g.common });
       if (commons.has(g.common)) continue;
       commons.add(g.common);
       groups.add(`refs ${g.common}`);
@@ -1779,8 +1779,9 @@ function createRouter(o) {
     const out = [];
     // NB (1.3.1): a ref made has no commit before it, and a new worktree's HEAD line has none either: the same move only
     // where git gave both the same words (a first commit, a clone), or the new branch would never be named.
-    // With no words at all nothing says the two are one, so each is kept.
-    const moveKey = (ref, x) => (!/^0+$/.test(x.from) ? `${ref} ${x.from} ${x.to} ${x.time}` : x.message ? `${ref} ${x.from} ${x.to} ${x.time} ${x.message}` : null);
+    // With no words at all nothing says a linked worktree's HEAD line and its branch's are one, so each is kept; the main
+    // checkout's HEAD has a line with no commit before it only when its own branch is made, so there the two are one.
+    const moveKey = (ref, x) => (!/^0+$/.test(x.from) ? `${ref} ${x.from} ${x.to} ${x.time}` : x.message || !x.linked ? `${ref} ${x.from} ${x.to} ${x.time} ${x.message}` : null);
     for (const x of heads) {
       const k = x.target ? moveKey(x.target, x) : null;
       if (k && prev.branch.has(k)) continue; // its branch's line came in the last read

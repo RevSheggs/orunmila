@@ -167,7 +167,7 @@ edit; no witness can recover what was never recorded.
 "Checked" means it was run or read for this edition on the 1.3.0 code, in December 2026. "[suite]" means the named test is part
 of the full test suite, which passes on 1.3.0: all 191 suites on macOS (Appendix A), and in continuous integration on
 macOS, Linux and Windows, Node 18, 20 and 22 (run 51531776949, on the release candidate, whose code is the release's). The mutation gate plants
-3,579 faults in the code, one at a time, and each must be caught by the test meant to catch it.
+3,580 faults in the code, one at a time, and each must be caught by the test meant to catch it.
 
 | # | Claim about 1.3.0 | Evidence |
 |---|---|---|

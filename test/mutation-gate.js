@@ -531,7 +531,7 @@ it("MG-T: every real mutant's predictions start a title its suite has today, so 
     if (OWN_RUNNER.includes(s)) continue;
     for (const f of m.fails) if (!titles.get(s).some((t) => t.startsWith(f))) stale.push(`${m.id.split(' ')[0]}: "${f}" (${s})`);
   }
-  assert.deepStrictEqual(stale, [], 'a prediction that starts no title of its suite (a test renamed, its mutants not moved with it)');
+  assert.deepStrictEqual(stale, [], `a prediction that starts no title of its suite (a test renamed, its mutants not moved with it): ${stale.length}, the first ${stale[0]}`);
   // N8 (Fable's check of step 2.1): a prediction that starts more than one title holds less than it says: rename one of
   // those tests and the prediction still starts another. Each starts exactly one.
   const loose = [];
@@ -574,6 +574,24 @@ it('MG-T3: npm test refuses to run while ORUNMILA_TEST_TITLES is set, so a shell
   const r = spawnSync(process.execPath, [path.join(ROOT, 'test', 'all.js')], { cwd: ROOT, env: { ...process.env, ORUNMILA_TEST_TITLES: '1' }, encoding: 'utf8', timeout: 120000 });
   assert.strictEqual(r.status, 1, `exit ${r.status}; ${String(r.stdout).slice(-200)}`);
   assert.ok(String(r.stderr).includes('ORUNMILA_TEST_TITLES is set'), String(r.stderr).slice(0, 300));
+});
+
+// MG-T6 (1.3.1): on macOS a pipe's write waits in the process when its reader is slow, and process.exit drops what waits:
+// GitHub's Intel Mac read half a suite's titles, with exit 0 (run 51955005047), and MG-T called the rest renamed.
+it('MG-T6: a suite whose reader is slow gives every title, and every line of its run, before it exits', () => {
+  const dir = tmpDir();
+  try {
+    const suite = path.join(dir, 'long.js');
+    fs.writeFileSync(suite, `const { it, runAll } = require(${JSON.stringify(path.join(ROOT, 'test', 'helpers.js'))});\nfor (let i = 0; i < 4000; i++) it('title ' + i + ' ' + 'x'.repeat(60), () => { if (i === 3999) throw new Error('the last one'); });\nrunAll('long');\n`);
+    const slow = (env) => spawnSync('/bin/sh', ['-c', '{ "$0" "$1"; echo "exit $?" >&2; } | { sleep 1; cat; }', process.execPath, suite], { env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 60000 });
+    const listed = slow({ ORUNMILA_TEST_TITLES: '1' });
+    assert.deepStrictEqual([listed.stdout.split('\n').filter((l) => l.startsWith('{"test_title":')).length, listed.stderr.trim()], [4000, 'exit 0']);
+    const ran = slow({});
+    assert.ok(ran.stdout.includes('3999 passed, 1 failed'), `the run's last line arrived: ${ran.stdout.slice(-120)}`);
+    assert.strictEqual(ran.stderr.trim(), 'exit 1');
+  } finally {
+    rmrf(dir);
+  }
 });
 
 runAll('mutation-gate');

@@ -143,6 +143,15 @@ function it(name, fn) {
   else tests.push({ name, fn });
 }
 
+/**
+ * MG-T6 (1.3.1): exit once all this process printed has been taken by its reader. On macOS a write to a pipe waits in
+ * the process while the pipe is full, and process.exit drops what waits.
+ */
+async function exitWhenPrinted(code) {
+  await Promise.all([process.stdout, process.stderr].map((s) => new Promise((done) => { s.write('', () => done()); })));
+  process.exit(code);
+}
+
 /** Tests may be sync or return a Promise (for real fs.watch / timer paths). */
 async function runAll(suiteName) {
   let pass = 0;
@@ -153,7 +162,7 @@ async function runAll(suiteName) {
   // a test renamed without its faults is caught by `npm test`, not only by a full mutation run.
   if (process.env.ORUNMILA_TEST_TITLES === '1') {
     for (const t of tests) console.log(JSON.stringify({ test_title: t.name }));
-    process.exit(0);
+    await exitWhenPrinted(0);
   }
   if (suiteName) console.log(`\n# ${suiteName}`);
   for (const t of tests) {
@@ -173,7 +182,7 @@ async function runAll(suiteName) {
     console.log('      )');
   }
   console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  await exitWhenPrinted(fail ? 1 : 0);
 }
 
 /** Promise that resolves after `ms` — lets async tests await real fs events. */

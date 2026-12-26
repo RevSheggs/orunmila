@@ -45,9 +45,9 @@ test run left in the background is no longer a pass until it ends as one. Two ne
 said with no attempt, and a limit stated as fact with nothing behind it.
 
 **What it measured, on one machine.** Measured by itself, **1.3.0 scores 100%**: the Glove and the Sentinel both recorded
-**555 of 555** agent edits, with the same content, in seven scripted, real Claude Code sessions. 1.3.1, measured the same
-way, scores 623 of 623. **Orunmila's lifetime figure**, over one user's everyday work on the releases before 1.3.0 (354
-sessions, 10 August to 26 December 2026), is 6,520 of 6,567 (99.3%): 27 of the 47 missed fell in one 75-minute stretch on
+**555 of 555** agent edits, with the same content, in seven scripted, real Claude Code sessions. 1.3.1, scored
+by the script that grew out of that run, reaches 623 of 623. **Orunmila's lifetime figure**, over one user's everyday work on the releases before 1.3.0 (354
+sessions, 10 August to 23 December 2026), is 6,520 of 6,567 (99.3%): 27 of the 47 missed fell in one 75-minute stretch on
 16 December, a one-time failure on the creator's machine, when an earlier release's watcher did not hold a git worktree
 made that morning. 1.3.0 repairs that fault. A case study, not a benchmark (section 5).
 
@@ -167,7 +167,7 @@ edit; no witness can recover what was never recorded.
 "Checked" means it was run or read for this edition on the 1.3.0 code, in December 2026. "[suite]" means the named test is part
 of the full test suite, which passes on 1.3.0: all 191 suites on macOS (Appendix A), and in continuous integration on
 macOS, Linux and Windows, Node 18, 20 and 22 (run 51531776949, on the release candidate, whose code is the release's). The mutation gate plants
-3,578 faults in the code, one at a time, and each must be caught by the test meant to catch it.
+3,579 faults in the code, one at a time, and each must be caught by the test meant to catch it.
 
 | # | Claim about 1.3.0 | Evidence |
 |---|---|---|
@@ -206,7 +206,7 @@ On 26 December 2026 the published 1.3.0 and the code of 1.3.1 were each run alon
 scripted, real Claude Code sessions (Claude Haiku) on one Mac, with the intake. A session makes and edits files in its
 project and in a new git worktree, writes files by command in a folder no watch covers, commits, resets, and leaves a program
 running. What was done is read from Claude Code's own stream of tool calls and from git's reflogs, never from Orunmila's
-record; an edit counts only where the Sentinel read the very content the tool left.
+record. 1.3.0's sessions were one of 21 edits and six of 89; 1.3.1's were seven of 89. An edit counts only where the Sentinel read the very content the tool left.
 
 | Release | Agent edits both the Glove and the Sentinel recorded, with the same content |
 |---|---|
@@ -218,11 +218,11 @@ record; an edit counts only where the Sentinel read the very content the tool le
 | What happened, in seven real sessions | Hooks only | Orunmila |
 |---|---|---|
 | Agent edits recorded | 623 of 623 | 623 of 623 |
-| Those edits confirmed on disk, with the same content | none: hooks do not read the disk | **623 of 623** (the Sentinel) |
-| Commands the agent ran | 88 of 88 | 88 of 88 |
+| Those edits confirmed on disk, with the same content | none: the hooks are the agent's own report | **623 of 623** (the Sentinel) |
+| Commands the agent ran | 90 of 90 | 90 of 90 |
 | Project files a command wrote | 0 of 14 | **14 of 14** (the Sentinel) |
 | Files a command changed in a folder no watch covers | 0 of 49 | **49 of 49** (Protocol) |
-| Git's moves: commits, resets, a branch, a worktree | 0 of 39 | **39 of 39** (Protocol) |
+| Git's moves: commits, resets, a branch, a worktree | 0 of 38 | **38 of 38** (Protocol) |
 | Programs left running | 0 of 7 | **7 of 7** (Protocol) |
 
 Hooks record the command. They do not record which files it changed, where git moved, or what it left running. Two things to
@@ -503,7 +503,7 @@ touched a real install. The test runs used a git checkout of the release's code.
 | Labelled accuracy | `node test/accuracy.js --gate 95` | 41/41 (the Glove and the Sentinel both on), 39/41 (the Glove alone), 28/28 trail, 15/15 precision; gate passed |
 | Full suite and the other gates | `npm test`; `npm run lint`; `npm run coverage` | 191 of 191 suites passed; lint clean; line coverage 97.88%, branches 90.68%, functions 98.76% (the gate's floors: 97, 89, 98) |
 | Continuous integration | `gh run view 51531776949` | every job passed (30 of 30), two of them on a rerun: GitHub had no machine for one, and in the other a planted fault had survived a test that read the machine's own counters, since given made-up ones |
-| Each release's own score | scripts/measure/release-score.py: seven sessions a release, each in a scratch project, the release from its npm package in a home of its own (1.3.0 by the method's first script) | 555 of 555 and 623 of 623; section 5.1 |
+| Each release's own score | scripts/measure/release-score.py: seven sessions a release, each in a scratch project, in a home of the release's own: 1.3.0 from npm, by the method's first script; 1.3.1 from `npm pack` of its code, before it was published | 555 of 555 and 623 of 623; section 5.1 |
 | Joint coverage | scripts/measure/witness-capacity.py (read in full first), over `~/.orunmila/events.jsonl` | 212,457 events, 2026-08-10 to 2026-12-23, and 136 sessions' own logs; section 5 |
 | Sessions and agents | scripts/measure/field-notes.py (read in full first), reading only structured fields of every event | 354 session ids, 349 with hook rows; every hook event from Claude Code |
 | Field notes (7.1) | the same script | 212,458 events (the log is live and grew between runs) |

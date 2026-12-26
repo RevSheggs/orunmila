@@ -10,7 +10,9 @@ worktree, writes files by command in a folder no watch covers, commits, resets, 
 
 What was done is read from Claude Code's own stream of tool calls, from the files, and from git's own reflogs, never from
 Orunmila's record; then each is looked up in the record. An edit counts for the Glove by its call id, and for the Sentinel only
-where a row of its own holds the very fingerprint the tool left, each row used once. "Hooks alone" counts what the hook rows of the same record name:
+where a row of its own holds the very fingerprint the tool left, each row used once, and
+a row with no fingerprint matches nothing. A git move counts where a row names its ref; the same move in the same words twice is
+one. A session that ended in an error, or did none of one kind of thing, makes the run no score (exit 1). "Hooks alone" counts what the hook rows of the same record name:
 the edit or command by its call id, a file by its path, a git move by its log line, a program as one. Structured fields only; prints counts.
 macOS and Linux (run on macOS only).
 """
@@ -68,19 +70,22 @@ def run_all():
             cmd = ["claude", "-p", PROMPT.format(n=N, m=WT, w=w), "--model", a.model, "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "acceptEdits",
                    "--add-dir", w, "--tools", "Read,Write,Edit,Bash", "--allowedTools", *TOOLS, "--max-budget-usd", "3", "--output-format", "stream-json", "--verbose"]
             procs.append(subprocess.Popen(cmd, cwd=w + "/proj", env=clean, stdin=subprocess.DEVNULL, stdout=open(w + "/stream.jsonl", "w"), stderr=open(w + "/stream.err", "w")))
-        for p in procs:
-            p.wait()
+        ended = [p.wait() for p in procs]
+        if any(ended):
+            sys.exit(f"a session ended in an error (exit codes {ended}): not scored; see work/*/stream.err")
         time.sleep(3)
     finally:
         subprocess.run(["node", cli, "intake", "stop"], env=env, stdout=subprocess.DEVNULL)
         intake.wait(timeout=30)
 
+KINDS = ["commands", "edits in the project", "edits in a new worktree", "project files", "file changes", "programs", "git's moves"]
+
 def score():
-    c = collections.Counter(); of = collections.Counter(); alone = collections.Counter()
+    c = collections.Counter(); of = collections.Counter(); alone = collections.Counter(); short = []
     def tally(what, hit, hooks):
         of[what] += 1; c[what] += bool(hit); alone[what] += bool(hooks)
     for w in sorted(glob.glob(OUT + "/work/*")):
-        use, ok, sid = {}, {}, None
+        use, ok, sid, before = {}, {}, None, collections.Counter(of)
         for line in open(w + "/stream.jsonl", encoding="utf-8"):
             e = json.loads(line); sid = sid or e.get("session_id"); m = e.get("message")
             for b in (m.get("content") if isinstance(m, dict) and isinstance(m.get("content"), list) else []):
@@ -102,7 +107,7 @@ def score():
         for i, b in use.items():
             if b["name"] == "Bash": tally("commands the agent ran: the Glove", i in calls, i in calls)
             if b["name"] not in ("Write", "Edit") or not ok.get(i): continue
-            p = at(b["input"]["file_path"]); rows = disk[p]; hit = i in glove and glove[i] in rows
+            p = at(b["input"]["file_path"]); rows = disk[p]; hit = bool(glove.get(i)) and glove[i] in rows
             if hit: rows.remove(glove[i])
             tally("edits in " + ("a new worktree" if p.startswith(at(w + "/wt") + "/") else "the project") + ": the Glove and the Sentinel, the same content", hit, i in glove)
         for f in ("src/index.js", "notes.txt"):
@@ -113,17 +118,19 @@ def score():
                 tally("file changes by a command in a folder no watch covers: Protocol", how in prot[at(out + f)], at(out + f) in named)
         if any(b["name"] == "Bash" and b["input"].get("run_in_background") and ok.get(i) for i, b in use.items()): tally("programs left running: Protocol", programs, any(m.get("source") == "hook" and (m.get("target") or {}).get("name") == "programs" for m in raw))
         # git's own files: HEAD's log and its branch's give one move twice, in the same words; that is one move.
-        lines, g = set(), proj + "/.git/"
+        lines, g = collections.defaultdict(set), proj + "/.git/"
         for f in [f for pat in ("logs/**", "worktrees/*/logs/**") for f in glob.glob(g + pat, recursive=True) if os.path.isfile(f)]:
             for x in open(f, encoding="utf-8").read().splitlines():
-                h, _, words = x.partition("\t"); lines.add((*h.split()[:2], words))
-        for x in lines:
-            if x[2] != "commit (initial): start": tally("git's moves (commits, resets, a branch, a worktree): Protocol", any(x == m[1:] for m in moves), any(m.get("source") == "hook" and (m.get("detail") or {}).get("reflog") for m in raw))
+                h, _, words = x.partition("\t"); lines[(*h.split()[:2], words)].add("/.git/" + f[len(g):].replace("logs/", "", 1).lower())
+        for x, refs in lines.items():
+            if x[2] != "commit (initial): start": tally("git's moves (commits, resets, a branch, a worktree): Protocol", any(x == m[1:] and any(("/" + m[0].replace("\\", "/").lower()).endswith(r) for r in refs) for m in moves), any(m.get("source") == "hook" and (m.get("detail") or {}).get("reflog") for m in raw))
+        short += [f"{os.path.basename(w)}: {k}" for k in KINDS if not any(of[x] > before[x] for x in of if x.startswith(k))]
     ed = [k for k in of if k.startswith("edits in ")]
     print("  Orunmila        hooks alone")
     for k in sorted(of): print(f"{c[k]:6d} of {of[k]:<6d} {alone[k]:6d}   {k}")
     print(f"\nAgent edits, joined: {sum(c[k] for k in ed)} of {sum(of[k] for k in ed)} = {100 * sum(c[k] for k in ed) / max(1, sum(of[k] for k in ed)):.1f}% ({len(glob.glob(OUT + '/work/*'))} sessions)")
-    return all(c[k] == of[k] for k in of) and bool(ed)
+    for x in short: print("NOT A SCORE: a session did none of these, so nothing was checked:", x)
+    return all(c[k] == of[k] for k in of) and bool(ed) and not short
 
 if not a.score_only:
     if not a.package: ap.error("--package is needed (or --score-only)")

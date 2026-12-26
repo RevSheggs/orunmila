@@ -207,19 +207,19 @@ the [changelog](CHANGELOG.md) for findings since.
 
 ## How accurate is it?
 
-**Coverage: 100%.** The Glove and the Sentinel both recorded every agent edit, with the same content: 555 of 555 on 1.3.0, 623 of 623 on 1.3.1.
+**Coverage: 100%**, with the intake, in seven scripted real sessions on one Mac. The Glove and the Sentinel both recorded every agent edit, with the same content: 555 of 555 on 1.3.0, 623 of 623 on 1.3.1.
 
 | What happened, in seven real sessions | Hooks only | Orunmila |
 |---|---|---|
 | Agent edits recorded | 623 of 623 | 623 of 623 |
-| Those edits confirmed on disk, with the same content | none: hooks do not read the disk | **623 of 623** (the Sentinel) |
-| Commands the agent ran | 88 of 88 | 88 of 88 |
+| Those edits confirmed on disk, with the same content | none: the hooks are the agent's own report | **623 of 623** (the Sentinel) |
+| Commands the agent ran | 90 of 90 | 90 of 90 |
 | Project files a command wrote | 0 of 14 | **14 of 14** (the Sentinel) |
 | Files a command changed in a folder no watch covers | 0 of 49 | **49 of 49** (Protocol) |
-| Git's moves: commits, resets, a branch, a worktree | 0 of 39 | **39 of 39** (Protocol) |
+| Git's moves: commits, resets, a branch, a worktree | 0 of 38 | **38 of 38** (Protocol) |
 | Programs left running | 0 of 7 | **7 of 7** (Protocol) |
 
-Each release measured by itself (26 December 2026): seven scripted, real Claude Code sessions on one Mac, with the intake; the table is 1.3.1's. "Hooks only" is what the hook rows of the same record name: the command, not the files it changed. [How it was measured, and the lifetime figure](docs/GUIDE.md#coverage-orunmila-beside-hooks-only).
+Each release was measured by itself on Claude Code (26 December 2026); the table is 1.3.1's. "Hooks only" is what the hook rows of the same record name: the command, not the files it changed. [How it was measured, and the lifetime figure](docs/GUIDE.md#coverage-orunmila-beside-hooks-only).
 
 **Detection,** on a labelled set:
 

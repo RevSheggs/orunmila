@@ -255,7 +255,7 @@ engine stops enforcing, it never stops the agent.
   tested the right thing.
 - Lineage (read -> write) is a **turn-scoped heuristic**, stamped `inferred`, not
   proven data flow.
-- Coverage, each release measured by itself on seven scripted real sessions on one Mac (26 December 2026): the Glove and
+- Coverage with the intake, each release measured by itself on seven scripted real sessions on one Mac (26 December 2026): the Glove and
   the Sentinel both recorded 100% of the agent's edits, with the same content (555 of 555 on 1.3.0, 623 of 623 on 1.3.1). Give
   the scope with the figure.
 - Detection accuracy is **100% on a labelled set of 20 turns / 41 assertions**

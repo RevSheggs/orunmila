@@ -328,15 +328,15 @@ release measured by itself on 26 December 2026.
 | What happened, in seven real sessions | Hooks only | Orunmila |
 |---|---|---|
 | Agent edits recorded | 623 of 623 | 623 of 623 |
-| Those edits confirmed on disk, with the same content | none: hooks do not read the disk | **623 of 623** (the Sentinel) |
-| Commands the agent ran | 88 of 88 | 88 of 88 |
+| Those edits confirmed on disk, with the same content | none: the hooks are the agent's own report | **623 of 623** (the Sentinel) |
+| Commands the agent ran | 90 of 90 | 90 of 90 |
 | Project files a command wrote | 0 of 14 | **14 of 14** (the Sentinel) |
 | Files a command changed in a folder no watch covers | 0 of 49 | **49 of 49** (Protocol) |
-| Git's moves: commits, resets, a branch, a worktree | 0 of 39 | **39 of 39** (Protocol) |
+| Git's moves: commits, resets, a branch, a worktree | 0 of 38 | **38 of 38** (Protocol) |
 | Programs left running | 0 of 7 | **7 of 7** (Protocol) |
 
 The table is 1.3.1's. Each score comes from seven scripted, real Claude Code
-sessions on one Mac, with the intake, in a home of the release's own. A session
+sessions (Claude Haiku) on one Mac, with the intake, in a home of the release's own. A session
 makes and edits files in its project and in a new git worktree, writes files by
 command in a folder no watch covers, commits, resets, and leaves a program
 running. What was done is read from Claude Code's own stream of tool calls and

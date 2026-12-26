@@ -16,14 +16,15 @@ A small repair to 1.3.0. No command, flag or output field changes.
 - **A branch made with a git worktree is recorded by its own name.** `git worktree add -b feature` moves two refs: the
   new worktree's HEAD and the branch `feature`. The intake took the second for a repeat of the first, so the record
   showed the move and not the branch's name. It shows both now, each once; a repository's first commit is still one
-  row, HEAD's. Found by measuring 1.3.0 by itself; `test/ref-stain.js` NB1 and NB2.
+  row, HEAD's. A branch made with no words of its own (`git update-ref`), then taken by a worktree in the same second, was
+  lost the same way, and is named too. Found by measuring 1.3.0 by itself; `test/ref-stain.js` NB1 to NB3.
 - **Each release's own coverage is measured and published.** `scripts/measure/release-score.py` (in a clone) runs one
   release by itself on real Claude Code sessions, reads what was done from the agent's own stream of tool calls and
   from git, and counts what the record holds, beside what the hook rows alone name. On 26 December 2026, seven scripted
   sessions on one Mac: the Glove and the Sentinel both recorded 555 of 555 agent edits on 1.3.0 and 623 of 623 on 1.3.1,
   each with the same content. The README, the guide and the white paper carry it.
-- **The lifetime measurement pairs edits by content first** (`scripts/measure/witness-capacity.py`), and can leave out a
-  stretch of time by name (`--without`), saying so in its output.
+- **The lifetime measurement** (`scripts/measure/witness-capacity.py`) also counts an edit the Sentinel recorded later,
+  where the content is the same, and can leave out a stretch of time (`--without`), saying so in its output.
 - **A test that judged the machine's speed waits for the event instead** (`test/unreadable.js` UR21).
 
 ## [1.3.0] — 2026-12-24

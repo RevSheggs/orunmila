@@ -213,7 +213,7 @@ the [changelog](CHANGELOG.md) for findings since.
 |---|---|---|
 | Agent edits recorded | 623 of 623 | 623 of 623 |
 | Those edits confirmed on disk, with the same content | none: the hooks are the agent's own report | **623 of 623** (the Sentinel) |
-| Commands the agent ran | 90 of 90 | 90 of 90 |
+| Commands the agent ran | 82 of 82 | 82 of 82 |
 | Project files a command wrote | 0 of 14 | **14 of 14** (the Sentinel) |
 | Files a command changed in a folder no watch covers | 0 of 49 | **49 of 49** (Protocol) |
 | Git's moves: commits, resets, a branch, a worktree | 0 of 38 | **38 of 38** (Protocol) |

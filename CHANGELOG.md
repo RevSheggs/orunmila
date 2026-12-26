@@ -17,7 +17,7 @@ A small repair to 1.3.0. No command, flag or output field changes.
   new worktree's HEAD and the branch `feature`. The intake took the second for a repeat of the first, so the record
   showed the move and not the branch's name. It shows both now, each once; a repository's first commit is still one
   row, HEAD's. A branch made with no words of its own (`git update-ref`), then taken by a worktree in the same second, was
-  lost the same way, and is named too. Found by measuring 1.3.0 by itself; `test/ref-stain.js` NB1 to NB3.
+  lost the same way, and is named too. Found by measuring 1.3.0 by itself; `test/ref-stain.js` NB1 to NB4.
 - **Each release's own coverage is measured and published.** `scripts/measure/release-score.py` (in a clone) runs one
   release by itself on real Claude Code sessions, reads what was done from the agent's own stream of tool calls and
   from git, and counts what the record holds, beside what the hook rows alone name. On 26 December 2026, seven scripted

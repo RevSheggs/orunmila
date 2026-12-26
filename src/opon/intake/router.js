@@ -1779,7 +1779,8 @@ function createRouter(o) {
     const out = [];
     // NB (1.3.1): a ref made has no commit before it, and a new worktree's HEAD line has none either: the same move only
     // where git gave both the same words (a first commit, a clone), or the new branch would never be named.
-    const moveKey = (ref, x) => `${ref} ${x.from} ${x.to} ${x.time}${/^0+$/.test(x.from) ? ` ${x.message}` : ''}`;
+    // With no words at all nothing says the two are one, so each is kept.
+    const moveKey = (ref, x) => (!/^0+$/.test(x.from) ? `${ref} ${x.from} ${x.to} ${x.time}` : x.message ? `${ref} ${x.from} ${x.to} ${x.time} ${x.message}` : null);
     for (const x of heads) {
       const k = x.target ? moveKey(x.target, x) : null;
       if (k && prev.branch.has(k)) continue; // its branch's line came in the last read
@@ -1789,7 +1790,7 @@ function createRouter(o) {
     for (const x of branches) {
       const k = moveKey(x.ref, x);
       if (x.branch && onHead.has(x.ref) && (cur.head.has(k) || prev.head.has(k))) continue; // the move HEAD's log gave
-      if (x.branch) cur.branch.add(k);
+      if (x.branch && k) cur.branch.add(k);
       out.push(mark(x));
     }
     // Owed item 2: each ref, or HEAD, that moved with no reflog line giving the move (refsNow), after the moves the

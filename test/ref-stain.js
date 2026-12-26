@@ -903,4 +903,28 @@ it('NB2 (1.3.1): a first commit, which git writes for HEAD and for its branch in
   }
 });
 
+it('NB3 (1.3.1): a branch made with no words of its own, then taken by a worktree in the same second, is still named', () => {
+  const t = setup({ followWorktrees: true });
+  try {
+    prompt(t, 'ses_nb3');
+    const wt = path.join(t.base, 'wt');
+    command(t, 'ses_nb3', `git update-ref --create-reflog refs/heads/quiet HEAD && git worktree add ${wt} quiet`, () => {
+      const at = `${Math.floor(Date.now() / 1000)} +0000`; // one second for both, whatever the machine's speed
+      const was = process.env.GIT_COMMITTER_DATE;
+      process.env.GIT_COMMITTER_DATE = at;
+      try {
+        t.git('update-ref', '--create-reflog', 'refs/heads/quiet', 'HEAD');
+        t.git('worktree', 'add', '-q', wt, 'quiet');
+      } finally {
+        if (was === undefined) delete process.env.GIT_COMMITTER_DATE;
+        else process.env.GIT_COMMITTER_DATE = was;
+      }
+    });
+    const rows = namedMoves(t, 'ses_nb3');
+    same(rows.filter(([ref]) => ref === '.git/refs/heads/quiet').length, 1, JSON.stringify(rows));
+  } finally {
+    t.done();
+  }
+});
+
 runAll('ref-stain');

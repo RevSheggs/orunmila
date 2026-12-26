@@ -98,6 +98,9 @@ added and taken out, and what install would print.
   the install turns on a daily check that runs it in the background
   (`npx orunmila install --without-updates` turns that off). The HTML report loads nothing from the internet,
   so opening or sharing it reveals nothing to a third party.
+- **Coverage is 100% of the agent's edits** recorded by both the Glove and the Sentinel, with the same content: 555 of
+  555 on 1.3.0, 623 of 623 on 1.3.1, each measured by itself on seven scripted real sessions on one Mac (26 December
+  2026). Give that scope with the figure.
 - **Detection accuracy is 100% on a labelled set of 20 turns / 41 assertions**
   (`npm run accuracy` in a clone reproduces it). Say "100% on our labelled set",
   not "100% accurate" — the set is small, and saying so is the point.

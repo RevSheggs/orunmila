@@ -316,6 +316,53 @@ in the [changelog](../CHANGELOG.md)):
 
 ## How accurate is it?
 
+Two questions: how much of what the agent did is recorded (coverage), and how
+well its claims are judged against that record (detection).
+
+### Coverage: Orunmila beside hooks only
+
+The Glove and the Sentinel both recorded **every agent edit, with the same
+content: 100%**. That is 555 of 555 on 1.3.0 and 623 of 623 on 1.3.1, each
+release measured by itself on 26 December 2026.
+
+| What happened, in seven real sessions | Hooks only | Orunmila |
+|---|---|---|
+| Agent edits recorded | 623 of 623 | 623 of 623 |
+| Those edits confirmed on disk, with the same content | none: hooks do not read the disk | **623 of 623** (the Sentinel) |
+| Commands the agent ran | 88 of 88 | 88 of 88 |
+| Project files a command wrote | 0 of 14 | **14 of 14** (the Sentinel) |
+| Files a command changed in a folder no watch covers | 0 of 49 | **49 of 49** (Protocol) |
+| Git's moves: commits, resets, a branch, a worktree | 0 of 39 | **39 of 39** (Protocol) |
+| Programs left running | 0 of 7 | **7 of 7** (Protocol) |
+
+The table is 1.3.1's. Each score comes from seven scripted, real Claude Code
+sessions on one Mac, with the intake, in a home of the release's own. A session
+makes and edits files in its project and in a new git worktree, writes files by
+command in a folder no watch covers, commits, resets, and leaves a program
+running. What was done is read from Claude Code's own stream of tool calls and
+from git's reflogs, then looked up in Orunmila's record. "Hooks only" is what the
+hook rows of the same record name: a command is there, the files it changed are
+not. It shows what those seven sessions did, on one operating system: not run on
+Linux or Windows, and not a promise for every session.
+
+**The lifetime figure.** Over everything one user did from 10 August to 26
+December 2026, on the releases before 1.3.0, both recorded 6,520 of 6,567 agent
+edits inside the watched folders (99.3%). 27 of the 47 misses fell in one
+75-minute stretch on 16 December, a one-time failure on the creator's machine:
+an earlier release's watcher had not taken up a new worktree, which 1.3.0
+repairs. Without that stretch it is 6,496 of 6,516 (99.7%).
+
+In a clone, with Python 3 (`release-score.py` starts real Claude Code sessions on
+your account):
+
+```bash
+npm pack orunmila@1.3.1 && tar -xzf orunmila-1.3.1.tgz
+python3 -I scripts/measure/release-score.py --package package --out /tmp/score   # a release's own score
+python3 -I scripts/measure/witness-capacity.py                                   # the lifetime figure of your own log
+```
+
+### Detection: the labelled set
+
 Every number here comes from `npm run accuracy`, which scores the engine against
 a labelled corpus in `test/cases/`. Reproduce it yourself:
 

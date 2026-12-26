@@ -1,7 +1,7 @@
 {
   "name": "orunmila",
-  "version": "1.3.0",
-  "description": "Checks what your AI coding agent said it did against what actually happened on your machine: its own hooks and a disk watcher, side by side, by fixed rules, no AI model.",
+  "version": "1.3.1",
+  "description": "Checks what your AI coding agent said it did against what actually happened on your machine: its own hooks, a disk watcher and a third witness, Protocol, side by side, by fixed rules, no AI model.",
   "license": "Apache-2.0",
   "author": "Olusegun Oluwatosin Ayoade <olusegun@kalku.ai>",
   "homepage": "https://github.com/RevSheggs/orunmila#readme",

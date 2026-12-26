@@ -1,6 +1,6 @@
 """witness-capacity: what Orunmila (Glove, Sentinel AND Protocol, joined) recorded, over the whole log.
 
-Usage: python3 -I scripts/measure/witness-capacity.py [--wj scripts/measure/witness-join.py] [--log EVENTS.jsonl] [--sessions DIR]
+Usage: python3 -I scripts/measure/witness-capacity.py [--wj scripts/measure/witness-join.py] [--log EVENTS.jsonl] [--sessions DIR] [--without FROM TO]
 
 Report Orunmila's coverage with this, never one witness's rate alone (O, 2026-11-20).
 
@@ -25,6 +25,9 @@ event log alone, so an edit the Sentinel had recorded in a session log was count
 (38 of 85 on that day's count). Now every session log is read whole: the Sentinel's file marks there, and Protocol's (its
 listing of a command's folder: `fingerprinted` with detail.stained, from 1.3.0), each by the folder it names and its time.
 Agent edits only: the first table (disk changes) still counts the event log's Sentinel rows.
+26 Dec 2026: an edit the Sentinel recorded later than 3 s after it (its look at the session's end, when the system never
+told it of the change) was counted a miss. Where a session's own log holds a Sentinel row for the same file, after the
+edit, with the very fingerprint the agent's tool left, the edit is counted as seen, in a row of its own.
 Structured fields only (path, ts, observed_at, project_root, type, says, source, root, stained, pid).
 """
 import argparse, bisect, collections, importlib.util, os
@@ -34,6 +37,7 @@ ap.add_argument("--wj", default=os.path.join(os.path.dirname(os.path.abspath(__f
 ap.add_argument("--log", default=os.path.expanduser("~/.orunmila/events.jsonl"))
 ap.add_argument("--sessions", default=os.path.expanduser("~/.orunmila/sessions"))
 ap.add_argument("--gap", type=float, default=30.0)
+ap.add_argument("--without", nargs=2, metavar=("FROM", "TO"), help="leave out the agent edits made between two UTC times; said in the output")
 a = ap.parse_args()
 spec = importlib.util.spec_from_file_location("wj", a.wj)
 wj = importlib.util.module_from_spec(spec); spec.loader.exec_module(wj)
@@ -66,6 +70,8 @@ def first_last(f):
     return json.loads(first), json.loads(tail[-1]) if tail else None
 # 23 Dec: absolute path (case folded, as macOS and Windows compare) -> times, from the session logs' own disk marks.
 own = {"sentinel": collections.defaultdict(list), "protocol": collections.defaultdict(list)}
+left = collections.defaultdict(list)   # path -> (time, fingerprint) the agent's edit tool left, from the session logs
+held = collections.defaultdict(list)   # path -> (time, fingerprint) the Sentinel read there
 def disk_marks(f, project_root):
     for line in open(f, encoding="utf-8"):
         try:
@@ -75,11 +81,13 @@ def disk_marks(f, project_root):
         t, d = m.get("target"), m.get("detail") or {}
         if not isinstance(t, dict) or t.get("kind") != "file" or not t.get("path") or not m.get("observed_at"):
             continue
+        at = lambda: os.path.normpath(os.path.join(d.get("root") or project_root or "/", t["path"])).lower()
+        if d.get("fingerprint") and m.get("says") in ("created", "modified") and m.get("source") in ("hook", "sentinel"):
+            (left if m["source"] == "hook" else held)[at()].append((wj.t(m["observed_at"]), d["fingerprint"]))
         who = "sentinel" if m.get("source") == "sentinel" and m.get("says") in ("created", "modified", "deleted") else \
               "protocol" if m.get("source") == "process" and m.get("says") == "fingerprinted" and d.get("stained") else None
         if who:
-            base = d.get("root") or project_root or "/"
-            own[who][os.path.normpath(os.path.join(base, t["path"])).lower()].append(wj.t(m["observed_at"]))
+            own[who][at()].append(wj.t(m["observed_at"]))
 session_logs = 0
 if os.path.isdir(a.sessions):
     for name in sorted(os.listdir(a.sessions)):
@@ -136,6 +144,10 @@ def watched_at(p, t):
     return any(p.startswith(r) and any(lo - wj.W_BEFORE <= t <= hi + wj.W_AFTER for lo, hi, _ in sp) for r, sp in spans.items())
 
 gw = sorted((e for e in events if e.get("source") == "hook" and e.get("type") == "file_write"), key=lambda e: e["_t"])
+left_out = 0
+if a.without:
+    lo_, hi_ = wj.t(a.without[0]), wj.t(a.without[1]); every = len(gw)
+    gw = [e for e in gw if not lo_ <= e["_t"] <= hi_]; left_out = every - len(gw)
 gc = sorted((e for e in events if e.get("source") == "hook" and e.get("type") == "command_run"), key=lambda e: e["_t"])
 gw_by_path = collections.defaultdict(list)
 for w in gw:
@@ -162,6 +174,12 @@ for s in sen:
 for v in sen_by_path.values():
     v.sort()
 
+def same_content_later(p, t):
+    """The Sentinel read, at any time after the edit, exactly what the agent's tool left in the file."""
+    k = os.path.normpath(p or "").lower()
+    prints = {f for x, f in left.get(k, []) if t - wj.W_BEFORE <= x <= t + wj.W_AFTER}
+    return any(f in prints and x >= t - wj.W_BEFORE for x, f in held.get(k, []))
+
 # Every Glove edit: did the Sentinel see it?
 grow = collections.Counter()
 for w in gw:
@@ -171,6 +189,8 @@ for w in gw:
         grow["both: Sentinel saw it (in the session's own log)"] += 1
     elif near(own["protocol"].get(os.path.normpath(w.get("path") or "").lower(), []), w["_t"] - wj.W_BEFORE, w["_t"] + wj.W_AFTER):
         grow["both: Protocol saw it"] += 1
+    elif same_content_later(w.get("path"), w["_t"]):
+        grow["both: Sentinel saw it (later, the same content)"] += 1
     elif not inroot(w.get("path")):
         grow["Glove; Sentinel not watching (outside watched folders)"] += 1
     elif w.get("failed"):
@@ -198,4 +218,4 @@ show("Other Glove records (a command's disk changes, if any, are in the first ta
 # The figure to lead with: agent edits inside a watched folder while it was watched, seen by the disk side too.
 seen = sum(v for k, v in grow.items() if k.startswith("both:")); missed = grow["Glove only: inside a watched folder"]
 if seen + missed:
-    print(f"\nInside watched folders, joined: {seen} of {seen + missed} = {100 * seen / (seen + missed):.1f}%")
+    print(f"\nInside watched folders, joined: {seen} of {seen + missed} = {100 * seen / (seen + missed):.1f}%" + (f" (without the {left_out} edits made from {a.without[0]} to {a.without[1]})" if a.without else ""))

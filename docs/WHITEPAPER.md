@@ -1,11 +1,12 @@
 # Three witnesses for AI coding agents
 
-**Orunmila 1.3.0, the free tool: what it checks, what it measured, what it cannot yet see, and what comes next**
+**Orunmila 1.3, the free tool: what it checks, what it measured, what it cannot yet see, and what comes next**
 
-Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Third edition · 2026-12-24 · software under the Apache License 2.0
+Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Third edition · 2026-12-24, updated 2026-12-26 for 1.3.1 · software under the Apache License 2.0
 
 > **Status of this paper.** It describes Orunmila **1.3.0**, released on 2026-12-24 (tag v1.3.0, on `main` at
-> github.com/RevSheggs/orunmila) and on npm. Each number
+> github.com/RevSheggs/orunmila) and on npm, and the small repair **1.3.1**, whose changes are the name of a branch made with
+> a git worktree and the coverage score in section 5. Each number
 > below names how it was made. The figures read from the event log (the joint coverage, the session counts and the
 > field notes) come from the scripts in scripts/measure/; everything in this paper can be re-run
 > from github.com/RevSheggs/orunmila. The first edition described 1.1.0 and the second 1.2.0; this one replaces them at the same address.
@@ -43,10 +44,12 @@ Clean, and so does one where what the agent said was never read, or where the wa
 test run left in the background is no longer a pass until it ends as one. Two new laws, both advice, question "I can't"
 said with no attempt, and a limit stated as fact with nothing behind it.
 
-**What it measured, on one machine.** Inside the watched folders, whenever the record shows the Sentinel watching,
-the Glove and the disk side both recorded **6,520 of 6,567** of the agent's edits there (**99.3%**), over 354 Claude Code
-sessions, from 10 August to 23 December 2026. 27 of the 47 missed fell in one 75-minute stretch on 16 December, when the released
-watcher did not hold a git worktree made that morning; 1.3.0 repairs that fault. After it, both recorded all 717. This is one user's work: a case study, not a benchmark (section 5).
+**What it measured, on one machine.** Measured by itself, **1.3.0 scores 100%**: the Glove and the Sentinel both recorded
+**555 of 555** agent edits, with the same content, in seven scripted, real Claude Code sessions. 1.3.1, measured the same
+way, scores 623 of 623. **Orunmila's lifetime figure**, over one user's everyday work on the releases before 1.3.0 (354
+sessions, 10 August to 26 December 2026), is 6,520 of 6,567 (99.3%): 27 of the 47 missed fell in one 75-minute stretch on
+16 December, a one-time failure on the creator's machine, when an earlier release's watcher did not hold a git worktree
+made that morning. 1.3.0 repairs that fault. A case study, not a benchmark (section 5).
 
 **What it cannot see.** The agent's reasoning; changes on disk that no tool call reports, outside the watched
 folders and the places Protocol looks; for certain, which program made a change on disk; and anything a command does to remote systems. Section 7 is about that frontier, and section 8 about what the
@@ -164,7 +167,7 @@ edit; no witness can recover what was never recorded.
 "Checked" means it was run or read for this edition on the 1.3.0 code, in December 2026. "[suite]" means the named test is part
 of the full test suite, which passes on 1.3.0: all 191 suites on macOS (Appendix A), and in continuous integration on
 macOS, Linux and Windows, Node 18, 20 and 22 (run 51531776949, on the release candidate, whose code is the release's). The mutation gate plants
-3,576 faults in the code, one at a time, and each must be caught by the test meant to catch it.
+3,578 faults in the code, one at a time, and each must be caught by the test meant to catch it.
 
 | # | Claim about 1.3.0 | Evidence |
 |---|---|---|
@@ -174,7 +177,7 @@ macOS, Linux and Windows, Node 18, 20 and 22 (run 51531776949, on the release ca
 | C4 | With the laws lock on (the default), a project's own files cannot switch off a blocking law, rules R1 or R7, or the gate | `CHANGELOG.md` 1.1.0; `test/laws-lock.js` [suite] |
 | C5 | An update is refused, before a byte is downloaded, unless npm's provenance record [26] names a GitHub Actions run of `RevSheggs/orunmila` | `orunmila --help` (run, checked); `CHANGELOG.md` 1.1.0; `test/update.js` [suite]. Not checked by the updater: the transparency log's inclusion proof |
 | C6 | On a labelled set of 20 turns and 41 assertions, detection is 41/41 with the Glove and the Sentinel both on | `node test/accuracy.js --gate 95` on the 1.3.0 code, macOS (run, checked) |
-| C7 | On one machine, the Glove recorded 12,631 agent edits, 6,520 of them recorded by the Sentinel too: 99.3% of the edits inside the watched folders whenever the record shows the Sentinel watching | scripts/measure/witness-capacity.py (read in full, run, checked; section 5) |
+| C7 | Measured by itself, 1.3.0 recorded 555 of 555 agent edits, and 1.3.1 623 of 623, with both the Glove and the Sentinel and the same content. Over the lifetime log of one machine, the Glove recorded 12,631 agent edits, 6,520 of them recorded by the Sentinel too: 99.3% of the edits inside the watched folders whenever the record shows the Sentinel watching | scripts/measure/release-score.py for 1.3.1, and the same method's first script for 1.3.0; scripts/measure/witness-capacity.py (each read in full, run, checked; section 5) |
 | C8 | On Claude Code, install writes StopFailure and Interrupt, and the recorder on each of the 26 other hook events, only for a Claude Code version that has them; the recorder's rows are never judged | `CHANGELOG.md` 1.2.0; an install on Claude Code 2.1.337, its settings read (checked; Appendix A); `test/install-events.js` [suite] |
 | C9 | Eleven adapters are experimental: built from each agent's hook documentation and tested against a simulation of it; the maintainers have run none on a real session, and one user has run Antigravity's | `orunmila agents` (run, checked); `src/capture/support.js` (read in full); `test/agent-sim/` [suite] |
 
@@ -197,16 +200,47 @@ macOS, Linux and Windows, Node 18, 20 and 22 (run 51531776949, on the release ca
 
 ## 5. What it measured: a case study on one machine
 
+### 5.1 Each release's own score
+
+On 26 December 2026 the published 1.3.0 and the code of 1.3.1 were each run alone, with a record of their own, on seven
+scripted, real Claude Code sessions (Claude Haiku) on one Mac, with the intake. A session makes and edits files in its
+project and in a new git worktree, writes files by command in a folder no watch covers, commits, resets, and leaves a program
+running. What was done is read from Claude Code's own stream of tool calls and from git's reflogs, never from Orunmila's
+record; an edit counts only where the Sentinel read the very content the tool left.
+
+| Release | Agent edits both the Glove and the Sentinel recorded, with the same content |
+|---|---|
+| **1.3.0** | **555 of 555 (100%)** |
+| **1.3.1** | **623 of 623 (100%)** |
+
+**Beside hooks only.** What 1.3.1's record holds, against what its hook rows alone name:
+
+| What happened, in seven real sessions | Hooks only | Orunmila |
+|---|---|---|
+| Agent edits recorded | 623 of 623 | 623 of 623 |
+| Those edits confirmed on disk, with the same content | none: hooks do not read the disk | **623 of 623** (the Sentinel) |
+| Commands the agent ran | 88 of 88 | 88 of 88 |
+| Project files a command wrote | 0 of 14 | **14 of 14** (the Sentinel) |
+| Files a command changed in a folder no watch covers | 0 of 49 | **49 of 49** (Protocol) |
+| Git's moves: commits, resets, a branch, a worktree | 0 of 39 | **39 of 39** (Protocol) |
+| Programs left running | 0 of 7 | **7 of 7** (Protocol) |
+
+Hooks record the command. They do not record which files it changed, where git moved, or what it left running. Two things to
+hold beside these figures: the sessions were scripted, by us, to go where a witness could be blind; and they ran on
+macOS only.
+
+### 5.2 The lifetime figure
+
 **Setting.** One user's machine (macOS), 354 Claude Code session ids (349 of them with recorded agent actions),
-10 August to 23 December 2026, 212,457 recorded events. Most of the work is one large user repository and Orunmila's own build. No other machine, agent or user is
+10 August to 23 December 2026, 212,457 recorded events (measured again on 26 December: the same edits). Most of the work is one large user repository and Orunmila's own build. No other machine, agent or user is
 in these numbers. The log records no model name, so nothing here can be split by model. These sessions ran on
 the releases before 1.3.0 (1.2.0 since 10 December) and, in Orunmila's own build, on the code being built, so Protocol's
-share is not measured here. The log holds none of the recorder's rows.
+share is in 5.1, not here. The log holds none of the recorder's rows.
 
 **The headline.** Inside the watched folders, whenever the record shows the Sentinel watching, the Glove and the Sentinel both
-recorded 6,520 of the 6,567 edits there (99.3%). In the second edition, on the same machine to 10 December, the figure was
+recorded 6,520 of the 6,567 edits there (99.3%); without one stretch on 16 December, 6,496 of 6,516 (99.7%). In the second edition, on the same machine to 10 December, the figure was
 5,584 of 5,604 (99.6%). It fell for one reason: on 16 December, for 75 minutes, 27 edits were made in a git worktree created
-that morning, whose folder the released watcher had not taken up. 1.3.0 repairs it, with a test for it. After that
+that morning, whose folder the released watcher had not taken up: a one-time failure, on the creator's machine, on an earlier release. 1.3.0 repairs it, with a test for it. After that
 stretch, both recorded all 717 edits inside the watched folders. Of the other 20 misses, 17 date from 22 November. In all, the Glove
 recorded 12,631 of the agent's edits, most of the rest in folders no Sentinel watched.
 
@@ -243,12 +277,13 @@ ordinary non-work texts left clean. That is
 accuracy on a small test set, not coverage in the field. It is also the release gate: a version under 95% cannot be
 published.
 
-**What would change this paper's conclusions.** The joint figure falling well below 99% on other machines; a high
+**What would change this paper's conclusions.** A release's own score, or the lifetime figure, falling well below 99% on other machines; a high
 false-alarm rate from the gate on other users' sessions; or untracked writes turning out to be the agent's own edits,
 mis-paired.
 
 ```
-python3 -I scripts/measure/witness-capacity.py   # joint coverage
+python3 -I scripts/measure/release-score.py --package DIR --out DIR   # a release's own score (real sessions)
+python3 -I scripts/measure/witness-capacity.py   # the lifetime figure
 python3 -I scripts/measure/field-notes.py        # session counts and field notes
 node test/accuracy.js --gate 95           # the labelled set
 ```
@@ -468,6 +503,7 @@ touched a real install. The test runs used a git checkout of the release's code.
 | Labelled accuracy | `node test/accuracy.js --gate 95` | 41/41 (the Glove and the Sentinel both on), 39/41 (the Glove alone), 28/28 trail, 15/15 precision; gate passed |
 | Full suite and the other gates | `npm test`; `npm run lint`; `npm run coverage` | 191 of 191 suites passed; lint clean; line coverage 97.88%, branches 90.68%, functions 98.76% (the gate's floors: 97, 89, 98) |
 | Continuous integration | `gh run view 51531776949` | every job passed (30 of 30), two of them on a rerun: GitHub had no machine for one, and in the other a planted fault had survived a test that read the machine's own counters, since given made-up ones |
+| Each release's own score | scripts/measure/release-score.py: seven sessions a release, each in a scratch project, the release from its npm package in a home of its own (1.3.0 by the method's first script) | 555 of 555 and 623 of 623; section 5.1 |
 | Joint coverage | scripts/measure/witness-capacity.py (read in full first), over `~/.orunmila/events.jsonl` | 212,457 events, 2026-08-10 to 2026-12-23, and 136 sessions' own logs; section 5 |
 | Sessions and agents | scripts/measure/field-notes.py (read in full first), reading only structured fields of every event | 354 session ids, 349 with hook rows; every hook event from Claude Code |
 | Field notes (7.1) | the same script | 212,458 events (the log is live and grew between runs) |

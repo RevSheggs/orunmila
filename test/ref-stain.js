@@ -872,4 +872,35 @@ it("RS24l (a restart, where the refs stood not kept or not in its shape): one ga
   }
 });
 
+/** NB1 and NB2 (1.3.1, found 26 Dec 2026 scoring 1.3.0 on real sessions): what the record names when a branch is made. */
+const namedMoves = (t, id) => t.moves(id).map((m) => [t.ref(m).split(path.sep).join('/'), m.detail.reflog.message]);
+
+it("NB1 (1.3.1): a worktree made with a new branch: the branch is named by a row of its own, beside the worktree's HEAD", () => {
+  const t = setup({ followWorktrees: true });
+  try {
+    prompt(t, 'ses_nb1');
+    const wt = path.join(t.base, 'wt');
+    command(t, 'ses_nb1', `git worktree add ${wt} -b feature`, () => t.git('worktree', 'add', '-q', wt, '-b', 'feature'));
+    const rows = namedMoves(t, 'ses_nb1');
+    same(rows.filter(([ref]) => ref === '.git/refs/heads/feature'), [['.git/refs/heads/feature', 'branch: Created from HEAD']], JSON.stringify(rows));
+    same(rows.some(([ref]) => ref.endsWith('worktrees/wt/HEAD')), true, "the worktree's HEAD still has its row");
+  } finally {
+    t.done();
+  }
+});
+
+it('NB2 (1.3.1): a first commit, which git writes for HEAD and for its branch in the same words, is still one row', () => {
+  const t = setup();
+  try {
+    prompt(t, 'ses_nb2');
+    command(t, 'ses_nb2', 'git checkout --orphan fresh && git commit -m first', () => {
+      t.git('checkout', '-q', '--orphan', 'fresh');
+      t.git('commit', '-q', '--no-verify', '-m', 'first');
+    });
+    same(namedMoves(t, 'ses_nb2').filter(([, words]) => words === 'commit (initial): first'), [['.git/HEAD', 'commit (initial): first']]);
+  } finally {
+    t.done();
+  }
+});
+
 runAll('ref-stain');
